@@ -1,0 +1,221 @@
+package com.arkflame.mineclans.providers;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import java.io.File;
+import java.util.Date;
+import java.util.List;
+import java.util.UUID;
+import java.util.logging.Logger;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import com.arkflame.mineclans.enums.Rank;
+import com.arkflame.mineclans.enums.RelationType;
+import com.arkflame.mineclans.models.ChunkCoordinate;
+import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.models.FactionJoinRecord;
+import com.arkflame.mineclans.models.FactionPlayer;
+import com.arkflame.mineclans.models.Relation;
+import com.arkflame.mineclans.providers.dialect.MySqlDialect;
+import com.arkflame.mineclans.providers.dialect.SqliteDialect;
+
+public class SqliteStorageTest {
+    private File tempDir;
+    private DatabaseExecutor executor;
+    private DatabaseProvider provider;
+
+    @Before
+    public void setUp() {
+        tempDir = new File("target/sqlite-test-" + UUID.randomUUID());
+        assertTrue(tempDir.mkdirs() || tempDir.isDirectory());
+        executor = new DatabaseExecutor();
+        provider = new DatabaseProvider(DatabaseSettings.sqlite(tempDir, "test.db"), executor,
+                Logger.getLogger("MineClansTest"));
+        assertTrue(provider.isConnected());
+    }
+
+    @After
+    public void tearDown() {
+        if (provider != null) {
+            provider.close();
+        }
+        if (executor != null) {
+            executor.shutdown();
+        }
+        deleteRecursively(tempDir);
+    }
+
+    private static void deleteRecursively(File file) {
+        if (file == null || !file.exists()) {
+            return;
+        }
+        File[] children = file.listFiles();
+        if (children != null) {
+            for (File child : children) {
+                deleteRecursively(child);
+            }
+        }
+        file.delete();
+    }
+
+    private Faction newFaction(String name) {
+        UUID id = UUID.randomUUID();
+        UUID owner = UUID.randomUUID();
+        Faction faction = new Faction(id, owner, name, name);
+        faction.setBalance(0);
+        return faction;
+    }
+
+    @Test
+    public void factionUpsertUpdatesExistingRow() {
+        UUID id = UUID.randomUUID();
+        Faction faction = new Faction(id, UUID.randomUUID(), "alpha", "Alpha");
+        faction.setBalance(10.0);
+        provider.getFactionDAO().insertOrUpdateFaction(faction);
+
+        faction.setName("beta");
+        faction.setBalance(250.5);
+        provider.getFactionDAO().insertOrUpdateFaction(faction);
+
+        Faction loaded = new Faction(id);
+        assertTrue(provider.getFactionDAO().getFactionById(id, loaded));
+        assertEquals("beta", loaded.getName());
+        assertEquals(250.5, loaded.getBalance(), 0.0001);
+    }
+
+    @Test
+    public void factionPlayerUpsertUpdatesExistingRow() {
+        UUID playerId = UUID.randomUUID();
+        FactionPlayer player = new FactionPlayer(playerId);
+        player.setName("Steve");
+        player.setKills(3);
+        player.setJoinDate(new Date(1_700_000_000_000L));
+        player.setMaxPower(12);
+        player.setPower(4.0);
+        provider.getFactionPlayerDAO().insertOrUpdatePlayer(player);
+
+        player.setName("Alex");
+        player.setKills(9);
+        provider.getFactionPlayerDAO().insertOrUpdatePlayer(player);
+
+        FactionPlayer loaded = provider.getFactionPlayerDAO().getPlayerById(playerId, new FactionPlayer(playerId));
+        assertEquals("Alex", loaded.getName());
+        assertEquals(9, loaded.getKills());
+        assertEquals(4.0, loaded.getPower(), 0.0001);
+        assertEquals(12, loaded.getMaxPower(), 0.0001);
+        assertNotNull(loaded.getJoinDate());
+        assertNull(loaded.getFaction());
+    }
+
+    @Test
+    public void memberUpsertKeepsSingleRow() {
+        UUID factionId = UUID.randomUUID();
+        UUID memberId = UUID.randomUUID();
+        provider.getMemberDAO().addMember(factionId, memberId);
+        provider.getMemberDAO().addMember(factionId, memberId);
+        assertEquals(1, provider.getMemberDAO().getMembers(factionId).size());
+    }
+
+    @Test
+    public void invitedSupportsMultipleMembersPerFaction() {
+        UUID factionId = UUID.randomUUID();
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        provider.getInvitedDAO().addInvitedMember(factionId, first);
+        provider.getInvitedDAO().addInvitedMember(factionId, second);
+        assertEquals(2, provider.getInvitedDAO().getInvitedMembers(factionId).size());
+    }
+
+    @Test
+    public void rankUpsertUpdatesRank() {
+        UUID playerId = UUID.randomUUID();
+        provider.getRanksDAO().setRank(playerId, Rank.LEADER);
+        provider.getRanksDAO().setRank(playerId, Rank.RECRUIT);
+        assertEquals(Rank.RECRUIT, provider.getRanksDAO().getRank(playerId));
+    }
+
+    @Test
+    public void relationUpsertUpdatesRelation() {
+        UUID factionId = UUID.randomUUID();
+        UUID targetId = UUID.randomUUID();
+        provider.getRelationsDAO().insertOrUpdateRelation(factionId, targetId, "ALLY");
+        provider.getRelationsDAO().insertOrUpdateRelation(factionId, targetId, "ENEMY");
+
+        java.util.Collection<Relation> relations = provider.getRelationsDAO().getRelationsByFactionId(factionId);
+        assertEquals(1, relations.size());
+        assertEquals(RelationType.ENEMY, relations.iterator().next().getRelationType());
+    }
+
+    @Test
+    public void scoreUpsertUpdatesScoreAndPosition() {
+        UUID factionId = UUID.randomUUID();
+        provider.getScoreDAO().updateFactionScore(factionId, 10.5);
+        provider.getScoreDAO().updateFactionScore(factionId, 42.0);
+
+        assertEquals(42.0, provider.getScoreDAO().getFactionScore(factionId), 0.0001);
+        assertEquals(factionId, provider.getScoreDAO().getFactionIdByPosition(1));
+    }
+
+    @Test
+    public void claimedChunksRoundTrip() {
+        Faction faction = newFaction("chunky");
+        provider.getFactionDAO().insertOrUpdateFaction(faction);
+        UUID factionId = faction.getId();
+
+        provider.getClaimedChunksDAO().claimChunk(factionId, 5, 6, "world", "server");
+        provider.getClaimedChunksDAO().claimChunk(factionId, 5, 6, "world", "server");
+        assertEquals(1, provider.getClaimedChunksDAO().getClaimedChunkCount(factionId));
+
+        ChunkCoordinate owner = provider.getClaimedChunksDAO().getChunkOwner(5, 6, "world", "server");
+        assertNotNull(owner);
+        assertEquals("world", owner.getWorldName());
+        assertEquals("server", owner.getServerName());
+
+        provider.getClaimedChunksDAO().unclaimChunk(5, 6, "world", "server");
+        assertEquals(0, provider.getClaimedChunksDAO().getClaimedChunkCount(factionId));
+    }
+
+    @Test
+    public void joinHistoryRecordsEntry() {
+        UUID factionId = UUID.randomUUID();
+        provider.getFactionJoinHistoryDAO().recordJoin(UUID.randomUUID(), factionId, UUID.randomUUID(),
+                "Steve", "server");
+        List<FactionJoinRecord> records = provider.getFactionJoinHistoryDAO().getRecentJoins(factionId, 10);
+        assertEquals(1, records.size());
+    }
+
+    @Test
+    public void markerPreferenceToggles() {
+        UUID playerId = UUID.randomUUID();
+        provider.getMarkerPreferenceDAO().setPreference(playerId, "home", true);
+        assertEquals(Boolean.TRUE, provider.getMarkerPreferenceDAO().getPreference(playerId, "home"));
+        provider.getMarkerPreferenceDAO().setPreference(playerId, "home", false);
+        assertEquals(Boolean.FALSE, provider.getMarkerPreferenceDAO().getPreference(playerId, "home"));
+    }
+
+    @Test
+    public void createTablesIsIdempotent() {
+        provider.createTables();
+        provider.createTables();
+        assertTrue(provider.isConnected());
+    }
+
+    @Test
+    public void dialectAndSettingsSql() {
+        assertTrue(new MySqlDialect().upsertClause("faction_id", "balance")
+                .contains("ON DUPLICATE KEY UPDATE"));
+        assertTrue(new SqliteDialect().upsertClause("faction_id", "balance").contains("ON CONFLICT"));
+        assertEquals(", INDEX idx_score (score)", new MySqlDialect().inlineIndexes("idx_score (score)"));
+        assertEquals("", new SqliteDialect().inlineIndexes("idx_score (score)"));
+        assertTrue(DatabaseSettings.mysql("localhost", 3306, "mineclans", "root", "", false, 10)
+                .getJdbcUrl().startsWith("jdbc:mysql://"));
+        assertFalse(DatabaseSettings.sqlite(tempDir, "x.db").getType().isMySql());
+    }
+}

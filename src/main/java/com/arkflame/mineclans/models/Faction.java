@@ -415,6 +415,10 @@ public class Faction implements InventoryHolder {
     }
 
     public void updateScore() {
+        MineClans instance = MineClans.getInstance();
+        if (instance == null || instance.getCfg() == null) {
+            return;
+        }
         double newScore = calculateScore();
         if (this.score != newScore) {
             this.score = newScore;

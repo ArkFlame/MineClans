@@ -20,22 +20,22 @@ import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.providers.DatabaseExecutor;
 import com.arkflame.mineclans.providers.DatabaseTransaction;
-import com.arkflame.mineclans.providers.MySQLProvider;
-import com.arkflame.mineclans.providers.daos.mysql.FactionJoinHistoryDAO;
-import com.arkflame.mineclans.providers.daos.mysql.FactionPlayerDAO;
-import com.arkflame.mineclans.providers.daos.mysql.MemberDAO;
-import com.arkflame.mineclans.providers.daos.mysql.MarkerPreferenceDAO;
-import com.arkflame.mineclans.providers.daos.mysql.RanksDAO;
-import com.arkflame.mineclans.providers.daos.mysql.RelationsDAO;
-import com.arkflame.mineclans.providers.daos.mysql.ScoreDAO;
-import com.arkflame.mineclans.providers.daos.mysql.ClaimedChunksDAO;
-import com.arkflame.mineclans.providers.daos.mysql.ChestDAO;
-import com.arkflame.mineclans.providers.daos.mysql.InvitedDAO;
+import com.arkflame.mineclans.providers.DatabaseProvider;
+import com.arkflame.mineclans.providers.daos.sql.FactionJoinHistoryDAO;
+import com.arkflame.mineclans.providers.daos.sql.FactionPlayerDAO;
+import com.arkflame.mineclans.providers.daos.sql.MemberDAO;
+import com.arkflame.mineclans.providers.daos.sql.MarkerPreferenceDAO;
+import com.arkflame.mineclans.providers.daos.sql.RanksDAO;
+import com.arkflame.mineclans.providers.daos.sql.RelationsDAO;
+import com.arkflame.mineclans.providers.daos.sql.ScoreDAO;
+import com.arkflame.mineclans.providers.daos.sql.ClaimedChunksDAO;
+import com.arkflame.mineclans.providers.daos.sql.ChestDAO;
+import com.arkflame.mineclans.providers.daos.sql.InvitedDAO;
 import com.arkflame.mineclans.api.results.AdminDeleteResult;
 
 public class FactionLifecycleService {
     private final DatabaseExecutor databaseExecutor;
-    private final MySQLProvider mySQLProvider;
+    private final DatabaseProvider provider;
     private final FactionManager factionManager;
     private final FactionPlayerManager factionPlayerManager;
     private final com.arkflame.mineclans.providers.redis.RedisProvider redisProvider;
@@ -43,12 +43,12 @@ public class FactionLifecycleService {
     private final LeaderboardManager leaderboardManager;
     private final FactionMembershipPolicy policy = new FactionMembershipPolicy();
 
-    public FactionLifecycleService(DatabaseExecutor databaseExecutor, MySQLProvider mySQLProvider,
+    public FactionLifecycleService(DatabaseExecutor databaseExecutor, DatabaseProvider provider,
             FactionManager factionManager, FactionPlayerManager factionPlayerManager,
             com.arkflame.mineclans.providers.redis.RedisProvider redisProvider,
             ClaimedChunks claimedChunks, LeaderboardManager leaderboardManager) {
         this.databaseExecutor = databaseExecutor;
-        this.mySQLProvider = mySQLProvider;
+        this.provider = provider;
         this.factionManager = factionManager;
         this.factionPlayerManager = factionPlayerManager;
         this.redisProvider = redisProvider;
@@ -64,7 +64,7 @@ public class FactionLifecycleService {
             }
 
             try {
-                mySQLProvider.withTransaction(conn -> {
+                provider.withTransaction(conn -> {
                     deleteFactionAndDependencies(faction.getId());
                     return null;
                 });
@@ -87,15 +87,15 @@ public class FactionLifecycleService {
     }
 
     private void deleteFactionAndDependencies(UUID factionId) throws SQLException {
-        ClaimedChunksDAO claimedChunksDAO = mySQLProvider.getClaimedChunksDAO();
-        ChestDAO chestDAO = mySQLProvider.getChestDAO();
-        ScoreDAO scoreDAO = mySQLProvider.getScoreDAO();
-        RanksDAO ranksDAO = mySQLProvider.getRanksDAO();
-        InvitedDAO invitedDAO = mySQLProvider.getInvitedDAO();
-        RelationsDAO relationsDAO = mySQLProvider.getRelationsDAO();
-        FactionJoinHistoryDAO joinHistoryDAO = mySQLProvider.getFactionJoinHistoryDAO();
-        MemberDAO memberDAO = mySQLProvider.getMemberDAO();
-        FactionPlayerDAO factionPlayerDAO = mySQLProvider.getFactionPlayerDAO();
+        ClaimedChunksDAO claimedChunksDAO = provider.getClaimedChunksDAO();
+        ChestDAO chestDAO = provider.getChestDAO();
+        ScoreDAO scoreDAO = provider.getScoreDAO();
+        RanksDAO ranksDAO = provider.getRanksDAO();
+        InvitedDAO invitedDAO = provider.getInvitedDAO();
+        RelationsDAO relationsDAO = provider.getRelationsDAO();
+        FactionJoinHistoryDAO joinHistoryDAO = provider.getFactionJoinHistoryDAO();
+        MemberDAO memberDAO = provider.getMemberDAO();
+        FactionPlayerDAO factionPlayerDAO = provider.getFactionPlayerDAO();
 
         claimedChunksDAO.unclaimAllChunks(factionId);
         chestDAO.deleteChest(factionId);
@@ -117,17 +117,17 @@ public class FactionLifecycleService {
             factionPlayerDAO.updateFactionId(memberId, Optional.empty());
         }
 
-        mySQLProvider.getFactionDAO().removeFaction(factionId);
+        provider.getFactionDAO().removeFaction(factionId);
     }
 
     public CompletableFuture<Void> joinFaction(UUID playerId, UUID factionId) {
         return CompletableFuture.runAsync(() -> {
             try {
-                FactionPlayerDAO playerDAO = mySQLProvider.getFactionPlayerDAO();
-                MemberDAO memberDAO = mySQLProvider.getMemberDAO();
-                FactionJoinHistoryDAO joinHistoryDAO = mySQLProvider.getFactionJoinHistoryDAO();
+                FactionPlayerDAO playerDAO = provider.getFactionPlayerDAO();
+                MemberDAO memberDAO = provider.getMemberDAO();
+                FactionJoinHistoryDAO joinHistoryDAO = provider.getFactionJoinHistoryDAO();
 
-                mySQLProvider.withTransaction(conn -> {
+                provider.withTransaction(conn -> {
                     playerDAO.updateFactionId(playerId, Optional.of(factionId));
                     memberDAO.addMember(factionId, playerId);
                     return null;
@@ -169,9 +169,9 @@ public class FactionLifecycleService {
                     return;
                 }
 
-                mySQLProvider.withTransaction(conn -> {
-                    FactionPlayerDAO playerDAO = mySQLProvider.getFactionPlayerDAO();
-                    MemberDAO memberDAO = mySQLProvider.getMemberDAO();
+                provider.withTransaction(conn -> {
+                    FactionPlayerDAO playerDAO = provider.getFactionPlayerDAO();
+                    MemberDAO memberDAO = provider.getMemberDAO();
 
                     playerDAO.updateFactionId(playerId, Optional.empty());
                     memberDAO.removeMember(factionId, playerId);
@@ -206,9 +206,9 @@ public class FactionLifecycleService {
                     return;
                 }
 
-                mySQLProvider.withTransaction(conn -> {
-                    FactionPlayerDAO playerDAO = mySQLProvider.getFactionPlayerDAO();
-                    MemberDAO memberDAO = mySQLProvider.getMemberDAO();
+                provider.withTransaction(conn -> {
+                    FactionPlayerDAO playerDAO = provider.getFactionPlayerDAO();
+                    MemberDAO memberDAO = provider.getMemberDAO();
 
                     playerDAO.updateFactionId(targetId, Optional.empty());
                     memberDAO.removeMember(factionId, targetId);
@@ -235,9 +235,9 @@ public class FactionLifecycleService {
                     return;
                 }
 
-                mySQLProvider.withTransaction(conn -> {
-                    mySQLProvider.getFactionDAO().updateOwner(factionId, newOwnerId);
-                    mySQLProvider.getRanksDAO().setRank(newOwnerId, Rank.LEADER);
+                provider.withTransaction(conn -> {
+                    provider.getFactionDAO().updateOwner(factionId, newOwnerId);
+                    provider.getRanksDAO().setRank(newOwnerId, Rank.LEADER);
                     return null;
                 });
 
@@ -269,7 +269,7 @@ public class FactionLifecycleService {
                     return;
                 }
 
-                mySQLProvider.withTransaction(conn -> {
+                provider.withTransaction(conn -> {
                     deleteFactionAndDependencies(factionId);
                     return null;
                 });

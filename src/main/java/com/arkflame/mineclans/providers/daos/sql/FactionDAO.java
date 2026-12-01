@@ -1,0 +1,164 @@
+package com.arkflame.mineclans.providers.daos.sql;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.providers.DatabaseProvider;
+import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
+import com.arkflame.mineclans.utils.LocationData;
+import com.arkflame.mineclans.utils.LocationUtil;
+
+public class FactionDAO {
+    private final static String TABLE_NAME = "mineclans_factions";
+
+    protected final String CREATE_FACTIONS_TABLE_QUERY;
+
+    protected final String DELETE_FACTION_BY_NAME_QUERY = "DELETE FROM " + TABLE_NAME + " WHERE name = ?";
+
+    protected final String UPSERT_FACTION_QUERY;
+
+    protected final String DELETE_FACTION_BY_ID_QUERY = "DELETE FROM " + TABLE_NAME + " WHERE faction_id = ?";
+
+    protected final String UPDATE_OWNER_QUERY = "UPDATE " + TABLE_NAME + " SET owner_id = ? WHERE faction_id = ?";
+
+    protected final String SELECT_FACTION_BY_ID_QUERY = "SELECT faction_id, name, owner_id, display_name, home, balance, kills, events_won, friendly_fire, open, creation_date, announcement, discord "
+            +
+            "FROM " + TABLE_NAME + " WHERE faction_id = ?";
+
+    protected final String SELECT_FACTION_BY_NAME_QUERY = "SELECT faction_id, name, owner_id, display_name, home, balance, kills, events_won, friendly_fire, open, creation_date, announcement, discord "
+            +
+            "FROM " + TABLE_NAME + " WHERE name = ?";
+
+    private final DatabaseProvider provider;
+
+    public FactionDAO(DatabaseProvider provider) {
+        this.provider = provider;
+        this.CREATE_FACTIONS_TABLE_QUERY = "CREATE TABLE IF NOT EXISTS " + TABLE_NAME + " (" +
+                "faction_id CHAR(36) PRIMARY KEY," +
+                "owner_id CHAR(36) NOT NULL," +
+                "display_name VARCHAR(64) NOT NULL," +
+                "home VARCHAR(255)," +
+                "name VARCHAR(16) UNIQUE," +
+                "balance DOUBLE," +
+                "kills INT," +
+                "events_won INT," +
+                "friendly_fire BOOLEAN," +
+                "open BOOLEAN," +
+                "creation_date " + provider.getDialect().timestampType() + "," +
+                "announcement TEXT," +
+                "discord VARCHAR(255))";
+        this.UPSERT_FACTION_QUERY = "INSERT INTO " + TABLE_NAME + " (" +
+                "faction_id, owner_id, display_name, home, name, balance, kills, events_won, friendly_fire, open, creation_date, announcement, discord) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+                provider.getDialect().upsertClause("faction_id",
+                        "owner_id", "display_name", "home", "name", "balance", "kills", "events_won",
+                        "friendly_fire", "open", "creation_date", "announcement", "discord");
+    }
+
+    public void createTable() {
+        provider.executeUpdateQuery(CREATE_FACTIONS_TABLE_QUERY);
+    }
+
+    public void removeFactionByName(String name) {
+        provider.executeUpdateQuery(DELETE_FACTION_BY_NAME_QUERY, name);
+    }
+
+    public void insertOrUpdateFaction(Faction faction) {
+        provider.executeUpdateQuery(UPSERT_FACTION_QUERY,
+                faction.getId(),
+                faction.getOwner(),
+                faction.getDisplayName(),
+                faction.getHomeString(),
+                faction.getName(),
+                faction.getBalance(),
+                faction.getKills(),
+                faction.getEventsWon(),
+                faction.isFriendlyFire(),
+                faction.isOpen(),
+                faction.getCreationDate(),
+                faction.getAnnouncement(),
+                faction.getDiscord());
+    }
+
+    public void removeFaction(UUID factionId) {
+        provider.executeUpdateQuery(DELETE_FACTION_BY_ID_QUERY, factionId);
+    }
+
+    public void updateOwner(UUID factionId, UUID newOwnerId) {
+        provider.executeUpdateQuery(UPDATE_OWNER_QUERY, newOwnerId.toString(), factionId.toString());
+    }
+
+    public void disbandFaction(Faction faction) {
+        provider.getMemberDAO().removeMembers(faction.getId());
+        provider.getInvitedDAO().removeInvitedMembers(faction.getId());
+        provider.getRelationsDAO().removeRelationsById(faction.getId());
+        removeFaction(faction.getId());
+    }
+
+    private boolean extractFactionFromResultSet(ResultSet resultSet, Faction faction) throws SQLException {
+        if (resultSet.next()) {
+            UUID id = UUID.fromString(resultSet.getString("faction_id"));
+            UUID ownerId = UUID.fromString(resultSet.getString("owner_id"));
+            String displayName = resultSet.getString("display_name");
+            LocationData home = LocationUtil.parseLocationData(resultSet.getString("home"));
+            double balance = resultSet.getDouble("balance");
+            int kills = resultSet.getInt("kills");
+            boolean friendlyFire = resultSet.getBoolean("friendly_fire");
+            String name = resultSet.getString("name");
+            int eventsWon = resultSet.getInt("events_won");
+
+            boolean open = resultSet.getBoolean("open");
+            Timestamp creationDate = resultSet.getTimestamp("creation_date");
+            String announcement = resultSet.getString("announcement");
+            String discord = resultSet.getString("discord");
+
+            faction.setup(id, ownerId, name, displayName);
+            faction.setHome(home);
+            faction.setBalance(balance);
+            faction.setFriendlyFire(friendlyFire);
+            faction.setOpen(open);
+            faction.setCreationDate(creationDate);
+            faction.setAnnouncement(announcement);
+            faction.setDiscord(discord);
+
+            faction.setMembers(provider.getMemberDAO().getMembers(id));
+            faction.setInvited(provider.getInvitedDAO().getInvitedMembers(id));
+            faction.setRelations(provider.getRelationsDAO().getRelationsByFactionId(id));
+            faction.setRanks(provider.getRanksDAO().getAllRanks());
+
+            faction.setChest(provider.getChestDAO().loadFactionChest(faction));
+
+            faction.setKills(kills);
+
+            faction.setEventsWon(eventsWon);
+
+            faction.updatePower();
+            return true;
+        }
+        return false;
+    }
+
+    public boolean getFactionById(UUID factionId, Faction faction) {
+        final AtomicBoolean extracted = new AtomicBoolean(false);
+        provider.executeSelectQuery(SELECT_FACTION_BY_ID_QUERY, new ResultSetProcessor() {
+            public void run(ResultSet resultSet) throws SQLException {
+                extracted.set(extractFactionFromResultSet(resultSet, faction));
+            };
+        }, factionId.toString());
+        return extracted.get();
+    }
+
+    public boolean getFactionByName(String name, Faction faction) {
+        final AtomicBoolean extracted = new AtomicBoolean(false);
+        provider.executeSelectQuery(SELECT_FACTION_BY_NAME_QUERY, new ResultSetProcessor() {
+            public void run(ResultSet resultSet) throws SQLException {
+                extracted.set(extractFactionFromResultSet(resultSet, faction));
+            };
+        }, name);
+        return extracted.get();
+    }
+}

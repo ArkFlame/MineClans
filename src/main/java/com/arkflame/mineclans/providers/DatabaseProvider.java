@@ -5,27 +5,29 @@ import java.sql.DatabaseMetaData;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.UUID;
+import java.util.List;
 import java.util.logging.Logger;
 
-import org.bukkit.Bukkit;
-
 import com.arkflame.mineclans.MineClans;
-import com.arkflame.mineclans.providers.daos.mysql.ChestDAO;
-import com.arkflame.mineclans.providers.daos.mysql.ClaimedChunksDAO;
-import com.arkflame.mineclans.providers.daos.mysql.FactionDAO;
-import com.arkflame.mineclans.providers.daos.mysql.FactionJoinHistoryDAO;
-import com.arkflame.mineclans.providers.daos.mysql.FactionPlayerDAO;
-import com.arkflame.mineclans.providers.daos.mysql.InvitedDAO;
-import com.arkflame.mineclans.providers.daos.mysql.MemberDAO;
-import com.arkflame.mineclans.providers.daos.mysql.RanksDAO;
-import com.arkflame.mineclans.providers.daos.mysql.RelationsDAO;
-import com.arkflame.mineclans.providers.daos.mysql.ScoreDAO;
+import com.arkflame.mineclans.providers.daos.sql.ChestDAO;
+import com.arkflame.mineclans.providers.daos.sql.ClaimedChunksDAO;
+import com.arkflame.mineclans.providers.daos.sql.FactionDAO;
+import com.arkflame.mineclans.providers.daos.sql.FactionJoinHistoryDAO;
+import com.arkflame.mineclans.providers.daos.sql.FactionPlayerDAO;
+import com.arkflame.mineclans.providers.daos.sql.InvitedDAO;
+import com.arkflame.mineclans.providers.daos.sql.MemberDAO;
+import com.arkflame.mineclans.providers.daos.sql.MarkerPreferenceDAO;
+import com.arkflame.mineclans.providers.daos.sql.RanksDAO;
+import com.arkflame.mineclans.providers.daos.sql.RelationsDAO;
+import com.arkflame.mineclans.providers.daos.sql.ScoreDAO;
+import com.arkflame.mineclans.providers.dialect.MySqlDialect;
+import com.arkflame.mineclans.providers.dialect.SqlDialect;
+import com.arkflame.mineclans.providers.dialect.SqliteDialect;
 import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 
-public class MySQLProvider {
+public class DatabaseProvider {
     private HikariConfig config;
     private HikariDataSource dataSource = null;
 
@@ -39,56 +41,35 @@ public class MySQLProvider {
     private ScoreDAO scoreDAO;
     private ClaimedChunksDAO claimedChunksDAO;
     private FactionJoinHistoryDAO factionJoinHistoryDAO;
+    private MarkerPreferenceDAO markerPreferenceDAO;
 
     private boolean connected = false;
+    private final DatabaseSettings settings;
+    private final SqlDialect dialect;
     private final DatabaseExecutor databaseExecutor;
     private final Logger logger;
 
-    public MySQLProvider(boolean enabled, String url, String username, String password, DatabaseExecutor databaseExecutor, Logger logger) {
+    public DatabaseProvider(DatabaseSettings settings, DatabaseExecutor databaseExecutor, Logger logger) {
+        this.settings = settings;
         this.databaseExecutor = databaseExecutor;
         this.logger = logger;
-        try {
-            if (!enabled) {
-                throw new DatabaseException("Initialization", "MineClans requires MySQL-compatible storage but mysql.enabled is false");
-            }
+        this.dialect = settings.getType().isSqlite() ? new SqliteDialect() : new MySqlDialect();
 
-            if (url == null || !url.startsWith("jdbc:mysql:")) {
-                throw new DatabaseException("Initialization", "MineClans requires MySQL-compatible JDBC URL (jdbc:mysql:...). SQLite is not supported.");
-            }
+        chestDAO = new ChestDAO(this);
+        factionDAO = new FactionDAO(this);
+        factionPlayerDAO = new FactionPlayerDAO(this);
+        invitedDAO = new InvitedDAO(this);
+        memberDAO = new MemberDAO(this);
+        ranksDAO = new RanksDAO(this);
+        relationsDAO = new RelationsDAO(this);
+        scoreDAO = new ScoreDAO(this);
+        claimedChunksDAO = new ClaimedChunksDAO(this);
+        factionJoinHistoryDAO = new FactionJoinHistoryDAO(this);
+        markerPreferenceDAO = new MarkerPreferenceDAO(this);
 
-            MineClans.getInstance().getLogger().info("Using MySQL database for factions.");
+        generateHikariConfig();
 
-            chestDAO = new ChestDAO(this);
-            factionDAO = new FactionDAO(this);
-            factionPlayerDAO = new FactionPlayerDAO(this);
-            invitedDAO = new InvitedDAO(this);
-            memberDAO = new MemberDAO(this);
-            ranksDAO = new RanksDAO(this);
-            relationsDAO = new RelationsDAO(this);
-            scoreDAO = new ScoreDAO(this);
-            claimedChunksDAO = new ClaimedChunksDAO(this);
-            factionJoinHistoryDAO = new FactionJoinHistoryDAO(this);
-
-            generateHikariConfig(url, username, password);
-
-            initialize();
-        } catch (DatabaseException e) {
-            logger.severe(e.getMessage());
-            throw e;
-        } catch (Exception e) {
-            e.printStackTrace();
-            logger.severe("An error occurred while connecting to the database.");
-        } finally {
-            if (!isConnected()) {
-                logger.severe("=============== DATABASE CONNECTION ERROR ================");
-                logger.severe("MineClans is unable to connect to the database.");
-                logger.severe("To fix this, please configure the database settings in the 'config.yml' file.");
-                logger.severe("You need a MySQL database for the plugin to work properly.");
-                logger.severe("=============== DATABASE CONNECTION ERROR ================");
-                Bukkit.getPluginManager().disablePlugin(MineClans.getInstance());
-                return;
-            }
-        }
+        initialize();
     }
 
     public void close() {
@@ -98,17 +79,37 @@ public class MySQLProvider {
         }
     }
 
-    public void generateHikariConfig(String url, String username, String password) {
+    public void generateHikariConfig() {
         config = new HikariConfig();
-        config.setJdbcUrl(url);
-        config.setUsername(username);
-        config.setPassword(password);
-        config.setMaximumPoolSize(10);
-        config.setMinimumIdle(5);
-        config.setConnectionTestQuery("SELECT 1");
-        config.addDataSourceProperty("cachePrepStmts", "true");
-        config.addDataSourceProperty("prepStmtCacheSize", "250");
-        config.addDataSourceProperty("prepStmtCacheSqlLimit", "2048");
+        if (settings.getType().isSqlite()) {
+            org.sqlite.SQLiteDataSource ds = new org.sqlite.SQLiteDataSource();
+            ds.setUrl("jdbc:sqlite:" + settings.getSqliteFile().getAbsolutePath());
+            ds.setBusyTimeout(5000);
+            ds.setEnforceForeignKeys(true);
+            ds.setJournalMode("WAL");
+            config.setDataSource(ds);
+            config.setMaximumPoolSize(4);
+            config.setMinimumIdle(1);
+            config.setConnectionTestQuery("SELECT 1");
+            config.setPoolName("MineClans-SQLite");
+        } else {
+            try {
+                Class.forName("com.mysql.cj.jdbc.Driver");
+            } catch (ClassNotFoundException e) {
+                throw new DatabaseException("MySQL", "MySQL JDBC driver is not available", e);
+            }
+            config.setJdbcUrl(settings.getJdbcUrl());
+            config.setUsername(settings.getUsername());
+            config.setPassword(settings.getPassword());
+            int poolSize = settings.getPoolSize();
+            config.setMaximumPoolSize(poolSize);
+            config.setMinimumIdle(Math.min(2, poolSize));
+            config.setConnectionTestQuery("SELECT 1");
+            config.setPoolName("MineClans-MySQL");
+            config.addDataSourceProperty("cachePrepStmts", "true");
+            config.addDataSourceProperty("prepStmtCacheSize", "250");
+            config.addDataSourceProperty("prepStmtCacheSqlLimit", "2048");
+        }
     }
 
     public ChestDAO getChestDAO() {
@@ -147,6 +148,22 @@ public class MySQLProvider {
         return connected;
     }
 
+    public DatabaseType getType() {
+        return settings.getType();
+    }
+
+    public SqlDialect getDialect() {
+        return dialect;
+    }
+
+    public DatabaseSettings getSettings() {
+        return settings;
+    }
+
+    public boolean isSqlite() {
+        return settings.getType().isSqlite();
+    }
+
     public void createTables() {
         DatabaseMigrationRunner runner = new DatabaseMigrationRunner(this, logger);
         runner.runMigrations();
@@ -172,26 +189,34 @@ public class MySQLProvider {
                 String productVersion = metaData.getDatabaseProductVersion();
                 logger.info("Database product: " + productName + " " + productVersion);
 
-                productName = productName.toLowerCase();
-                if (!productName.contains("mysql") && !productName.contains("mariadb") && !productName.contains("tidb")) {
-                    throw new DatabaseException("Initialization", "Unsupported database product: " + productName + ". Only MySQL, MariaDB, and TiDB are supported.");
+                String lower = productName == null ? "" : productName.toLowerCase();
+                if (settings.getType().isSqlite()) {
+                    if (!lower.contains("sqlite")) {
+                        throw new DatabaseException("SQLite initialization",
+                                "Unsupported database product: " + productName + ". Expected SQLite.");
+                    }
+                } else if (!lower.contains("mysql") && !lower.contains("mariadb") && !lower.contains("tidb")) {
+                    throw new DatabaseException("MySQL initialization",
+                            "Unsupported database product: " + productName
+                                    + ". Only MySQL, MariaDB, and TiDB are supported.");
                 }
             }
 
             createTables();
             this.connected = true;
         } catch (DatabaseException e) {
+            close();
             throw e;
         } catch (Exception e) {
-            MineClans.getInstance().getLogger().info("Failed to initialize database connection: " + e.getMessage());
-            this.dataSource = null;
+            close();
+            throw new DatabaseException(settings.getType() + " initialization",
+                    "Failed to initialize " + settings.getType() + " database: " + e.getMessage(), e);
         }
     }
 
     public int executeUpdateQuery(String query, Object... params) {
-        if (MineClans.isPrimaryThread()) {
-            MineClans.getInstance().getLogger()
-                    .severe("WARNING: This method should not be called from the main thread.");
+        if (MineClans.isPrimaryThread() && logger != null) {
+            logger.severe("WARNING: This method should not be called from the main thread.");
             new Exception().printStackTrace();
         }
         if (dataSource == null) {
@@ -206,10 +231,20 @@ public class MySQLProvider {
         }
     }
 
+    public void executeStatements(List<String> statements) {
+        if (statements == null) {
+            return;
+        }
+        for (String statement : statements) {
+            if (statement != null && !statement.trim().isEmpty()) {
+                executeUpdateQuery(statement);
+            }
+        }
+    }
+
     public void executeSelectQuery(String query, ResultSetProcessor task, Object... params) {
-        if (MineClans.isPrimaryThread()) {
-            MineClans.getInstance().getLogger()
-                    .severe("WARNING: This method should not be called from the main thread.");
+        if (MineClans.isPrimaryThread() && logger != null) {
+            logger.severe("WARNING: This method should not be called from the main thread.");
             new Exception().printStackTrace();
         }
         if (dataSource == null) {
@@ -242,7 +277,8 @@ public class MySQLProvider {
         }
     }
 
-    public <T> T executeQuery(Connection connection, String operation, String sql, ResultSetMapper<T> mapper, Object... params) {
+    public <T> T executeQuery(Connection connection, String operation, String sql, ResultSetMapper<T> mapper,
+            Object... params) {
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             SqlParameterBinder.bind(statement, sql, params);
             try (ResultSet result = statement.executeQuery()) {
@@ -278,6 +314,10 @@ public class MySQLProvider {
 
     public FactionJoinHistoryDAO getFactionJoinHistoryDAO() {
         return factionJoinHistoryDAO;
+    }
+
+    public MarkerPreferenceDAO getMarkerPreferenceDAO() {
+        return markerPreferenceDAO;
     }
 
     public DatabaseExecutor getDatabaseExecutor() {

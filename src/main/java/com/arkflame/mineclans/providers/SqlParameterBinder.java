@@ -16,6 +16,10 @@ public class SqlParameterBinder {
             Object param = parameters[i];
             if (param instanceof UUID) {
                 statement.setString(i + 1, param.toString());
+            } else if (param instanceof java.sql.Timestamp) {
+                statement.setTimestamp(i + 1, (java.sql.Timestamp) param);
+            } else if (param instanceof java.util.Date) {
+                statement.setTimestamp(i + 1, new java.sql.Timestamp(((java.util.Date) param).getTime()));
             } else if (param == null) {
                 statement.setNull(i + 1, java.sql.Types.NULL);
             } else {

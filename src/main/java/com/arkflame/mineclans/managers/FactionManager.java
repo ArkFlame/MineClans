@@ -71,23 +71,23 @@ public class FactionManager {
     }
 
     public boolean loadFactionFromDatabase(String name, Faction faction) {
-        return MineClans.getInstance().getMySQLProvider().getFactionDAO().getFactionByName(name, faction);
+        return MineClans.getInstance().getDatabaseProvider().getFactionDAO().getFactionByName(name, faction);
     }
 
     public boolean loadFactionFromDatabase(UUID id, Faction faction) {
-        return MineClans.getInstance().getMySQLProvider().getFactionDAO().getFactionById(id, faction);
+        return MineClans.getInstance().getDatabaseProvider().getFactionDAO().getFactionById(id, faction);
     }
 
     // Save a faction to the database
     public void saveFactionToDatabase(Faction faction) {
-        MineClans.getInstance().getMySQLProvider().getFactionDAO().insertOrUpdateFaction(faction);
+        MineClans.getInstance().getDatabaseProvider().getFactionDAO().insertOrUpdateFaction(faction);
         MineClans.getInstance().getScoreManager().updateScore(faction.getId(), faction.getScore());
     }
 
     // Remove a faction from the database
     public void removeFactionFromDatabase(Faction faction) {
-        MineClans.getInstance().getMySQLProvider().getScoreDAO().removeFaction(faction.getId());
-        MineClans.getInstance().getMySQLProvider().getFactionDAO().disbandFaction(faction);
+        MineClans.getInstance().getDatabaseProvider().getScoreDAO().removeFaction(faction.getId());
+        MineClans.getInstance().getDatabaseProvider().getFactionDAO().disbandFaction(faction);
         faction.disbandFaction();
     }
 

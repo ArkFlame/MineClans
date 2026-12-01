@@ -9,17 +9,17 @@ import java.sql.Statement;
 import java.util.logging.Logger;
 
 import com.arkflame.mineclans.MineClans;
-import com.arkflame.mineclans.providers.daos.mysql.SchemaMigrationDAO;
+import com.arkflame.mineclans.providers.daos.sql.SchemaMigrationDAO;
 
 public class DatabaseMigrationRunner {
-    private final MySQLProvider mySQLProvider;
+    private final DatabaseProvider provider;
     private final Logger logger;
     private final SchemaMigrationDAO migrationDao;
 
-    public DatabaseMigrationRunner(MySQLProvider mySQLProvider, Logger logger) {
-        this.mySQLProvider = mySQLProvider;
+    public DatabaseMigrationRunner(DatabaseProvider provider, Logger logger) {
+        this.provider = provider;
         this.logger = logger;
-        this.migrationDao = new SchemaMigrationDAO(mySQLProvider, MineClans.getSqlTableNames().getSchemaMigrations());
+        this.migrationDao = new SchemaMigrationDAO(provider, MineClans.getSqlTableNames().getSchemaMigrations());
     }
 
     public void runMigrations() {
@@ -32,6 +32,9 @@ public class DatabaseMigrationRunner {
     }
 
     private void migratePlayersUuidKeyV2() {
+        if (provider.isSqlite()) {
+            return;
+        }
         String migrationId = "2026_06_14_players_uuid_key_v2";
         if (migrationDao.isMigrationApplied(migrationId)) {
             return;
@@ -61,7 +64,7 @@ public class DatabaseMigrationRunner {
                         "INDEX idx_players_faction_id (faction_id)," +
                         "INDEX idx_players_name (name))";
 
-                mySQLProvider.executeUpdateQuery(createShadow);
+                provider.executeUpdateQuery(createShadow);
 
                 String copyData = "INSERT INTO " + shadowTable + " (player_id, faction_id, join_date, last_active, kills, deaths, power, max_power, name) " +
                         "SELECT " +
@@ -70,7 +73,7 @@ public class DatabaseMigrationRunner {
                         "join_date, last_active, kills, deaths, power, max_power, name " +
                         "FROM " + playersTable;
 
-                mySQLProvider.executeUpdateQuery(copyData);
+                provider.executeUpdateQuery(copyData);
 
                 long sourceCount = countRows(playersTable);
                 long shadowCount = countRows(shadowTable);
@@ -83,7 +86,7 @@ public class DatabaseMigrationRunner {
                 String renameCanonical = "RENAME TABLE " + playersTable + " TO " + backupTable;
                 String renameShadow = "RENAME TABLE " + shadowTable + " TO " + playersTable;
 
-                try (Connection conn = mySQLProvider.getConnection();
+                try (Connection conn = provider.getConnection();
                      Statement stmt = conn.createStatement()) {
                     stmt.executeUpdate(renameCanonical);
                     stmt.executeUpdate(renameShadow);
@@ -99,6 +102,9 @@ public class DatabaseMigrationRunner {
     }
 
     private void migrateInvitesCompositeKeyV2() {
+        if (provider.isSqlite()) {
+            return;
+        }
         String migrationId = "2026_06_14_invites_composite_key_v2";
         if (migrationDao.isMigrationApplied(migrationId)) {
             return;
@@ -121,12 +127,12 @@ public class DatabaseMigrationRunner {
                         "PRIMARY KEY (faction_id, member_id)," +
                         "INDEX idx_invited_member_id (member_id))";
 
-                mySQLProvider.executeUpdateQuery(createShadow);
+                provider.executeUpdateQuery(createShadow);
 
                 String copyData = "INSERT INTO " + shadowTable + " (faction_id, member_id) " +
                         "SELECT CAST(faction_id AS CHAR(36)), CAST(member_id AS CHAR(36)) FROM " + invitedTable;
 
-                mySQLProvider.executeUpdateQuery(copyData);
+                provider.executeUpdateQuery(copyData);
 
                 long sourceCount = countRows(invitedTable);
                 long shadowCount = countRows(shadowTable);
@@ -139,7 +145,7 @@ public class DatabaseMigrationRunner {
                 String renameCanonical = "RENAME TABLE " + invitedTable + " TO " + backupTable;
                 String renameShadow = "RENAME TABLE " + shadowTable + " TO " + invitedTable;
 
-                try (Connection conn = mySQLProvider.getConnection();
+                try (Connection conn = provider.getConnection();
                      Statement stmt = conn.createStatement()) {
                     stmt.executeUpdate(renameCanonical);
                     stmt.executeUpdate(renameShadow);
@@ -165,7 +171,7 @@ public class DatabaseMigrationRunner {
         try {
             if (tableExists(factionsTable) && !columnExists(factionsTable, "rally")) {
                 String alterQuery = "ALTER TABLE " + factionsTable + " ADD COLUMN rally VARCHAR(255) NULL";
-                mySQLProvider.executeUpdateQuery(alterQuery);
+                provider.executeUpdateQuery(alterQuery);
                 logger.info("Added rally column to " + factionsTable);
             }
 
@@ -191,9 +197,12 @@ public class DatabaseMigrationRunner {
                         "player_id CHAR(36) NOT NULL," +
                         "player_name VARCHAR(16) NOT NULL," +
                         "server_name VARCHAR(64) NOT NULL," +
-                        "joined_at TIMESTAMP(3) NOT NULL," +
-                        "INDEX idx_player_joins_faction_time (faction_id, joined_at))";
-                mySQLProvider.executeUpdateQuery(createTable);
+                        "joined_at " + provider.getDialect().timestampType() + " NOT NULL" +
+                        provider.getDialect().inlineIndexes("idx_player_joins_faction_time (faction_id, joined_at)") +
+                        ")";
+                provider.executeUpdateQuery(createTable);
+                provider.executeStatements(provider.getDialect().createIndexStatements(joinHistoryTable,
+                        "idx_player_joins_faction_time (faction_id, joined_at)"));
                 logger.info("Created " + joinHistoryTable + " table");
             }
 
@@ -218,7 +227,7 @@ public class DatabaseMigrationRunner {
                         "marker_key VARCHAR(32) NOT NULL," +
                         "enabled BOOLEAN NOT NULL," +
                         "PRIMARY KEY (player_id, marker_key))";
-                mySQLProvider.executeUpdateQuery(createTable);
+                provider.executeUpdateQuery(createTable);
                 logger.info("Created " + markerPrefsTable + " table");
             }
 
@@ -229,7 +238,7 @@ public class DatabaseMigrationRunner {
     }
 
     private boolean tableExists(String tableName) throws SQLException {
-        try (Connection conn = mySQLProvider.getConnection()) {
+        try (Connection conn = provider.getConnection()) {
             DatabaseMetaData meta = conn.getMetaData();
             try (ResultSet rs = meta.getTables(null, null, tableName, new String[]{"TABLE"})) {
                 return rs.next();
@@ -238,7 +247,7 @@ public class DatabaseMigrationRunner {
     }
 
     private boolean hasTextBlobPrimaryKey(String tableName) throws SQLException {
-        try (Connection conn = mySQLProvider.getConnection()) {
+        try (Connection conn = provider.getConnection()) {
             DatabaseMetaData meta = conn.getMetaData();
             try (ResultSet rs = meta.getPrimaryKeys(null, null, tableName)) {
                 if (rs.next()) {
@@ -256,7 +265,7 @@ public class DatabaseMigrationRunner {
     }
 
     private boolean hasSingleColumnPrimaryKey(String tableName) throws SQLException {
-        try (Connection conn = mySQLProvider.getConnection()) {
+        try (Connection conn = provider.getConnection()) {
             DatabaseMetaData meta = conn.getMetaData();
             try (ResultSet rs = meta.getPrimaryKeys(null, null, tableName)) {
                 int count = 0;
@@ -269,7 +278,7 @@ public class DatabaseMigrationRunner {
     }
 
     private boolean columnExists(String tableName, String columnName) throws SQLException {
-        try (Connection conn = mySQLProvider.getConnection()) {
+        try (Connection conn = provider.getConnection()) {
             DatabaseMetaData meta = conn.getMetaData();
             try (ResultSet rs = meta.getColumns(null, null, tableName, columnName)) {
                 return rs.next();
@@ -278,7 +287,7 @@ public class DatabaseMigrationRunner {
     }
 
     private long countRows(String tableName) throws SQLException {
-        try (Connection conn = mySQLProvider.getConnection();
+        try (Connection conn = provider.getConnection();
              Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM " + tableName)) {
             if (rs.next()) {

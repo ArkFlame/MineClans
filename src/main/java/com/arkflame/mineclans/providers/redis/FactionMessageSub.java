@@ -126,7 +126,7 @@ public class FactionMessageSub extends JedisPubSub {
                         boolean updateChest = parts.length > 2 ? parts[2].equals("true") : false;
                         if (updateChest) {
                             faction.setChest(
-                                    MineClans.getInstance().getMySQLProvider().getChestDAO().loadFactionChest(faction));
+                                    MineClans.getInstance().getDatabaseProvider().getChestDAO().loadFactionChest(faction));
                         }
                     } finally {
                         faction.setEditingChest(false);

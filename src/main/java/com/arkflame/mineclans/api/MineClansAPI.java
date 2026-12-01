@@ -65,7 +65,7 @@ import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.models.Relation;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
-import com.arkflame.mineclans.providers.MySQLProvider;
+import com.arkflame.mineclans.providers.DatabaseProvider;
 import com.arkflame.mineclans.providers.redis.RedisProvider;
 import com.arkflame.mineclans.utils.LocationData;
 import com.arkflame.mineclans.utils.NameUtil;
@@ -82,14 +82,14 @@ import net.milkbowl.vault.economy.EconomyResponse;
 public class MineClansAPI {
     private final FactionManager factionManager;
     private final FactionPlayerManager factionPlayerManager;
-    private final MySQLProvider mySQLProvider;
+    private final DatabaseProvider provider;
     private final RedisProvider redisProvider;
 
     public MineClansAPI(FactionManager factionManager, FactionPlayerManager factionPlayerManager,
-            MySQLProvider mySQLProvider, RedisProvider redisProvider) {
+            DatabaseProvider provider, RedisProvider redisProvider) {
         this.factionManager = factionManager;
         this.factionPlayerManager = factionPlayerManager;
-        this.mySQLProvider = mySQLProvider;
+        this.provider = provider;
         this.redisProvider = redisProvider;
     }
 
@@ -159,7 +159,7 @@ public class MineClansAPI {
         }
 
         factionManager.invitePlayerToFaction(faction.getId(), targetPlayerId);
-        mySQLProvider.getInvitedDAO().addInvitedMember(faction.getId(), targetPlayerId);
+        provider.getInvitedDAO().addInvitedMember(faction.getId(), targetPlayerId);
         redisProvider.invite(faction.getId(), targetPlayerId);
         return new InviteResult(InviteResult.InviteResultState.SUCCESS, targetPlayer, faction);
     }
@@ -193,7 +193,7 @@ public class MineClansAPI {
         }
 
         factionManager.uninvitePlayerFromFaction(faction.getId(), targetPlayerId);
-        mySQLProvider.getInvitedDAO().removeInvitedMember(faction.getId(), targetPlayerId);
+        provider.getInvitedDAO().removeInvitedMember(faction.getId(), targetPlayerId);
         redisProvider.uninvite(faction.getId(), player.getUniqueId());
         return new UninviteResult(UninviteResult.UninviteResultState.SUCCESS);
     }
@@ -230,7 +230,7 @@ public class MineClansAPI {
             factionManager.saveFactionToDatabase(faction);
 
             // Save member to database
-            mySQLProvider.getMemberDAO().addMember(faction.getId(), player.getUniqueId());
+            provider.getMemberDAO().addMember(faction.getId(), player.getUniqueId());
 
             // Update player's faction
             factionPlayerManager.updateFaction(factionPlayer.getPlayerId(), faction);
@@ -239,7 +239,7 @@ public class MineClansAPI {
             // Update Rank
             factionPlayerManager.updateRank(factionPlayer.getPlayerId(), Rank.LEADER);
             factionPlayerManager.save(factionPlayer);
-            mySQLProvider.getRanksDAO().setRank(factionPlayer.getPlayerId(), Rank.LEADER);
+            provider.getRanksDAO().setRank(factionPlayer.getPlayerId(), Rank.LEADER);
             redisProvider.updateRank(factionPlayer.getPlayerId(), Rank.LEADER);
         } catch (IllegalArgumentException ex) {
             return new CreateResult(CreateResultState.ERROR, faction);
@@ -264,7 +264,7 @@ public class MineClansAPI {
             factionPlayerManager.updateFaction(uuid, null);
             factionPlayerManager.updateRank(uuid, Rank.RECRUIT);
             factionPlayerManager.save(uuid);
-            mySQLProvider.getRanksDAO().setRank(uuid, Rank.RECRUIT);
+            provider.getRanksDAO().setRank(uuid, Rank.RECRUIT);
             redisProvider.updateRank(uuid, Rank.RECRUIT);
             redisProvider.updateFaction(uuid, null);
         }
@@ -306,11 +306,11 @@ public class MineClansAPI {
         redisProvider.updateFactionOwner(faction.getId(), newOwnerId);
         factionPlayerManager.updateRank(newOwnerId, Rank.LEADER);
         factionPlayerManager.save(newOwnerId);
-        mySQLProvider.getRanksDAO().setRank(newOwnerId, Rank.LEADER);
+        provider.getRanksDAO().setRank(newOwnerId, Rank.LEADER);
         redisProvider.updateRank(newOwnerId, Rank.LEADER);
         factionPlayerManager.updateRank(oldOwnerId, Rank.RECRUIT);
         factionPlayerManager.save(oldOwnerId);
-        mySQLProvider.getRanksDAO().setRank(oldOwnerId, Rank.RECRUIT);
+        provider.getRanksDAO().setRank(oldOwnerId, Rank.RECRUIT);
         redisProvider.updateRank(oldOwnerId, Rank.RECRUIT);
 
         return new TransferResult(TransferResult.TransferResultState.SUCCESS, faction);
@@ -552,7 +552,7 @@ public class MineClansAPI {
         }
 
         factionManager.updateFactionRelation(faction.getId(), otherFactionId, relationName);
-        mySQLProvider.getRelationsDAO().insertOrUpdateRelation(factionId, otherFactionId, relationName);
+        provider.getRelationsDAO().insertOrUpdateRelation(factionId, otherFactionId, relationName);
 
         // Send update to redis
         redisProvider.updateRelation(factionId, otherFactionId, relationType);
@@ -611,7 +611,7 @@ public class MineClansAPI {
 
             factionPlayerManager.updateRank(targetPlayerId, nextRank);
             factionPlayerManager.save(target);
-            mySQLProvider.getRanksDAO().setRank(targetPlayerId, nextRank);
+            provider.getRanksDAO().setRank(targetPlayerId, nextRank);
 
             // Send update to redis
             redisProvider.updateRank(targetPlayerId, nextRank);
@@ -647,7 +647,7 @@ public class MineClansAPI {
 
             factionPlayerManager.updateRank(targetPlayerId, previousRank);
             factionPlayerManager.save(target);
-            mySQLProvider.getRanksDAO().setRank(targetPlayerId, previousRank);
+            provider.getRanksDAO().setRank(targetPlayerId, previousRank);
 
             // Send update to redis
             redisProvider.updateRank(targetPlayerId, previousRank);
@@ -686,8 +686,8 @@ public class MineClansAPI {
                 factionManager.saveFactionToDatabase(faction);
 
                 // Update Rank/Members
-                mySQLProvider.getRanksDAO().setRank(playerId, Rank.RECRUIT);
-                mySQLProvider.getMemberDAO().addMember(factionId,
+                provider.getRanksDAO().setRank(playerId, Rank.RECRUIT);
+                provider.getMemberDAO().addMember(factionId,
                         playerId);
 
                 // Send update to redis
@@ -774,7 +774,7 @@ public class MineClansAPI {
 
             // Update data stores
             factionPlayerManager.save(kickedPlayer);
-            mySQLProvider.getMemberDAO().removeMember(faction.getId(), kickedPlayer.getPlayerId());
+            provider.getMemberDAO().removeMember(faction.getId(), kickedPlayer.getPlayerId());
 
             return new KickResult(KickResultType.SUCCESS, faction, kickedPlayer);
         } catch (Exception e) {
@@ -1166,7 +1166,7 @@ public class MineClansAPI {
     public void endChestUpdate(Faction faction, boolean updateChestContent) {
         if (updateChestContent) {
             // Save chest data
-            mySQLProvider.getChestDAO().saveFactionChest(faction.getId(), faction.getInventory());
+            provider.getChestDAO().saveFactionChest(faction.getId(), faction.getInventory());
         }
         redisProvider.endChestUpdate(faction, updateChestContent);
         faction.setEditingChest(false);

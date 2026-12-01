@@ -169,12 +169,33 @@ claims:
   # Time for teleporting to claims
   warmup: 10
 
-# Store faction data in MySQL
-mysql:
-  enabled: false
-  url: jdbc:mysql://localhost:3306/db
-  username: root
-  password: password
+# ==========================================================
+#  Database Storage
+# ----------------------------------------------------------
+#  type: SQLITE (default) or MYSQL
+#
+#  SQLITE needs no setup and is ideal for a single server.
+#  MYSQL is for networks where several servers share data.
+# ==========================================================
+database:
+  # Storage backend: SQLITE or MYSQL
+  type: SQLITE
+  # SQLite settings (used when type is SQLITE)
+  sqlite:
+    # File created inside plugins/MineClans/
+    file: mineclans.db
+  # MySQL settings (used when type is MYSQL)
+  mysql:
+    host: localhost
+    port: 3306
+    database: mineclans
+    username: root
+    password: ""
+    use-ssl: false
+    # Connections kept in the pool
+    pool-size: 10
+    # Optional full JDBC URL; when empty it is built from host/port/database
+    url: ""
 
 # Redis Configuration
 redis:

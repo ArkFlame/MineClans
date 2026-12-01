@@ -51,8 +51,10 @@ import com.arkflame.mineclans.managers.ScoreManager;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.modernlib.menus.listeners.MenuListener;
+import com.arkflame.mineclans.providers.DatabaseException;
 import com.arkflame.mineclans.providers.DatabaseExecutor;
-import com.arkflame.mineclans.providers.MySQLProvider;
+import com.arkflame.mineclans.providers.DatabaseProvider;
+import com.arkflame.mineclans.providers.DatabaseSettings;
 import com.arkflame.mineclans.providers.redis.RedisProvider;
 import com.arkflame.mineclans.scheduler.SchedulerProvider;
 import com.arkflame.mineclans.scheduler.SchedulerProviderFactory;
@@ -252,7 +254,7 @@ public class MineClans extends JavaPlugin {
     private ConfigWrapper messages;
 
     private DatabaseExecutor databaseExecutor;
-    private MySQLProvider mySQLProvider = null;
+    private DatabaseProvider databaseProvider = null;
 
     private FactionManager factionManager;
     private FactionPlayerManager factionPlayerManager;
@@ -301,8 +303,13 @@ public class MineClans extends JavaPlugin {
         return messages;
     }
 
-    public MySQLProvider getMySQLProvider() {
-        return mySQLProvider;
+    public DatabaseProvider getDatabaseProvider() {
+        return databaseProvider;
+    }
+
+    @Deprecated
+    public DatabaseProvider getMySQLProvider() {
+        return databaseProvider;
     }
 
     public FactionManager getFactionManager() {
@@ -403,7 +410,8 @@ public class MineClans extends JavaPlugin {
         config.set("serverId", MineClans.serverId = config.getString("serverId", UUID.randomUUID().toString()));
         config.save();
 
-        String tablePrefix = config.getString("mysql.table-prefix", DEFAULT_SQL_TABLE_PREFIX);
+        String tablePrefix = config.getString("database.table-prefix",
+                config.getString("mysql.table-prefix", DEFAULT_SQL_TABLE_PREFIX));
         configureSqlTableNames(tablePrefix);
         logger.info("Using table prefix: " + tablePrefix);
 
@@ -414,15 +422,26 @@ public class MineClans extends JavaPlugin {
         dynmapIntegration = new DynmapIntegration(this);
         worldGuardReflectionUil = new WorldGuardReflectionUtil();
 
-        mySQLProvider = new MySQLProvider(
-                config.getBoolean("mysql.enabled", true),
-                config.getString("mysql.url"),
-                config.getString("mysql.username"),
-                config.getString("mysql.password"),
-                databaseExecutor,
-                logger);
+        DatabaseSettings settings = null;
+        try {
+            settings = DatabaseSettings.fromConfig(config, getDataFolder());
+            databaseProvider = new DatabaseProvider(settings, databaseExecutor, logger);
+            logger.info("Storage: " + settings.getDescription());
+        } catch (DatabaseException e) {
+            logger.severe("=============== DATABASE CONNECTION ERROR ================");
+            logger.severe("MineClans could not connect to its "
+                    + (settings != null ? settings.getType() : "database") + " database.");
+            logger.severe(e.getMessage());
+            if (settings != null) {
+                logger.severe("Storage: " + settings.getDescription());
+            }
+            logger.severe("Check the 'database' section in config.yml.");
+            logger.severe("=============== DATABASE CONNECTION ERROR ================");
+            server.getPluginManager().disablePlugin(this);
+            return;
+        }
 
-        if (mySQLProvider == null || !mySQLProvider.isConnected()) {
+        if (databaseProvider == null || !databaseProvider.isConnected()) {
             server.getPluginManager().disablePlugin(this);
             return;
         }
@@ -432,18 +451,18 @@ public class MineClans extends JavaPlugin {
 
         redisProvider = new RedisProvider(factionManager, factionPlayerManager, config, logger);
 
-        api = new MineClansAPI(factionManager, factionPlayerManager, mySQLProvider, redisProvider);
+        api = new MineClansAPI(factionManager, factionPlayerManager, databaseProvider, redisProvider);
 
         clanEventManager = new ClanEventManager(this);
         clanEventScheduler = new ClanEventScheduler(config.getInt("events.interval"),
                 config.getInt("events.time-limit"));
-        leaderboardManager = new LeaderboardManager(mySQLProvider.getScoreDAO());
-        scoreManager = new ScoreManager(mySQLProvider.getScoreDAO(), leaderboardManager);
+        leaderboardManager = new LeaderboardManager(databaseProvider.getScoreDAO());
+        scoreManager = new ScoreManager(databaseProvider.getScoreDAO(), leaderboardManager);
         buffManager = new BuffManager(config);
         bungeeUtil = new BungeeUtil(this);
         teleportScheduler = new TeleportScheduler();
-        claimedChunks = new ClaimedChunks(mySQLProvider.getClaimedChunksDAO());
-        factionLifecycleService = new FactionLifecycleService(databaseExecutor, mySQLProvider, factionManager,
+        claimedChunks = new ClaimedChunks(databaseProvider.getClaimedChunksDAO());
+        factionLifecycleService = new FactionLifecycleService(databaseExecutor, databaseProvider, factionManager,
                 factionPlayerManager, redisProvider, claimedChunks, leaderboardManager);
         benefitsManager = new FactionBenefitsManager();
         benefitsTask = new FactionBenefitsTask();
@@ -502,8 +521,8 @@ public class MineClans extends JavaPlugin {
             databaseExecutor.shutdown();
         }
 
-        if (mySQLProvider != null) {
-            mySQLProvider.close();
+        if (databaseProvider != null) {
+            databaseProvider.close();
         }
 
         if (bungeeUtil != null) {

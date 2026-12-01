@@ -18,7 +18,7 @@ public class FactionsInvitesCommand {
         FactionPlayer factionPlayer = MineClans.getInstance().getAPI().getFactionPlayer(player);
 
         // Fetch faction invites received by the player
-        Collection<UUID> invitesReceived = MineClans.getInstance().getMySQLProvider().getInvitedDAO()
+        Collection<UUID> invitesReceived = MineClans.getInstance().getDatabaseProvider().getInvitedDAO()
                 .getInvitingFactions(player.getUniqueId());
 
         // Format invites received

@@ -107,7 +107,7 @@ public class FactionPlayerManager {
     public void save(FactionPlayer factionPlayer) {
         if (factionPlayer == null)
             return;
-        MineClans.getInstance().getMySQLProvider().getFactionPlayerDAO().insertOrUpdatePlayer(factionPlayer);
+        MineClans.getInstance().getDatabaseProvider().getFactionPlayerDAO().insertOrUpdatePlayer(factionPlayer);
     }
 
     // Clear a FactionPlayer from the cache
@@ -122,11 +122,11 @@ public class FactionPlayerManager {
 
     // Placeholder method to load faction player from database
     public FactionPlayer loadFactionPlayerFromDatabase(UUID playerId, FactionPlayer factionPlayer) {
-        return MineClans.getInstance().getMySQLProvider().getFactionPlayerDAO().getPlayerById(playerId, factionPlayer);
+        return MineClans.getInstance().getDatabaseProvider().getFactionPlayerDAO().getPlayerById(playerId, factionPlayer);
     }
 
     public FactionPlayer loadFactionPlayerFromDatabase(String name, FactionPlayer factionPlayer) {
-        return MineClans.getInstance().getMySQLProvider().getFactionPlayerDAO().getPlayerByName(name, factionPlayer);
+        return MineClans.getInstance().getDatabaseProvider().getFactionPlayerDAO().getPlayerByName(name, factionPlayer);
     }
 
     public void updateJoinDate(UUID playerId) {

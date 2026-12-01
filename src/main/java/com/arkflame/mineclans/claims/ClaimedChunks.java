@@ -9,7 +9,7 @@ import org.bukkit.block.Block;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.ChunkCoordinate;
-import com.arkflame.mineclans.providers.daos.mysql.ClaimedChunksDAO;
+import com.arkflame.mineclans.providers.daos.sql.ClaimedChunksDAO;
 import com.arkflame.mineclans.utils.LocationData;
 
 public class ClaimedChunks {

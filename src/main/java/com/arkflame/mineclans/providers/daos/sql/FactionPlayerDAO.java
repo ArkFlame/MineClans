@@ -1,21 +1,19 @@
-package com.arkflame.mineclans.providers.daos.mysql;
+package com.arkflame.mineclans.providers.daos.sql;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.util.Date;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
-import com.arkflame.mineclans.providers.MySQLProvider;
+import com.arkflame.mineclans.providers.DatabaseProvider;
 import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 
 public class FactionPlayerDAO {
-    private final MySQLProvider mySQLProvider;
+    private final DatabaseProvider provider;
     private final String tableName;
 
     private final String CREATE_TABLES_QUERY;
@@ -36,29 +34,28 @@ public class FactionPlayerDAO {
 
     private boolean schemaChecked = false;
 
-    public FactionPlayerDAO(MySQLProvider mySQLProvider) {
-        this.mySQLProvider = mySQLProvider;
+    public FactionPlayerDAO(DatabaseProvider provider) {
+        this.provider = provider;
         this.tableName = MineClans.getSqlTableNames().getPlayers();
 
         this.CREATE_TABLES_QUERY = "CREATE TABLE IF NOT EXISTS " + tableName + " (" +
                 "player_id CHAR(36) NOT NULL PRIMARY KEY," +
                 "faction_id CHAR(36) NULL," +
-                "join_date TIMESTAMP(3) NULL," +
-                "last_active TIMESTAMP(3) NULL," +
+                "join_date " + provider.getDialect().timestampType() + " NULL," +
+                "last_active " + provider.getDialect().timestampType() + " NULL," +
                 "kills INT NOT NULL DEFAULT 0," +
                 "deaths INT NOT NULL DEFAULT 0," +
                 "power DOUBLE NOT NULL DEFAULT 1," +
                 "max_power INT NOT NULL DEFAULT 10," +
-                "name VARCHAR(16) NULL," +
-                "INDEX idx_players_faction_id (faction_id)," +
-                "INDEX idx_players_name (name))";
+                "name VARCHAR(16) NULL" +
+                provider.getDialect().inlineIndexes(
+                        "idx_players_faction_id (faction_id)", "idx_players_name (name)") +
+                ")";
 
         this.INSERT_PLAYER_QUERY = "INSERT INTO " + tableName + " (player_id, faction_id, join_date, last_active, kills, deaths, power, max_power, name) " +
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
-                "ON DUPLICATE KEY UPDATE " +
-                "faction_id = VALUES(faction_id), join_date = VALUES(join_date), last_active = VALUES(last_active), " +
-                "kills = VALUES(kills), deaths = VALUES(deaths), name = VALUES(name), " +
-                "power = VALUES(power), max_power = VALUES(max_power)";
+                provider.getDialect().upsertClause("player_id",
+                        "faction_id", "join_date", "last_active", "kills", "deaths", "name", "power", "max_power");
 
         this.SELECT_BY_ID_QUERY = "SELECT * FROM " + tableName + " WHERE player_id = ?";
         this.SELECT_BY_NAME_QUERY = "SELECT * FROM " + tableName + " WHERE name = ?";
@@ -76,12 +73,14 @@ public class FactionPlayerDAO {
     }
 
     public void createTable() {
-        mySQLProvider.executeUpdateQuery(CREATE_TABLES_QUERY);
+        provider.executeUpdateQuery(CREATE_TABLES_QUERY);
+        provider.executeStatements(provider.getDialect().createIndexStatements(tableName,
+                "idx_players_faction_id (faction_id)", "idx_players_name (name)"));
     }
 
     public void insertOrUpdatePlayer(FactionPlayer player) {
         Faction faction = player.getFaction();
-        mySQLProvider.executeUpdateQuery(
+        provider.executeUpdateQuery(
                 INSERT_PLAYER_QUERY,
                 player.getPlayerId(),
                 faction != null ? faction.getId() : null,
@@ -98,7 +97,7 @@ public class FactionPlayerDAO {
         String query = "INSERT INTO " + tableName + " (player_id, faction_id, join_date, last_active, kills, deaths, power, max_power, name) " +
                 "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM " + tableName + " WHERE player_id = ?)";
         UUID factionId = player.getFaction() != null ? player.getFaction().getId() : null;
-        return mySQLProvider.executeUpdateQuery(query,
+        return provider.executeUpdateQuery(query,
                 player.getPlayerId(),
                 factionId,
                 player.getJoinDate(),
@@ -112,45 +111,45 @@ public class FactionPlayerDAO {
     }
 
     public int updateFactionId(UUID playerId, Optional<UUID> factionId) {
-        return mySQLProvider.executeUpdateQuery(UPDATE_FACTION_ID_QUERY,
+        return provider.executeUpdateQuery(UPDATE_FACTION_ID_QUERY,
                 factionId.map(UUID::toString).orElse(null),
                 playerId.toString());
     }
 
     public int updateJoinDate(UUID playerId, Date joinDate) {
-        return mySQLProvider.executeUpdateQuery(UPDATE_JOIN_DATE_QUERY, joinDate, playerId.toString());
+        return provider.executeUpdateQuery(UPDATE_JOIN_DATE_QUERY, joinDate, playerId.toString());
     }
 
     public int updateLastActive(UUID playerId, Date lastActive) {
-        return mySQLProvider.executeUpdateQuery(UPDATE_LAST_ACTIVE_QUERY, lastActive, playerId.toString());
+        return provider.executeUpdateQuery(UPDATE_LAST_ACTIVE_QUERY, lastActive, playerId.toString());
     }
 
     public int updateName(UUID playerId, String name) {
-        return mySQLProvider.executeUpdateQuery(UPDATE_NAME_QUERY, name, playerId.toString());
+        return provider.executeUpdateQuery(UPDATE_NAME_QUERY, name, playerId.toString());
     }
 
     public int updateKills(UUID playerId, int kills) {
-        return mySQLProvider.executeUpdateQuery(UPDATE_KILLS_QUERY, kills, playerId.toString());
+        return provider.executeUpdateQuery(UPDATE_KILLS_QUERY, kills, playerId.toString());
     }
 
     public int updateDeaths(UUID playerId, int deaths) {
-        return mySQLProvider.executeUpdateQuery(UPDATE_DEATHS_QUERY, deaths, playerId.toString());
+        return provider.executeUpdateQuery(UPDATE_DEATHS_QUERY, deaths, playerId.toString());
     }
 
     public int updatePower(UUID playerId, double power) {
-        return mySQLProvider.executeUpdateQuery(UPDATE_POWER_QUERY, power, playerId.toString());
+        return provider.executeUpdateQuery(UPDATE_POWER_QUERY, power, playerId.toString());
     }
 
     public int updateMaxPower(UUID playerId, int maxPower) {
-        return mySQLProvider.executeUpdateQuery(UPDATE_MAX_POWER_QUERY, maxPower, playerId.toString());
+        return provider.executeUpdateQuery(UPDATE_MAX_POWER_QUERY, maxPower, playerId.toString());
     }
 
     public int updatePowerAndMaxPower(UUID playerId, double power, int maxPower) {
-        return mySQLProvider.executeUpdateQuery(UPDATE_POWER_AND_MAX_POWER_QUERY, power, maxPower, playerId.toString());
+        return provider.executeUpdateQuery(UPDATE_POWER_AND_MAX_POWER_QUERY, power, maxPower, playerId.toString());
     }
 
     public FactionPlayer getPlayerById(UUID playerId, FactionPlayer factionPlayer) {
-        mySQLProvider.executeSelectQuery(SELECT_BY_ID_QUERY,
+        provider.executeSelectQuery(SELECT_BY_ID_QUERY,
                 new ResultSetProcessor() {
                     @Override
                     public void run(ResultSet resultSet) throws SQLException {
@@ -163,7 +162,7 @@ public class FactionPlayerDAO {
     }
 
     public FactionPlayer getPlayerByName(String name, FactionPlayer factionPlayer) {
-        mySQLProvider.executeSelectQuery(SELECT_BY_NAME_QUERY,
+        provider.executeSelectQuery(SELECT_BY_NAME_QUERY,
                 new ResultSetProcessor() {
                     public void run(ResultSet resultSet) throws SQLException {
                         if (resultSet != null && resultSet.next()) {
@@ -196,6 +195,6 @@ public class FactionPlayerDAO {
     }
 
     public void deletePlayer(UUID playerId) {
-        mySQLProvider.executeUpdateQuery(DELETE_PLAYER_QUERY, playerId);
+        provider.executeUpdateQuery(DELETE_PLAYER_QUERY, playerId);
     }
 }

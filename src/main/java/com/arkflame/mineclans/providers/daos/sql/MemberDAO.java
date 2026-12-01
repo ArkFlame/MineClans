@@ -1,0 +1,66 @@
+package com.arkflame.mineclans.providers.daos.sql;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.Collection;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+import com.arkflame.mineclans.providers.DatabaseProvider;
+import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
+
+public class MemberDAO {
+    protected final String CREATE_MEMBERS_TABLE_QUERY = "CREATE TABLE IF NOT EXISTS mineclans_members (" +
+            "faction_id CHAR(36) NOT NULL," +
+            "member_id CHAR(36) NOT NULL," +
+            "PRIMARY KEY (faction_id, member_id))";
+
+    protected final String ADD_MEMBER_QUERY;
+    protected final String REMOVE_MEMBER_QUERY = "DELETE FROM mineclans_members WHERE faction_id = ? AND member_id = ?";
+    protected final String REMOVE_MEMBERS_BY_FACTION_QUERY = "DELETE FROM mineclans_members WHERE faction_id = ?";
+    protected final String SELECT_MEMBERS_BY_FACTION_QUERY = "SELECT member_id FROM mineclans_members WHERE faction_id = ?";
+    protected final String GET_FACTION_BY_MEMBER_QUERY = "SELECT faction_id FROM mineclans_members WHERE member_id = ?";
+
+    private final DatabaseProvider provider;
+
+    public MemberDAO(DatabaseProvider provider) {
+        this.provider = provider;
+        this.ADD_MEMBER_QUERY = "INSERT INTO mineclans_members (faction_id, member_id) VALUES (?, ?) "
+                + provider.getDialect().upsertClause("faction_id, member_id", "member_id");
+    }
+
+    public void createTable() {
+        provider.executeUpdateQuery(CREATE_MEMBERS_TABLE_QUERY);
+    }
+
+    public void addMember(UUID factionId, UUID memberId) {
+        provider.executeUpdateQuery(ADD_MEMBER_QUERY, factionId.toString(), memberId.toString());
+    }
+
+    public void removeMember(UUID factionId, UUID memberId) {
+        provider.executeUpdateQuery(
+                REMOVE_MEMBER_QUERY,
+                factionId.toString(),
+                memberId.toString());
+    }
+
+    public void removeMembers(UUID factionId) {
+        provider.executeUpdateQuery(REMOVE_MEMBERS_BY_FACTION_QUERY, factionId.toString());
+    }
+
+    public Collection<UUID> getMembers(UUID factionId) {
+        final Collection<UUID> members = ConcurrentHashMap.newKeySet();
+        provider.executeSelectQuery(SELECT_MEMBERS_BY_FACTION_QUERY, new ResultSetProcessor() {
+            @Override
+            public void run(ResultSet resultSet) throws SQLException {
+                if (resultSet != null) {
+                    while (resultSet.next()) {
+                        UUID memberId = UUID.fromString(resultSet.getString("member_id"));
+                        members.add(memberId);
+                    }
+                }
+            }
+        }, factionId.toString());
+        return members;
+    }
+}
