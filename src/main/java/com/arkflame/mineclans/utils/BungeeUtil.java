@@ -1,27 +1,26 @@
 package com.arkflame.mineclans.utils;
 
-import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.messaging.PluginMessageListener;
-import org.bukkit.scheduler.BukkitTask;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.scheduler.ScheduledTaskHandle;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
-import java.util.ArrayDeque;
 import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
 
 public class BungeeUtil implements PluginMessageListener {
 
     private final JavaPlugin plugin;
-    private final Queue<Consumer<String>> serverNameCallbacks = new ArrayDeque<>();
-    private BukkitTask cleanupTask;
+    private final Queue<Consumer<String>> serverNameCallbacks = new ConcurrentLinkedQueue<>();
+    private ScheduledTaskHandle cleanupTask;
 
     public BungeeUtil(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -97,11 +96,14 @@ public class BungeeUtil implements PluginMessageListener {
      * Starts the cleanup task to clear stale callbacks every 20 seconds.
      */
     private void startCleanupTask() {
-        cleanupTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+        if (MineClans.scheduler() == null) {
+            return;
+        }
+        cleanupTask = MineClans.scheduler().runTaskTimer(() -> {
             if (!serverNameCallbacks.isEmpty()) {
                 serverNameCallbacks.poll(); // Remove stale callback if any
             }
-        }, 0L, 20 * 20L); // 20 seconds in ticks
+        }, 20L, 20 * 20L); // 20 seconds in ticks
     }
 
     /**
@@ -110,6 +112,7 @@ public class BungeeUtil implements PluginMessageListener {
     public void shutdown() {
         if (cleanupTask != null) {
             cleanupTask.cancel();
+            cleanupTask = null;
         }
     }
 }

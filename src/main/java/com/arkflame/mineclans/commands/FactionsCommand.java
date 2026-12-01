@@ -27,8 +27,8 @@ public class FactionsCommand extends ModernCommand {
             return;
         }
 
-        MineClans.runAsync(() -> {
-            Player player = (Player) sender;
+        Player player = (Player) sender;
+        MineClans.runForEntity(player, () -> {
             String subcommand = args.getText(0);
             switch (subcommand.toLowerCase()) {
                 case "power":

@@ -2,7 +2,6 @@ package com.arkflame.mineclans.modernlib.utils;
 
 import java.util.List;
 
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 
@@ -10,16 +9,20 @@ import com.arkflame.mineclans.MineClans;
 
 public class Players {
     public static void setFlying(Player player, boolean flying) {
-        if (!Bukkit.isPrimaryThread()) {
-            Bukkit.getScheduler().runTask(MineClans.getInstance(), () -> setFlying(player, flying));
+        if (player == null) {
             return;
         }
-        if (player.getAllowFlight() != flying) {
-            player.setAllowFlight(flying);
-        }
-        if (player.isFlying() != flying) {
-            player.setFlying(flying);
-        }
+        MineClans.runForEntity(player, () -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            if (player.getAllowFlight() != flying) {
+                player.setAllowFlight(flying);
+            }
+            if (player.isFlying() != flying) {
+                player.setFlying(flying);
+            }
+        });
     }
 
     public static void clearInventory(Player player) {
@@ -39,10 +42,12 @@ public class Players {
     }
 
     public static void teleport(Player player, Location location) {
-        if (!Bukkit.isPrimaryThread()) {
-            Bukkit.getScheduler().runTask(MineClans.getInstance(), () -> teleport(player, location));
+        if (player == null || location == null) {
             return;
         }
-        player.teleport(location);
+        if (!player.isOnline()) {
+            return;
+        }
+        MineClans.teleport(player, location);
     }
 }

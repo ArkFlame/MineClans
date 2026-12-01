@@ -173,8 +173,10 @@ public class ChunkProtectionListener implements Listener {
         }
         canPlayerModifyInChunk(event.getPlayer(), block, event, "interact with blocks");
         if (block != null && event.isCancelled()) {
-            MineClans.runAsync(() -> {
-                MineClans.getInstance().getProtocolLibHook().sendBlockChange(event.getPlayer(), block);
+            MineClans.runForEntity(event.getPlayer(), () -> {
+                if (event.getPlayer().isOnline()) {
+                    MineClans.getInstance().getProtocolLibHook().sendBlockChange(event.getPlayer(), block);
+                }
             });
         }
     }

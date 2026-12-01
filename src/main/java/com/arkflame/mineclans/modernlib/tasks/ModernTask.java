@@ -1,12 +1,16 @@
 package com.arkflame.mineclans.modernlib.tasks;
 
 import org.bukkit.plugin.Plugin;
-import org.bukkit.scheduler.BukkitScheduler;
+
+import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.scheduler.ScheduledTaskHandle;
+import com.arkflame.mineclans.scheduler.SchedulerProvider;
 
 public abstract class ModernTask implements Runnable {
     private Plugin plugin;
     private long time;
     private boolean async;
+    private ScheduledTaskHandle handle;
 
     public ModernTask(Plugin plugin, long time, boolean async) {
         this.plugin = plugin;
@@ -15,12 +19,26 @@ public abstract class ModernTask implements Runnable {
     }
 
     public void register() {
-        BukkitScheduler scheduler = plugin.getServer().getScheduler();
-
-        if (async) {
-            scheduler.runTaskTimerAsynchronously(plugin, this, time, time);
-        } else {
-            scheduler.runTaskTimer(plugin, this, time, time);
+        SchedulerProvider scheduler = MineClans.scheduler();
+        if (scheduler == null) {
+            return;
         }
+        cancel();
+        if (async) {
+            handle = scheduler.runTaskTimerAsync(this, time, time);
+        } else {
+            handle = scheduler.runTaskTimer(this, time, time);
+        }
+    }
+
+    public void cancel() {
+        if (handle != null) {
+            handle.cancel();
+            handle = null;
+        }
+    }
+
+    public Plugin getPlugin() {
+        return plugin;
     }
 }

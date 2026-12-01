@@ -42,22 +42,25 @@ public class ChatListener implements Listener {
             if (enteringType != null) {
                 event.setCancelled(true); // Cancel chat input as we are handling it here
 
-                try {
-                    double amount = Double.parseDouble(message);
+                final String messageText = message;
+                MineClans.runForEntity(player, () -> {
+                    try {
+                        double amount = Double.parseDouble(messageText);
 
-                    switch (enteringType) {
-                        case WITHDRAWAL:
-                            FactionsWithdrawCommand.onCommand(player, amount);
-                            break;
-                        case DEPOSIT:
-                            FactionsDepositCommand.onCommand(player, amount);
-                            break;
+                        switch (enteringType) {
+                            case WITHDRAWAL:
+                                FactionsWithdrawCommand.onCommand(player, amount);
+                                break;
+                            case DEPOSIT:
+                                FactionsDepositCommand.onCommand(player, amount);
+                                break;
+                        }
+
+                    } catch (NumberFormatException e) {
+                        String basePath = enteringType == EnteringType.WITHDRAWAL ? "factions.withdraw." : "factions.deposit.";
+                        player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "invalid_amount").replace("%amount%", messageText));
                     }
-
-                } catch (NumberFormatException e) {
-                    String basePath = enteringType == EnteringType.WITHDRAWAL ? "factions.withdraw." : "factions.deposit.";
-                    player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "invalid_amount").replace("%amount%", message));
-                }
+                });
             }
         }
     }

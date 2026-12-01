@@ -9,8 +9,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
-import org.bukkit.Bukkit;
-import org.bukkit.scheduler.BukkitRunnable;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.claims.ClaimedChunks;
@@ -75,7 +73,7 @@ public class FactionLifecycleService {
                     redisProvider.removeFaction(faction.getId());
                 }
 
-                Bukkit.getScheduler().runTask(MineClans.getInstance(), () -> {
+                MineClans.runSync(() -> {
                     factionManager.removeFactionFromCache(faction);
                     leaderboardManager.invalidateAfterFactionRemoval();
                 });
@@ -140,7 +138,7 @@ public class FactionLifecycleService {
                 String serverName = MineClans.getServerId();
                 joinHistoryDAO.recordJoin(UUID.randomUUID(), factionId, playerId, playerName, serverName);
 
-                Bukkit.getScheduler().runTask(MineClans.getInstance(), () -> {
+                MineClans.runSync(() -> {
                     Faction faction = factionManager.getFaction(factionId);
                     if (faction != null) {
                         faction.addMember(playerId);
@@ -180,7 +178,7 @@ public class FactionLifecycleService {
                     return null;
                 });
 
-                Bukkit.getScheduler().runTask(MineClans.getInstance(), () -> {
+                MineClans.runSync(() -> {
                     faction.removeMember(playerId);
                     if (redisProvider != null) {
                         redisProvider.removePlayer(factionId, playerId);
@@ -217,7 +215,7 @@ public class FactionLifecycleService {
                     return null;
                 });
 
-                Bukkit.getScheduler().runTask(MineClans.getInstance(), () -> {
+                MineClans.runSync(() -> {
                     faction.removeMember(targetId);
                     if (redisProvider != null) {
                         redisProvider.removePlayer(factionId, targetId);
@@ -243,7 +241,7 @@ public class FactionLifecycleService {
                     return null;
                 });
 
-                Bukkit.getScheduler().runTask(MineClans.getInstance(), () -> {
+                MineClans.runSync(() -> {
                     faction.setOwner(newOwnerId);
                     if (redisProvider != null) {
                         redisProvider.updateFactionOwner(factionId, newOwnerId);
@@ -280,7 +278,7 @@ public class FactionLifecycleService {
                     redisProvider.removeFaction(factionId);
                 }
 
-                Bukkit.getScheduler().runTask(MineClans.getInstance(), () -> {
+                MineClans.runSync(() -> {
                     factionManager.removeFactionFromCache(faction);
                     leaderboardManager.invalidateAfterFactionRemoval();
                 });

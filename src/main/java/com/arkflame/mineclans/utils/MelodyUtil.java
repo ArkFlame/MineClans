@@ -5,7 +5,8 @@ import org.bukkit.Instrument;
 import org.bukkit.Note;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.scheduler.BukkitRunnable;
+
+import com.arkflame.mineclans.MineClans;
 
 import java.lang.reflect.Method;
 
@@ -168,16 +169,18 @@ public class MelodyUtil {
 
     private static void playMelody(Plugin plugin, Player player, Note[] melody, int tickInterval,
             Instrument instrument) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
         for (int i = 0; i < melody.length; i++) {
             final Note note = melody[i];
-            int delay = i * tickInterval;
+            long delay = (long) i * tickInterval;
 
-            new BukkitRunnable() {
-                @Override
-                public void run() {
+            MineClans.runForEntityLater(player, () -> {
+                if (player.isOnline()) {
                     player.playNote(player.getLocation(), instrument, note);
                 }
-            }.runTaskLater(plugin, delay);
+            }, delay);
         }
     }
 

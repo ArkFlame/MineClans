@@ -189,7 +189,7 @@ public class MySQLProvider {
     }
 
     public int executeUpdateQuery(String query, Object... params) {
-        if (Bukkit.isPrimaryThread()) {
+        if (MineClans.isPrimaryThread()) {
             MineClans.getInstance().getLogger()
                     .severe("WARNING: This method should not be called from the main thread.");
             new Exception().printStackTrace();
@@ -207,7 +207,7 @@ public class MySQLProvider {
     }
 
     public void executeSelectQuery(String query, ResultSetProcessor task, Object... params) {
-        if (Bukkit.isPrimaryThread()) {
+        if (MineClans.isPrimaryThread()) {
             MineClans.getInstance().getLogger()
                     .severe("WARNING: This method should not be called from the main thread.");
             new Exception().printStackTrace();

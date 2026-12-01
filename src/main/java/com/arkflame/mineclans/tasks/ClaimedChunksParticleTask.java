@@ -1,9 +1,12 @@
 package com.arkflame.mineclans.tasks;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
-import org.bukkit.scheduler.BukkitRunnable;
+
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.MineClansAPI;
 import com.arkflame.mineclans.models.ChunkCoordinate;
@@ -11,7 +14,7 @@ import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.utils.particle.ParticleUtil;
 
-public class ClaimedChunksParticleTask extends BukkitRunnable {
+public class ClaimedChunksParticleTask {
     private static String[] SAME_FACTION_PARTICLE = { "VILLAGER_HAPPY", "HAPPY_VILLAGER" };
     private static String[] ENEMY_FACTION_PARTICLE = { "FLAME" };
     private final MineClansAPI api;
@@ -20,45 +23,51 @@ public class ClaimedChunksParticleTask extends BukkitRunnable {
         this.api = MineClans.getInstance().getAPI();
     }
 
-    @Override
-    public void run() {
-        for (Player player : Bukkit.getOnlinePlayers()) {
+    public void tick() {
+        List<Player> players = new ArrayList<>(Bukkit.getOnlinePlayers());
+        for (Player player : players) {
             if (player == null || !player.isOnline()) {
-                this.cancel();
-                return;
-            }
-            FactionPlayer factionPlayer = api.getFactionPlayer(player);
-            if (factionPlayer == null) {
                 continue;
             }
-            if (!factionPlayer.isMapViewer()) {
-                continue;
-            }
-            Location playerLoc = player.getLocation();
-            int centerX = playerLoc.getBlockX() >> 4;
-            int centerZ = playerLoc.getBlockZ() >> 4;
-            double y = playerLoc.getY() + 1; // Player's Y position +1
-            String worldName = playerLoc.getWorld().getName();
-            Faction faction = factionPlayer.getFaction();
+            MineClans.runForEntity(player, () -> drawForPlayer(player));
+        }
+    }
 
-            // Check all 9 chunks in 3x3 grid around player
-            for (int xOffset = -1; xOffset <= 1; xOffset++) {
-                for (int zOffset = -1; zOffset <= 1; zOffset++) {
-                    int chunkX = centerX + xOffset;
-                    int chunkZ = centerZ + zOffset;
+    private void drawForPlayer(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        FactionPlayer factionPlayer = api.getFactionPlayer(player);
+        if (factionPlayer == null) {
+            return;
+        }
+        if (!factionPlayer.isMapViewer()) {
+            return;
+        }
+        Location playerLoc = player.getLocation();
+        int centerX = playerLoc.getBlockX() >> 4;
+        int centerZ = playerLoc.getBlockZ() >> 4;
+        double y = playerLoc.getY() + 1; // Player's Y position +1
+        String worldName = playerLoc.getWorld().getName();
+        Faction faction = factionPlayer.getFaction();
 
-                    // Check if chunk is claimed
-                    if (api.getClaimedChunks().isChunkClaimed(chunkX, chunkZ, worldName)) {
-                        ChunkCoordinate claim = api.getClaimedChunks().getChunkAt(chunkX, chunkZ, worldName);
-                        if (claim != null) {
-                            boolean isSameFaction = faction != null && faction.getId().equals(claim.getFactionId());
-                            String[] factionParticle = isSameFaction ? SAME_FACTION_PARTICLE
-                                    : ENEMY_FACTION_PARTICLE;
+        // Check all 9 chunks in 3x3 grid around player
+        for (int xOffset = -1; xOffset <= 1; xOffset++) {
+            for (int zOffset = -1; zOffset <= 1; zOffset++) {
+                int chunkX = centerX + xOffset;
+                int chunkZ = centerZ + zOffset;
 
-                            // Show particles around chunk borders
-                            for (int i = -1; i <= 1; i++) {
-                                showChunkBorders(player, chunkX, chunkZ, y + i, factionParticle);
-                            }
+                // Check if chunk is claimed
+                if (api.getClaimedChunks().isChunkClaimed(chunkX, chunkZ, worldName)) {
+                    ChunkCoordinate claim = api.getClaimedChunks().getChunkAt(chunkX, chunkZ, worldName);
+                    if (claim != null) {
+                        boolean isSameFaction = faction != null && faction.getId().equals(claim.getFactionId());
+                        String[] factionParticle = isSameFaction ? SAME_FACTION_PARTICLE
+                                : ENEMY_FACTION_PARTICLE;
+
+                        // Show particles around chunk borders
+                        for (int i = -1; i <= 1; i++) {
+                            showChunkBorders(player, chunkX, chunkZ, y + i, factionParticle);
                         }
                     }
                 }
@@ -108,7 +117,10 @@ public class ClaimedChunksParticleTask extends BukkitRunnable {
     }
 
     public static void start(long interval) {
-        new ClaimedChunksParticleTask()
-                .runTaskTimerAsynchronously(MineClans.getInstance(), 0L, interval);
+        if (MineClans.scheduler() == null) {
+            return;
+        }
+        ClaimedChunksParticleTask task = new ClaimedChunksParticleTask();
+        MineClans.scheduler().runTaskTimer(task::tick, 0L, interval);
     }
 }

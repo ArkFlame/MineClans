@@ -11,7 +11,7 @@ public class FactionsBuffCommand {
     public static void onCommand(Player player, ModernArguments args) {
         Faction faction = MineClans.getInstance().getAPI().getFaction(player);
         if (faction != null) {
-            MineClans.runSync(() -> {
+            MineClans.runForEntity(player, () -> {
                 MineClans.getInstance().getBuffManager().openBuffMenu(player, faction);
             });
         } else {

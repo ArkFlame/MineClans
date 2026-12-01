@@ -4,7 +4,6 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
@@ -77,7 +76,7 @@ public class Faction implements InventoryHolder {
 
     // Kills
     private int kills = 0;
-    private Collection<UUID> killedPlayers = new HashSet<>();
+    private Collection<UUID> killedPlayers = ConcurrentHashMap.newKeySet();
 
     // Events Won
     private int eventsWon = 0;
@@ -529,9 +528,10 @@ public class Faction implements InventoryHolder {
     public void sendMessage(String msg) {
         for (UUID uuid : getOnlineMembers()) {
             Player player1 = Bukkit.getPlayer(uuid);
-            if (player1 != null) {
-                player1.sendMessage(msg);
+            if (player1 == null || !player1.isOnline()) {
+                continue;
             }
+            MineClans.runForEntity(player1, () -> player1.sendMessage(msg));
         }
     }
 
@@ -556,11 +556,14 @@ public class Faction implements InventoryHolder {
             Melody melody) {
         for (UUID uuid : getOnlineMembers()) {
             Player otherPlayer = Bukkit.getPlayer(uuid);
-            if (otherPlayer != null) {
+            if (otherPlayer == null || !otherPlayer.isOnline()) {
+                continue;
+            }
+            MineClans.runForEntity(otherPlayer, () -> {
                 otherPlayer.sendMessage(message);
                 Titles.sendTitle(otherPlayer, title, subtitle, fadeIn, stay, fadeOut);
                 MelodyUtil.playMelody(MineClans.getInstance(), otherPlayer, melody);
-            }
+            });
         }
     }
 
@@ -627,7 +630,8 @@ public class Faction implements InventoryHolder {
         for (UUID uuid : getOnlineMembers()) {
             Player otherPlayer = Bukkit.getPlayer(uuid);
             if (otherPlayer != null && otherPlayer.isOnline()) {
-                MineClans.getInstance().getProtocolLibHook().showFakeBeacon(otherPlayer, location);
+                MineClans.runForEntity(otherPlayer,
+                        () -> MineClans.getInstance().getProtocolLibHook().showFakeBeacon(otherPlayer, location));
             }
         }
     }

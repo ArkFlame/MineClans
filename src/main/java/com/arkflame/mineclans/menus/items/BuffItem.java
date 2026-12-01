@@ -21,7 +21,7 @@ public class BuffItem extends MenuItem {
 
     @Override
     public void onClick(Player player, int slot) {
-        MineClans.runAsync(() -> {
+        MineClans.runForEntity(player, () -> {
             if (buff == null) {
                 return;
             }
@@ -49,11 +49,13 @@ public class BuffItem extends MenuItem {
             buff.giveEffects(faction);
             buff.notify(player.getName(), faction);
             if (MineClans.getInstance().getRedisProvider() != null) {
-                MineClans.getInstance().getRedisProvider().activateBuff(faction.getId(), player.getName(), buff.getName());
+                final Faction buffFaction = faction;
+                final String buffName = buff.getName();
+                final String playerName = player.getName();
+                MineClans.runAsync(() -> MineClans.getInstance().getRedisProvider().activateBuff(
+                        buffFaction.getId(), playerName, buffName));
             }
-            MineClans.runSync(() -> {
-                player.closeInventory();
-            });
+            player.closeInventory();
         });
     }
 }

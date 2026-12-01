@@ -10,7 +10,7 @@ public class FactionsChestCommand {
         MineClans mineClans = MineClans.getInstance();
         String basePath = "factions.chest.";
 
-        MineClans.runSync(() -> {
+        MineClans.runForEntity(player, () -> {
             OpenChestResult result = mineClans.getAPI().openChest(player);
 
             switch (result.getResultType()) {

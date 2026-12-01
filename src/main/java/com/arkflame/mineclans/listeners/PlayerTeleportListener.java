@@ -12,9 +12,12 @@ import com.arkflame.mineclans.models.Faction;
 public class PlayerTeleportListener implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onPlayerTeleport(PlayerTeleportEvent event) {
-        MineClans.runAsync(() -> {
-            Player player = event.getPlayer();
-            if (player != null && player.isOnline()) {
+        Player player = event.getPlayer();
+        if (player == null) {
+            return;
+        }
+        MineClans.runForEntityLater(player, () -> {
+            if (player.isOnline()) {
                 Faction faction = MineClans.getInstance().getAPI().getFaction(player);
                 if (faction != null) {
                     Location rallyPoint = faction.getRallyPoint();

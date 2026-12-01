@@ -135,8 +135,10 @@ class DepositWithdrawMenu extends Menu {
         player.closeInventory();
         player.sendMessage(MineClans.getInstance().getMessages().getText("factions.bank.type_amount"));
 
-        Bukkit.getScheduler().runTaskLater(MineClans.getInstance(), () -> {
-            player.sendMessage(MineClans.getInstance().getMessages().getText("factions.bank.expired"));
+        MineClans.runForEntityLater(player, () -> {
+            if (player.isOnline()) {
+                player.sendMessage(MineClans.getInstance().getMessages().getText("factions.bank.expired"));
+            }
         }, 20 * 30); // 30 seconds timeout
 
         factionPlayer.setEnteringAmount(enteringType); // Set deposit or withdraw based on user choice

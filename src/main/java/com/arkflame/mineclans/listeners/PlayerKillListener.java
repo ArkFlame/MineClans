@@ -24,26 +24,29 @@ public class PlayerKillListener implements Listener {
         if (killed.getKiller() != null) {
             Player killer = killed.getKiller();
             ConfigWrapper messages = MineClans.getInstance().getMessages();
+            final boolean keepInventory = "true".equals(killed.getWorld().getGameRuleValue("keepInventory"));
 
             MineClans.runAsync(() -> {
                 AddKillResultType result = MineClans.getInstance().getAPI().addKill(killer, killed).getType();
-                if (result == AddKillResultType.SUCCESS) {
-                    Titles.sendTitle(killer,
-                            messages.getText("factions.kill.title").replace("%killed%", killed.getName()),
-                            messages.getText("factions.kill.subtitle").replace("%killed%", killed.getName()),
-                            10, 20, 10);
-                    MelodyUtil.playMelody(MineClans.getInstance(), killer, Melody.KILL_REWARD_MELODY);
-                } else {
-                    Titles.sendTitle(killer,
-                            messages.getText("factions.kill.no_reward_title").replace("%killed%", killed.getName()),
-                            messages.getText("factions.kill.no_reward_subtitle").replace("%killed%", killed.getName()),
-                            10, 20, 10);
-                    MelodyUtil.playMelody(MineClans.getInstance(), killer, Melody.ERROR);
+                if (killer != null && killer.isOnline()) {
+                    MineClans.runForEntity(killer, () -> {
+                        if (result == AddKillResultType.SUCCESS) {
+                            Titles.sendTitle(killer,
+                                    messages.getText("factions.kill.title").replace("%killed%", killed.getName()),
+                                    messages.getText("factions.kill.subtitle").replace("%killed%", killed.getName()),
+                                    10, 20, 10);
+                            MelodyUtil.playMelody(MineClans.getInstance(), killer, Melody.KILL_REWARD_MELODY);
+                        } else {
+                            Titles.sendTitle(killer,
+                                    messages.getText("factions.kill.no_reward_title").replace("%killed%", killed.getName()),
+                                    messages.getText("factions.kill.no_reward_subtitle").replace("%killed%", killed.getName()),
+                                    10, 20, 10);
+                            MelodyUtil.playMelody(MineClans.getInstance(), killer, Melody.ERROR);
+                        }
+                    });
                 }
-                if (killed != null) {
-                    if (!"true".equals(killed.getWorld().getGameRuleValue("keepInventory"))) {
-                        MineClans.getInstance().getAPI().updatePower(killed, -4, true);
-                    }
+                if (killed != null && !keepInventory) {
+                    MineClans.getInstance().getAPI().updatePower(killed, -4, true);
                 }
             });
         }

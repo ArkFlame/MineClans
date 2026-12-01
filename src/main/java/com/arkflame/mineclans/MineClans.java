@@ -3,10 +3,13 @@ package com.arkflame.mineclans;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.logging.Logger;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.Server;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
 import org.bukkit.inventory.Inventory;
@@ -51,6 +54,8 @@ import com.arkflame.mineclans.modernlib.menus.listeners.MenuListener;
 import com.arkflame.mineclans.providers.DatabaseExecutor;
 import com.arkflame.mineclans.providers.MySQLProvider;
 import com.arkflame.mineclans.providers.redis.RedisProvider;
+import com.arkflame.mineclans.scheduler.SchedulerProvider;
+import com.arkflame.mineclans.scheduler.SchedulerProviderFactory;
 import com.arkflame.mineclans.tasks.BuffExpireTask;
 import com.arkflame.mineclans.tasks.ClaimedChunksParticleTask;
 import com.arkflame.mineclans.tasks.FactionBenefitsTask;
@@ -137,16 +142,110 @@ public class MineClans extends JavaPlugin {
         return MineClans.serverId;
     }
 
+    public static SchedulerProvider scheduler() {
+        MineClans plugin = instance;
+        return plugin == null ? null : plugin.schedulerProvider;
+    }
+
+    public SchedulerProvider getSchedulerProvider() {
+        return schedulerProvider;
+    }
+
     public static void runAsync(Runnable runnable) {
-        Bukkit.getScheduler().runTaskAsynchronously(MineClans.getInstance(), runnable);
+        SchedulerProvider provider = scheduler();
+        if (provider != null) {
+            provider.runTaskAsync(runnable);
+        }
     }
 
     public static void runAsync(Runnable runnable, long delay) {
-        Bukkit.getScheduler().runTaskLaterAsynchronously(MineClans.getInstance(), runnable, delay);
+        SchedulerProvider provider = scheduler();
+        if (provider != null) {
+            provider.runTaskLaterAsync(runnable, delay);
+        }
     }
 
     public static void runSync(Runnable runnable) {
-        Bukkit.getScheduler().runTask(MineClans.getInstance(), runnable);
+        SchedulerProvider provider = scheduler();
+        if (provider != null) {
+            provider.runTask(runnable);
+        }
+    }
+
+    /**
+     * Runs a task inline when the current thread already owns the entity's
+     * region, otherwise dispatches it to the owning region.
+     */
+    public static void runForEntity(Entity entity, Runnable task) {
+        if (task == null) {
+            return;
+        }
+        if (entity == null) {
+            runSync(task);
+            return;
+        }
+        SchedulerProvider provider = scheduler();
+        if (provider == null) {
+            return;
+        }
+        if (provider.isFolia() ? provider.isOwnedByCurrentRegion(entity) : provider.isPrimaryThread()) {
+            task.run();
+        } else {
+            provider.runTaskForEntity(entity, task);
+        }
+    }
+
+    public static void runForEntityLater(Entity entity, Runnable task, long delay) {
+        if (task == null) {
+            return;
+        }
+        if (entity == null) {
+            runSync(task);
+            return;
+        }
+        SchedulerProvider provider = scheduler();
+        if (provider != null) {
+            provider.runTaskForEntity(entity, task, null, delay);
+        }
+    }
+
+    public static void runForLocation(Location location, Runnable task) {
+        if (task == null) {
+            return;
+        }
+        if (location == null) {
+            runSync(task);
+            return;
+        }
+        SchedulerProvider provider = scheduler();
+        if (provider != null) {
+            provider.runTaskForLocation(location, task);
+        }
+    }
+
+    public static CompletableFuture<Boolean> teleport(Entity entity, Location location) {
+        SchedulerProvider provider = scheduler();
+        if (provider == null || entity == null || location == null) {
+            return CompletableFuture.completedFuture(false);
+        }
+        return provider.teleportAsync(entity, location);
+    }
+
+    public static boolean isFolia() {
+        SchedulerProvider provider = scheduler();
+        return provider != null && provider.isFolia();
+    }
+
+    public static boolean isPrimaryThread() {
+        MineClans plugin = instance;
+        if (plugin == null) {
+            return true;
+        }
+        SchedulerProvider provider = plugin.schedulerProvider;
+        if (provider != null) {
+            return provider.isPrimaryThread();
+        }
+        return plugin.getServer().isPrimaryThread();
     }
 
     private ConfigWrapper config;
@@ -191,6 +290,8 @@ public class MineClans extends JavaPlugin {
     private FactionLifecycleService factionLifecycleService;
 
     private ProtocolLibHook protocolLibHook;
+
+    private SchedulerProvider schedulerProvider;
 
     public ConfigWrapper getCfg() {
         return config;
@@ -293,6 +394,7 @@ public class MineClans extends JavaPlugin {
     public void onEnable() {
         Logger logger = getLogger();
         Server server = getServer();
+        this.schedulerProvider = new SchedulerProviderFactory(this, server).create();
         setInstance(this);
 
         config = new ConfigWrapper(this, "config.yml").saveDefault().load();
@@ -339,7 +441,7 @@ public class MineClans extends JavaPlugin {
         scoreManager = new ScoreManager(mySQLProvider.getScoreDAO(), leaderboardManager);
         buffManager = new BuffManager(config);
         bungeeUtil = new BungeeUtil(this);
-        teleportScheduler = new TeleportScheduler(this);
+        teleportScheduler = new TeleportScheduler();
         claimedChunks = new ClaimedChunks(mySQLProvider.getClaimedChunksDAO());
         factionLifecycleService = new FactionLifecycleService(databaseExecutor, mySQLProvider, factionManager,
                 factionPlayerManager, redisProvider, claimedChunks, leaderboardManager);
@@ -428,7 +530,10 @@ public class MineClans extends JavaPlugin {
             }
         }
 
-        getServer().getScheduler().cancelTasks(this);
+        SchedulerProvider provider = schedulerProvider;
+        if (provider != null) {
+            provider.cancelTasks();
+        }
     }
 
     public FactionBenefitsManager getFactionBenefitsManager() {

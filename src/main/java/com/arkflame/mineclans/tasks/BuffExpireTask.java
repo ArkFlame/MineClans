@@ -38,12 +38,14 @@ public class BuffExpireTask extends ModernTask {
                                     .replace("%buff%", activeBuff.getDisplayName()));
                     for (UUID uuid : faction.getOnlineMembers()) {
                         Player player = Bukkit.getPlayer(uuid);
-                        if (player != null) {
-                            Titles.sendTitle(player,
-                                    title,
-                                    subtitle, 0,
-                                    0, 0);
-                            player.sendMessage(msg);
+                        if (player != null && player.isOnline()) {
+                            MineClans.runForEntity(player, () -> {
+                                Titles.sendTitle(player,
+                                        title,
+                                        subtitle, 0,
+                                        0, 0);
+                                player.sendMessage(msg);
+                            });
                         }
                     }
                 }

@@ -44,7 +44,8 @@ public class InventoryClickListener implements Listener {
                             updateChestContent.set(MineClans.getInstance().getAPI().startChestUpdate(faction));
                         } finally {
                             if (updateChestContent.get()) {
-                                MineClans.runSync(() -> {
+                                Player clicker = (Player) humanEntity;
+                                MineClans.runForEntity(clicker, () -> {
                                     AtomicBoolean doUpdate = new AtomicBoolean(false);
                                     try {
                                         // Update inventory based on player input

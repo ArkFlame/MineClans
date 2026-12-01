@@ -7,6 +7,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
+import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
 
 public class ActiveBuff {
@@ -105,6 +106,13 @@ public class ActiveBuff {
      * @param player the Player to give the effect to
      */
     public void giveEffectToPlayer(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        MineClans.runForEntity(player, () -> applyEffect(player));
+    }
+
+    private void applyEffect(Player player) {
             int newDuration = (int) getRemainingTicks();
             int newAmplifier = getAmplifier(); // This can be adjusted based on your buff logic
 
@@ -134,7 +142,9 @@ public class ActiveBuff {
     public void giveEffectToFaction() {
         for (UUID uuid : faction.getOnlineMembers()) {
             Player player = Bukkit.getPlayer(uuid);
-            giveEffectToPlayer(player);
+            if (player != null && player.isOnline()) {
+                giveEffectToPlayer(player);
+            }
         }
     }
 
@@ -144,6 +154,13 @@ public class ActiveBuff {
      * @param player the Player to remove the effect from
      */
     public void removeEffectFromPlayer(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        MineClans.runForEntity(player, () -> applyRemoval(player));
+    }
+
+    private void applyRemoval(Player player) {
             PotionEffect currentEffect = player.getActivePotionEffects().stream()
                     .filter(effect -> effect.getType().equals(potionEffect))
                     .findFirst()

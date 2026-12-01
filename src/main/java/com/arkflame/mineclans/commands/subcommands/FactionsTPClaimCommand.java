@@ -64,7 +64,12 @@ public class FactionsTPClaimCommand {
             }
         }
 
-        MineClans.runSync(() -> {
+        org.bukkit.World targetWorld = org.bukkit.Bukkit.getWorld(worldName);
+        if (targetWorld == null || MineClans.scheduler() == null) {
+            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "invalid_world")));
+            return;
+        }
+        MineClans.scheduler().runTaskForRegion(targetWorld, targetChunkX, targetChunkZ, () -> {
             org.bukkit.World world = mineClans.getServer().getWorld(worldName);
             if (world == null) {
                 return;
@@ -77,14 +82,22 @@ public class FactionsTPClaimCommand {
                     safeY,
                     targetChunkZ * 16 + 8);
 
-            int warmup = mineClans.getCfg().getInt("claims.warmup", 10);
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "teleporting")
-                    .replace("{time}", String.valueOf(warmup))
-                    .replace("{claim}", String.valueOf(claimIndex))
-                    .replace("{x}", String.valueOf(targetChunkX))
-                    .replace("{z}", String.valueOf(targetChunkZ))));
+            // The chunk data above must be read in the target region, but the player
+            // and the teleport warmup belong to the player's region.
+            MineClans.runForEntity(player, () -> {
+                if (!player.isOnline()) {
+                    return;
+                }
+                int warmup = mineClans.getCfg().getInt("claims.warmup", 10);
+                player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "teleporting")
+                        .replace("{time}", String.valueOf(warmup))
+                        .replace("{claim}", String.valueOf(claimIndex))
+                        .replace("{x}", String.valueOf(targetChunkX))
+                        .replace("{z}", String.valueOf(targetChunkZ))));
 
-            mineClans.getTeleportScheduler().schedule(player, new LocationData(targetLocation, null), warmup);
+                mineClans.getTeleportScheduler().schedule(player, new LocationData(targetLocation, null),
+                        warmup);
+            });
         });
     }
 

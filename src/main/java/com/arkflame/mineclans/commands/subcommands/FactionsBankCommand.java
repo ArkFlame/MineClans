@@ -18,7 +18,7 @@ public class FactionsBankCommand {
 
         // Check if the player is in a faction
         if (factionPlayer != null && factionPlayer.getFaction() != null) {
-            MineClans.runSync(() -> {
+            MineClans.runForEntity(player, () -> {
                 // Open the faction bank menu for the player
                 new PersonalBankMenu(player).openInventory(player);
             });

@@ -15,6 +15,7 @@ import com.arkflame.mineclans.managers.FactionManager;
 import com.arkflame.mineclans.managers.FactionPlayerManager;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
+import com.arkflame.mineclans.modernlib.utils.Players;
 import com.arkflame.mineclans.utils.LocationData;
 import com.arkflame.mineclans.utils.LocationUtil;
 
@@ -201,7 +202,11 @@ public class FactionMessageSub extends JedisPubSub {
                     HomeResult homeResult = MineClans.getInstance().getAPI().getHome(bukkitPlayer);
                     LocationData homeLocation = homeResult.getHomeLocation();
                     if (homeLocation != null) {
-                        homeLocation.teleport(bukkitPlayer);
+                        MineClans.runForEntity(bukkitPlayer, () -> {
+                            if (bukkitPlayer.isOnline()) {
+                                Players.teleport(bukkitPlayer, homeLocation.getLocation());
+                            }
+                        });
                     }
                 } else {
                     player.requestHome();

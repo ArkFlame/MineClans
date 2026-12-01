@@ -1,13 +1,13 @@
 package com.arkflame.mineclans.events;
 
-import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
-import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.Bukkit;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.modernlib.utils.Sounds;
+import com.arkflame.mineclans.scheduler.ScheduledTaskHandle;
 import com.arkflame.mineclans.utils.Titles;
 
 public class ClanEventScheduler {
@@ -33,7 +33,7 @@ public class ClanEventScheduler {
     private final int timeLimit;
 
     // Task reference for canceling if needed
-    private BukkitTask eventTask;
+    private ScheduledTaskHandle eventTask;
 
     public ClanEventScheduler(int interval, int timeLimit) {
         this.interval = interval;
@@ -55,7 +55,10 @@ public class ClanEventScheduler {
             return;
         }
         cancel();
-        eventTask = Bukkit.getScheduler().runTaskTimerAsynchronously(MineClans.getInstance(), () -> {
+        if (MineClans.scheduler() == null) {
+            return;
+        }
+        eventTask = MineClans.scheduler().runTaskTimerAsync(() -> {
             currentTime = System.currentTimeMillis();
 
             if (event != null) {
@@ -105,11 +108,14 @@ public class ClanEventScheduler {
                 secondsLeft == 10 || secondsLeft <= 5) {
 
             String title = color + String.valueOf(secondsLeft);
-            Bukkit.getScheduler().runTask(MineClans.getInstance(), () -> {
-                Titles.sendTitle(title, ChatColor.YELLOW + nextEvent.getName(), 0, 20, 0);
-            });
             for (Player player : Bukkit.getOnlinePlayers()) {
-                Sounds.play(player, 1.0f, 1.0f, "CLICK");
+                if (player == null || !player.isOnline()) {
+                    continue;
+                }
+                MineClans.runForEntity(player, () -> {
+                    Titles.sendTitle(player, title, ChatColor.YELLOW + nextEvent.getName(), 0, 20, 0);
+                    Sounds.play(player, 1.0f, 1.0f, "CLICK");
+                });
             }
         }
     }
@@ -140,8 +146,9 @@ public class ClanEventScheduler {
     }
 
     public void cancel() {
-        if (eventTask != null && !eventTask.isCancelled()) {
+        if (eventTask != null) {
             eventTask.cancel();
+            eventTask = null;
         }
     }
 

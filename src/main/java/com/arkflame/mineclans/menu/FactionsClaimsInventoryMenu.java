@@ -49,7 +49,7 @@ public class FactionsClaimsInventoryMenu {
         if (menu == null) {
             return;
         }
-        MineClans.runSync(() -> {
+        MineClans.runForEntity(player, () -> {
             player.closeInventory();
             MineClans.getInstance().getClaimsMenuListener().registerMenu(player, this);
             player.openInventory(menu);
@@ -251,18 +251,25 @@ public class FactionsClaimsInventoryMenu {
         player.closeInventory();
 
         // Calculate teleport location (center of the chunk)
-        MineClans.runSync(() -> {
-            Chunk chunk = mineClans.getServer().getWorld(worldName).getChunkAt(targetClaim.getX(), targetClaim.getZ());
-            MineClans.runAsync(() -> {
-                Location targetLocation = new Location(
-                        chunk.getWorld(),
-                        chunk.getX() * 16 + 8, // Center X of chunk
-                        chunk.getWorld().getHighestBlockYAt(chunk.getX() * 16 + 8, chunk.getZ() * 16 + 8) + 1, // Safe Y
-                                                                                                               // position
-                        chunk.getZ() * 16 + 8 // Center Z of chunk
-                );
+        org.bukkit.World targetWorld = mineClans.getServer().getWorld(worldName);
+        if (targetWorld == null || MineClans.scheduler() == null) {
+            player.sendMessage(ChatColors.color(messages.getText("factions.tpclaim.invalid_world")));
+            return;
+        }
+        MineClans.scheduler().runTaskForRegion(targetWorld, targetClaim.getX(), targetClaim.getZ(), () -> {
+            Chunk chunk = targetWorld.getChunkAt(targetClaim.getX(), targetClaim.getZ());
+            Location targetLocation = new Location(
+                    chunk.getWorld(),
+                    chunk.getX() * 16 + 8, // Center X of chunk
+                    chunk.getWorld().getHighestBlockYAt(chunk.getX() * 16 + 8, chunk.getZ() * 16 + 8) + 1,
+                    chunk.getZ() * 16 + 8 // Center Z of chunk
+            );
 
-                // Schedule teleport with warmup
+            // Chunk data is region-owned, but the player interaction is not.
+            MineClans.runForEntity(player, () -> {
+                if (!player.isOnline()) {
+                    return;
+                }
                 int warmup = mineClans.getCfg().getInt("claims.warmup", 10);
                 player.sendMessage(ChatColors.color(messages.getText("factions.tpclaim.teleporting")
                         .replace("{time}", String.valueOf(warmup))
@@ -271,7 +278,8 @@ public class FactionsClaimsInventoryMenu {
                         .replace("{z}", String.valueOf(targetClaim.getZ()))));
 
                 // Use the same teleport scheduler as the home command
-                mineClans.getTeleportScheduler().schedule(player, new LocationData(targetLocation, null), warmup);
+                mineClans.getTeleportScheduler().schedule(player, new LocationData(targetLocation, null),
+                        warmup);
             });
         });
     }

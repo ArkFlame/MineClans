@@ -171,17 +171,22 @@ public class ClanEvent {
             Player player = factionPlayer.getPlayer();
 
             if (player != null && player.isOnline()) {
-                for (String command : config.getCommands()) {
-                    String formattedCommand = command.replace("{player}", player.getName());
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), formattedCommand);
-                }
-
-                if (config.getDeposit() > 0) {
-                    // Assuming a method to add deposit exists
-                    if (MineClans.getInstance().isVaultHooked()) {
-                        MineClans.getInstance().getVaultEconomy().depositPlayer(player, config.getDeposit());
+                MineClans.runForEntity(player, () -> {
+                    if (!player.isOnline()) {
+                        return;
                     }
-                }
+                    for (String command : config.getCommands()) {
+                        String formattedCommand = command.replace("{player}", player.getName());
+                        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), formattedCommand);
+                    }
+
+                    if (config.getDeposit() > 0) {
+                        // Assuming a method to add deposit exists
+                        if (MineClans.getInstance().isVaultHooked()) {
+                            MineClans.getInstance().getVaultEconomy().depositPlayer(player, config.getDeposit());
+                        }
+                    }
+                });
             }
         }
     }

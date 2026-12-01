@@ -65,7 +65,7 @@ public class PlayerJoinListener implements Listener {
             factionPlayer.setName(name);
 
             Faction faction = mineClans.getAPI().getFaction(player);
-            MineClans.runSync(() -> applyJoinState(player, mineClans, factionPlayer, faction));
+            MineClans.runForEntity(player, () -> applyJoinState(player, mineClans, factionPlayer, faction));
         }, mineClans.getDatabaseExecutor().getExecutor());
     }
 
@@ -92,8 +92,10 @@ public class PlayerJoinListener implements Listener {
         }
 
         // Update Buffs
-        for (ActiveBuff activeBuff : faction.getBuffs()) {
-            activeBuff.giveEffectToPlayer(player);
+        if (player.isOnline()) {
+            for (ActiveBuff activeBuff : faction.getBuffs()) {
+                activeBuff.giveEffectToPlayer(player);
+            }
         }
         // Show faction announcement
         ConfigWrapper messages = mineClans.getMessages();
@@ -104,11 +106,11 @@ public class PlayerJoinListener implements Listener {
                     joinAnnouncementMessage.replace("%announcement%", announcement));
         }
         // Teleport to home
-        if (factionPlayer.shouldTeleportHome()) {
+        if (factionPlayer.shouldTeleportHome() && player.isOnline()) {
             HomeResult homeResult = mineClans.getAPI().getHome(player);
             LocationData homeLocation = homeResult.getHomeLocation();
             if (homeLocation != null) {
-                homeLocation.teleport(player);
+                com.arkflame.mineclans.modernlib.utils.Players.teleport(player, homeLocation.getLocation());
             }
         }
     }

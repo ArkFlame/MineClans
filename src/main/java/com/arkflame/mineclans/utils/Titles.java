@@ -3,6 +3,8 @@ package com.arkflame.mineclans.utils;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
+import com.arkflame.mineclans.MineClans;
+
 import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.TextComponent;
 
@@ -160,8 +162,11 @@ public class Titles {
     }
 
     public static void sendTitle(String title, String subtitle, int fadeIn, int stay, int fadeOut) {
-        for (Player player : Bukkit.getOnlinePlayers()) {
-            sendTitle(player, title, subtitle, fadeIn, stay, fadeOut);
+        for (Player player : new java.util.ArrayList<>(Bukkit.getOnlinePlayers())) {
+            if (player == null || !player.isOnline()) {
+                continue;
+            }
+            MineClans.runForEntity(player, () -> sendTitle(player, title, subtitle, fadeIn, stay, fadeOut));
         }
     }
 
@@ -206,8 +211,11 @@ public class Titles {
 
     public static void sendTitle(Collection<Player> players, String title, String subtitle, int fadeIn, int stay,
             int fadeOut) {
-        for (Player player : players) {
-            sendTitle(player, title, subtitle, fadeIn, stay, fadeOut);
+        for (Player player : new java.util.ArrayList<>(players)) {
+            if (player == null || !player.isOnline()) {
+                continue;
+            }
+            MineClans.runForEntity(player, () -> sendTitle(player, title, subtitle, fadeIn, stay, fadeOut));
         }
     }
 }

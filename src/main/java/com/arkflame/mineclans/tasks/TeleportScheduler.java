@@ -2,11 +2,9 @@ package com.arkflame.mineclans.tasks;
 
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitRunnable;
-import org.bukkit.scheduler.BukkitTask;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.scheduler.ScheduledTaskHandle;
 import com.arkflame.mineclans.utils.LocationData;
 
 import java.util.Map;
@@ -15,13 +13,11 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class TeleportScheduler {
 
-    private final JavaPlugin plugin;
     private final Map<UUID, TeleportTask> teleportMap = new ConcurrentHashMap<>();
 
-    private BukkitTask task;
+    private ScheduledTaskHandle task;
 
-    public TeleportScheduler(JavaPlugin plugin) {
-        this.plugin = plugin;
+    public TeleportScheduler() {
         startTask();
     }
 
@@ -36,12 +32,17 @@ public class TeleportScheduler {
     public void schedule(Player player, LocationData locationData, int delayInSeconds) {
         if (player == null || locationData == null)
             return;
-        UUID playerId = player.getUniqueId();
-        long scheduledTime = System.currentTimeMillis() + (delayInSeconds * 1000L);
-        Location startLocation = player.getLocation();
+        MineClans.runForEntity(player, () -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            UUID playerId = player.getUniqueId();
+            long scheduledTime = System.currentTimeMillis() + (delayInSeconds * 1000L);
+            Location startLocation = player.getLocation();
 
-        // Replace old teleport if exists
-        teleportMap.put(playerId, new TeleportTask(player, locationData, scheduledTime, startLocation));
+            // Replace old teleport if exists
+            teleportMap.put(playerId, new TeleportTask(player, locationData, scheduledTime, startLocation));
+        });
     }
 
     /**
@@ -84,21 +85,29 @@ public class TeleportScheduler {
         }
     }
 
+    /**
+     * Stops the repeating task. Kept as an alias for shutdown paths.
+     */
+    public void stop() {
+        stopTask();
+    }
+
     // Start the repeating task to check and process scheduled teleports
     private void startTask() {
         stopTask();
-        task = new BukkitRunnable() {
-            @Override
-            public void run() {
-                long currentTime = System.currentTimeMillis();
-                teleportMap.forEach((uuid, teleportTask) -> {
-                    if (currentTime >= teleportTask.getScheduledTime()) {
-                        teleportTask.teleport();
-                        teleportMap.remove(uuid); // Remove after teleporting
-                    }
-                });
-            }
-        }.runTaskTimerAsynchronously(plugin, 20L, 20L); // Runs every second (20 ticks)
+        if (MineClans.scheduler() == null) {
+            return;
+        }
+        task = MineClans.scheduler().runTaskTimerAsync(() -> {
+            long currentTime = System.currentTimeMillis();
+            teleportMap.forEach((uuid, teleportTask) -> {
+                if (currentTime >= teleportTask.getScheduledTime()) {
+                    teleportMap.remove(uuid); // Remove after teleporting
+                    Player player = teleportTask.getPlayer();
+                    MineClans.runForEntity(player, teleportTask::perform);
+                }
+            });
+        }, 20L, 20L); // Runs every second (20 ticks)
     }
 
     // Inner class to hold teleport data
@@ -115,6 +124,10 @@ public class TeleportScheduler {
             this.startLocation = startLocation;
         }
 
+        public Player getPlayer() {
+            return player;
+        }
+
         public LocationData getLocationData() {
             return locationData;
         }
@@ -127,13 +140,11 @@ public class TeleportScheduler {
             return startLocation;
         }
 
-        public void teleport() {
+        public void perform() {
             if (player != null && player.isOnline()) {
-                MineClans.runSync(() -> {
-                    String basePath = "factions.teleport.";
-                    locationData.teleport(player);
-                    player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "success"));
-                });
+                String basePath = "factions.teleport.";
+                locationData.teleport(player);
+                player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "success"));
             }
         }
     }

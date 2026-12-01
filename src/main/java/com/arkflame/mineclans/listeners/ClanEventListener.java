@@ -1,6 +1,5 @@
 package com.arkflame.mineclans.listeners;
 
-import org.bukkit.Bukkit;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
@@ -25,7 +24,7 @@ public class ClanEventListener implements Listener {
         final MineClans plugin = MineClans.getInstance();
         final ClanEvent currentEvent = plugin.getAPI().getCurrentEvent(); // Capture on main thread
 
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+        MineClans.runAsync(() -> {
             // Database operation
             plugin.getAPI().addDeath(player);
 
@@ -33,8 +32,8 @@ public class ClanEventListener implements Listener {
                 // Load data (Assuming this involves DB lookup)
                 FactionPlayer factionPlayer = plugin.getAPI().getFactionPlayer(player);
 
-                // Switch back to main thread to trigger event logic
-                Bukkit.getScheduler().runTask(plugin, () -> {
+                // Switch back to the owning entity region to trigger event logic
+                MineClans.runForEntity(player, () -> {
                     currentEvent.onFactionKill(factionPlayer);
                 });
             }

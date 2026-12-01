@@ -24,23 +24,22 @@ public class FactionBenefitsListener implements Listener {
     }
 
     public void updateNearby(Player player) {
-        MineClans.runAsync(() -> {
-            // Get nearby players
-            for (UUID playerId : benefitsManager.getNearbyPlayers(player, 1)) {
-                // Schedule for benefit update
-                benefitsTask.scheduleUpdate(playerId);
-            }
-        });
+        if (player == null) {
+            return;
+        }
+        // Get nearby players
+        for (UUID playerId : benefitsManager.getNearbyPlayers(player, 1)) {
+            // Schedule for benefit update
+            benefitsTask.scheduleUpdate(playerId);
+        }
     }
 
     public void updateNearby(String worldName, int chunkX, int chunkZ) {
-        MineClans.runAsync(() -> {
-            // Get nearby players
-            for (UUID playerId : benefitsManager.getNearbyPlayers(worldName, chunkX, chunkZ, 1)) {
-                // Schedule for benefit update
-                benefitsTask.scheduleUpdate(playerId);
-            }
-        });
+        // Get nearby players
+        for (UUID playerId : benefitsManager.getNearbyPlayers(worldName, chunkX, chunkZ, 1)) {
+            // Schedule for benefit update
+            benefitsTask.scheduleUpdate(playerId);
+        }
     }
 
     @EventHandler(ignoreCancelled = true)

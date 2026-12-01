@@ -79,9 +79,7 @@ public class Buff {
             ActiveBuff activeBuff = faction.addBuff(new ActiveBuff(this, effect.getType(), effect.getAmplifier(),
                     effect.getDuration() * 1000, faction));
             MineClans.getInstance().getBuffManager().getActiveBuffs().add(activeBuff);
-            MineClans.runSync(() -> {
-                activeBuff.giveEffectToFaction();
-            });
+            activeBuff.giveEffectToFaction();
         }
     }
 
