@@ -28,14 +28,14 @@ public class FactionsWhoCommand {
         MineClansAPI api = mineClansInstance.getAPI();
         ConfigWrapper messages = mineClansInstance.getMessages();
 
-        Faction faction = getFaction(api, player, args.getText(1));
-        if (faction == null) {
-            player.sendMessage(messages.getText(BASE_PATH + (args.getText(1) != null ? "invalid_faction" : "not_in_faction")));
-            return;
-        }
-
-        String formattedMessage = buildFactionInfoMessage(messages, faction, api);
-        player.sendMessage(formattedMessage.trim());
+        String requested = args.getText(1);
+        MineClans.runDatabaseThenForEntity(player, () -> {
+            Faction faction = getFaction(api, player, requested);
+            if (faction == null) {
+                return messages.getText(BASE_PATH + (requested != null ? "invalid_faction" : "not_in_faction"));
+            }
+            return buildFactionInfoMessage(messages, faction, api).trim();
+        }, player::sendMessage);
     }
 
     private static Faction getFaction(MineClansAPI api, Player player, String text) {

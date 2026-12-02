@@ -65,10 +65,11 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
             Player onlinePlayer = (Player) player;
             if (identifier.startsWith("leaderboard_")) {
                 int position = Integer.parseInt(identifier.replace("leaderboard_", ""));
-                Faction faction = MineClans.getInstance().getLeaderboardManager().getFactionByPosition(position);
+                Faction faction = MineClans.getInstance().getLeaderboardManager().getFactionByPositionCached(position);
                 if (faction != null) {
                     return faction.getName();
                 } else {
+                    MineClans.getInstance().getLeaderboardManager().preloadPosition(position);
                     return NONE;
                 }
             }
@@ -87,14 +88,21 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
                     break;
             }
 
-            FactionPlayer factionPlayer = plugin.getFactionPlayerManager().getOrLoad(onlinePlayer.getUniqueId());
+            FactionPlayer factionPlayer = plugin.getFactionPlayerManager().getIfCached(onlinePlayer.getUniqueId());
+            if (factionPlayer == null) {
+                plugin.getFactionPlayerManager().preloadAsync(onlinePlayer.getUniqueId());
+                return NONE;
+            }
             Faction faction = factionPlayer.getFaction();
 
             if (faction == null) {
                 return NONE;
             }
 
-            Faction focusedFaction = plugin.getFactionManager().getFaction(faction.getFocusedFaction());
+            Faction focusedFaction = plugin.getFactionManager().getFactionIfCached(faction.getFocusedFaction());
+            if (focusedFaction == null && faction.getFocusedFaction() != null) {
+                plugin.getFactionManager().preloadFactionAsync(faction.getFocusedFaction());
+            }
 
             switch (identifier) {
                 case "name":
@@ -112,8 +120,16 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
                     return ChatColor.GREEN + stars + faction.getDisplayName() + ChatColor.RESET + " ";
                 case "online":
                     return String.valueOf(faction.getOnlineMembers().size());
-                case "owner":
-                    return plugin.getFactionPlayerManager().getOrLoad(faction.getOwner()).getName();
+                case "owner": {
+                    FactionPlayer owner = plugin.getFactionPlayerManager().getIfCached(faction.getOwner());
+                    if (owner == null) {
+                        if (faction.getOwner() != null) {
+                            plugin.getFactionPlayerManager().preloadAsync(faction.getOwner());
+                        }
+                        return NONE;
+                    }
+                    return owner.getName();
+                }
                 case "balance":
                     return String.valueOf(faction.getBalance());
                 case "members":
@@ -133,41 +149,39 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
 
     @Override
     public String onPlaceholderRequest(Player viewer, Player target, String identifier) {
+        if (target == null) {
+            return "prefix".equals(identifier) ? RelationType.NEUTRAL.getColor().toString() : "";
+        }
         try {
-            Faction faction = MineClans.getInstance().getAPI().getFaction(target);
-            Faction viewerFaction = MineClans.getInstance().getAPI().getFaction(viewer);
+            FactionPlayer targetPlayer = plugin.getFactionPlayerManager().getIfCached(target.getUniqueId());
+            FactionPlayer viewerPlayer = viewer == null ? null
+                    : plugin.getFactionPlayerManager().getIfCached(viewer.getUniqueId());
+            if (targetPlayer == null) {
+                plugin.getFactionPlayerManager().preloadAsync(target.getUniqueId());
+            }
+            if (viewerPlayer == null && viewer != null) {
+                plugin.getFactionPlayerManager().preloadAsync(viewer.getUniqueId());
+            }
+            Faction faction = targetPlayer == null ? null : targetPlayer.getFaction();
+            Faction viewerFaction = viewerPlayer == null ? null : viewerPlayer.getFaction();
             switch (identifier) {
                 case "prefix": {
-                    if (target == null) {
+                    if (faction == null) {
                         return RelationType.NEUTRAL.getColor().toString();
                     }
-                    String factionDisplayName = MineClans.getInstance().getAPI().getFactionDisplayName(target);
-                    if (factionDisplayName == null || factionDisplayName.isEmpty()) {
-                        return RelationType.NEUTRAL.getColor().toString();
-                    }
-                    String relationColor;
-
-                    if (MineClans.getInstance().getAPI().isFocusedFaction(viewer, target)) {
-                        relationColor = ChatColor.LIGHT_PURPLE.toString();
-                    } else {
-                        relationColor = MineClans.getInstance().getAPI().getRelationColor(viewer, target);
-                    }
-                    String stars = MineClans.getInstance().getAPI().getRankStars(target.getUniqueId());
-                    return relationColor + stars + factionDisplayName + ChatColor.RESET + " ";
+                    String relationColor = relationColor(viewerFaction, faction);
+                    String stars = targetPlayer.getRank().getStars();
+                    return relationColor + stars + faction.getDisplayName() + ChatColor.RESET + " ";
                 }
                 case "color": {
-                    if (target == null) {
+                    if (viewerFaction == null || faction == null) {
                         return "";
                     }
-                    if (MineClans.getInstance().getAPI().isFocusedFaction(viewer, target)) {
+                    if (viewerFaction.isFocusedFaction(faction.getId())) {
                         return ChatColor.LIGHT_PURPLE.toString();
                     }
-                    if (MineClans.getInstance().getFactionManager().getEffectiveRelation(viewerFaction,
-                            faction) == RelationType.NEUTRAL) {
-                        return "";
-                    }
-                    String relationshipColor = MineClans.getInstance().getAPI().getRelationColor(viewer, target);
-                    return relationshipColor;
+                    RelationType relation = plugin.getFactionManager().getEffectiveRelation(viewerFaction, faction);
+                    return relation == RelationType.NEUTRAL ? "" : relation.getColor().toString();
                 }
                 default:
                     return onRequest(target, identifier);
@@ -175,5 +189,14 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
         } catch (Exception e) {
             return "";
         }
+    }
+
+    private String relationColor(Faction viewerFaction, Faction targetFaction) {
+        if (viewerFaction != null && viewerFaction.isFocusedFaction(targetFaction.getId())) {
+            return ChatColor.LIGHT_PURPLE.toString();
+        }
+        RelationType relation = plugin.getFactionManager().getEffectiveRelation(viewerFaction, targetFaction);
+        ChatColor color = relation.getColor();
+        return color == null ? RelationType.NEUTRAL.getColor().toString() : color.toString();
     }
 }

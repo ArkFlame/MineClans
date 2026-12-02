@@ -18,7 +18,7 @@ public class FactionsFocusCommand {
             return;
         }
         String factionName = args.getText(1);
-        FocusResult focusResult = mineClans.getAPI().focus(player, factionName);
+        MineClans.runDatabaseThenForEntity(player, () -> mineClans.getAPI().focus(player, factionName), focusResult -> {
         FocusResultType type = focusResult.getType();
 
         switch (type) {
@@ -41,5 +41,6 @@ public class FactionsFocusCommand {
                 player.sendMessage(messages.getText(basePath + "error"));
                 break;
         }
+        });
     }
 }

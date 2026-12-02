@@ -2,6 +2,7 @@ package com.arkflame.mineclans.managers;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.providers.DatabaseExecutor;
 import com.arkflame.mineclans.providers.daos.sql.ScoreDAO;
 
 import java.util.Map;
@@ -10,11 +11,13 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
 public class LeaderboardManager {
+    private final DatabaseExecutor databaseExecutor;
     private final ScoreDAO scoreDAO;
     private final Map<Integer, AtomicReference<UUID>> cacheManagerByPosition;
     private final Map<UUID, Integer> cacheManagerByFaction;
 
-    public LeaderboardManager(ScoreDAO scoreDAO) {
+    public LeaderboardManager(DatabaseExecutor databaseExecutor, ScoreDAO scoreDAO) {
+        this.databaseExecutor = databaseExecutor;
         this.scoreDAO = scoreDAO;
         this.cacheManagerByPosition = new ConcurrentHashMap<>();
         this.cacheManagerByFaction = new ConcurrentHashMap<>();
@@ -62,9 +65,23 @@ public class LeaderboardManager {
         cacheManagerByFaction.put(factionId, position);
     }
 
+    public Faction getFactionByPositionCached(int position) {
+        AtomicReference<UUID> reference = cacheManagerByPosition.get(position);
+        UUID id = reference == null ? null : reference.get();
+        return id == null ? null : MineClans.getInstance().getFactionManager().getFactionIfCached(id);
+    }
+
+    public void preloadPosition(int position) {
+        if (databaseExecutor != null) {
+            databaseExecutor.run(() -> getFactionByPosition(position));
+        }
+    }
+
     public void removeFaction(UUID factionId) {
-        scoreDAO.removeFaction(factionId);
-        invalidateAfterFactionRemoval();
+        databaseExecutor.runOrInline(() -> {
+            scoreDAO.removeFaction(factionId);
+            invalidateAfterFactionRemoval();
+        });
     }
 
     public void invalidateAfterFactionRemoval() {

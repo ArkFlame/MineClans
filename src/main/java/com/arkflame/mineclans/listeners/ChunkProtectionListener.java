@@ -23,6 +23,7 @@ import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.utils.Materials;
@@ -103,6 +104,18 @@ public class ChunkProtectionListener implements Listener {
      * @param playerId The player's UUID
      * @return The faction ID or null if not in a faction
      */
+    private Faction getCachedFactionAt(Block block) {
+        ChunkCoordinate chunk = plugin.getClaimedChunks().getChunkAt(block);
+        if (chunk == null) {
+            return null;
+        }
+        Faction faction = plugin.getFactionManager().getFactionIfCached(chunk.getFactionId());
+        if (faction == null) {
+            plugin.getFactionManager().preloadFactionAsync(chunk.getFactionId());
+        }
+        return faction;
+    }
+
     private UUID getPlayerFactionId(UUID playerId) {
         FactionPlayer member = plugin.getFactionPlayerManager().getOrLoad(playerId);
         if (member == null)
@@ -134,7 +147,10 @@ public class ChunkProtectionListener implements Listener {
         protectionMessageCooldowns.put(playerId, now);
 
         // Send message
-        Faction faction = plugin.getFactionManager().getFaction(factionId);
+        Faction faction = plugin.getFactionManager().getFactionIfCached(factionId);
+        if (faction == null) {
+            plugin.getFactionManager().preloadFactionAsync(factionId);
+        }
         String factionName = faction != null ? faction.getName() : "Unknown Faction";
         player.sendMessage(ChatColor.RED + "You cannot " + actionType + " in " +
                 ChatColor.YELLOW + factionName + ChatColor.RED + "'s territory.");
@@ -218,9 +234,9 @@ public class ChunkProtectionListener implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onBlockFromTo(BlockFromToEvent event) {
         Block from = event.getBlock();
-        Faction fromFaction = MineClans.getInstance().getAPI().getFaction(from);
+        Faction fromFaction = getCachedFactionAt(from);
         Block to = event.getToBlock();
-        Faction toFaction = MineClans.getInstance().getAPI().getFaction(to);
+        Faction toFaction = getCachedFactionAt(to);
         if (fromFaction == null && toFaction == null) {
             return;
         }

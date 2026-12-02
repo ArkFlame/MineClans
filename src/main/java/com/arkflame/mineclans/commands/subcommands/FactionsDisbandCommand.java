@@ -15,7 +15,7 @@ import com.arkflame.mineclans.utils.MelodyUtil.Melody;
 public class FactionsDisbandCommand {
     public static void onCommand(Player player, ModernArguments args) {
         ConfigWrapper messages = MineClans.getInstance().getMessages();
-        DisbandResult disbandResult = MineClans.getInstance().getAPI().disband(player);
+        MineClans.runDatabaseThenForEntity(player, () -> MineClans.getInstance().getAPI().disband(player), disbandResult -> {
         DisbandResultState state = disbandResult.getState();
         String basePath = "factions.disband.";
         Faction faction = disbandResult.getFaction();
@@ -38,5 +38,6 @@ public class FactionsDisbandCommand {
             default:
                 break;
         }
+        });
     }
 }

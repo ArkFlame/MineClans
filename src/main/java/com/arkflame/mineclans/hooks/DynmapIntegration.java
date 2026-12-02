@@ -76,7 +76,7 @@ public class DynmapIntegration implements Listener {
         if (!isDynmapEnabled()) {
             return;
         }
-        Faction faction = MineClans.getInstance().getAPI().getFaction(factionId);
+        Faction faction = MineClans.getInstance().getFactionManager().getFactionIfCached(factionId);
         if (faction == null) {
             return;
         }

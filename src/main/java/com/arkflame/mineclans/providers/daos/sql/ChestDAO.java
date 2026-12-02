@@ -38,7 +38,10 @@ public class ChestDAO {
     }
 
     public void saveFactionChest(UUID id, Inventory chestInventory) {
-        String data = InventoryUtil.itemStackArrayToBase64(chestInventory.getContents());
+        saveFactionChest(id, InventoryUtil.itemStackArrayToBase64(chestInventory.getContents()));
+    }
+
+    public void saveFactionChest(UUID id, String data) {
         provider.executeUpdateQuery(INSERT_CHEST_QUERY, id, data);
     }
 

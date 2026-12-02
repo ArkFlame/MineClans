@@ -1,5 +1,7 @@
 package com.arkflame.mineclans.commands.subcommands;
 
+import java.util.UUID;
+
 import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.MineClansAPI;
@@ -30,8 +32,9 @@ public class FactionsUnclaimCommand {
             int chunkX = player.getLocation().getBlockX() >> 4;
             int chunkZ = player.getLocation().getBlockZ() >> 4;
             String worldName = player.getLocation().getWorld().getName();
-            api.getClaimedChunks().unclaimChunk(chunkX, chunkZ, worldName, true);
-            player.sendMessage(ChatColor.RED + "Administrator forced unclaimed chunk!!!");
+            MineClans.runDatabaseThenForEntity(player,
+                    () -> api.getClaimedChunks().unclaimChunk(chunkX, chunkZ, worldName, true),
+                    ignored -> player.sendMessage(ChatColor.RED + "Administrator forced unclaimed chunk!!!"));
         }
 
         // Check if player is in a faction
@@ -50,8 +53,13 @@ public class FactionsUnclaimCommand {
 
         // Check if want to unclaim all
         if (args.hasArg(1) && args.getText(1).equalsIgnoreCase("all")) {
-            api.getClaimedChunks().unclaimAllChunks(faction.getId());
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "unclaimed_all")));
+            UUID factionId = faction.getId();
+            MineClans.runDatabaseThenForEntity(player,
+                    () -> {
+                        api.getClaimedChunks().unclaimAllChunks(factionId);
+                        return null;
+                    },
+                    ignored -> player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "unclaimed_all"))));
             return;
         }
 
@@ -68,21 +76,20 @@ public class FactionsUnclaimCommand {
 
         ChunkCoordinate claim = api.getClaimedChunks().getChunkAt(chunkX, chunkZ, worldName);
         if (claim != null && !faction.getId().equals(claim.getFactionId())) {
-            String ownerName = api.getFaction(claim.getFactionId()).getName();
+            Faction owner = mineClans.getFactionManager().getFactionIfCached(claim.getFactionId());
+            String ownerName = owner != null ? owner.getName() : "Unknown";
             player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "claimed_by_other")
                     .replace("%faction%", ownerName)));
             return;
         }
 
         // Attempt to unclaim the chunk
-        boolean success = api.getClaimedChunks().unclaimChunk(chunkX, chunkZ, worldName, true);
-
-        if (success) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "success")
-                    .replace("%x%", String.valueOf(chunkX))
-                    .replace("%z%", String.valueOf(chunkZ))));
-        } else {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "error")));
-        }
+        MineClans.runDatabaseThenForEntity(player,
+                () -> api.getClaimedChunks().unclaimChunk(chunkX, chunkZ, worldName, true),
+                success -> player.sendMessage(ChatColors.color(success
+                        ? messages.getText(BASE_PATH + "success")
+                                .replace("%x%", String.valueOf(chunkX))
+                                .replace("%z%", String.valueOf(chunkZ))
+                        : messages.getText(BASE_PATH + "error"))));
     }
 }

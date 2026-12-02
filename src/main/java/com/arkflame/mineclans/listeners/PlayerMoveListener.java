@@ -70,7 +70,10 @@ public class PlayerMoveListener implements Listener {
             if (fromChunk != null
                     && (toChunk == null || (fromFactionId == null || !fromFactionId.equals(toFactionId)))) {
                 if (toFactionId == null) {
-                    Faction fromFaction = plugin.getFactionManager().getFaction(fromFactionId);
+                    Faction fromFaction = plugin.getFactionManager().getFactionIfCached(fromFactionId);
+                    if (fromFaction == null) {
+                        plugin.getFactionManager().preloadFactionAsync(fromFactionId);
+                    }
                     String fromFactionName = fromFaction != null ? fromFaction.getName() : "Unknown";
                     boolean isSameTeam = MineClans.getInstance().getAPI().isSameTeam(player, fromFactionId);
                     String leftMessage = isSameTeam ? "factions.claims.left.message-team"
@@ -88,7 +91,10 @@ public class PlayerMoveListener implements Listener {
             // or from a different faction's territory
             if (toChunk != null
                     && (fromChunk == null || (toFactionId != null && !toFactionId.equals(fromFactionId)))) {
-                Faction toFaction = plugin.getFactionManager().getFaction(toFactionId);
+                Faction toFaction = plugin.getFactionManager().getFactionIfCached(toFactionId);
+                if (toFaction == null) {
+                    plugin.getFactionManager().preloadFactionAsync(toFactionId);
+                }
                 String toFactionName = toFaction != null ? toFaction.getName() : "Unknown";
                 boolean isSameTeam = MineClans.getInstance().getAPI().isSameTeam(player, toFactionId);
                 String enteredMessage = isSameTeam ? "factions.claims.entered.message-team"

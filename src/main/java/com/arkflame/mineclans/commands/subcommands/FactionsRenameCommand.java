@@ -9,7 +9,7 @@ import com.arkflame.mineclans.modernlib.commands.ModernArguments;
 public class FactionsRenameCommand {
     public static void onCommand(Player player, ModernArguments args) {
         String newName = args.getText(1);
-        RenameResult result = MineClans.getInstance().getAPI().rename(player, newName);
+        MineClans.runDatabaseThenForEntity(player, () -> MineClans.getInstance().getAPI().rename(player, newName), result -> {
         String basePath = "factions.rename.";
 
         switch (result.getState()) {
@@ -40,5 +40,6 @@ public class FactionsRenameCommand {
             default:
                 break;
         }
+        });
     }
 }

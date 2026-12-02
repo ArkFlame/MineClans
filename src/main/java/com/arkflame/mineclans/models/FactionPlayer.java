@@ -206,7 +206,7 @@ public class FactionPlayer {
     public void sendMessage(String msg) {
         Player player = getPlayer();
         if (player != null) {
-            player.sendMessage(msg);
+            MineClans.runForEntity(player, () -> player.sendMessage(msg));
         }
     }
 

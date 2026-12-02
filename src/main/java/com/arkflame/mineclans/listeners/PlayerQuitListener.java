@@ -11,6 +11,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.managers.FactionPlayerManager;
 import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.models.FactionPlayer;
 
 public class PlayerQuitListener implements Listener {
     private FactionPlayerManager factionPlayerManager;
@@ -23,7 +24,8 @@ public class PlayerQuitListener implements Listener {
     public void onPlayerQuit(final PlayerQuitEvent event) {
         Player player = event.getPlayer();
         UUID id = event.getPlayer().getUniqueId();
-        Faction faction = player != null ? MineClans.getInstance().getAPI().getFaction(player) : null;
+        FactionPlayer factionPlayer = factionPlayerManager.getIfCached(id);
+        Faction faction = factionPlayer != null ? factionPlayer.getFaction() : null;
         if (faction != null && player != null) {
             Location rallyPoint = faction.getRallyPoint();
             if (rallyPoint != null) {

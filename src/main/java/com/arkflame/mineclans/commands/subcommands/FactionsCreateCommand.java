@@ -42,7 +42,7 @@ public class FactionsCreateCommand {
             return;
         }
 
-        CreateResult createResult = mineClans.getAPI().create(player, factionName);
+        MineClans.runDatabaseThenForEntity(player, () -> mineClans.getAPI().create(player, factionName), createResult -> {
         Faction faction = createResult.getFaction();
         CreateResultState state = createResult.getState();
 
@@ -73,6 +73,7 @@ public class FactionsCreateCommand {
             default:
                 break;
         }
+        });
     }
 }
 

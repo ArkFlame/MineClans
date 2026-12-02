@@ -11,6 +11,7 @@ import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.Relation;
+import com.arkflame.mineclans.providers.DatabaseExecutor;
 import com.arkflame.mineclans.utils.LocationData;
 
 public class FactionManager {
@@ -18,6 +19,11 @@ public class FactionManager {
     private Map<String, Faction> factionCacheByName = new ConcurrentHashMap<>();
     // Cache for factions by ID
     private Map<UUID, Faction> factionCacheByID = new ConcurrentHashMap<>();
+    private final DatabaseExecutor databaseExecutor;
+
+    public FactionManager(DatabaseExecutor databaseExecutor) {
+        this.databaseExecutor = databaseExecutor;
+    }
 
     public Faction cache(Faction faction) {
         if (faction != null) {
@@ -70,6 +76,23 @@ public class FactionManager {
         }
     }
 
+    public Faction getFactionIfCached(String name) {
+        if (name == null) {
+            return null;
+        }
+        return factionCacheByName.get(name.toLowerCase());
+    }
+
+    public Faction getFactionIfCached(UUID id) {
+        return id == null ? null : factionCacheByID.get(id);
+    }
+
+    public void preloadFactionAsync(UUID id) {
+        if (id != null && databaseExecutor != null) {
+            databaseExecutor.run(() -> getFaction(id));
+        }
+    }
+
     public boolean loadFactionFromDatabase(String name, Faction faction) {
         return MineClans.getInstance().getDatabaseProvider().getFactionDAO().getFactionByName(name, faction);
     }
@@ -80,15 +103,19 @@ public class FactionManager {
 
     // Save a faction to the database
     public void saveFactionToDatabase(Faction faction) {
-        MineClans.getInstance().getDatabaseProvider().getFactionDAO().insertOrUpdateFaction(faction);
-        MineClans.getInstance().getScoreManager().updateScore(faction.getId(), faction.getScore());
+        databaseExecutor.runOrInline(() -> {
+            MineClans.getInstance().getDatabaseProvider().getFactionDAO().insertOrUpdateFaction(faction);
+            MineClans.getInstance().getScoreManager().updateScore(faction.getId(), faction.getScore());
+        });
     }
 
     // Remove a faction from the database
     public void removeFactionFromDatabase(Faction faction) {
-        MineClans.getInstance().getDatabaseProvider().getScoreDAO().removeFaction(faction.getId());
-        MineClans.getInstance().getDatabaseProvider().getFactionDAO().disbandFaction(faction);
-        faction.disbandFaction();
+        databaseExecutor.runOrInline(() -> {
+            MineClans.getInstance().getDatabaseProvider().getScoreDAO().removeFaction(faction.getId());
+            MineClans.getInstance().getDatabaseProvider().getFactionDAO().disbandFaction(faction);
+            faction.disbandFaction();
+        });
     }
 
     public void removeFactionFromCache(Faction faction) {
@@ -291,7 +318,7 @@ public class FactionManager {
         faction.getMembers().forEach(memberId -> {
             Player member = MineClans.getInstance().getServer().getPlayer(memberId);
             if (member != null && member.isOnline()) {
-                member.sendMessage(message);
+                MineClans.runForEntity(member, () -> member.sendMessage(message));
             }
         });
     }
@@ -304,14 +331,18 @@ public class FactionManager {
 
             // Check if the relation is an alliance
             if (relation.getRelationType() == RelationType.ALLY) {
-                Faction relatedFaction = MineClans.getInstance().getFactionManager().getFaction(relatedFactionId);
+                Faction relatedFaction = getFactionIfCached(relatedFactionId);
+                if (relatedFaction == null) {
+                    preloadFactionAsync(relatedFactionId);
+                    continue;
+                }
 
                 // Only proceed if the faction exists and has online members
-                if (relatedFaction != null && relatedFaction.hasOnlineMembers()) {
+                if (relatedFaction.hasOnlineMembers()) {
                     relatedFaction.getMembers().forEach(memberId -> {
                         Player member = MineClans.getInstance().getServer().getPlayer(memberId);
                         if (member != null && member.isOnline()) {
-                            member.sendMessage(message);
+                            MineClans.runForEntity(member, () -> member.sendMessage(message));
                         }
                     });
                 }

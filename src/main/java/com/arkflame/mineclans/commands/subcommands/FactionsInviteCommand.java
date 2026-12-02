@@ -20,7 +20,7 @@ public class FactionsInviteCommand {
         }
 
         String targetPlayerName = args.getText(1);
-        InviteResult inviteResult = MineClans.getInstance().getAPI().invite(player, targetPlayerName);
+        MineClans.runDatabaseThenForEntity(player, () -> MineClans.getInstance().getAPI().invite(player, targetPlayerName), inviteResult -> {
         InviteResultState state = inviteResult.getState();
         String basePath = "factions.invite.";
 
@@ -57,5 +57,6 @@ public class FactionsInviteCommand {
             default:
                 break;
         }
+        });
     }
 }

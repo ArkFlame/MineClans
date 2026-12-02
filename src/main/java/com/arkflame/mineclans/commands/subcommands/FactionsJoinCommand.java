@@ -15,7 +15,7 @@ public class FactionsJoinCommand {
     public static void onCommand(Player player, ModernArguments args) {
         ConfigWrapper messages = MineClans.getInstance().getMessages();
         String factionName = args.getText(1);
-        JoinResult joinResult = MineClans.getInstance().getAPI().join(player, factionName);
+        MineClans.runDatabaseThenForEntity(player, () -> MineClans.getInstance().getAPI().join(player, factionName), joinResult -> {
         Faction faction = joinResult.getFaction();
         String basePath = "factions.join.";
 
@@ -45,5 +45,6 @@ public class FactionsJoinCommand {
             default:
                 break;
         }
+        });
     }
 }

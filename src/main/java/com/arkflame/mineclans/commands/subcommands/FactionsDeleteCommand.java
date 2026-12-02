@@ -23,7 +23,7 @@ public class FactionsDeleteCommand {
 
         MineClans.getInstance().getFactionLifecycleService()
                 .deleteAsAdmin(factionName, player.getUniqueId())
-                .thenAccept(result -> {
+                .thenAccept(result -> MineClans.runForEntity(player, () -> {
                     if (result.isSuccess()) {
                         player.sendMessage(MineClans.getInstance().getMessages()
                                 .getText(basePath + "success").replace("%faction%", result.getFactionName()));
@@ -31,6 +31,6 @@ public class FactionsDeleteCommand {
                         player.sendMessage(MineClans.getInstance().getMessages()
                                 .getText(basePath + "error").replace("%message%", result.getErrorMessage()));
                     }
-                });
+                }));
     }
 }

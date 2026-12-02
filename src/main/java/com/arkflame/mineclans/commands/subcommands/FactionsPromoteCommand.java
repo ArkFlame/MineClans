@@ -10,7 +10,7 @@ import com.arkflame.mineclans.modernlib.commands.ModernArguments;
 public class FactionsPromoteCommand {
     public static void onCommand(Player player, ModernArguments args) {
         String playerName = args.getText(1);
-        RankChangeResult promoteResult = MineClans.getInstance().getAPI().promote(player, playerName);
+        MineClans.runDatabaseThenForEntity(player, () -> MineClans.getInstance().getAPI().promote(player, playerName), promoteResult -> {
         RankChangeResultType resultType = promoteResult.getResultType();
         String basePath = "factions.promote.";
 
@@ -39,5 +39,6 @@ public class FactionsPromoteCommand {
             default:
                 break;
         }
+        });
     }
 }

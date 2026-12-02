@@ -99,12 +99,29 @@ public class FactionPlayerManager {
         return databaseExecutor.run(() -> save(factionPlayer));
     }
 
+    public FactionPlayer getIfCached(UUID id) {
+        return id == null ? null : factionPlayerCacheById.get(id);
+    }
+
+    public FactionPlayer getIfCached(String name) {
+        return name == null ? null : factionPlayerCacheByName.get(name);
+    }
+
     public void save(UUID uuid) {
-        save(getOrLoad(uuid));
+        if (uuid == null) {
+            return;
+        }
+        databaseExecutor.runOrInline(() -> saveNow(getOrLoad(uuid)));
     }
 
     // Save a FactionPlayer to the database
     public void save(FactionPlayer factionPlayer) {
+        if (factionPlayer == null)
+            return;
+        databaseExecutor.runOrInline(() -> saveNow(factionPlayer));
+    }
+
+    private void saveNow(FactionPlayer factionPlayer) {
         if (factionPlayer == null)
             return;
         MineClans.getInstance().getDatabaseProvider().getFactionPlayerDAO().insertOrUpdatePlayer(factionPlayer);

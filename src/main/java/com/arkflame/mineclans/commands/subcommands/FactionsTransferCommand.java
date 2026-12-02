@@ -11,8 +11,7 @@ public class FactionsTransferCommand {
         String newOwnerName = args.getText(1);
         String basePath = "factions.transfer.";
 
-        TransferResult transferResult = MineClans.getInstance().getAPI().transfer(player, newOwnerName);
-
+        MineClans.runDatabaseThenForEntity(player, () -> MineClans.getInstance().getAPI().transfer(player, newOwnerName), transferResult -> {
         switch (transferResult.getState()) {
             case MEMBER_NOT_FOUND:
                 player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "member_not_found"));
@@ -34,5 +33,6 @@ public class FactionsTransferCommand {
                 player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "unknown_error"));
                 break;
         }
+        });
     }
 }

@@ -16,7 +16,7 @@ public class FactionsUninviteCommand {
         String targetPlayerName = args.getText(1);
         String basePath = "factions.uninvite.";
 
-        UninviteResult uninviteResult = MineClans.getInstance().getAPI().uninvite(player, targetPlayerName);
+        MineClans.runDatabaseThenForEntity(player, () -> MineClans.getInstance().getAPI().uninvite(player, targetPlayerName), uninviteResult -> {
         UninviteResultState state = uninviteResult.getState();
         ConfigWrapper messages = MineClans.getInstance().getMessages();
 
@@ -49,5 +49,6 @@ public class FactionsUninviteCommand {
             default:
                 break;
         }
+        });
     }
 }

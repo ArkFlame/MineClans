@@ -14,7 +14,7 @@ import com.arkflame.mineclans.utils.MelodyUtil.Melody;
 public class FactionsLeaveCommand {
     public static void onCommand(Player player, ModernArguments args) {
         ConfigWrapper messages = MineClans.getInstance().getMessages();
-        KickResult leaveResult = MineClans.getInstance().getAPI().kick(null, player.getName());
+        MineClans.runDatabaseThenForEntity(player, () -> MineClans.getInstance().getAPI().kick(null, player.getName()), leaveResult -> {
         Faction faction = leaveResult.getFaction();
         String basePath = "factions.leave.";
 
@@ -37,5 +37,6 @@ public class FactionsLeaveCommand {
             default:
                 break;
         }
+        });
     }
 }

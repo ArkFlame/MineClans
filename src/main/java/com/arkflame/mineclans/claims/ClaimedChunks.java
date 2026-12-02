@@ -154,6 +154,16 @@ public class ClaimedChunks {
         return worldChunkMap.getAllChunks();
     }
 
+    public Set<UUID> getClaimedFactionIds() {
+        return new java.util.HashSet<>(factionChunkMap.getFactionsWithClaims());
+    }
+
+    public void refreshDynmap() {
+        for (ChunkCoordinate chunk : getAllClaimedChunks()) {
+            MineClans.getInstance().getDynmapIntegration().updateFactionClaim(chunk, chunk.getFactionId());
+        }
+    }
+
     public UUID getClaimingFactionId(int x, int z, String worldName, String serverName) {
         ChunkCoordinate chunk = getChunkAt(x, z, worldName, serverName);
         return chunk == null ? null : chunk.getFactionId();

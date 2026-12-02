@@ -42,6 +42,41 @@ public class DatabaseExecutor {
         }, executor);
     }
 
+    public boolean isDatabaseThread() {
+        return Thread.currentThread().getName().startsWith("MineClans-Database-");
+    }
+
+    public void runOrInline(CheckedRunnable task) {
+        if (isDatabaseThread()) {
+            try {
+                task.run();
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new java.util.concurrent.CompletionException(e);
+            }
+        } else {
+            run(task);
+        }
+    }
+
+    public <T> CompletableFuture<T> supplyOrInline(java.util.concurrent.Callable<T> task) {
+        if (isDatabaseThread()) {
+            try {
+                return CompletableFuture.completedFuture(task.call());
+            } catch (RuntimeException e) {
+                CompletableFuture<T> failed = new CompletableFuture<>();
+                failed.completeExceptionally(e);
+                return failed;
+            } catch (Exception e) {
+                CompletableFuture<T> failed = new CompletableFuture<>();
+                failed.completeExceptionally(new java.util.concurrent.CompletionException(e));
+                return failed;
+            }
+        }
+        return supply(task);
+    }
+
     public void shutdown() {
         if (shutdown.compareAndSet(false, true)) {
             executor.shutdown();

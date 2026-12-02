@@ -9,7 +9,7 @@ import com.arkflame.mineclans.MineClans;
 public class FactionsKickCommand {
     public static void onCommand(Player player, ModernArguments args) {
         String playerName = args.getText(1);
-        KickResult kickResult = MineClans.getInstance().getAPI().kick(player, playerName);
+        MineClans.runDatabaseThenForEntity(player, () -> MineClans.getInstance().getAPI().kick(player, playerName), kickResult -> {
         String basePath = "factions.kick.";
 
         switch (kickResult.getState()) {
@@ -50,5 +50,6 @@ public class FactionsKickCommand {
                 player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "error"));
                 break;
         }
+        });
     }
 }

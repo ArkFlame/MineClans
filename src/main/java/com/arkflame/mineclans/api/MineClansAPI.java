@@ -10,6 +10,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.utils.InventoryUtil;
 import com.arkflame.mineclans.api.results.AddDeathResult;
 import com.arkflame.mineclans.api.results.AddEventsWonResult;
 import com.arkflame.mineclans.api.results.AddEventsWonResult.AddEventsWonResultType;
@@ -1165,8 +1166,16 @@ public class MineClansAPI {
 
     public void endChestUpdate(Faction faction, boolean updateChestContent) {
         if (updateChestContent) {
-            // Save chest data
-            provider.getChestDAO().saveFactionChest(faction.getId(), faction.getInventory());
+            Inventory inventory = faction.getInventory();
+            if (inventory != null) {
+                // Snapshot the live Bukkit inventory on the calling thread.
+                String data = InventoryUtil.itemStackArrayToBase64(inventory.getContents());
+                MineClans.getInstance().getDatabaseExecutor().run(() -> {
+                    provider.getChestDAO().saveFactionChest(faction.getId(), data);
+                    redisProvider.endChestUpdate(faction, true);
+                }).whenComplete((ignored, error) -> MineClans.runSync(() -> faction.setEditingChest(false)));
+                return;
+            }
         }
         redisProvider.endChestUpdate(faction, updateChestContent);
         faction.setEditingChest(false);

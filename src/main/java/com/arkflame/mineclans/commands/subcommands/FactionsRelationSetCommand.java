@@ -20,7 +20,8 @@ public class FactionsRelationSetCommand {
         String relationType = args.getText(0);
         String otherFactionName = args.getText(1);
 
-        SetRelationResult result = MineClans.getInstance().getAPI().setRelation(player, otherFactionName, relationType);
+        MineClans.runDatabaseThenForEntity(player,
+                () -> MineClans.getInstance().getAPI().setRelation(player, otherFactionName, relationType), result -> {
         SetRelationResultState state = result.getState();
 
         switch (state) {
@@ -67,5 +68,6 @@ public class FactionsRelationSetCommand {
                 player.sendMessage(messages.getText(basePath + "unexpected_error"));
                 break;
         }
+        });
     }
 }

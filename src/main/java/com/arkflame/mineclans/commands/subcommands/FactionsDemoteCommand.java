@@ -13,7 +13,7 @@ public class FactionsDemoteCommand {
         MineClans mineClans = MineClans.getInstance();
         String basePath = "factions.demote.";
 
-        RankChangeResult demoteResult = mineClans.getAPI().demote(player, playerName);
+        MineClans.runDatabaseThenForEntity(player, () -> mineClans.getAPI().demote(player, playerName), demoteResult -> {
         RankChangeResultType resultType = demoteResult.getResultType();
 
         switch (resultType) {
@@ -38,5 +38,6 @@ public class FactionsDemoteCommand {
             default:
                 break;
         }
+        });
     }
 }

@@ -3,7 +3,10 @@ package com.arkflame.mineclans;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import org.bukkit.Bukkit;
@@ -233,6 +236,27 @@ public class MineClans extends JavaPlugin {
         return provider.teleportAsync(entity, location);
     }
 
+    /**
+     * Runs database work on the dedicated database executor, then delivers the
+     * result back on the entity's owning thread (region on Folia).
+     */
+    public static <T> void runDatabaseThenForEntity(Entity entity, Callable<T> work, Consumer<T> callback) {
+        MineClans plugin = instance;
+        if (plugin == null || plugin.databaseExecutor == null) {
+            return;
+        }
+        plugin.databaseExecutor.supply(work).whenComplete((value, error) -> {
+            if (error != null) {
+                plugin.getLogger().log(Level.SEVERE, "Database task failed", error);
+                return;
+            }
+            if (entity instanceof Player && !((Player) entity).isOnline()) {
+                return;
+            }
+            runForEntity(entity, () -> callback.accept(value));
+        });
+    }
+
     public static boolean isFolia() {
         SchedulerProvider provider = scheduler();
         return provider != null && provider.isFolia();
@@ -446,7 +470,7 @@ public class MineClans extends JavaPlugin {
             return;
         }
 
-        factionManager = new FactionManager();
+        factionManager = new FactionManager(databaseExecutor);
         factionPlayerManager = new FactionPlayerManager(databaseExecutor);
 
         redisProvider = new RedisProvider(factionManager, factionPlayerManager, config, logger);
@@ -456,7 +480,7 @@ public class MineClans extends JavaPlugin {
         clanEventManager = new ClanEventManager(this);
         clanEventScheduler = new ClanEventScheduler(config.getInt("events.interval"),
                 config.getInt("events.time-limit"));
-        leaderboardManager = new LeaderboardManager(databaseProvider.getScoreDAO());
+        leaderboardManager = new LeaderboardManager(databaseExecutor, databaseProvider.getScoreDAO());
         scoreManager = new ScoreManager(databaseProvider.getScoreDAO(), leaderboardManager);
         buffManager = new BuffManager(config);
         bungeeUtil = new BungeeUtil(this);
@@ -464,6 +488,15 @@ public class MineClans extends JavaPlugin {
         claimedChunks = new ClaimedChunks(databaseProvider.getClaimedChunksDAO());
         factionLifecycleService = new FactionLifecycleService(databaseExecutor, databaseProvider, factionManager,
                 factionPlayerManager, redisProvider, claimedChunks, leaderboardManager);
+
+        // Warm the faction cache for every claim owner so tick-thread claim
+        // lookups stay in memory, then refresh dynmap markers once loaded.
+        databaseExecutor.run(() -> {
+            for (UUID id : claimedChunks.getClaimedFactionIds()) {
+                factionManager.getFaction(id);
+            }
+        }).whenComplete((ignored, error) -> runSync(() -> claimedChunks.refreshDynmap()));
+
         benefitsManager = new FactionBenefitsManager();
         benefitsTask = new FactionBenefitsTask();
         benefitsTask.register();
