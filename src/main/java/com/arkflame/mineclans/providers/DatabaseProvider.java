@@ -221,7 +221,7 @@ public class DatabaseProvider {
     }
 
     public int executeUpdateQuery(String query, Object... params) {
-        if (MineClans.isPrimaryThread() && logger != null) {
+        if (MineClans.isServerTickThread() && logger != null) {
             mainThreadWarningCount.incrementAndGet();
             logger.severe("WARNING: This method should not be called from the main thread.");
             new Exception().printStackTrace();
@@ -250,7 +250,7 @@ public class DatabaseProvider {
     }
 
     public void executeSelectQuery(String query, ResultSetProcessor task, Object... params) {
-        if (MineClans.isPrimaryThread() && logger != null) {
+        if (MineClans.isServerTickThread() && logger != null) {
             mainThreadWarningCount.incrementAndGet();
             logger.severe("WARNING: This method should not be called from the main thread.");
             new Exception().printStackTrace();
