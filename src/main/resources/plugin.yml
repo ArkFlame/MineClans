@@ -12,4 +12,4 @@ commands:
   factions:
     description: Faction commands
     usage: /<command> [args]
-    aliases: [f, clans, clan, guilds, guild]
+    aliases: [f, c, clans, clan, guilds, guild]
