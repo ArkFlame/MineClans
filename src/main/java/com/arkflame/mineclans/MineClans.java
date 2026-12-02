@@ -263,7 +263,17 @@ public class MineClans extends JavaPlugin {
         return provider != null && provider.isFolia();
     }
 
+    private static volatile java.util.function.BooleanSupplier serverTickThreadOverride;
+
+    public static void setServerTickThreadOverrideForTest(java.util.function.BooleanSupplier override) {
+        serverTickThreadOverride = override;
+    }
+
     public static boolean isServerTickThread() {
+        java.util.function.BooleanSupplier override = serverTickThreadOverride;
+        if (override != null) {
+            return override.getAsBoolean();
+        }
         MineClans plugin = instance;
         return plugin != null && fullyEnabled && isPrimaryThread();
     }
