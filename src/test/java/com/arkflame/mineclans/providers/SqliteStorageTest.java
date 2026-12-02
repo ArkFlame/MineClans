@@ -201,6 +201,18 @@ public class SqliteStorageTest {
     }
 
     @Test
+    public void databaseExecutorThreadDoesNotWarn() {
+        long before = provider.getMainThreadWarningCount();
+        executor.run(() -> provider.executeSelectQuery("SELECT 1",
+                new com.arkflame.mineclans.providers.processors.ResultSetProcessor() {
+                    @Override
+                    public void run(java.sql.ResultSet resultSet) {
+                    }
+                })).join();
+        assertEquals(before, provider.getMainThreadWarningCount());
+    }
+
+    @Test
     public void createTablesIsIdempotent() {
         provider.createTables();
         provider.createTables();

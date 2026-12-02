@@ -6,6 +6,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Logger;
 
 import com.arkflame.mineclans.MineClans;
@@ -28,6 +29,7 @@ import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 
 public class DatabaseProvider {
+    private final AtomicLong mainThreadWarningCount = new AtomicLong();
     private HikariConfig config;
     private HikariDataSource dataSource = null;
 
@@ -214,8 +216,13 @@ public class DatabaseProvider {
         }
     }
 
+    public long getMainThreadWarningCount() {
+        return mainThreadWarningCount.get();
+    }
+
     public int executeUpdateQuery(String query, Object... params) {
         if (MineClans.isPrimaryThread() && logger != null) {
+            mainThreadWarningCount.incrementAndGet();
             logger.severe("WARNING: This method should not be called from the main thread.");
             new Exception().printStackTrace();
         }
@@ -244,6 +251,7 @@ public class DatabaseProvider {
 
     public void executeSelectQuery(String query, ResultSetProcessor task, Object... params) {
         if (MineClans.isPrimaryThread() && logger != null) {
+            mainThreadWarningCount.incrementAndGet();
             logger.severe("WARNING: This method should not be called from the main thread.");
             new Exception().printStackTrace();
         }

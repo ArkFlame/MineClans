@@ -31,7 +31,7 @@ public class FactionsFlyCommand {
 
         // Check player permissions - require minimum rank
         FactionPlayer factionPlayer = api.getFactionPlayer(player);
-        if (!factionPlayer.getRank().isEqualOrHigherThan(Rank.MEMBER)) {
+        if (factionPlayer == null || !factionPlayer.getRank().isEqualOrHigherThan(Rank.MEMBER)) {
             player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "no_permission")));
             return;
         }

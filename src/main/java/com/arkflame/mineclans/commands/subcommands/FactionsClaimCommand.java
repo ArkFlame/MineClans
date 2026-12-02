@@ -39,7 +39,7 @@ public class FactionsClaimCommand {
 
         // Check player permissions
         FactionPlayer factionPlayer = api.getFactionPlayer(player);
-        if (!factionPlayer.getRank().isEqualOrHigherThan(Rank.COLEADER)) {
+        if (factionPlayer == null || !factionPlayer.getRank().isEqualOrHigherThan(Rank.COLEADER)) {
             player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "no_permission")));
             return;
         }

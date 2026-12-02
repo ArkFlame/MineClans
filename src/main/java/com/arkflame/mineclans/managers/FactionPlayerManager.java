@@ -9,9 +9,11 @@ import com.arkflame.mineclans.providers.DatabaseExecutor;
 import java.util.Date;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 
 import org.bukkit.entity.Player;
 
@@ -22,9 +24,17 @@ public class FactionPlayerManager {
     private Map<UUID, FactionPlayer> factionPlayerCacheById = new ConcurrentHashMap<>();
     // Cache for faction players
     private Map<String, FactionPlayer> factionPlayerCacheByName = new ConcurrentHashMap<>();
+    private final Set<String> pendingNames = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> pendingIds = ConcurrentHashMap.newKeySet();
+    private final BooleanSupplier serverThreadCheck;
 
     public FactionPlayerManager(DatabaseExecutor databaseExecutor) {
+        this(databaseExecutor, MineClans::isServerTickThread);
+    }
+
+    FactionPlayerManager(DatabaseExecutor databaseExecutor, BooleanSupplier serverThreadCheck) {
         this.databaseExecutor = Objects.requireNonNull(databaseExecutor, "databaseExecutor");
+        this.serverThreadCheck = serverThreadCheck;
     }
 
     // Get or load a FactionPlayer by name
@@ -39,10 +49,13 @@ public class FactionPlayerManager {
         }
 
         // If not in cache, load from database
-        factionPlayer = cache(new FactionPlayer(name));
-        loadFactionPlayerFromDatabase(name, factionPlayer);
-        cache(factionPlayer);
-        return factionPlayer;
+        if (serverThreadCheck.getAsBoolean()) {
+            preloadPlayerAsync(name);
+            return null;
+        }
+        FactionPlayer loaded = new FactionPlayer(name);
+        loadFactionPlayerFromDatabase(name, loaded);
+        return cache(loaded);
     }
 
     // Get or load a FactionPlayer by UUID
@@ -57,18 +70,23 @@ public class FactionPlayerManager {
         }
 
         // If not in cache, load from database
-        factionPlayer = cache(new FactionPlayer(id));
-        loadFactionPlayerFromDatabase(id, factionPlayer);
-        cache(factionPlayer);
-        return factionPlayer;
+        if (serverThreadCheck.getAsBoolean()) {
+            preloadPlayerAsync(id);
+            return null;
+        }
+        FactionPlayer loaded = new FactionPlayer(id);
+        loadFactionPlayerFromDatabase(id, loaded);
+        return cache(loaded);
     }
 
     public FactionPlayer cache(FactionPlayer factionPlayer) {
         if (factionPlayer != null) {
             if (factionPlayer.getPlayerId() != null) {
+                pendingIds.remove(factionPlayer.getPlayerId());
                 factionPlayerCacheById.put(factionPlayer.getPlayerId(), factionPlayer);
             }
             if (factionPlayer.getName() != null) {
+                pendingNames.remove(factionPlayer.getName());
                 factionPlayerCacheByName.put(factionPlayer.getName(), factionPlayer);
             }
         }
@@ -91,6 +109,38 @@ public class FactionPlayerManager {
             }
             factionPlayer.getFaction();
             return factionPlayer;
+        });
+    }
+
+    public void preloadPlayerAsync(String name) {
+        if (name == null || databaseExecutor == null) {
+            return;
+        }
+        if (!pendingNames.add(name)) {
+            return;
+        }
+        databaseExecutor.run(() -> {
+            try {
+                getOrLoad(name);
+            } finally {
+                pendingNames.remove(name);
+            }
+        });
+    }
+
+    public void preloadPlayerAsync(UUID id) {
+        if (id == null || databaseExecutor == null) {
+            return;
+        }
+        if (!pendingIds.add(id)) {
+            return;
+        }
+        databaseExecutor.run(() -> {
+            try {
+                getOrLoad(id);
+            } finally {
+                pendingIds.remove(id);
+            }
         });
     }
 

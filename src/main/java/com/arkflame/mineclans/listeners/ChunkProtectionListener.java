@@ -117,9 +117,11 @@ public class ChunkProtectionListener implements Listener {
     }
 
     private UUID getPlayerFactionId(UUID playerId) {
-        FactionPlayer member = plugin.getFactionPlayerManager().getOrLoad(playerId);
-        if (member == null)
+        FactionPlayer member = plugin.getFactionPlayerManager().getIfCached(playerId);
+        if (member == null) {
+            plugin.getFactionPlayerManager().preloadPlayerAsync(playerId);
             return null;
+        }
         Faction faction = member.getFaction();
         if (faction == null)
             return null;

@@ -168,6 +168,9 @@ public class ClanEvent {
         // Execute reward commands and deposit for each player in the winning faction
         for (UUID uuid : winnerFaction.getMembers()) {
             FactionPlayer factionPlayer = MineClans.getInstance().getAPI().getFactionPlayer(uuid);
+            if (factionPlayer == null) {
+                continue;
+            }
             Player player = factionPlayer.getPlayer();
 
             if (player != null && player.isOnline()) {

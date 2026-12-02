@@ -34,7 +34,9 @@ public class ClanEventListener implements Listener {
 
                 // Switch back to the owning entity region to trigger event logic
                 MineClans.runForEntity(player, () -> {
-                    currentEvent.onFactionKill(factionPlayer);
+                    if (factionPlayer != null) {
+                        currentEvent.onFactionKill(factionPlayer);
+                    }
                 });
             }
         });
@@ -48,7 +50,9 @@ public class ClanEventListener implements Listener {
         
         if (currentEvent != null) {
             FactionPlayer factionPlayer = plugin.getAPI().getFactionPlayer(player);
-            currentEvent.onBlockBreak(event.getBlock(), factionPlayer);
+            if (factionPlayer != null) {
+                currentEvent.onBlockBreak(event.getBlock(), factionPlayer);
+            }
         }
     }
 
@@ -63,7 +67,9 @@ public class ClanEventListener implements Listener {
                 ClanEvent currentEvent = plugin.getAPI().getCurrentEvent();
                 if (currentEvent != null) {
                     FactionPlayer factionPlayer = plugin.getAPI().getFactionPlayer(killer);
-                    currentEvent.onMonsterKill(factionPlayer);
+                    if (factionPlayer != null) {
+                        currentEvent.onMonsterKill(factionPlayer);
+                    }
                 }
             }
         }
@@ -79,7 +85,9 @@ public class ClanEventListener implements Listener {
         
         if (currentEvent != null) {
             FactionPlayer factionPlayer = plugin.getAPI().getFactionPlayer(player);
-            currentEvent.onFishingFrenzy(factionPlayer, 1);
+            if (factionPlayer != null) {
+                currentEvent.onFishingFrenzy(factionPlayer, 1);
+            }
         }
     }
 }

@@ -2,8 +2,10 @@ package com.arkflame.mineclans.managers;
 
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 
 import org.bukkit.entity.Player;
 
@@ -19,16 +21,31 @@ public class FactionManager {
     private Map<String, Faction> factionCacheByName = new ConcurrentHashMap<>();
     // Cache for factions by ID
     private Map<UUID, Faction> factionCacheByID = new ConcurrentHashMap<>();
+    private final Set<String> pendingNames = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> pendingIds = ConcurrentHashMap.newKeySet();
     private final DatabaseExecutor databaseExecutor;
+    private final BooleanSupplier serverThreadCheck;
 
     public FactionManager(DatabaseExecutor databaseExecutor) {
+        this(databaseExecutor, MineClans::isServerTickThread);
+    }
+
+    FactionManager(DatabaseExecutor databaseExecutor, BooleanSupplier serverThreadCheck) {
         this.databaseExecutor = databaseExecutor;
+        this.serverThreadCheck = serverThreadCheck;
     }
 
     public Faction cache(Faction faction) {
         if (faction != null) {
-            if (faction.getName() != null) factionCacheByName.put(faction.getName(), faction);
-            if (faction.getId() != null) factionCacheByID.put(faction.getId(), faction);
+            if (faction.getName() != null) {
+                String key = faction.getName().toLowerCase();
+                pendingNames.remove(key);
+                factionCacheByName.put(key, faction);
+            }
+            if (faction.getId() != null) {
+                pendingIds.remove(faction.getId());
+                factionCacheByID.put(faction.getId(), faction);
+            }
         }
         return faction;
     }
@@ -46,13 +63,15 @@ public class FactionManager {
         }
 
         // If not in cache, load from database
-        faction = cache(new Faction(name)); // Early cache, anti-multiload
-        if (loadFactionFromDatabase(name, faction)) {
-            return cache(faction);
-        } else {
-            factionCacheByName.remove(name);
+        if (serverThreadCheck.getAsBoolean()) {
+            preloadFactionAsync(name);
             return null;
         }
+        Faction loaded = new Faction(name);
+        if (loadFactionFromDatabase(name, loaded)) {
+            return cache(loaded);
+        }
+        return null;
     }
 
     // Get faction from cache or load from database
@@ -67,13 +86,15 @@ public class FactionManager {
         }
 
         // If not in cache, load from database
-        faction = cache(new Faction(id)); // Early cache, anti-multiload
-        if (loadFactionFromDatabase(id, faction)) {
-            return cache(faction);
-        } else {
-            factionCacheByID.remove(id);
+        if (serverThreadCheck.getAsBoolean()) {
+            preloadFactionAsync(id);
             return null;
         }
+        Faction loaded = new Faction(id);
+        if (loadFactionFromDatabase(id, loaded)) {
+            return cache(loaded);
+        }
+        return null;
     }
 
     public Faction getFactionIfCached(String name) {
@@ -87,10 +108,37 @@ public class FactionManager {
         return id == null ? null : factionCacheByID.get(id);
     }
 
-    public void preloadFactionAsync(UUID id) {
-        if (id != null && databaseExecutor != null) {
-            databaseExecutor.run(() -> getFaction(id));
+    public void preloadFactionAsync(String name) {
+        if (name == null || databaseExecutor == null) {
+            return;
         }
+        String key = name.toLowerCase();
+        if (!pendingNames.add(key)) {
+            return;
+        }
+        databaseExecutor.run(() -> {
+            try {
+                getFaction(key);
+            } finally {
+                pendingNames.remove(key);
+            }
+        });
+    }
+
+    public void preloadFactionAsync(UUID id) {
+        if (id == null || databaseExecutor == null) {
+            return;
+        }
+        if (!pendingIds.add(id)) {
+            return;
+        }
+        databaseExecutor.run(() -> {
+            try {
+                getFaction(id);
+            } finally {
+                pendingIds.remove(id);
+            }
+        });
     }
 
     public boolean loadFactionFromDatabase(String name, Faction faction) {

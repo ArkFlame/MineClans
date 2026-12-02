@@ -72,6 +72,7 @@ import net.milkbowl.vault.economy.Economy;
 
 public class MineClans extends JavaPlugin {
     private static MineClans instance;
+    private static volatile boolean fullyEnabled = false;
     private static String serverId;
 
     public static final String DEFAULT_SQL_TABLE_PREFIX = "mineclans";
@@ -262,10 +263,14 @@ public class MineClans extends JavaPlugin {
         return provider != null && provider.isFolia();
     }
 
+    public static boolean isServerTickThread() {
+        MineClans plugin = instance;
+        return plugin != null && fullyEnabled && isPrimaryThread();
+    }
     public static boolean isPrimaryThread() {
         MineClans plugin = instance;
         if (plugin == null) {
-            return true;
+            return Thread.currentThread().getName().equals("main");
         }
         SchedulerProvider provider = plugin.schedulerProvider;
         if (provider != null) {
@@ -540,10 +545,12 @@ public class MineClans extends JavaPlugin {
         } else {
             logger.info("Vault not found, using fallback economy.");
         }
+        fullyEnabled = true;
     }
 
     @Override
     public void onDisable() {
+        fullyEnabled = false;
         HandlerList.unregisterAll(this);
 
         if (redisProvider != null) {

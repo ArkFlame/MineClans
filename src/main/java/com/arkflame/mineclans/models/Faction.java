@@ -274,7 +274,7 @@ public class Faction implements InventoryHolder {
         this.members.add(member);
         // Make sure member is on faction
         FactionPlayer factionPlayer = MineClans.getInstance().getFactionPlayerManager().getOrLoad(member);
-        if (factionPlayer.getFaction() != this) {
+        if (factionPlayer != null && factionPlayer.getFaction() != this) {
             factionPlayer.setFaction(this);
         }
         updateScore();

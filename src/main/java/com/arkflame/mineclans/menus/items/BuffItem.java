@@ -46,6 +46,10 @@ public class BuffItem extends MenuItem {
             player.sendMessage(ChatColors.color(msg));
 
             Faction faction = MineClans.getInstance().getAPI().getFaction(player);
+            if (faction == null) {
+                player.sendMessage(MineClans.getInstance().getMessages().getText("factions.buffs.no_faction"));
+                return;
+            }
             buff.giveEffects(faction);
             buff.notify(player.getName(), faction);
             if (MineClans.getInstance().getRedisProvider() != null) {

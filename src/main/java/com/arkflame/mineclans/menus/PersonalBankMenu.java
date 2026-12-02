@@ -133,6 +133,10 @@ class DepositWithdrawMenu extends Menu {
         FactionPlayer factionPlayer = MineClans.getInstance().getAPI().getFactionPlayer(player.getUniqueId());
 
         player.closeInventory();
+        if (factionPlayer == null) {
+            player.sendMessage(MineClans.getInstance().getMessages().getText("factions.bank.no_faction"));
+            return;
+        }
         player.sendMessage(MineClans.getInstance().getMessages().getText("factions.bank.type_amount"));
 
         MineClans.runForEntityLater(player, () -> {

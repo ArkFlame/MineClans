@@ -13,18 +13,17 @@ public class FactionsBankCommand {
         // Get the messages config wrapper
         ConfigWrapper messages = MineClans.getInstance().getMessages();
 
-        // Get the faction player associated with the player executing the command
-        FactionPlayer factionPlayer = MineClans.getInstance().getAPI().getFactionPlayer(player.getUniqueId());
-
-        // Check if the player is in a faction
-        if (factionPlayer != null && factionPlayer.getFaction() != null) {
-            MineClans.runForEntity(player, () -> {
-                // Open the faction bank menu for the player
-                new PersonalBankMenu(player).openInventory(player);
-            });
-        } else {
-            // Send a message if the player is not part of any faction
-            player.sendMessage(messages.getText("factions.bank.no_faction"));
-        }
+        MineClans.runDatabaseThenForEntity(player,
+                () -> MineClans.getInstance().getAPI().getFactionPlayer(player.getUniqueId()),
+                factionPlayer -> {
+                    // Check if the player is in a faction
+                    if (factionPlayer != null && factionPlayer.getFaction() != null) {
+                        // Open the faction bank menu for the player
+                        new PersonalBankMenu(player).openInventory(player);
+                    } else {
+                        // Send a message if the player is not part of any faction
+                        player.sendMessage(messages.getText("factions.bank.no_faction"));
+                    }
+                });
     }
 }

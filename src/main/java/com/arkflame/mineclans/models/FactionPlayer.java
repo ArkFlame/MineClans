@@ -73,6 +73,9 @@ public class FactionPlayer {
         Faction faction = MineClans.getInstance().getFactionManager().getFaction(factionId);
         // Faction stopped existing
         if (faction == null) {
+            if (MineClans.isServerTickThread()) {
+                return null;
+            }
             factionId = null;
             return null;
         }
@@ -98,7 +101,8 @@ public class FactionPlayer {
 
     private UUID getFactionId() {
         // Faction stopped existing
-        if (factionId != null && MineClans.getInstance().getFactionManager().getFaction(factionId) == null) {
+        if (factionId != null && MineClans.getInstance().getFactionManager().getFaction(factionId) == null
+                && !MineClans.isServerTickThread()) {
             return factionId = null;
         }
         return factionId;

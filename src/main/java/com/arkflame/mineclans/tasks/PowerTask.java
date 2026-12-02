@@ -21,7 +21,8 @@ public class PowerTask implements Runnable {
     }
 
     private static boolean hasNegativePower(Player player) {
-        return MineClans.getInstance().getAPI().getFactionPlayer(player).getPower() < 0;
+        FactionPlayer factionPlayer = MineClans.getInstance().getAPI().getFactionPlayer(player);
+        return factionPlayer != null && factionPlayer.getPower() < 0;
     }
 
     @Override
@@ -39,6 +40,9 @@ public class PowerTask implements Runnable {
                 // region; the database save and Redis publish stay off the region thread.
                 double amount = getPowerPerUpdate(player);
                 FactionPlayer factionPlayer = MineClans.getInstance().getAPI().getFactionPlayer(player);
+                if (factionPlayer == null) {
+                    return;
+                }
                 MineClans.runAsync(() -> MineClans.getInstance().getAPI().updatePower(factionPlayer, amount, true));
             });
         }
