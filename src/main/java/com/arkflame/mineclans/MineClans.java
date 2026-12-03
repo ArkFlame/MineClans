@@ -119,6 +119,7 @@ public class MineClans extends JavaPlugin {
         private final String members;
         private final String ranks;
         private final String relations;
+        private final String relationRequests;
         private final String score;
         private final String chunks;
         private final String chests;
@@ -138,6 +139,7 @@ public class MineClans extends JavaPlugin {
             this.members = prefix + "_members";
             this.ranks = prefix + "_ranks";
             this.relations = prefix + "_relations";
+            this.relationRequests = prefix + "_relation_requests";
             this.score = prefix + "_score";
             this.chunks = prefix + "_chunks";
             this.chests = prefix + "_chests";
@@ -164,6 +166,7 @@ public class MineClans extends JavaPlugin {
         public String getMembers() { return members; }
         public String getRanks() { return ranks; }
         public String getRelations() { return relations; }
+        public String getRelationRequests() { return relationRequests; }
         public String getScore() { return score; }
         public String getChunks() { return chunks; }
         public String getChests() { return chests; }

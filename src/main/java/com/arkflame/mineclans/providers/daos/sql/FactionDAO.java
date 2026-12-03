@@ -16,32 +16,36 @@ import com.arkflame.mineclans.utils.LocationData;
 import com.arkflame.mineclans.utils.LocationUtil;
 
 public class FactionDAO {
-    static final String TABLE_NAME = "mineclans_factions";
+    final String TABLE_NAME;
     private final String featureTable;
 
     protected final String CREATE_FACTIONS_TABLE_QUERY;
 
-    protected final String DELETE_FACTION_BY_NAME_QUERY = "DELETE FROM " + TABLE_NAME + " WHERE name = ?";
+    protected final String DELETE_FACTION_BY_NAME_QUERY;
 
     protected final String UPSERT_FACTION_QUERY;
 
-    protected final String DELETE_FACTION_BY_ID_QUERY = "DELETE FROM " + TABLE_NAME + " WHERE faction_id = ?";
+    protected final String DELETE_FACTION_BY_ID_QUERY;
 
-    protected final String UPDATE_OWNER_QUERY = "UPDATE " + TABLE_NAME + " SET owner_id = ? WHERE faction_id = ?";
+    protected final String UPDATE_OWNER_QUERY;
 
-    protected final String SELECT_FACTION_BY_ID_QUERY = "SELECT faction_id, name, owner_id, display_name, home, balance, kills, events_won, friendly_fire, open, creation_date, announcement, discord "
-            +
-            "FROM " + TABLE_NAME + " WHERE faction_id = ?";
+    protected final String SELECT_FACTION_BY_ID_QUERY;
 
-    protected final String SELECT_FACTION_BY_NAME_QUERY = "SELECT faction_id, name, owner_id, display_name, home, balance, kills, events_won, friendly_fire, open, creation_date, announcement, discord "
-            +
-            "FROM " + TABLE_NAME + " WHERE name = ?";
+    protected final String SELECT_FACTION_BY_NAME_QUERY;
 
     private final DatabaseProvider provider;
 
     public FactionDAO(DatabaseProvider provider) {
         this.provider = provider;
-        this.featureTable = MineClans.getSqlTableNames().getFactions() + "_features";
+        this.TABLE_NAME = MineClans.getSqlTableNames().getFactions();
+        this.featureTable = TABLE_NAME + "_features";
+        this.DELETE_FACTION_BY_NAME_QUERY = "DELETE FROM " + TABLE_NAME + " WHERE name = ?";
+        this.DELETE_FACTION_BY_ID_QUERY = "DELETE FROM " + TABLE_NAME + " WHERE faction_id = ?";
+        this.UPDATE_OWNER_QUERY = "UPDATE " + TABLE_NAME + " SET owner_id = ? WHERE faction_id = ?";
+        this.SELECT_FACTION_BY_ID_QUERY = "SELECT faction_id, name, owner_id, display_name, home, balance, kills, events_won, friendly_fire, open, creation_date, announcement, discord "
+                + "FROM " + TABLE_NAME + " WHERE faction_id = ?";
+        this.SELECT_FACTION_BY_NAME_QUERY = "SELECT faction_id, name, owner_id, display_name, home, balance, kills, events_won, friendly_fire, open, creation_date, announcement, discord "
+                + "FROM " + TABLE_NAME + " WHERE name = ?";
         this.CREATE_FACTIONS_TABLE_QUERY = "CREATE TABLE IF NOT EXISTS " + TABLE_NAME + " (" +
                 "faction_id CHAR(36) PRIMARY KEY," +
                 "owner_id CHAR(36) NOT NULL," +

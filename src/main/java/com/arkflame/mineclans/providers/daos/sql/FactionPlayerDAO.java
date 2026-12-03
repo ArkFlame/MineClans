@@ -3,6 +3,7 @@ package com.arkflame.mineclans.providers.daos.sql;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Date;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -13,6 +14,10 @@ import com.arkflame.mineclans.providers.DatabaseProvider;
 import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 
 public class FactionPlayerDAO {
+    /** Stored lowercase copy of {@code name}; the lookup index for case-insensitive name searches. */
+    public static final String NAME_LOWER_COLUMN = "name_lower";
+    public static final String NAME_LOWER_INDEX = "idx_players_name_lower";
+
     private final DatabaseProvider provider;
     private final String tableName;
 
@@ -47,29 +52,36 @@ public class FactionPlayerDAO {
                 "deaths INT NOT NULL DEFAULT 0," +
                 "power DOUBLE NOT NULL DEFAULT 1," +
                 "max_power INT NOT NULL DEFAULT 10," +
-                "name VARCHAR(16) NULL" +
+                "name VARCHAR(16) NULL," +
+                // name_lower and its index are added by DatabaseMigrationRunner.migratePlayerNameLowerV1,
+                // which also covers tables created before the column existed.
                 provider.getDialect().inlineIndexes(
                         "idx_players_faction_id (faction_id)", "idx_players_name (name)") +
                 ")";
 
-        this.INSERT_PLAYER_QUERY = "INSERT INTO " + tableName + " (player_id, faction_id, join_date, last_active, kills, deaths, power, max_power, name) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+        this.INSERT_PLAYER_QUERY = "INSERT INTO " + tableName + " (player_id, faction_id, join_date, last_active, kills, deaths, power, max_power, name, name_lower) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
                 provider.getDialect().upsertClause("player_id",
-                        "faction_id", "join_date", "last_active", "kills", "deaths", "name", "power", "max_power");
+                        "faction_id", "join_date", "last_active", "kills", "deaths", "name", "name_lower", "power", "max_power");
 
         this.SELECT_BY_ID_QUERY = "SELECT * FROM " + tableName + " WHERE player_id = ?";
-        this.SELECT_BY_NAME_QUERY = "SELECT * FROM " + tableName + " WHERE LOWER(name) = LOWER(?)";
+        this.SELECT_BY_NAME_QUERY = "SELECT * FROM " + tableName + " WHERE " + NAME_LOWER_COLUMN + " = ?";
         this.DELETE_PLAYER_QUERY = "DELETE FROM " + tableName + " WHERE player_id = ?";
 
         this.UPDATE_FACTION_ID_QUERY = "UPDATE " + tableName + " SET faction_id = ? WHERE player_id = ?";
         this.UPDATE_JOIN_DATE_QUERY = "UPDATE " + tableName + " SET join_date = ? WHERE player_id = ?";
         this.UPDATE_LAST_ACTIVE_QUERY = "UPDATE " + tableName + " SET last_active = ? WHERE player_id = ?";
-        this.UPDATE_NAME_QUERY = "UPDATE " + tableName + " SET name = ? WHERE player_id = ?";
+        this.UPDATE_NAME_QUERY = "UPDATE " + tableName + " SET name = ?, " + NAME_LOWER_COLUMN + " = ? WHERE player_id = ?";
         this.UPDATE_KILLS_QUERY = "UPDATE " + tableName + " SET kills = ? WHERE player_id = ?";
         this.UPDATE_DEATHS_QUERY = "UPDATE " + tableName + " SET deaths = ? WHERE player_id = ?";
         this.UPDATE_POWER_QUERY = "UPDATE " + tableName + " SET power = ? WHERE player_id = ?";
         this.UPDATE_MAX_POWER_QUERY = "UPDATE " + tableName + " SET max_power = ? WHERE player_id = ?";
         this.UPDATE_POWER_AND_MAX_POWER_QUERY = "UPDATE " + tableName + " SET power = ?, max_power = ? WHERE player_id = ?";
+    }
+
+    /** Lowercase key stored in {@code name_lower}. Null stays null so unnamed players never match. */
+    static String nameLower(String name) {
+        return name == null ? null : name.toLowerCase(Locale.ROOT);
     }
 
     public void createTable() {
@@ -90,12 +102,13 @@ public class FactionPlayerDAO {
                 player.getDeaths(),
                 player.getPower(),
                 player.getMaxPower(),
-                player.getName());
+                player.getName(),
+                nameLower(player.getName()));
     }
 
     public int insertPlayerIfAbsent(FactionPlayer player) {
-        String query = "INSERT INTO " + tableName + " (player_id, faction_id, join_date, last_active, kills, deaths, power, max_power, name) " +
-                "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM " + tableName + " WHERE player_id = ?)";
+        String query = "INSERT INTO " + tableName + " (player_id, faction_id, join_date, last_active, kills, deaths, power, max_power, name, name_lower) " +
+                "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM " + tableName + " WHERE player_id = ?)";
         UUID factionId = player.getFaction() != null ? player.getFaction().getId() : null;
         return provider.executeUpdateQuery(query,
                 player.getPlayerId(),
@@ -107,6 +120,7 @@ public class FactionPlayerDAO {
                 player.getPower(),
                 player.getMaxPower(),
                 player.getName(),
+                nameLower(player.getName()),
                 player.getPlayerId().toString());
     }
 
@@ -125,7 +139,7 @@ public class FactionPlayerDAO {
     }
 
     public int updateName(UUID playerId, String name) {
-        return provider.executeUpdateQuery(UPDATE_NAME_QUERY, name, playerId.toString());
+        return provider.executeUpdateQuery(UPDATE_NAME_QUERY, name, nameLower(name), playerId.toString());
     }
 
     public int updateKills(UUID playerId, int kills) {
@@ -170,7 +184,7 @@ public class FactionPlayerDAO {
                         }
                     };
                 },
-                name);
+                nameLower(name));
         return factionPlayer;
     }
 

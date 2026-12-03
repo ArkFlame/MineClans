@@ -208,6 +208,11 @@ public class DatabaseProvider {
         relationsDAO.createTable();
         ranksDAO.createTable();
         factionPlayerDAO.createTable();
+        try {
+            runner.migratePlayerNameLowerV1();
+        } catch (SQLException e) {
+            throw new DatabaseException("Player name_lower migration", e.getMessage(), e);
+        }
         scoreDAO.createTable();
         claimedChunksDAO.createTable();
         questDAO.createTable();
