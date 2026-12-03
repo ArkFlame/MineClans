@@ -276,6 +276,8 @@ public class QuestService {
             loadProgress(id);
         }
         QuestDAO dao = plugin.getDatabaseProvider().getQuestDAO();
+        List<Quest> earned = new ArrayList<>();
+        synchronized (progress) {
         for (Map.Entry<String, Integer> entry : pending.entrySet()) {
             int amount = entry.getValue();
             for (Quest quest : quests.values()) {
@@ -297,9 +299,13 @@ public class QuestService {
                 if (complete && !alreadyRewarded) {
                     progress.rewarded.put(key, true);
                     dao.save(id, quest.id, periodKey, updated, true, true);
-                    reward(faction, quest);
+                    earned.add(quest);
                 }
             }
+        }
+        }
+        for (Quest quest : earned) {
+            reward(faction, quest);
         }
     }
 
