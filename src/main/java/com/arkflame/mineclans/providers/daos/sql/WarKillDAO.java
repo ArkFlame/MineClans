@@ -56,6 +56,12 @@ public class WarKillDAO {
         return value[0];
     }
 
+    /** Forgets every tally the clan is part of, on either side. Used when the clan is disbanded. */
+    public synchronized void removeFaction(UUID factionId) {
+        provider.executeUpdateQuery("DELETE FROM " + table + " WHERE faction_id = ? OR enemy_id = ?",
+                factionId.toString(), factionId.toString());
+    }
+
     /** Ends a war: forgets the kills scored in both directions between the two clans. */
     public synchronized void clearPair(UUID first, UUID second) {
         provider.executeUpdateQuery("DELETE FROM " + table

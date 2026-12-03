@@ -138,6 +138,12 @@ public final class TagService {
             return Outcome.CLEARED;
         }).exceptionally(error -> {
             plugin.getLogger().log(Level.WARNING, "MineClans could not clear a clan tag", error);
+            // The row still holds the tag, so the cache and the uniqueness index must keep it too.
+            if (previous != null) {
+                tags.put(id, previous);
+                owners.put(ClanTagRules.uniqueKey(previous), id);
+                faction.setTag(previous);
+            }
             return Outcome.ERROR;
         });
     }

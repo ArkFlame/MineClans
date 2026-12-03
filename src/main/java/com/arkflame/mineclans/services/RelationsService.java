@@ -104,6 +104,10 @@ public final class RelationsService {
             plugin.getDatabaseProvider().getWarKillDAO().clearPair(faction.getId(), other.getId());
             plugin.getDatabaseProvider().getWarDAO().removePair(faction.getId(), other.getId());
         }
+        if (type == RelationType.ENEMY && plugin.getWarService() != null) {
+            // Declaring through /f relation must start the war timer and kill limit, as ClanRelationOps does.
+            plugin.getWarService().declare(faction.getId(), other.getId());
+        }
     }
 
     public void applyMutual(Faction faction, Faction other, RelationType type) {

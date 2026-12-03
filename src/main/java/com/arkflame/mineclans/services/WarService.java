@@ -1,8 +1,10 @@
 package com.arkflame.mineclans.services;
 
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
@@ -13,6 +15,7 @@ import com.arkflame.mineclans.api.events.WarEndedEvent;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.Relation;
+import com.arkflame.mineclans.providers.DatabaseExecutor;
 import com.arkflame.mineclans.providers.DatabaseProvider;
 import com.arkflame.mineclans.providers.daos.sql.WarDAO;
 import com.arkflame.mineclans.scheduler.ScheduledTaskHandle;
@@ -52,6 +55,8 @@ public final class WarService {
     private final MineClans plugin;
     /** Pair keys whose war is being settled right now, so one war never pays out twice. */
     private final Set<String> settling = ConcurrentHashMap.newKeySet();
+    /** Last queued declare/forget per clan pair; see {@link #inPairOrder}. */
+    private final Map<String, CompletableFuture<Void>> lanes = new ConcurrentHashMap<>();
     private ScheduledTaskHandle timer;
 
     public WarService(MineClans plugin) {
@@ -121,7 +126,7 @@ public final class WarService {
             return;
         }
         long now = System.currentTimeMillis();
-        plugin.getDatabaseExecutor().run(() -> plugin.getDatabaseProvider().getWarDAO()
+        inPairOrder(attackerId, defenderId, () -> plugin.getDatabaseProvider().getWarDAO()
                 .start(attackerId, defenderId, now)).exceptionally(error -> {
                     plugin.getLogger().log(Level.WARNING, "MineClans could not record a war start", error);
                     return null;
@@ -130,11 +135,22 @@ public final class WarService {
 
     /** Server thread: a war relation was replaced by something else (ally, truce, neutral). Forgets the war. */
     public void forget(UUID first, UUID second) {
-        plugin.getDatabaseExecutor().run(() -> {
+        inPairOrder(first, second, () -> {
             plugin.getDatabaseProvider().getWarDAO().removePair(first, second);
             plugin.getDatabaseProvider().getWarKillDAO().clearPair(first, second);
         }).exceptionally(error -> {
             plugin.getLogger().log(Level.WARNING, "MineClans could not forget a war", error);
+            return null;
+        });
+    }
+
+    /** Server thread: a clan was disbanded. Its running wars and kill tallies in either direction go with it. */
+    public void forgetFaction(UUID factionId) {
+        plugin.getDatabaseExecutor().run(() -> {
+            plugin.getDatabaseProvider().getWarDAO().removeFaction(factionId);
+            plugin.getDatabaseProvider().getWarKillDAO().removeFaction(factionId);
+        }).exceptionally(error -> {
+            plugin.getLogger().log(Level.WARNING, "MineClans could not forget a disbanded clan's wars", error);
             return null;
         });
     }
@@ -355,6 +371,27 @@ public final class WarService {
     private static boolean relationIs(Faction from, Faction to, RelationType type) {
         Relation relation = from.getRelation(to.getId());
         return relation != null && relation.getRelationType() == type;
+    }
+
+    /**
+     * Queues a write for one clan pair behind the previous write for that pair. The database executor has two
+     * threads, so without this a war start and the removal that followed it could run in reverse, and the war
+     * would never be tracked (or would keep a stale start time).
+     */
+    private CompletableFuture<Void> inPairOrder(UUID first, UUID second, DatabaseExecutor.CheckedRunnable task) {
+        String key = pairKey(first, second);
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        CompletableFuture<Void> previous = lanes.put(key, done);
+        CompletableFuture<Void> after = previous == null ? CompletableFuture.completedFuture(null) : previous;
+        after.whenComplete((ignored, error) -> plugin.getDatabaseExecutor().run(task).whenComplete((result, failure) -> {
+            lanes.remove(key, done);
+            if (failure != null) {
+                done.completeExceptionally(failure);
+            } else {
+                done.complete(null);
+            }
+        }));
+        return done;
     }
 
     private static String pairKey(UUID first, UUID second) {

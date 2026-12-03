@@ -355,6 +355,41 @@ public class DatabaseMigrationRunner {
         }
     }
 
+    /**
+     * MySQL created {@code setting_key} as VARCHAR(24), too short for the 36-character player ids that bans,
+     * mutes and rejoin cooldowns store as keys; strict mode rejects those writes. Widens the column once.
+     * SQLite does not enforce VARCHAR length, so it needs nothing.
+     */
+    void migrateFeatureKeyWidthV1() {
+        String migrationId = "2026_12_03_feature_key_width_v1";
+        try {
+            if (provider.isSqlite() || migrationDao.isMigrationApplied(migrationId)) {
+                return;
+            }
+            provider.executeUpdateQuery("ALTER TABLE " + MineClans.getSqlTableNames().getFactions()
+                    + "_features MODIFY setting_key VARCHAR(64) NOT NULL");
+            migrationDao.markMigrationApplied(migrationId, "faction feature setting_key widened to 64 characters");
+        } catch (RuntimeException e) {
+            logger.severe("Migration failed: " + migrationId + " - " + e.getMessage());
+        }
+    }
+
+    /** Indexes the clan-side columns that war history reads filter on, so /f war history stays off full scans. */
+    void migrateWarHistoryIndexesV1() {
+        String migrationId = "2026_12_03_war_history_indexes_v1";
+        try {
+            if (migrationDao.isMigrationApplied(migrationId)) {
+                return;
+            }
+            String table = MineClans.getSqlTableNames().getWarHistory();
+            ensureIndex(table, "idx_war_history_attacker", "attacker_id");
+            ensureIndex(table, "idx_war_history_defender", "defender_id");
+            migrationDao.markMigrationApplied(migrationId, "war history clan indexes created");
+        } catch (SQLException e) {
+            logger.severe("Migration failed: " + migrationId + " - " + e.getMessage());
+        }
+    }
+
     private void ensureIndex(String table, String indexName, String columns) throws SQLException {
         if (!tableExists(table) || indexExists(table, indexName)) {
             return;

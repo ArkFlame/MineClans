@@ -174,6 +174,10 @@ public final class PlaytimeTracker implements Listener {
             try {
                 dao().add(id, toWrite);
                 storedSeconds.computeIfPresent(id, (key, value) -> value + toWrite);
+                if (!sessionStart.containsKey(id)) {
+                    // Offline: drop the cached total so quit players do not pile up here for the whole uptime.
+                    storedSeconds.remove(id);
+                }
             } catch (RuntimeException error) {
                 plugin.getLogger().log(Level.WARNING, "MineClans could not save playtime", error);
             }

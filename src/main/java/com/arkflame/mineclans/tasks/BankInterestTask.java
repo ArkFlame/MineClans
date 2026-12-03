@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 
 import com.arkflame.mineclans.MineClans;
@@ -22,6 +23,7 @@ public final class BankInterestTask {
     private static final long TICKS_PER_MINUTE = 20L * 60L;
 
     private final MineClans plugin;
+    private final AtomicBoolean running = new AtomicBoolean(false);
     private ScheduledTaskHandle handle;
 
     public BankInterestTask(MineClans plugin) {
@@ -59,7 +61,12 @@ public final class BankInterestTask {
     }
 
     private void tick() {
+        // One payout at a time: a second run that overlapped the first would pay interest on the same balances twice.
+        if (!running.compareAndSet(false, true)) {
+            return;
+        }
         plugin.getDatabaseExecutor().run(this::payInterest).whenComplete((ignored, error) -> {
+            running.set(false);
             if (error != null) {
                 plugin.getLogger().log(Level.WARNING, "Could not pay clan bank interest", error);
             }
@@ -85,7 +92,10 @@ public final class BankInterestTask {
             dao.addToBalance(entry.getKey(), after - before);
             Faction cached = plugin.getFactionManager().getFactionIfCached(entry.getKey());
             if (cached != null) {
-                cached.setBalance(cached.getBalance() + (after - before));
+                // Same lock the war settlement uses, so a deposit on the server thread is not overwritten.
+                synchronized (cached) {
+                    cached.setBalance(cached.getBalance() + (after - before));
+                }
             }
         }
     }

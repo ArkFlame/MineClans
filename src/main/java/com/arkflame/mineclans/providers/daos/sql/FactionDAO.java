@@ -75,7 +75,7 @@ public class FactionDAO {
     public void createFeatureTable() {
         provider.executeUpdateQuery("CREATE TABLE IF NOT EXISTS " + featureTable +
                 " (faction_id CHAR(36) NOT NULL, feature VARCHAR(24) NOT NULL," +
-                " setting_key VARCHAR(24) NOT NULL, setting_value TEXT NOT NULL," +
+                " setting_key VARCHAR(64) NOT NULL, setting_value TEXT NOT NULL," +
                 " PRIMARY KEY (faction_id, feature, setting_key))");
     }
 
