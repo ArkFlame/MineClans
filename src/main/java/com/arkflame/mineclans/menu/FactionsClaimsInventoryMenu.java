@@ -17,6 +17,7 @@ import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.modernlib.utils.ChatColors;
+import com.arkflame.mineclans.utils.ColorUtil;
 import com.arkflame.mineclans.utils.InventoryUtil;
 import com.arkflame.mineclans.utils.LocationData;
 import com.arkflame.mineclans.utils.Materials;
@@ -99,9 +100,8 @@ public class FactionsClaimsInventoryMenu {
                 .replace("%faction%", faction.getDisplayName())
                 .replace("%page%", String.valueOf(currentPage))
                 .replace("%max_page%", String.valueOf(totalPages)));
-        if (menuTitle.length() > 32) {
-            menuTitle = menuTitle.substring(0, 32);
-        }
+        // Count visible characters only: colour codes in the translated title must not be cut in half.
+        menuTitle = ColorUtil.truncateVisible(menuTitle, 32);
 
         menu = mineClans.getServer().createInventory(null, rows * 9, menuTitle);
         fillBorder();

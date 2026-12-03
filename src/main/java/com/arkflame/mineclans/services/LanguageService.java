@@ -42,7 +42,8 @@ public final class LanguageService implements AutoCloseable {
     private String defaultCode;
     private final File file;
     private ExecutorService writer;
-    private final Map<String, ConfigWrapper> catalogs = new HashMap<>();
+    // Replaced as a whole on reload so async readers never see a half-built or cleared map.
+    private volatile Map<String, ConfigWrapper> catalogs = Collections.emptyMap();
     private final Map<UUID, String> preferences = new ConcurrentHashMap<>();
     private final Map<UUID, String> detected = new ConcurrentHashMap<>();
     private boolean saving;
@@ -73,7 +74,6 @@ public final class LanguageService implements AutoCloseable {
         if (writer == null) {
             writer = Executors.newSingleThreadExecutor();
         }
-        catalogs.clear();
         loadCatalogs();
         if (!wasEnabled) {
             loadPreferences();
@@ -92,8 +92,9 @@ public final class LanguageService implements AutoCloseable {
                 plugin.getLogger().log(Level.WARNING, "Could not load " + path, exception);
             }
         }
+        Map<String, ConfigWrapper> built = new HashMap<>();
         for (String code : CODES) {
-            catalogs.put(code, new ConfigWrapper(plugin) {
+            built.put(code, new ConfigWrapper(plugin) {
                 @Override
                 public String getString(String key, String fallback) {
                     return text(translations, code, defaultCode, key, fallback);
@@ -116,6 +117,7 @@ public final class LanguageService implements AutoCloseable {
                 }
             });
         }
+        catalogs = Collections.unmodifiableMap(built);
     }
 
     private void loadPreferences() {
@@ -168,13 +170,32 @@ public final class LanguageService implements AutoCloseable {
     }
 
     public ConfigWrapper messages(CommandSender recipient) {
-        if (!enabled) return legacy;
-        String code = defaultCode;
         if (recipient instanceof Player) {
-            UUID id = ((Player) recipient).getUniqueId();
-            code = preferences.getOrDefault(id, detected.getOrDefault(id, defaultCode));
+            return messages(((Player) recipient).getUniqueId());
         }
-        return catalogs.getOrDefault(code, catalogs.get("en"));
+        return catalogFor(defaultCode);
+    }
+
+    /**
+     * Catalog for a player identified only by UUID, such as an offline member. Stored
+     * preferences apply even when the player is not online; unknown players get the
+     * default language. Never throws: a missing catalog falls back to the legacy file.
+     */
+    public ConfigWrapper messages(UUID playerId) {
+        if (playerId == null) {
+            return catalogFor(defaultCode);
+        }
+        String code = preferences.getOrDefault(playerId, detected.getOrDefault(playerId, defaultCode));
+        return catalogFor(code);
+    }
+
+    private ConfigWrapper catalogFor(String code) {
+        Map<String, ConfigWrapper> current = catalogs;
+        if (!enabled || current.isEmpty()) return legacy;
+        ConfigWrapper catalog = current.get(code);
+        if (catalog == null) catalog = current.get(defaultCode);
+        if (catalog == null) catalog = current.get("en");
+        return catalog != null ? catalog : legacy;
     }
 
     public void detect(Player player) {

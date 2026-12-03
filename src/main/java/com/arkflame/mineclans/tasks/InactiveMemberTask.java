@@ -81,9 +81,11 @@ public final class InactiveMemberTask implements Runnable {
                 }
                 KickResult result = plugin.getAPI().kick(name);
                 if (result != null && result.getState() == KickResultType.SUCCESS) {
-                    String notice = plugin.getMessages().getText("features.inactive.kicked",
-                            "%player%", name, "%days%", Integer.toString(days));
-                    MineClans.scheduler().runTask(() -> faction.sendMessage(notice));
+                    // Localized per recipient: each online member gets the notice in their own language.
+                    String playerName = name;
+                    String dayCount = Integer.toString(days);
+                    MineClans.scheduler().runTask(() -> faction.sendLocalizedMessage("features.inactive.kicked",
+                            "%player%", playerName, "%days%", dayCount));
                 }
             }
         }

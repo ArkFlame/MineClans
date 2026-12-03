@@ -35,7 +35,7 @@ public class TeleportScheduler {
             return;
         scheduleAction(player, delayInSeconds, () -> {
             locationData.teleport(player);
-            player.sendMessage(MineClans.getInstance().getMessages().getText("factions.teleport.success"));
+            player.sendMessage(MineClans.getInstance().getMessages(player).getText("factions.teleport.success"));
         });
     }
 

@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Logger;
 
+import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -48,6 +49,25 @@ public class LanguageServiceTest {
         assertEquals("", LanguageService.text(translations, "es", "other", "second", "second"));
         assertEquals("english value", LanguageService.text(translations, "es", "other", "third", "third"));
         assertEquals("missing", LanguageService.text(translations, "es", "other", "missing", "missing"));
+    }
+
+    @Test
+    public void offlineRecipientsUseStoredLanguageAndFallBackWithoutThrowing() throws Exception {
+        Plugin plugin = testPlugin(folder.newFolder());
+        Player player = (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[] {Player.class},
+                (proxy, method, args) -> {
+                    if ("getUniqueId".equals(method.getName())) return new UUID(0, 1);
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        ConfigWrapper legacy = new ConfigWrapper(plugin, load("messages.yml"));
+        try (LanguageService service = new LanguageService(plugin, legacy)) {
+            assertTrue(service.setLanguage(player, "es"));
+            // Offline member: only the UUID is known, no Player object exists.
+            assertEquals("Sin ganador", service.messages(new UUID(0, 1)).getString("event.end.default_winner"));
+            assertEquals("No Winner", service.messages(new UUID(9, 9)).getString("event.end.default_winner"));
+            assertEquals("No Winner", service.messages((UUID) null).getString("event.end.default_winner"));
+            assertEquals("No Winner", service.messages((CommandSender) null).getString("event.end.default_winner"));
+        }
     }
 
     @Test

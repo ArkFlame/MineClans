@@ -47,4 +47,25 @@ public class ColorUtilTest {
         assertEquals("", ColorUtil.strip(""));
         assertNull(ColorUtil.strip(null));
     }
+
+    @Test
+    public void truncateCountsVisibleCharactersAndNeverSplitsACode() {
+        String title = "§6Clan§a Alpha Beta";
+        assertEquals("§6Clan§a Alp", ColorUtil.truncateVisible(title, 8));
+        // Stopping at the limit drops the code that would follow, so no dangling section sign.
+        assertEquals("§6Clan", ColorUtil.truncateVisible(title, 4));
+        assertEquals("", ColorUtil.truncateVisible(title, 0));
+        assertEquals("", ColorUtil.truncateVisible(null, 5));
+    }
+
+    @Test
+    public void truncateKeepsRgbCodesIntact() {
+        String rgb = "§x§f§f§0§0§0Hi there";
+        assertEquals("§x§f§f§0§0§0Hi", ColorUtil.truncateVisible(rgb, 2));
+    }
+
+    @Test
+    public void truncateDropsTrailingLoneSectionSign() {
+        assertEquals("abc", ColorUtil.truncateVisible("abc§", 10));
+    }
 }

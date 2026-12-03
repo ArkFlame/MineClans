@@ -9,6 +9,7 @@ import org.dynmap.markers.MarkerSet;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -49,7 +50,7 @@ public class DynmapIntegration implements Listener {
                     if (existing != null)
                         existing.deleteMarkerSet();
 
-                    factionMarkers = markerAPI.createMarkerSet(MARKER_KEY, "Clan Claims", null, false);
+                    factionMarkers = markerAPI.createMarkerSet(MARKER_KEY, text("dynmap.marker-set"), null, false);
                     if (factionMarkers != null) {
                         plugin.getLogger().info("Dynmap integration enabled");
                         return;
@@ -92,10 +93,45 @@ public class DynmapIntegration implements Listener {
             int color = MARKER_FILL_COLOR;
             marker.setFillStyle(0.5, color);
             marker.setLineStyle(1, 1, color);
-            marker.setDescription("<div>Clan: " + factionName + "</div>" +
-                    "<div>Power: " + faction.getPower() + "/" + faction.getMaxPower() + "</div>" +
-                    "<div>Owner: " + faction.getOwnerName() + "</div>");
+            marker.setDescription(descriptionLine("dynmap.clan", factionName)
+                    + descriptionLine("dynmap.power", faction.getPower() + "/" + faction.getMaxPower())
+                    + descriptionLine("dynmap.owner", String.valueOf(faction.getOwnerName())));
         }
+    }
+
+    /** Marker text comes from the server-default catalog; Dynmap marker sets are shared by every viewer. */
+    private String text(String key) {
+        ConfigWrapper messages = plugin instanceof MineClans ? ((MineClans) plugin).getMessages() : null;
+        return messages == null ? key : messages.getText(key);
+    }
+
+    private String descriptionLine(String labelKey, String value) {
+        return describeLine(text("dynmap.line"), text(labelKey), value);
+    }
+
+    /** Renders one HTML line of the popup; the label and value are escaped, the template is trusted. */
+    static String describeLine(String template, String label, String value) {
+        return template.replace("%label%", escapeHtml(label)).replace("%value%", escapeHtml(value));
+    }
+
+    /** Escapes the characters that would let a clan or player name inject markup into the popup. */
+    static String escapeHtml(String text) {
+        if (text == null) {
+            return "";
+        }
+        StringBuilder builder = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char character = text.charAt(i);
+            switch (character) {
+                case '&': builder.append("&amp;"); break;
+                case '<': builder.append("&lt;"); break;
+                case '>': builder.append("&gt;"); break;
+                case '"': builder.append("&quot;"); break;
+                case '\'': builder.append("&#39;"); break;
+                default: builder.append(character);
+            }
+        }
+        return builder.toString();
     }
 
     /**
