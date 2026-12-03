@@ -1,5 +1,6 @@
 package com.arkflame.mineclans.providers.daos.sql;
 
+import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.providers.DatabaseProvider;
 import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 
@@ -60,10 +61,35 @@ public class ScoreDAO {
     }
 
     public List<String[]> getTop(int limit, int offset) {
+        return getTop("score", limit, offset);
+    }
+
+    /**
+     * @param sort one of score, power, kills or balance. Anything else falls back
+     *             to score so the value is safe to interpolate into SQL.
+     */
+    public List<String[]> getTop(String sort, int limit, int offset) {
+        String column;
+        switch (sort == null ? "score" : sort.toLowerCase(java.util.Locale.ROOT)) {
+            case "power":
+                column = "COALESCE((SELECT SUM(p.power) FROM " + MineClans.getSqlTableNames().getPlayers()
+                        + " p JOIN " + MineClans.getSqlTableNames().getMembers()
+                        + " m ON m.member_id = p.player_id WHERE m.faction_id = f.faction_id), 0)";
+                break;
+            case "kills":
+                column = "COALESCE(f.kills, 0)";
+                break;
+            case "balance":
+                column = "COALESCE(f.balance, 0)";
+                break;
+            default:
+                column = "s.score";
+                break;
+        }
         List<String[]> entries = new ArrayList<>();
-        provider.executeSelectQuery("SELECT f.name, s.score, COALESCE(f.kills, 0) FROM mineclans_score s JOIN "
+        provider.executeSelectQuery("SELECT f.name, " + column + ", COALESCE(f.kills, 0) FROM mineclans_score s JOIN "
                 + FactionDAO.TABLE_NAME + " f ON s.faction_id = f.faction_id"
-                + " ORDER BY s.score DESC, s.faction_id ASC LIMIT ? OFFSET ?", new ResultSetProcessor() {
+                + " ORDER BY " + column + " DESC, s.faction_id ASC LIMIT ? OFFSET ?", new ResultSetProcessor() {
                     @Override
                     public void run(ResultSet rows) throws SQLException {
                         while (rows.next()) {

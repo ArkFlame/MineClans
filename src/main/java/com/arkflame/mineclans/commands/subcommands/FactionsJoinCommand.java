@@ -21,6 +21,9 @@ public class FactionsJoinCommand {
         String basePath = "factions.join.";
 
         switch (joinResult.getState()) {
+            case BANNED:
+                ChatColors.sendMessage(player, messages.getText("factions.join.banned"));
+                break;
             case FACTION_FULL:
                 player.sendMessage("§cMineClans: That clan has reached its member cap.");
                 break;

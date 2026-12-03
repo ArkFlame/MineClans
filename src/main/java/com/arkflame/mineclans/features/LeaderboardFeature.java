@@ -26,17 +26,39 @@ public final class LeaderboardFeature extends FeatureCommand {
 
     @Override
     public void execute(Player player, String[] args) {
-        int start = args.length == 0 ? 0 : offset(args[0]);
-        if (start < 0 || args.length > 1) {
+        String sort = "score";
+        String page = null;
+        if (args.length == 1) {
+            if ("power".equalsIgnoreCase(args[0]) || "kills".equalsIgnoreCase(args[0])
+                    || "balance".equalsIgnoreCase(args[0]) || "score".equalsIgnoreCase(args[0])) {
+                sort = args[0].toLowerCase(java.util.Locale.ROOT);
+            } else {
+                page = args[0];
+            }
+        } else if (args.length == 2) {
+            sort = args[0].toLowerCase(java.util.Locale.ROOT);
+            page = args[1];
+            if (!"power".equals(sort) && !"kills".equals(sort) && !"balance".equals(sort) && !"score".equals(sort)) {
+                send(player, "leaderboard.usage");
+                return;
+            }
+        } else if (args.length > 2) {
             send(player, "leaderboard.usage");
             return;
         }
-        query(player, () -> plugin.getDatabaseProvider().getScoreDAO().getTop(PAGE_SIZE, start), entries -> {
+        int start = page == null ? 0 : offset(page);
+        if (start < 0) {
+            send(player, "leaderboard.usage");
+            return;
+        }
+        final String type = sort;
+        query(player, () -> plugin.getDatabaseProvider().getScoreDAO().getTop(type, PAGE_SIZE, start), entries -> {
             if (entries.isEmpty()) {
                 send(player, "leaderboard.empty");
                 return;
             }
-            send(player, "leaderboard.header", "%page%", Integer.toString(start / PAGE_SIZE + 1));
+            send(player, "leaderboard.header", "%page%", Integer.toString(start / PAGE_SIZE + 1),
+                    "%type%", type);
             int rank = start;
             for (String[] entry : entries) {
                 send(player, "leaderboard.row", "%rank%", Integer.toString(++rank),
@@ -47,6 +69,9 @@ public final class LeaderboardFeature extends FeatureCommand {
 
     @Override
     public List<String> complete(Player player, String[] args) {
-        return args.length == 1 ? Arrays.asList("1", "2", "3") : Collections.emptyList();
+        if (args.length == 1) {
+            return Arrays.asList("power", "kills", "balance", "1", "2", "3");
+        }
+        return args.length == 2 ? Arrays.asList("1", "2", "3") : Collections.emptyList();
     }
 }

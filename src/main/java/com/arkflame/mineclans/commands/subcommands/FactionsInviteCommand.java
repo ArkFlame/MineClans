@@ -19,6 +19,10 @@ public class FactionsInviteCommand {
             ChatColors.sendMessage(player, messages.getText("factions.invite.usage"));
             return;
         }
+        if (!com.arkflame.mineclans.services.RoleGate.allowed(player, "invite")) {
+            ChatColors.sendMessage(player, messages.getText("factions.invite.no_permission"));
+            return;
+        }
 
         String targetPlayerName = args.getText(1);
         MineClans.runDatabaseThenForEntity(player, () -> MineClans.getInstance().getAPI().invite(player, targetPlayerName), inviteResult -> {

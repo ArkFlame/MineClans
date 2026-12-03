@@ -17,6 +17,21 @@ permissions:
   mineclans.upgrades:
     description: View MineClans clan upgrades and purchase them as clan leader
     default: true
+  mineclans.autoclaim:
+    description: Toggle automatic claiming and unclaiming of chunks
+    default: true
+  mineclans.relations:
+    description: Manage clan relations
+    default: true
+  mineclans.roles:
+    description: View and edit per-role clan permissions
+    default: true
+  mineclans.map:
+    description: Show the ASCII claim map
+    default: true
+  mineclans.extras:
+    description: Use the extra clan commands such as motd and ban
+    default: true
   mineclans.borders:
     description: Toggle the client-side claim border view
     default: true

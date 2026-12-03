@@ -747,6 +747,9 @@ public class MineClansAPI {
 
         if (faction != null) {
             UUID factionId = faction.getId();
+            if (com.arkflame.mineclans.features.ExtrasFeature.isBanned(faction, playerId)) {
+                return new JoinResult(JoinResultState.BANNED, faction, factionPlayer);
+            }
             if (faction.isOpen() || provider.getInvitedDAO().isMemberInvited(factionId, playerId)) {
                 MemberJoinEvent joinEvent = EventDispatcher.fire(new MemberJoinEvent(player, faction));
                 if (joinEvent.isCancelled()) {
@@ -1502,8 +1505,13 @@ public class MineClansAPI {
         if (viewerFaction == null || targetFaction == null) {
             return RelationType.NEUTRAL.getColor().toString();
         }
-        ChatColor color = factionManager.getEffectiveRelation(viewerFaction.getName(), targetFaction.getName())
-                .getColor();
+        RelationType relation = factionManager.getEffectiveRelation(viewerFaction.getName(), targetFaction.getName());
+        com.arkflame.mineclans.services.RelationsService service =
+                MineClans.getInstance().getRelationsService();
+        if (service != null) {
+            return service.chatColor(relation);
+        }
+        ChatColor color = relation.getColor();
         if (color == null) {
             return RelationType.NEUTRAL.getColor().toString();
         }

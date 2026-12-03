@@ -45,6 +45,11 @@ public final class ConfigService {
         route("claim-flags");
         route("leaderboard");
         route("invite-expiry");
+        route("relations");
+        route("roles");
+        route("map");
+        route("autoclaim");
+        route("extras");
         route("upgrades");
         route("holograms");
         route("sounds");

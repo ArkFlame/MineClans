@@ -1,0 +1,52 @@
+# Per-role permission toggles for clan commands.
+# Leaders may override any role for their own clan with /f roles set <role> <permission> <allow|deny>.
+enabled: true
+permissions:
+  - invite
+  - kick
+  - claim
+  - unclaim
+  - withdraw
+  - warp
+  - chest
+roles:
+  leader:
+    invite: true
+    kick: true
+    claim: true
+    unclaim: true
+    withdraw: true
+    warp: true
+    chest: true
+  coleader:
+    invite: true
+    kick: true
+    claim: true
+    unclaim: true
+    withdraw: true
+    warp: true
+    chest: true
+  moderator:
+    invite: true
+    kick: true
+    claim: true
+    unclaim: true
+    withdraw: false
+    warp: true
+    chest: true
+  member:
+    invite: false
+    kick: false
+    claim: false
+    unclaim: false
+    withdraw: false
+    warp: true
+    chest: true
+  recruit:
+    invite: false
+    kick: false
+    claim: false
+    unclaim: false
+    withdraw: false
+    warp: false
+    chest: false
