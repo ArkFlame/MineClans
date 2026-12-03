@@ -29,6 +29,17 @@ public final class WarpsFeature extends FeatureCommand {
         return NAME.matcher(name).matches() ? name.toLowerCase(Locale.ROOT) : null;
     }
 
+    /** Most warps one clan may hold. The limit message says 16, so change both together. */
+    static final int MAX_WARPS = 16;
+
+    /**
+     * True when a warp may be saved: a clan below the limit may add one, and a clan at the limit may still
+     * overwrite a warp it already has.
+     */
+    static boolean mayStore(int existingWarps, boolean keyAlreadyExists) {
+        return keyAlreadyExists || existingWarps < MAX_WARPS;
+    }
+
     private boolean owns(UUID faction, LocationData location) {
         ChunkCoordinate claim = plugin.getClaimedChunks().getChunkAt(location);
         return claim != null && faction.equals(claim.getFactionId());
@@ -79,7 +90,7 @@ public final class WarpsFeature extends FeatureCommand {
             String value = LocationUtil.locationDataToString(location);
             guardedWrite(player, id, () -> {
                 Map<String, String> warps = dao().getFeatures(id, feature);
-                if (warps.size() >= 16 && !warps.containsKey(key)) {
+                if (!mayStore(warps.size(), warps.containsKey(key))) {
                     return false;
                 }
                 dao().setFeature(id, feature, key, value);

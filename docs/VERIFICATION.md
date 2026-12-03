@@ -53,6 +53,7 @@ the feature as unverified.
 | 10 | Startup stage order and optional-stage logging | Unit tests check the sequence; the real `onEnable` on a server has not been observed. |
 | 11 | PacketEvents features (member glow, hologram backend) | Glow and holograms need the real library and a client. |
 | 12 | Dynmap marker cleanup on disable and marker recreation on start | Code calls `cleanup()`; the web map result has not been checked. |
+| 13 | BlueMap claim markers (`bluemap.yml`, reflection only) | Never run against BlueMap. The BlueMap API class and method names are written from the BlueMap API docs without a jar to compile or run against; only the marker id, bounds, colour and set-id maths are unit tested. |
 
 ## 3. Manual test checklists (about 30 minutes total)
 
@@ -183,6 +184,27 @@ Back up the test database first.
 3. Stop the server with Dynmap removed. Expected: the marker set is removed when the
    plugin disables (`DynmapIntegration.cleanup()`), and no leftover marker set appears
    when Dynmap is installed again.
+
+### Item 13: BlueMap markers (about 5 minutes; needs BlueMap, opt-in)
+
+Setup: install BlueMap, set `enabled: true` in `bluemap.yml`, restart.
+
+1. Start with BlueMap missing. Expected: one warning "BlueMap integration is off: the BlueMap plugin is not
+   installed", and no other BlueMap warning.
+2. With BlueMap installed and `enabled: false`: no warning, no marker sets appear in BlueMap.
+3. With `enabled: true`, claim a chunk in each of two clans. Open the BlueMap web map after the next
+   render. Expected: a flat coloured square over each claimed chunk, and two different colours for two clans.
+   Clicking a square shows the clan name.
+4. Unclaim a chunk. After the next render it disappears. Claim a row of chunks quickly: they appear together
+   (debounce, about 2 seconds).
+5. Run `/f reload` and restart BlueMap. Expected: every claim is back, with no duplicate squares.
+6. Disable MineClans with BlueMap running. Expected: the `mineclans_claims_<world>` marker sets are gone
+   (`BlueMapIntegration.cleanup()`), and the map shows no MineClans areas.
+7. Check the server log for "BlueMap marker update failed". Expected: none. One such line is a real bug
+   to report, with the BlueMap version and the stack trace.
+
+Record the BlueMap version and whether the reflection names (`BlueMapAPI.onEnable`, `getWorld`, `getMaps`,
+`getMarkerSets`, `ShapeMarker`, `MarkerSet`, `Shape.createRect`, `Color`) matched.
 
 ## 4. How to record a result
 

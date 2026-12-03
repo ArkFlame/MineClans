@@ -147,21 +147,42 @@ public final class RelationsFeature extends FeatureCommand {
         }
     }
 
+    /** Message key (under the catalog root) for a result key from {@link #resolveRelation}. */
+    static String messageKey(String result) {
+        if (result.startsWith("accepted:")) {
+            return "relations.accepted";
+        }
+        if (result.startsWith("requested:")) {
+            return "relations.requested";
+        }
+        if (result.startsWith("set:")) {
+            return "relations.set";
+        }
+        return "relations." + result;
+    }
+
+    /** Placeholder pairs for {@link #messageKey}. Relation names are lower case in the messages. */
+    static String[] placeholders(String result) {
+        if (result.startsWith("accepted:")) {
+            return new String[] {"%relation%", result.substring("accepted:".length()).toLowerCase(Locale.ROOT)};
+        }
+        if (result.startsWith("requested:")) {
+            String[] parts = result.split(":");
+            return new String[] {"%faction%", parts[1], "%relation%", parts[2].toLowerCase(Locale.ROOT)};
+        }
+        if (result.startsWith("set:")) {
+            return new String[] {"%faction%", result.substring("set:".length())};
+        }
+        return new String[0];
+    }
+
     /** Sends the player the message for a result key from {@link #resolveRelation}. */
     private void announce(Player player, Faction own, String result) {
-        if (result.startsWith("accepted:")) {
-            send(player, "relations.accepted", "%relation%",
-                    result.substring("accepted:".length()).toLowerCase(Locale.ROOT));
-        } else if (result.startsWith("requested:")) {
+        if (result.startsWith("requested:")) {
             String[] parts = result.split(":");
-            send(player, "relations.requested", "%faction%", parts[1],
-                    "%relation%", parts[2].toLowerCase(Locale.ROOT));
             notifyRequest(parts[1], own, parts[2]);
-        } else if (result.startsWith("set:")) {
-            send(player, "relations.set", "%faction%", result.substring(4));
-        } else {
-            send(player, "relations." + result);
         }
+        send(player, messageKey(result), placeholders(result));
     }
 
     private void notifyRequest(String targetName, Faction requester, String type) {

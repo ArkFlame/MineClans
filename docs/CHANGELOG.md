@@ -11,6 +11,18 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- BlueMap claim layer (opt-in, `bluemap.yml`, `enabled: false` by default). It mirrors the Dynmap layer:
+  one marker set per world, one colour per clan, debounced updates through the same host call, markers
+  removed on disable, and one warning when BlueMap or its API is missing. It uses reflection only, so there is
+  no compile dependency. Shared pure helpers live in `hooks/MapMarkers` (marker ids, chunk bounds, colours).
+  Never run against a live BlueMap: see `docs/VERIFICATION.md` item 13.
+- Fixed: `ClanClaimOps.isSameTeam` threw a NullPointerException for a null player; it now answers false.
+- Fixed: `/f create` with a success result but no clan threw a NullPointerException and sent no reply; it now
+  sends the error message. Unknown create states also get the error message instead of silence.
+- `/f warp set` boundary is now a tested helper (`WarpsFeature.mayStore`): a clan at 16 warps can overwrite
+  an existing warp but cannot add a seventeenth.
+- `/f relations` message keys and placeholders are a tested helper (`RelationsFeature.messageKey` and
+  `placeholders`). The requested-relation notice to the target clan is sent before the sender's reply.
 - `/f stuck` teleports a clan member to the nearest safe ground when they are wedged in blocks. It searches
   `radius` blocks around the player (default 8, max 16), never picks lava, water, fire or cactus, and has a
   `cooldown-seconds` timer (default 300). Config: `stuck.yml`, toggle `enabled`.

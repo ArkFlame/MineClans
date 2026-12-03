@@ -458,14 +458,23 @@ public class ClaimedChunks {
             return MineClans.getInstance().getDatabaseExecutor().run(write::run);
         }
 
+        /** Every claim change reaches both web maps through this one host call, so the two layers never drift. */
         @Override
         public void dynmapClaimed(ChunkCoordinate chunk, UUID factionId) {
-            MineClans.getInstance().getDynmapIntegration().updateFactionClaim(chunk, factionId);
+            MineClans clans = MineClans.getInstance();
+            clans.getDynmapIntegration().updateFactionClaim(chunk, factionId);
+            if (clans.getBlueMapIntegration() != null) {
+                clans.getBlueMapIntegration().updateFactionClaim(chunk, factionId);
+            }
         }
 
         @Override
         public void dynmapRemoved(int chunkX, int chunkZ, String worldName) {
-            MineClans.getInstance().getDynmapIntegration().removeFactionClaim(chunkX, chunkZ, worldName);
+            MineClans clans = MineClans.getInstance();
+            clans.getDynmapIntegration().removeFactionClaim(chunkX, chunkZ, worldName);
+            if (clans.getBlueMapIntegration() != null) {
+                clans.getBlueMapIntegration().removeFactionClaim(chunkX, chunkZ, worldName);
+            }
         }
 
         @Override

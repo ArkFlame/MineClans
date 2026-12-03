@@ -30,7 +30,7 @@ All code lives under `src/main/java/com/arkflame/mineclans/`.
 | `claims/` | Chunk-claim rules and the world-chunk map. |
 | `effects/` | Client-visible extras: `BorderService` (claim borders), `GlowService` (PacketEvents glow). |
 | `holograms/` | Claim hologram service with DecentHolograms, FancyHolograms and PacketEvents backends. |
-| `hooks/` | Third-party integrations: PlaceholderAPI expansions (`FactionsPlaceholder` and `MineClansPlaceholder`), Dynmap, WorldGuard reflection helpers, and `ProtocolLibHook` (sends fake blocks through ProtocolLib). |
+| `hooks/` | Third-party integrations: PlaceholderAPI expansions (`FactionsPlaceholder` and `MineClansPlaceholder`), Dynmap, BlueMap (opt-in, reflection only, shares `MapMarkers` with Dynmap), WorldGuard reflection helpers, and `ProtocolLibHook` (sends fake blocks through ProtocolLib). |
 | `menus/`, `menu/` | Inventory GUIs (upgrades, bank, buffs, claims, chest pages). |
 | `buff/`, `chat/`, `enums/`, `utils/`, `modernlib/` | Buff model, chat channels and formatting, enums such as `Rank` and `RelationType`, small helpers, and `modernlib`, the command argument parsing and small Bukkit helpers that the commands use. |
 
@@ -111,7 +111,7 @@ order is part of the contract, and each stage is a contiguous block of the old
 2. `services-core` (optional): holograms, sounds, borders, glow, languages.
 3. `database` (required): server id, SQL table prefix, `DatabaseExecutor`, and the
    `DatabaseProvider` connection with its migrations.
-4. `hooks` (optional): ProtocolLib, Dynmap and WorldGuard integrations. These are
+4. `hooks` (optional): ProtocolLib, Dynmap, BlueMap and WorldGuard integrations. These are
    created after the database connects, so a database abort never touches hook classes.
 5. `services` (optional): faction, claim, role, tag, welcome, playtime, Redis, API and
    economy-feature services.

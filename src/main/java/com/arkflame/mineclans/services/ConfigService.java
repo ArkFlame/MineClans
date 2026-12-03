@@ -50,6 +50,7 @@ public final class ConfigService {
                 "events.time-limit", "time-limit", "events.custom-events", "custom-events");
         route("buffs", "buffs.enabled", "enabled", "buffs.custom-buffs", "custom-buffs");
         route("warps");
+        route("bluemap");
         route("homes");
         route("description");
         route("claim-flags");

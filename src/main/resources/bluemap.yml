@@ -1,0 +1,4 @@
+# Shows clan claims as coloured areas on the BlueMap web map (one marker set per world, one colour per clan).
+# Off by default. Needs the BlueMap plugin; without it MineClans logs one warning and stays off.
+# Reloading BlueMap re-publishes every claim automatically.
+enabled: false

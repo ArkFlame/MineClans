@@ -135,6 +135,7 @@ integration when the plugin is present.
 | PlaceholderAPI | Registers the `factions` and `mineclans` placeholder expansions (same values, two names). |
 | Vault | Economy for deposits, withdrawals, buffs and money-based upgrade costs. |
 | Dynmap | Live claim areas and clan marker descriptions on the web map. |
+| BlueMap | Optional, off by default (`bluemap.yml`). Claim areas on the BlueMap web map, one colour per clan. Reflection only: no compile dependency. |
 | WorldGuard | Prevents claims that overlap protected regions. |
 | PacketEvents | Member glow, and fallback backend for claim holograms. |
 | DecentHolograms | Preferred claim hologram backend. |
@@ -224,6 +225,7 @@ server to apply them:
 | `stats.yml` | `/f stats` summary and `show-bank`. | `enabled: true` |
 | `tag.yml` | Short clan tag (`/f tag`): on/off and the 2-5 character length limits. | `enabled: true` |
 | `welcome.yml` | Clan welcome title on join (`/f welcome`): on/off, the length limit and the title timing. | `enabled: true` |
+| `bluemap.yml` | Clan claims as coloured areas on the BlueMap web map (one colour per clan). Needs BlueMap; never verified on a live server yet, see `docs/VERIFICATION.md`. | `enabled: false` (off by default) |
 | `creation-fee.yml` | Clan creation fee from Vault, its amount, and whether disband refunds it. Off by default. | `enabled: false` |
 | `upgrades.yml` | Upgrade tracks, base member cap, tier costs and effects. | `enabled: true` |
 | `warps.yml` | Named clan warps (`/f warp`). | `enabled: true` |

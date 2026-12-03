@@ -39,6 +39,7 @@ import com.arkflame.mineclans.events.ClanEventManager;
 import com.arkflame.mineclans.events.ClanEventScheduler;
 import com.arkflame.mineclans.effects.BorderService;
 import com.arkflame.mineclans.effects.GlowService;
+import com.arkflame.mineclans.hooks.BlueMapIntegration;
 import com.arkflame.mineclans.hooks.DynmapIntegration;
 import com.arkflame.mineclans.hooks.FactionsPlaceholder;
 import com.arkflame.mineclans.hooks.MineClansPlaceholder;
@@ -535,6 +536,7 @@ public class MineClans extends JavaPlugin {
     private FactionsClaimsMenuListener claimsMenuListener;
 
     private DynmapIntegration dynmapIntegration;
+    private BlueMapIntegration blueMapIntegration;
     private WorldGuardReflectionUtil worldGuardReflectionUil;
 
     private FactionBenefitsManager benefitsManager;
@@ -686,6 +688,11 @@ public class MineClans extends JavaPlugin {
         return dynmapIntegration;
     }
 
+    /** Null until the hooks stage runs; stays inert unless {@code bluemap.yml} enables it. */
+    public BlueMapIntegration getBlueMapIntegration() {
+        return blueMapIntegration;
+    }
+
     public WorldGuardReflectionUtil getWorldGuardIntegration() {
         return worldGuardReflectionUil;
     }
@@ -805,6 +812,7 @@ public class MineClans extends JavaPlugin {
     private void enableHooksStage() {
         protocolLibHook = new ProtocolLibHook(this);
         dynmapIntegration = new DynmapIntegration(this);
+        blueMapIntegration = new BlueMapIntegration(this);
         worldGuardReflectionUil = new WorldGuardReflectionUtil();
     }
 
@@ -866,6 +874,9 @@ public class MineClans extends JavaPlugin {
                 factionManager.getFaction(id);
             }
         }).whenComplete((ignored, error) -> runSync(() -> claimedChunks.refreshDynmap()));
+        if (blueMapIntegration != null) {
+            blueMapIntegration.start();
+        }
 
         benefitsManager = new FactionBenefitsManager();
         benefitsTask = new FactionBenefitsTask();
@@ -1394,6 +1405,10 @@ public class MineClans extends JavaPlugin {
         if (dynmapIntegration != null) {
             // Removes the claim marker set so a disabled plugin leaves no stale markers on the map.
             dynmapIntegration.cleanup();
+        }
+        if (blueMapIntegration != null) {
+            // Same as Dynmap: a disabled plugin leaves no MineClans marker sets behind in BlueMap.
+            blueMapIntegration.cleanup();
         }
 
         if (protocolLibHook != null) {

@@ -32,7 +32,7 @@ final class ClanClaimOps {
     }
 
     boolean isSameTeam(Player player, UUID toFactionId) {
-        if (toFactionId == null) {
+        if (player == null || toFactionId == null) {
             return false;
         }
         FactionPlayer factionPlayer = ctx.factionPlayerManager.getOrLoad(player.getUniqueId());

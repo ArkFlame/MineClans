@@ -62,43 +62,53 @@ public class FactionsCreateCommand {
     }
 
     /** Creator's thread, after the database create. Settles the fee, then tells the player the outcome. */
+    /**
+     * Maps a create result to its message key under {@code factions.create.}. A success without a clan has no
+     * name to show, so it is reported as an error. A missing or unknown state also gets the error key, so the
+     * player is never left without an answer.
+     */
+    static String messageKey(CreateResultState state, boolean hasFaction) {
+        if (state == null) {
+            return "error";
+        }
+        switch (state) {
+            case ALREADY_HAVE_FACTION:
+                return "already_have_faction";
+            case FACTION_EXISTS:
+                return "faction_exists";
+            case NULL_NAME:
+                return "usage";
+            case SUCCESS:
+                return hasFaction ? "success" : "error";
+            case CANCELLED:
+                return "cancelled";
+            case INVALID_NAME:
+                return "invalid_name";
+            case ERROR:
+            default:
+                return "error";
+        }
+    }
+
+    /** Creator's thread, after the database create. Settles the fee, then tells the player the outcome. */
     private static void reportCreateResult(Player player, ConfigWrapper messages, String factionName,
             CreationFeeService fees, CreationFeeService.Charge charge, double fee, CreateResult createResult) {
         String basePath = "factions.create.";
         settleCreationFee(player, messages, fees, charge, fee, createResult);
-        Faction faction = createResult.getFaction();
-        CreateResultState state = createResult.getState();
+        Faction faction = createResult == null ? null : createResult.getFaction();
+        CreateResultState state = createResult == null ? null : createResult.getState();
+        String key = messageKey(state, faction != null);
 
-        switch (state) {
-            case ALREADY_HAVE_FACTION:
-                ChatColors.sendMessage(player, messages.getText(basePath + "already_have_faction"));
-                break;
-            case FACTION_EXISTS:
-                ChatColors.sendMessage(player, messages.getText(basePath + "faction_exists"));
-                break;
-            case NULL_NAME:
-                ChatColors.sendMessage(player, messages.getText(basePath + "usage"));
-                break;
-            case SUCCESS:
-                Titles.sendTitle(player,
-                        messages.getText("factions.create.title").replace("%faction%", faction.getDisplayName()),
-                        messages.getText("factions.create.subtitle").replace("%faction%", faction.getDisplayName()),
-                        10, 20, 10);
-                MelodyUtil.playMelody(MineClans.getInstance(), player, Melody.FACTION_CREATE_MELODY);
-                ChatColors.sendMessage(player, messages.getText(basePath + "success").replace("%faction%", factionName));
-                break;
-            case ERROR:
-                ChatColors.sendMessage(player, messages.getText(basePath + "error"));
-                break;
-            case CANCELLED:
-                ChatColors.sendMessage(player, messages.getText(basePath + "cancelled"));
-                break;
-            case INVALID_NAME:
-                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "invalid_name"));
-                break;
-            default:
-                break;
+        if (state == CreateResultState.SUCCESS && faction != null) {
+            Titles.sendTitle(player,
+                    messages.getText("factions.create.title").replace("%faction%", faction.getDisplayName()),
+                    messages.getText("factions.create.subtitle").replace("%faction%", faction.getDisplayName()),
+                    10, 20, 10);
+            MelodyUtil.playMelody(MineClans.getInstance(), player, Melody.FACTION_CREATE_MELODY);
+            ChatColors.sendMessage(player, messages.getText(basePath + key).replace("%faction%", factionName));
+            return;
         }
+        ChatColors.sendMessage(player, messages.getText(basePath + key));
     }
 
     /** Creator's thread. Keeps the fee when the clan exists, otherwise pays it back. */
@@ -108,7 +118,7 @@ public class FactionsCreateCommand {
             return;
         }
         String basePath = "factions.create.";
-        if (result.getState() == CreateResultState.SUCCESS && result.getFaction() != null) {
+        if (result != null && result.getState() == CreateResultState.SUCCESS && result.getFaction() != null) {
             fees.recordPaid(result.getFaction().getId(), fee);
             ChatColors.sendMessage(player, ChatColors.color(messages.getText(basePath + "fee-charged")
                     .replace("%cost%", String.valueOf(fee))));

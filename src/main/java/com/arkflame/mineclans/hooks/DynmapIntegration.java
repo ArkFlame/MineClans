@@ -24,8 +24,6 @@ import java.util.UUID;
 import java.util.logging.Level;
 
 public class DynmapIntegration implements Listener {
-    private final static int MARKER_FILL_COLOR = 0x00FF00;
-    private final static int MARKER_LINE_COLOR = 0x00AA00;
     private final static String MARKER_KEY = "mineclans.claims";
     /** Debounce window: claim bursts (for example a faction claiming a row of chunks) flush once, 2 seconds later. */
     private final static long FLUSH_DELAY_TICKS = 40L;
@@ -90,7 +88,7 @@ public class DynmapIntegration implements Listener {
     }
 
     private static String markerId(int x, int z, String worldName) {
-        return "faction_" + x + "_" + z + "_" + worldName;
+        return MapMarkers.claimMarkerId(x, z, worldName);
     }
 
     private void enqueue(String markerId, DynmapMarkerBatch.Change change) {
@@ -213,20 +211,7 @@ public class DynmapIntegration implements Listener {
      * green and matches the previous behaviour.
      */
     public static int relationColor(RelationType relation) {
-        if (relation == null) {
-            return MARKER_FILL_COLOR;
-        }
-        switch (relation) {
-            case ALLY:
-                return 0x33CCFF;
-            case ENEMY:
-                return 0xCC3333;
-            case SAME_FACTION:
-                return 0x33CC33;
-            case NEUTRAL:
-            default:
-                return MARKER_FILL_COLOR;
-        }
+        return MapMarkers.relationFill(relation);
     }
 
     /** Re-styles a claim marker for a viewer-relative relation. */
@@ -239,19 +224,9 @@ public class DynmapIntegration implements Listener {
     }
 
     private AreaMarker createMarker(int chunkX, int chunkZ, String worldName, String markerId, String factionName) {
-        double[] x = new double[4];
-        double[] z = new double[4];
-        int baseX = chunkX << 4;
-        int baseZ = chunkZ << 4;
-
-        x[0] = baseX;
-        z[0] = baseZ;
-        x[1] = baseX + 16;
-        z[1] = baseZ;
-        x[2] = baseX + 16;
-        z[2] = baseZ + 16;
-        x[3] = baseX;
-        z[3] = baseZ + 16;
+        double[] bounds = MapMarkers.chunkBounds(chunkX, chunkZ);
+        double[] x = {bounds[0], bounds[2], bounds[2], bounds[0]};
+        double[] z = {bounds[1], bounds[1], bounds[3], bounds[3]};
 
         AreaMarker marker = factionMarkers.createAreaMarker(
                 markerId,
