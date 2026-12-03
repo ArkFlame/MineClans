@@ -146,6 +146,9 @@ public class MineClansAPI {
 
     public InviteResult invite(Player player, String toInvite) {
         FactionPlayer factionPlayer = factionPlayerManager.getOrLoad(player.getUniqueId());
+        if (factionPlayer == null) {
+            return new InviteResult(InviteResult.InviteResultState.NO_FACTION);
+        }
         Faction faction = factionPlayer.getFaction();
 
         if (faction == null) {
@@ -185,6 +188,9 @@ public class MineClansAPI {
         }
 
         FactionPlayer factionPlayer = factionPlayerManager.getOrLoad(player.getUniqueId());
+        if (factionPlayer == null) {
+            return new UninviteResult(UninviteResult.UninviteResultState.NO_FACTION);
+        }
         Faction faction = factionPlayer.getFaction();
 
         if (faction == null) {
@@ -295,6 +301,9 @@ public class MineClansAPI {
      */
     public DisbandResult disband(Player player) {
         FactionPlayer factionPlayer = factionPlayerManager.getOrLoad(player.getUniqueId());
+        if (factionPlayer == null) {
+            return new DisbandResult(DisbandResultState.NO_FACTION);
+        }
         Faction faction = factionPlayer.getFaction();
         if (faction == null) {
             return new DisbandResult(DisbandResultState.NO_FACTION);
@@ -421,7 +430,7 @@ public class MineClansAPI {
             }
             FactionPlayer factionPlayer = factionPlayerManager
                     .getOrLoad(player.getUniqueId());
-            Faction playerFaction = factionPlayer.getFaction();
+            Faction playerFaction = factionPlayer == null ? null : factionPlayer.getFaction();
             if (playerFaction != null) {
                 try {
                     if (!displayName.toLowerCase().equals(playerFaction.getName())) {
@@ -743,6 +752,9 @@ public class MineClansAPI {
 
         UUID playerId = player.getUniqueId();
         FactionPlayer factionPlayer = factionPlayerManager.getOrLoad(playerId);
+        if (factionPlayer == null) {
+            return new JoinResult(JoinResultState.NO_FACTION, null, null);
+        }
         Faction faction = factionPlayer.getFaction();
 
         if (faction != null) {
@@ -922,6 +934,9 @@ public class MineClansAPI {
 
     public FocusResult focus(Player player, String factionName) {
         FactionPlayer factionPlayer = factionPlayerManager.getOrLoad(player.getUniqueId());
+        if (factionPlayer == null) {
+            return new FocusResult(FocusResultType.NOT_IN_FACTION);
+        }
         Faction faction = factionPlayer.getFaction();
         if (faction == null) {
             return new FocusResult(FocusResultType.NOT_IN_FACTION);
@@ -1177,7 +1192,7 @@ public class MineClansAPI {
 
     public DiscordResult setDiscord(Player player, String discordLink) {
         FactionPlayer factionPlayer = factionPlayerManager.getOrLoad(player.getUniqueId());
-        Faction playerFaction = factionPlayer.getFaction();
+        Faction playerFaction = factionPlayer == null ? null : factionPlayer.getFaction();
 
         if (playerFaction == null) {
             return new DiscordResult(DiscordResult.DiscordResultState.NO_FACTION);
@@ -1210,7 +1225,7 @@ public class MineClansAPI {
 
     public AnnouncementResult setAnnouncement(Player player, String announcement) {
         FactionPlayer factionPlayer = factionPlayerManager.getOrLoad(player.getUniqueId());
-        Faction playerFaction = factionPlayer.getFaction();
+        Faction playerFaction = factionPlayer == null ? null : factionPlayer.getFaction();
 
         if (playerFaction == null) {
             return new AnnouncementResult(AnnouncementResult.AnnouncementResultState.NO_FACTION);
@@ -1243,6 +1258,9 @@ public class MineClansAPI {
     public OpenResult toggleOpen(Player player) {
         // Retrieve the FactionPlayer instance for the given player
         FactionPlayer factionPlayer = factionPlayerManager.getOrLoad(player.getUniqueId());
+        if (factionPlayer == null) {
+            return new OpenResult(OpenResult.OpenResultState.NO_FACTION);
+        }
 
         // Retrieve the Faction instance for the player's faction
         Faction faction = factionPlayer.getFaction();

@@ -217,8 +217,8 @@ public class FactionMessageSub extends JedisPubSub {
                 factionPlayerManager.updateRank(playerId, Rank.valueOf(parts[2]));
                 break;
             case "requestHome":
-                if (player.isOnline()) {
-                    Player bukkitPlayer = player.getPlayer();
+                Player bukkitPlayer = player.isOnline() ? player.getPlayer() : null;
+                if (bukkitPlayer != null) {
                     HomeResult homeResult = MineClans.getInstance().getAPI().getHome(bukkitPlayer);
                     LocationData homeLocation = homeResult.getHomeLocation();
                     if (homeLocation != null) {
