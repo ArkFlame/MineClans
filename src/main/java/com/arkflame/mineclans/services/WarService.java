@@ -2,7 +2,6 @@ package com.arkflame.mineclans.services;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -23,6 +22,7 @@ import com.arkflame.mineclans.providers.DatabaseExecutor;
 import com.arkflame.mineclans.providers.DatabaseProvider;
 import com.arkflame.mineclans.providers.daos.sql.WarDAO;
 import com.arkflame.mineclans.scheduler.ScheduledTaskHandle;
+import com.arkflame.mineclans.utils.OrderedLanes;
 
 /**
  * Ends wars and settles their results (war.yml). A war ends in one of three ways: a clan leader
@@ -60,7 +60,7 @@ public final class WarService {
     /** Pair keys whose war is being settled right now, so one war never pays out twice. */
     private final Set<String> settling = ConcurrentHashMap.newKeySet();
     /** Last queued declare/forget per clan pair; see {@link #inPairOrder}. */
-    private final Map<String, CompletableFuture<Void>> lanes = new ConcurrentHashMap<>();
+    private final OrderedLanes<String> lanes = new OrderedLanes<>();
     private ScheduledTaskHandle timer;
 
     public WarService(MineClans plugin) {
@@ -426,19 +426,7 @@ public final class WarService {
      * would never be tracked (or would keep a stale start time).
      */
     private CompletableFuture<Void> inPairOrder(UUID first, UUID second, DatabaseExecutor.CheckedRunnable task) {
-        String key = pairKey(first, second);
-        CompletableFuture<Void> done = new CompletableFuture<>();
-        CompletableFuture<Void> previous = lanes.put(key, done);
-        CompletableFuture<Void> after = previous == null ? CompletableFuture.completedFuture(null) : previous;
-        after.whenComplete((ignored, error) -> plugin.getDatabaseExecutor().run(task).whenComplete((result, failure) -> {
-            lanes.remove(key, done);
-            if (failure != null) {
-                done.completeExceptionally(failure);
-            } else {
-                done.complete(null);
-            }
-        }));
-        return done;
+        return lanes.submit(pairKey(first, second), () -> plugin.getDatabaseExecutor().run(task));
     }
 
     private static String pairKey(UUID first, UUID second) {

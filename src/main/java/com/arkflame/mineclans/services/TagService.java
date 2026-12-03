@@ -9,6 +9,7 @@ import java.util.logging.Level;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.services.ClanTagRules.Problem;
+import com.arkflame.mineclans.utils.OrderedLanes;
 
 /**
  * Owns the short clan tags (tag.yml). A tag is stored as a key/value feature row of the clan
@@ -28,6 +29,8 @@ public final class TagService {
     private final Map<UUID, String> tags = new ConcurrentHashMap<>();
     /** Lower-cased visible tag to the faction holding it. */
     private final Map<String, UUID> owners = new ConcurrentHashMap<>();
+    /** Per-clan lane for the database writes, so a quick set and clear land in call order. */
+    private final OrderedLanes<UUID> writes = new OrderedLanes<>();
 
     public TagService(MineClans plugin) {
         this.plugin = plugin;
@@ -102,10 +105,10 @@ public final class TagService {
         final String previous = tags.get(id);
         final String previousKey = previous == null ? null : ClanTagRules.uniqueKey(previous);
         // Any non-exception result counts as saved: an identical re-save changes zero rows on MySQL.
-        return plugin.getDatabaseExecutor().supply(() -> {
+        return writes.submit(id, () -> plugin.getDatabaseExecutor().supply(() -> {
             plugin.getDatabaseProvider().getFactionDAO().setFeature(id, FEATURE, KEY, stored);
             return Boolean.TRUE;
-        }).handle((saved, error) -> {
+        })).handle((saved, error) -> {
             if (error != null) {
                 if (!key.equals(previousKey)) {
                     owners.remove(key, id);
@@ -133,10 +136,10 @@ public final class TagService {
             owners.remove(ClanTagRules.uniqueKey(previous), id);
         }
         faction.setTag(null);
-        return plugin.getDatabaseExecutor().supply(() -> {
+        return writes.submit(id, () -> plugin.getDatabaseExecutor().supply(() -> {
             plugin.getDatabaseProvider().getFactionDAO().setFeature(id, FEATURE, KEY, null);
             return Outcome.CLEARED;
-        }).exceptionally(error -> {
+        })).exceptionally(error -> {
             plugin.getLogger().log(Level.WARNING, "MineClans could not clear a clan tag", error);
             // The row still holds the tag, so the cache and the uniqueness index must keep it too.
             if (previous != null) {

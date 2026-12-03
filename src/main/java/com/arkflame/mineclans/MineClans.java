@@ -82,6 +82,7 @@ import com.arkflame.mineclans.providers.redis.RedisProvider;
 import com.arkflame.mineclans.scheduler.ScheduledTaskHandle;
 import com.arkflame.mineclans.scheduler.SchedulerProvider;
 import com.arkflame.mineclans.scheduler.SchedulerProviderFactory;
+import com.arkflame.mineclans.scheduler.TaskRegistry;
 import com.arkflame.mineclans.holograms.HologramService;
 import com.arkflame.mineclans.utils.SoundUtil;
 import com.arkflame.mineclans.tasks.BuffExpireTask;
@@ -266,7 +267,7 @@ public class MineClans extends JavaPlugin {
         prune.run();
         SchedulerProvider provider = scheduler();
         if (provider != null) {
-            bankLogPruneTask = provider.runTaskTimerAsync(prune, BANK_LOG_PRUNE_TICKS, BANK_LOG_PRUNE_TICKS);
+            tasks.start(BANK_LOG_PRUNE_TASK, () -> provider.runTaskTimerAsync(prune, BANK_LOG_PRUNE_TICKS, BANK_LOG_PRUNE_TICKS));
         }
     }
 
@@ -276,7 +277,7 @@ public class MineClans extends JavaPlugin {
         if (provider == null) {
             return;
         }
-        rejoinPruneTask = provider.runTaskTimerAsync(() -> {
+        tasks.start(REJOIN_PRUNE_TASK, () -> provider.runTaskTimerAsync(() -> {
             if (!com.arkflame.mineclans.features.RejoinCooldownFeature.enabled()) {
                 return;
             }
@@ -286,7 +287,7 @@ public class MineClans extends JavaPlugin {
                                 error);
                         return null;
                     });
-        }, REJOIN_PRUNE_TICKS, REJOIN_PRUNE_TICKS);
+        }, REJOIN_PRUNE_TICKS, REJOIN_PRUNE_TICKS));
     }
 
     public static void runSync(Runnable runnable) {
@@ -422,8 +423,15 @@ public class MineClans extends JavaPlugin {
     private QuestService questService;
     private PerkService perkService;
     private WebhookService webhookService;
-    private PerkTask perkTask;
-    private com.arkflame.mineclans.tasks.InactiveMemberTask inactiveTask;
+    /** Named, cancellable plugin tasks; see {@link TaskRegistry}. Start is idempotent, stop is a no-op when absent. */
+    private final TaskRegistry tasks = new TaskRegistry();
+    private static final String BANK_LOG_PRUNE_TASK = "bank-log-prune";
+    private static final String REJOIN_PRUNE_TASK = "rejoin-prune";
+    private static final String PERK_TASK = "perks";
+    private static final String INACTIVE_TASK = "inactive";
+    private static final String BUFF_EXPIRE_TASK = "buffs";
+    private static final String PARTICLE_TASK = "particles";
+    private static final String POWER_TASK = "power";
     private QuestListener questListener;
     private WebhookListener webhookListener;
 
@@ -518,11 +526,6 @@ public class MineClans extends JavaPlugin {
     private SchedulerProvider schedulerProvider;
     private HologramService holograms;
     private SoundUtil sounds;
-    private BuffExpireTask buffExpireTask;
-    private ScheduledTaskHandle particleTask;
-    private ScheduledTaskHandle powerTask;
-    private ScheduledTaskHandle bankLogPruneTask;
-    private ScheduledTaskHandle rejoinPruneTask;
     private static final long BANK_LOG_PRUNE_TICKS = 6L * 60L * 60L * 20L;
     private static final long REJOIN_PRUNE_TICKS = 10L * 60L * 20L;
     private ChatListener chatListener;
@@ -1047,40 +1050,43 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
             upgradesListenerRegistered = false;
         }
 
-        if (configService.isEnabled("perks") && perkTask == null) {
-            perkTask = new PerkTask();
-            perkTask.register();
-        } else if (!configService.isEnabled("perks") && perkTask != null) {
-            perkTask.cancel();
-            perkTask = null;
+        if (configService.isEnabled("perks")) {
+            tasks.start(PERK_TASK, () -> {
+                PerkTask perk = new PerkTask();
+                perk.register();
+                return perk::cancel;
+            });
+        } else {
+            tasks.stop(PERK_TASK);
         }
 
         // The task itself checks inactive.enabled and inactive.days each day, so it can stay registered.
-        if (inactiveTask == null) {
-            inactiveTask = new com.arkflame.mineclans.tasks.InactiveMemberTask();
-            inactiveTask.register();
+        tasks.start(INACTIVE_TASK, () -> {
+            com.arkflame.mineclans.tasks.InactiveMemberTask inactive = new com.arkflame.mineclans.tasks.InactiveMemberTask();
+            inactive.register();
+            return inactive::cancel;
+        });
+
+        if (configService.isEnabled("buffs")) {
+            tasks.start(BUFF_EXPIRE_TASK, () -> {
+                BuffExpireTask buffs = new BuffExpireTask();
+                buffs.register();
+                return buffs::cancel;
+            });
+        } else {
+            tasks.stop(BUFF_EXPIRE_TASK);
         }
 
-        if (configService.isEnabled("buffs") && buffExpireTask == null) {
-            buffExpireTask = new BuffExpireTask();
-            buffExpireTask.register();
-        } else if (!configService.isEnabled("buffs") && buffExpireTask != null) {
-            buffExpireTask.cancel();
-            buffExpireTask = null;
+        if (configService.isEnabled("power")) {
+            tasks.start(POWER_TASK, PowerTask::start);
+        } else {
+            tasks.stop(POWER_TASK);
         }
 
-        if (configService.isEnabled("power") && powerTask == null) {
-            powerTask = PowerTask.start();
-        } else if (!configService.isEnabled("power") && powerTask != null) {
-            powerTask.cancel();
-            powerTask = null;
-        }
-
-        if (!configService.isEnabled("claims") && particleTask != null) {
-            particleTask.cancel();
-            particleTask = null;
-        } else if (configService.isEnabled("claims") && particleTask == null) {
-            particleTask = ClaimedChunksParticleTask.start(ClaimedChunksParticleTask.CHECK_PERIOD_TICKS);
+        if (configService.isEnabled("claims")) {
+            tasks.start(PARTICLE_TASK, () -> ClaimedChunksParticleTask.start(ClaimedChunksParticleTask.CHECK_PERIOD_TICKS));
+        } else {
+            tasks.stop(PARTICLE_TASK);
         }
     }
 
@@ -1149,18 +1155,9 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
         if (claimsMenuListener != null) {
             claimsMenuListener.clear();
         }
-        if (buffExpireTask != null) {
-            buffExpireTask.cancel();
-            buffExpireTask = null;
-        }
-        if (particleTask != null) {
-            particleTask.cancel();
-            particleTask = null;
-        }
-        if (powerTask != null) {
-            powerTask.cancel();
-            powerTask = null;
-        }
+        tasks.stop(BUFF_EXPIRE_TASK);
+        tasks.stop(PARTICLE_TASK);
+        tasks.stop(POWER_TASK);
         if (benefitsManager != null) {
             benefitsManager.clear();
         }
@@ -1179,27 +1176,15 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
         if (bankInterestTask != null) {
             bankInterestTask.cancel();
         }
-        if (bankLogPruneTask != null) {
-            bankLogPruneTask.cancel();
-            bankLogPruneTask = null;
-        }
-        if (rejoinPruneTask != null) {
-            rejoinPruneTask.cancel();
-            rejoinPruneTask = null;
-        }
+        tasks.stop(BANK_LOG_PRUNE_TASK);
+        tasks.stop(REJOIN_PRUNE_TASK);
         if (playtimeTracker != null) {
             // Cancel the timer first, then write every open session so no playtime is lost on stop.
             playtimeTracker.cancel();
             playtimeTracker.flushAll();
         }
-        if (perkTask != null) {
-            perkTask.cancel();
-            perkTask = null;
-        }
-        if (inactiveTask != null) {
-            inactiveTask.cancel();
-            inactiveTask = null;
-        }
+        tasks.stop(PERK_TASK);
+        tasks.stop(INACTIVE_TASK);
         if (webhookService != null) {
             webhookService.shutdown();
         }

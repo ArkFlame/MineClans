@@ -12,6 +12,7 @@ import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
+import com.arkflame.mineclans.utils.OrderedLanes;
 
 /**
  * Resolves the per-role command toggles of a clan. Defaults live in roles.yml;
@@ -22,6 +23,8 @@ public final class RolesService {
 
     private final MineClans plugin;
     private final Map<UUID, Map<String, Boolean>> overrides = new ConcurrentHashMap<>();
+    /** Per-clan lane for the database writes of set and clear, so they reach the database in call order. */
+    private final OrderedLanes<UUID> writes = new OrderedLanes<>();
 
     public RolesService(MineClans plugin) {
         this.plugin = plugin;
@@ -119,8 +122,9 @@ public final class RolesService {
                 .put(key.toLowerCase(Locale.ROOT), allow);
         UUID factionId = faction.getId();
         String stored = Boolean.toString(allow);
-        plugin.getDatabaseExecutor().run(() -> plugin.getDatabaseProvider().getFactionDAO()
-                .setFeature(factionId, FEATURE, key, stored))
+        // Writes for one clan run in submission order, so a quick set-then-clear cannot land reversed.
+        writes.submit(factionId, () -> plugin.getDatabaseExecutor().run(() -> plugin.getDatabaseProvider().getFactionDAO()
+                .setFeature(factionId, FEATURE, key, stored)))
                 .exceptionally(error -> {
                     plugin.getLogger().log(Level.SEVERE, "MineClans could not save a role permission", error);
                     return null;
@@ -141,8 +145,8 @@ public final class RolesService {
         }
         UUID factionId = faction.getId();
         overrides.remove(factionId);
-        plugin.getDatabaseExecutor().run(() -> plugin.getDatabaseProvider().getFactionDAO()
-                .clearFeature(factionId, FEATURE))
+        writes.submit(factionId, () -> plugin.getDatabaseExecutor().run(() -> plugin.getDatabaseProvider().getFactionDAO()
+                .clearFeature(factionId, FEATURE)))
                 .exceptionally(error -> {
                     plugin.getLogger().log(Level.SEVERE, "MineClans could not clear role permissions", error);
                     return null;
