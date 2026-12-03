@@ -2,6 +2,7 @@ package com.arkflame.mineclans.commands;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
@@ -13,14 +14,20 @@ import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.commands.subcommands.*;
+import com.arkflame.mineclans.features.*;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
 import com.arkflame.mineclans.modernlib.commands.ModernCommand;
 import com.arkflame.mineclans.services.LanguageService;
 import com.arkflame.mineclans.services.UpgradesService;
 
 public class FactionsCommand extends ModernCommand {
+    private final List<FeatureCommand> features;
+
     public FactionsCommand() {
-        super("factions", "f", "c", "clans", "clan", "guilds", "guild", "mineclans");
+        super("mineclans", "f", "c", "clans", "clan", "guilds", "guild", "factions");
+        MineClans plugin = MineClans.getInstance();
+        features = Arrays.asList(new WarpsFeature(plugin), new DescriptionFeature(plugin), plugin.getClaimFlags(),
+                new LeaderboardFeature(plugin), new InviteExpiryFeature(plugin));
     }
 
     @Override
@@ -33,6 +40,25 @@ public class FactionsCommand extends ModernCommand {
             }
         }
         List<String> suggestions = new ArrayList<>(super.tabComplete(sender, alias, args));
+        if (sender instanceof Player && args.length > 0) {
+            String input = args[args.length - 1].toLowerCase(Locale.ROOT);
+            for (FeatureCommand feature : features) {
+                if (!feature.enabled()) {
+                    continue;
+                }
+                if (args.length == 1 && feature.name.startsWith(input) && !suggestions.contains(feature.name)) {
+                    suggestions.add(feature.name);
+                } else if (args.length > 1 && feature.name.equalsIgnoreCase(args[0])) {
+                    suggestions.clear();
+                    for (String option : feature.complete((Player) sender, Arrays.copyOfRange(args, 1, args.length))) {
+                        if (option.startsWith(input)) {
+                            suggestions.add(option);
+                        }
+                    }
+                    return suggestions;
+                }
+            }
+        }
         if (args.length == 1 && sender instanceof Player && sender.hasPermission(UpgradesService.PERMISSION)
                 && MineClans.getInstance().getUpgradesService().isEnabled()
                 && "upgrades".startsWith(args[0].toLowerCase(Locale.ROOT)) && !suggestions.contains("upgrades")) {
@@ -62,6 +88,16 @@ public class FactionsCommand extends ModernCommand {
         Player player = (Player) sender;
         MineClans.runForEntity(player, () -> {
             String subcommand = args.getText(0);
+            for (FeatureCommand feature : features) {
+                if (feature.name.equalsIgnoreCase(subcommand)) {
+                    if (feature.enabled()) {
+                        feature.execute(player, args.getArgs(1));
+                    } else {
+                        feature.disabled(player);
+                    }
+                    return;
+                }
+            }
             switch (subcommand.toLowerCase()) {
                 case "lang":
                     FactionsLangCommand.onCommand(player, args);

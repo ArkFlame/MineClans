@@ -16,6 +16,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.models.ChunkCoordinate;
@@ -72,6 +73,65 @@ public class SqliteStorageTest {
         Faction faction = new Faction(id, owner, name, name);
         faction.setBalance(0);
         return faction;
+    }
+
+    @Test
+    public void factionFeatureSettingsUpsertAndDeleteWithTheirFaction() {
+        Faction faction = newFaction("alpha");
+        UUID id = faction.getId();
+        provider.getFactionDAO().insertOrUpdateFaction(faction);
+        assertTrue(provider.getFactionDAO().setFeature(id, "description", "text", "Before"));
+        assertTrue(provider.getFactionDAO().setFeature(id, "description", "text", "After"));
+        assertTrue(provider.getFactionDAO().setFeature(id, "warps", "north", "world,1,2,3,4,5,local"));
+        assertEquals("After", provider.getFactionDAO().getFeatures(id, "description").get("text"));
+        assertEquals(1, provider.getFactionDAO().getFeatures(id, "warps").size());
+        provider.getFactionDAO().removeFaction(id);
+        assertTrue(provider.getFactionDAO().getFeatures(id, "warps").isEmpty());
+        assertFalse(provider.getFactionDAO().setFeature(id, "description", "text", "No clan"));
+    }
+
+    @Test
+    public void inviteExpiryMigrationPreservesLegacyRowsAndCanRunTwice() throws Exception {
+        UUID faction = UUID.randomUUID();
+        UUID member = UUID.randomUUID();
+        provider.executeUpdateQuery("DROP TABLE mineclans_invited");
+        provider.executeUpdateQuery("CREATE TABLE mineclans_invited (faction_id CHAR(36) NOT NULL,"
+                + " member_id CHAR(36) NOT NULL, PRIMARY KEY (faction_id, member_id))");
+        provider.executeUpdateQuery("INSERT INTO mineclans_invited VALUES (?, ?)", faction, member);
+        provider.executeUpdateQuery("DELETE FROM " + MineClans.getSqlTableNames().getSchemaMigrations()
+                + " WHERE migration_id = ?", "2026_12_03_invite_expiry_v1");
+        DatabaseMigrationRunner runner = new DatabaseMigrationRunner(provider, Logger.getLogger("MineClansTest"));
+        runner.migrateInviteExpiry();
+        runner.migrateInviteExpiry();
+        assertEquals(Long.valueOf(0), provider.getInvitedDAO().getActiveInvites(faction).get(member));
+    }
+
+    @Test
+    public void expiredInvitesAreExcludedFromBothSidesAndCanBeRenewed() {
+        UUID faction = UUID.randomUUID();
+        UUID member = UUID.randomUUID();
+        provider.getInvitedDAO().addInvitedMember(faction, member, 1);
+        assertFalse(provider.getInvitedDAO().isMemberInvited(faction, member));
+        assertTrue(provider.getInvitedDAO().getInvitingFactions(member).isEmpty());
+        assertTrue(provider.getInvitedDAO().getActiveInvites(faction).isEmpty());
+        provider.getInvitedDAO().addInvitedMember(faction, member, Long.MAX_VALUE);
+        assertTrue(provider.getInvitedDAO().isMemberInvited(faction, member));
+        assertTrue(provider.getInvitedDAO().getInvitingFactions(member).contains(faction));
+        assertEquals(Long.valueOf(Long.MAX_VALUE), provider.getInvitedDAO().getActiveInvites(faction).get(member));
+    }
+
+    @Test
+    public void leaderboardBreaksTiesConsistentlyAndExcludesDeletedFactions() {
+        Faction first = new Faction(new UUID(0, 1), UUID.randomUUID(), "first", "First");
+        Faction second = new Faction(new UUID(0, 2), UUID.randomUUID(), "second", "Second");
+        provider.getFactionDAO().insertOrUpdateFaction(second);
+        provider.getFactionDAO().insertOrUpdateFaction(first);
+        provider.getScoreDAO().updateFactionScore(second.getId(), 10);
+        provider.getScoreDAO().updateFactionScore(first.getId(), 10);
+        provider.getScoreDAO().updateFactionScore(UUID.randomUUID(), 100);
+        assertEquals("first", provider.getScoreDAO().getTop(1, 0).get(0)[0]);
+        assertEquals("second", provider.getScoreDAO().getTop(1, 1).get(0)[0]);
+        assertTrue(provider.getScoreDAO().getTop(1, 2).isEmpty());
     }
 
     @Test

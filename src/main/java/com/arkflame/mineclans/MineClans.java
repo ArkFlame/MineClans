@@ -327,6 +327,11 @@ public class MineClans extends JavaPlugin {
     private MineClansAPI api;
 
     private FactionsCommand factionsCommand;
+    private com.arkflame.mineclans.features.ClaimFlagsFeature claimFlags;
+
+    public com.arkflame.mineclans.features.ClaimFlagsFeature getClaimFlags() {
+        return claimFlags;
+    }
 
     private Economy economy;
 
@@ -510,6 +515,14 @@ public class MineClans extends JavaPlugin {
             powerMultiplierPermissions[i] = "mineclans.power-multiplier." + powerMultipliers[i];
         }
         messages = new ConfigWrapper(this, "messages.yml").saveDefault().load();
+        try (java.io.InputStream defaults = getResource("messages.yml")) {
+            if (defaults != null) {
+                ((YamlConfiguration) messages.getConfig()).setDefaults(YamlConfiguration.loadConfiguration(
+                        new java.io.InputStreamReader(defaults, java.nio.charset.StandardCharsets.UTF_8)));
+            }
+        } catch (IOException e) {
+            logger.log(Level.WARNING, "Could not close bundled messages", e);
+        }
         holograms = new HologramService(this, schedulerProvider);
         sounds = new SoundUtil(this);
         languages = new LanguageService(this, messages);
@@ -554,6 +567,10 @@ public class MineClans extends JavaPlugin {
 
         factionManager = new FactionManager(databaseExecutor);
         factionPlayerManager = new FactionPlayerManager(databaseExecutor);
+        claimFlags = new com.arkflame.mineclans.features.ClaimFlagsFeature(this);
+        if (claimFlags.enabled()) {
+            claimFlags.load();
+        }
 
         redisProvider = new RedisProvider(factionManager, factionPlayerManager, config, logger);
 
@@ -592,6 +609,9 @@ public class MineClans extends JavaPlugin {
             pluginManager.registerEvents(new ChatListener(chatEnabled, bankEnabled), this);
         }
         pluginManager.registerEvents(new ChunkProtectionListener(this), this);
+        if (claimFlags.enabled()) {
+            pluginManager.registerEvents(claimFlags, this);
+        }
         if (configService.isEnabled("events")) {
             pluginManager.registerEvents(new ClanEventListener(), this);
         }

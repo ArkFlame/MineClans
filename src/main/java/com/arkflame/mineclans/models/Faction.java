@@ -23,6 +23,7 @@ import com.arkflame.mineclans.buff.ActiveBuff;
 import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
+import com.arkflame.mineclans.services.InviteExpiry;
 import com.arkflame.mineclans.services.UpgradeType;
 import com.arkflame.mineclans.services.UpgradesService;
 import com.arkflame.mineclans.utils.Titles;
@@ -45,7 +46,7 @@ public class Faction {
     private UUID owner;
 
     // Invited members
-    private Collection<UUID> invited = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Long> invited = new ConcurrentHashMap<>();
 
     // Friendly fire
     private boolean friendlyFire = false;
@@ -150,7 +151,16 @@ public class Faction {
     }
 
     public Collection<UUID> getInvited() {
-        return invited;
+        long now = System.currentTimeMillis();
+        Collection<UUID> active = new ArrayList<>();
+        invited.forEach((id, deadline) -> {
+            if (InviteExpiry.active(deadline, now)) {
+                active.add(id);
+            } else {
+                invited.remove(id, deadline);
+            }
+        });
+        return active;
     }
 
     public boolean isFriendlyFire() {
@@ -268,7 +278,11 @@ public class Faction {
     }
 
     public void invitePlayer(UUID id) {
-        this.invited.add(id);
+        invitePlayer(id, 0);
+    }
+
+    public void invitePlayer(UUID id, long deadline) {
+        this.invited.put(id, deadline);
     }
 
     public void uninvitePlayer(UUID id) {
@@ -297,7 +311,13 @@ public class Faction {
     }
 
     public void setInvited(Collection<UUID> invited) {
-        this.invited = invited;
+        this.invited.clear();
+        invited.forEach(this::invitePlayer);
+    }
+
+    public void setInvitations(Map<UUID, Long> invited) {
+        this.invited.clear();
+        this.invited.putAll(invited);
     }
 
     public void disbandFaction() {
@@ -581,7 +601,8 @@ public class Faction {
     }
 
     public boolean isInvited(Player player) {
-        return getInvited().contains(player.getUniqueId());
+        Long deadline = invited.get(player.getUniqueId());
+        return deadline != null && InviteExpiry.active(deadline, System.currentTimeMillis());
     }
 
     public boolean isEditingChest() {
