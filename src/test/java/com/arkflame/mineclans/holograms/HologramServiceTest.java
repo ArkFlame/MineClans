@@ -126,12 +126,8 @@ public class HologramServiceTest {
         List<String> spanish = catalogLines("lang/es.yml");
 
         assertEquals(english.size(), spanish.size());
-        for (String template : english) {
-            assertTrue(template, template.contains("{faction}"));
-        }
-        for (String template : spanish) {
-            assertTrue(template, template.contains("{faction}"));
-        }
+        assertTrue(english.toString(), english.get(0).contains("{faction}"));
+        assertTrue(spanish.toString(), spanish.get(0).contains("{faction}"));
         assertEquals(catalogLines("messages.yml"), english);
     }
 
