@@ -181,6 +181,12 @@ public class FactionDAO {
         });
     }
 
+    /** Atomic increment, so a deposit that lands between a read and this write is never overwritten. */
+    public void addToBalance(UUID factionId, double delta) {
+        provider.executeUpdateQuery("UPDATE " + TABLE_NAME + " SET balance = balance + ? WHERE faction_id = ?",
+                delta, factionId.toString());
+    }
+
     public void updateBalance(UUID factionId, double balance) {
         provider.executeUpdateQuery("UPDATE " + TABLE_NAME + " SET balance = ? WHERE faction_id = ?",
                 balance, factionId.toString());

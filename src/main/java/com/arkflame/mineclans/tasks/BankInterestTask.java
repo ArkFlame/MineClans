@@ -82,7 +82,7 @@ public final class BankInterestTask {
             if (Double.compare(after, before) == 0) {
                 continue;
             }
-            dao.updateBalance(entry.getKey(), after);
+            dao.addToBalance(entry.getKey(), after - before);
             Faction cached = plugin.getFactionManager().getFactionIfCached(entry.getKey());
             if (cached != null) {
                 cached.setBalance(cached.getBalance() + (after - before));
