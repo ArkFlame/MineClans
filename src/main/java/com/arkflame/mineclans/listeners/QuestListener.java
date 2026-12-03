@@ -27,6 +27,10 @@ public final class QuestListener implements Listener {
                 }
             }));
 
+    private static final long KILL_COOLDOWN_MILLIS = 10 * 60_000L;
+    /** killer:victim -> last counted kill, so repeat-killing one victim does not farm progress. */
+    private final java.util.Map<String, Long> recentKills = new java.util.concurrent.ConcurrentHashMap<>();
+
     private static String keyOf(org.bukkit.block.Block block) {
         return block.getWorld().getName() + ":" + block.getX() + ":" + block.getY() + ":" + block.getZ();
     }
@@ -79,6 +83,15 @@ public final class QuestListener implements Listener {
         }
         FactionPlayer victim = plugin.getFactionPlayerManager().getIfCached(killed.getUniqueId());
         if (killer.equals(killed) || victim != null && faction.equals(victim.getFactionIfCached())) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (recentKills.size() > 5000) {
+            recentKills.values().removeIf(time -> now - time > KILL_COOLDOWN_MILLIS);
+        }
+        Long previous = recentKills.put(killer.getUniqueId() + ":" + killed.getUniqueId(), now);
+        if (previous != null && now - previous < KILL_COOLDOWN_MILLIS) {
+            recentKills.put(killer.getUniqueId() + ":" + killed.getUniqueId(), previous);
             return;
         }
         plugin.getQuestService().addProgress(faction, "player-kill", 1);

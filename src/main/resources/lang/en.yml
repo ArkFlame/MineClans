@@ -656,6 +656,11 @@ features:
     leader-only: "&cOnly the clan leader can buy perks."
     no-money: "&cYour clan bank does not have enough money for that perk."
     purchased: "&aPurchased perk %perk% for %minutes% minutes."
+    menu-title: "&8MineClans Perks"
+    menu-price: "&7Price: &f%price%"
+    menu-active: "&aActive for &f%minutes%&a more minutes"
+    menu-buy: "&eClick to purchase from the clan bank"
+    menu-effects: "&7Effects apply while inside your own claims."
   levels:
     info: "&eClan level &f%level% &7(&f%xp% &7XP, next at &f%next%&7), upgrade points: &f%points%"
     reached: "&aYour clan reached level %level%! &7(+%points% upgrade points)"

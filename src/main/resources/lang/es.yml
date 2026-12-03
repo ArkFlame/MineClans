@@ -656,6 +656,11 @@ features:
     leader-only: "&cSolo el líder del clan puede comprar ventajas."
     no-money: "&cEl banco del clan no tiene dinero suficiente para esa ventaja."
     purchased: "&aVentaja %perk% comprada por %minutes% minutos."
+    menu-title: "&8Ventajas de MineClans"
+    menu-price: "&7Precio: &f%price%"
+    menu-active: "&aActiva por &f%minutes%&a minutos más"
+    menu-buy: "&eClic para comprar con el banco del clan"
+    menu-effects: "&7Los efectos se aplican dentro de tus propios territorios."
   levels:
     info: "&eNivel de clan &f%level% &7(&f%xp% &7XP, siguiente en &f%next%&7), puntos de mejora: &f%points%"
     reached: "&a¡Tu clan alcanzó el nivel %level%! &7(+%points% puntos de mejora)"

@@ -20,11 +20,16 @@ public final class PerksMenu extends Menu {
     private final Player viewer;
 
     public PerksMenu(PerkService service, Faction faction, Player viewer) {
-        super("&8MineClans Perks", 3);
+        super(text(viewer, "menu-title"), 3);
         this.service = service;
         this.faction = faction;
         this.viewer = viewer;
         render();
+    }
+
+    private static String text(Player viewer, String key, String... replacements) {
+        return com.arkflame.mineclans.MineClans.getInstance().getMessages(viewer)
+                .getText("features.perks." + key, replacements);
     }
 
     private void render() {
@@ -48,13 +53,13 @@ public final class PerksMenu extends Menu {
 
     private MenuItem icon(PerkService.Perk perk) {
         List<String> lore = new ArrayList<>();
-        lore.add("&7Price: &f" + perk.price);
+        lore.add(text(viewer, "menu-price", "%price%", String.valueOf(perk.price)));
         if (service.owns(faction, perk)) {
-            lore.add("&aActive for &f" + service.remainingMinutes(faction, perk) + "&a more minutes");
+            lore.add(text(viewer, "menu-active", "%minutes%", String.valueOf(service.remainingMinutes(faction, perk))));
         } else {
-            lore.add("&eClick to purchase from the clan bank");
+            lore.add(text(viewer, "menu-buy"));
         }
-        lore.add("&7Effects apply while inside your own claims.");
+        lore.add(text(viewer, "menu-effects"));
         return new MenuItem(perk.material, 1, (short) 0, "&6" + perk.name, lore) {
             @Override
             public void onClick(Player player, int slot) {
