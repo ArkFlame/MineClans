@@ -9,8 +9,15 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.api.events.EventDispatcher;
+import com.arkflame.mineclans.api.events.FactionDisbandEvent;
+import com.arkflame.mineclans.api.events.MemberJoinEvent;
+import com.arkflame.mineclans.api.events.MemberLeaveEvent;
 import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.managers.FactionManager;
@@ -63,6 +70,11 @@ public class FactionLifecycleService {
                 return AdminDeleteResult.error("Clan not found: " + factionName);
             }
 
+            Player actor = actorId == null ? null : Bukkit.getPlayer(actorId);
+            if (EventDispatcher.fireCancellable(new FactionDisbandEvent(actor, faction, true))) {
+                return AdminDeleteResult.error("Disband cancelled by a plugin");
+            }
+
             try {
                 provider.withTransaction(conn -> {
                     deleteFactionAndDependencies(faction.getId());
@@ -102,9 +114,8 @@ public class FactionLifecycleService {
         scoreDAO.deleteScore(factionId);
 
         Collection<UUID> memberIds = memberDAO.getMembers(factionId);
-        for (UUID memberId : memberIds) {
-            ranksDAO.deleteRank(memberId);
-        }
+        // deleteRanksByFaction already removes every rank row of the clan, so the
+        // per-member delete would only duplicate the same work.
         ranksDAO.deleteRanksByFaction(factionId);
 
         invitedDAO.removeInvitedMembers(factionId);
@@ -128,7 +139,10 @@ public class FactionLifecycleService {
                 MemberDAO memberDAO = provider.getMemberDAO();
                 FactionJoinHistoryDAO joinHistoryDAO = provider.getFactionJoinHistoryDAO();
                 Faction faction = factionManager.getFaction(factionId);
-                if (faction == null || !memberDAO.addMemberBelowCap(factionId, playerId, faction.getMemberCap())) return;
+                if (faction == null) return;
+                Player joining = Bukkit.getPlayer(playerId);
+                if (EventDispatcher.fireCancellable(new MemberJoinEvent(joining, faction))) return;
+                if (!memberDAO.addMemberBelowCap(factionId, playerId, faction.getMemberCap())) return;
                 playerDAO.updateFactionId(playerId, Optional.of(factionId));
 
                 FactionPlayer factionPlayer = factionPlayerManager.getOrLoad(playerId);
@@ -181,6 +195,7 @@ public class FactionLifecycleService {
                         redisProvider.removePlayer(factionId, playerId);
                     }
                 });
+                EventDispatcher.fire(new MemberLeaveEvent(Bukkit.getPlayer(playerId), faction, false));
             } catch (Exception e) {
                 MineClans.getInstance().getLogger().severe("Leave faction failed: " + e.getMessage());
             }
@@ -220,6 +235,7 @@ public class FactionLifecycleService {
                         redisProvider.removePlayer(factionId, targetId);
                     }
                 });
+                EventDispatcher.fire(new MemberLeaveEvent(Bukkit.getPlayer(targetId), faction, true));
             } catch (Exception e) {
                 MineClans.getInstance().getLogger().severe("Kick player failed: " + e.getMessage());
             }
@@ -265,6 +281,11 @@ public class FactionLifecycleService {
                         FactionMembershipPolicy.Operation.DISBAND);
 
                 if (result != FactionMembershipPolicy.PolicyResult.ALLOWED) {
+                    return;
+                }
+
+                if (EventDispatcher.fireCancellable(
+                        new FactionDisbandEvent(Bukkit.getPlayer(actorId), faction, false))) {
                     return;
                 }
 

@@ -14,13 +14,13 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class Titles {
-    private static final Map<String, Class<?>> NMS_CLASS_CACHE = new HashMap<>();
-    private static final Map<Class<?>, Method> CHAT_COMPONENT_METHOD_CACHE = new HashMap<>();
-    private static final Map<Class<?>, Constructor<?>> CHAT_PACKET_CONSTRUCTOR_CACHE = new HashMap<>();
+    private static final Map<String, Class<?>> NMS_CLASS_CACHE = new ConcurrentHashMap<>();
+    private static final Map<Class<?>, Method> CHAT_COMPONENT_METHOD_CACHE = new ConcurrentHashMap<>();
+    private static final Map<Class<?>, Constructor<?>> CHAT_PACKET_CONSTRUCTOR_CACHE = new ConcurrentHashMap<>();
 
     // Cached reflection elements
     private static Class<?> packetClass;

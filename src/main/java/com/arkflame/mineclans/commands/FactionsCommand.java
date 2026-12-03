@@ -103,6 +103,7 @@ public class FactionsCommand extends ModernCommand {
         List<FeatureCommand> commands = new ArrayList<>();
         for (FeatureCommand feature : Arrays.asList(new WarpsFeature(plugin), new DescriptionFeature(plugin),
                 plugin.getClaimFlags(), new LeaderboardFeature(plugin), new InviteExpiryFeature(plugin),
+                new com.arkflame.mineclans.features.BordersFeature(plugin),
                 new RelationsFeature(plugin), new RolesFeature(plugin), plugin.getAutoClaim())) {
             if (feature != null) {
                 commands.add(feature);
@@ -240,6 +241,19 @@ public class FactionsCommand extends ModernCommand {
             }
         } else {
             return Collections.emptyList();
+        }
+        if (args.length == 1 && sender instanceof Player && sender.hasPermission(UpgradesService.PERMISSION)
+                && MineClans.getInstance().getUpgradesService().isEnabled()
+                && "upgrades".startsWith(args[0].toLowerCase(Locale.ROOT)) && !suggestions.contains("upgrades")) {
+            suggestions.add("upgrades");
+        }
+        if (args.length == 1 && sender.hasPermission("mineclans.admin")
+                && "reload".startsWith(args[0].toLowerCase(Locale.ROOT)) && !suggestions.contains("reload")) {
+            suggestions.add("reload");
+        }
+        if (args.length == 1 && sender instanceof Player && languages != null && languages.isEnabled()
+                && "lang".startsWith(args[0].toLowerCase(Locale.ROOT)) && !suggestions.contains("lang")) {
+            suggestions.add("lang");
         }
         String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);
         suggestions.removeIf(name -> !name.toLowerCase(Locale.ROOT).startsWith(prefix));

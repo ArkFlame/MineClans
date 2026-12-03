@@ -13,6 +13,12 @@ import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.menus.FactionChestPage;
+import com.arkflame.mineclans.api.events.ClaimEvent;
+import com.arkflame.mineclans.api.events.EventDispatcher;
+import com.arkflame.mineclans.api.events.FactionCreateEvent;
+import com.arkflame.mineclans.api.events.FactionDisbandEvent;
+import com.arkflame.mineclans.api.events.MemberJoinEvent;
+import com.arkflame.mineclans.api.events.MemberLeaveEvent;
 import com.arkflame.mineclans.api.results.AddDeathResult;
 import com.arkflame.mineclans.api.results.AddEventsWonResult;
 import com.arkflame.mineclans.api.results.AddEventsWonResult.AddEventsWonResultType;
@@ -83,6 +89,9 @@ import net.milkbowl.vault.economy.EconomyResponse;
  * 
  */
 public class MineClansAPI {
+    /** Compiled once; {@code String#matches} recompiles on every call. */
+    private static final Pattern DISCORD_LINK_PATTERN = Pattern
+            .compile("^(https?://)?(www\\.)?(discord\\.gg|discord\\.com/invite)/[a-zA-Z0-9]{1,16}$");
     private final FactionManager factionManager;
     private final FactionPlayerManager factionPlayerManager;
     private final DatabaseProvider provider;
@@ -202,6 +211,16 @@ public class MineClansAPI {
         return new UninviteResult(UninviteResult.UninviteResultState.SUCCESS);
     }
 
+    /**
+     * Creates a new clan for the player. Fires a cancellable
+     * {@link com.arkflame.mineclans.api.events.FactionCreateEvent} first, so a
+     * listener can veto creation by cancelling it. Call off the main thread.
+     *
+     * @param player      the future clan leader
+     * @param factionName the requested clan name
+     * @return the creation result, including {@code CANCELLED} when an event
+     *         listener vetoed the request
+     */
     public CreateResult create(Player player, String factionName) {
         if (factionName == null) {
             return new CreateResult(CreateResultState.NULL_NAME, null);
@@ -222,6 +241,12 @@ public class MineClansAPI {
 
         if (factionManager.getFaction(factionName) != null) {
             return new CreateResult(CreateResultState.FACTION_EXISTS, null);
+        }
+
+        FactionCreateEvent createEvent = EventDispatcher.fire(
+                new FactionCreateEvent(player, factionName, null));
+        if (createEvent.isCancelled()) {
+            return new CreateResult(CreateResultState.CANCELLED, null);
         }
 
         try {
@@ -258,6 +283,14 @@ public class MineClansAPI {
         return new CreateResult(CreateResultState.SUCCESS, faction);
     }
 
+    /**
+     * Disbands the player's clan after firing a cancellable
+     * {@link com.arkflame.mineclans.api.events.FactionDisbandEvent}. All claims,
+     * members and scores are removed. Call off the main thread.
+     *
+     * @param player the clan leader requesting the disband
+     * @return the disband result, including {@code CANCELLED} when vetoed
+     */
     public DisbandResult disband(Player player) {
         FactionPlayer factionPlayer = factionPlayerManager.getOrLoad(player.getUniqueId());
         Faction faction = factionPlayer.getFaction();
@@ -265,7 +298,12 @@ public class MineClansAPI {
             return new DisbandResult(DisbandResultState.NO_FACTION);
         }
         if (factionPlayer.getRank().isLowerThan(Rank.LEADER)) {
-            return new DisbandResult(DisbandResultState.NO_PERMISSION);
+            return new DisbandResult(DisbandResultState.NO_PERMISSION, faction);
+        }
+        FactionDisbandEvent disbandEvent = EventDispatcher.fire(
+                new FactionDisbandEvent(player, faction, false));
+        if (disbandEvent.isCancelled()) {
+            return new DisbandResult(DisbandResultState.CANCELLED, faction);
         }
         MineClans.getInstance().getClaimedChunks().unclaimAllChunks(faction.getId());
         factionPlayerManager.updateFaction(factionPlayer.getPlayerId(), null);
@@ -279,8 +317,10 @@ public class MineClansAPI {
             redisProvider.updateFaction(uuid, null);
         }
         factionManager.disbandFaction(faction.getId());
+        // removeFactionFromDatabase already deletes the score row, so only the
+        // leaderboard cache needs invalidating here.
         factionManager.removeFactionFromDatabase(faction);
-        MineClans.getInstance().getLeaderboardManager().removeFaction(faction.getId());
+        MineClans.getInstance().getLeaderboardManager().invalidateAfterFactionRemoval();
         redisProvider.removeFaction(faction.getId());
         return new DisbandResult(DisbandResultState.SUCCESS, faction);
     }
@@ -681,6 +721,15 @@ public class MineClansAPI {
         return new RankChangeResult(RankChangeResultType.CANNOT_DEMOTE, null);
     }
 
+    /**
+     * Joins a clan, firing a cancellable
+     * {@link com.arkflame.mineclans.api.events.MemberJoinEvent} before any state
+     * changes. Call off the main thread.
+     *
+     * @param player      the joining player
+     * @param factionName the clan to join
+     * @return the join result, including {@code CANCELLED} when vetoed
+     */
     public JoinResult join(Player player, String factionName) {
         if (factionName == null) {
             return new JoinResult(JoinResultState.NULL_NAME, null, null);
@@ -702,6 +751,10 @@ public class MineClansAPI {
                 return new JoinResult(JoinResultState.BANNED, faction, factionPlayer);
             }
             if (faction.isOpen() || provider.getInvitedDAO().isMemberInvited(factionId, playerId)) {
+                MemberJoinEvent joinEvent = EventDispatcher.fire(new MemberJoinEvent(player, faction));
+                if (joinEvent.isCancelled()) {
+                    return new JoinResult(JoinResultState.CANCELLED, faction, factionPlayer);
+                }
                 if (!provider.getMemberDAO().addMemberBelowCap(factionId, playerId, faction.getMemberCap())) {
                     return new JoinResult(JoinResultState.FACTION_FULL, faction, factionPlayer);
                 }
@@ -737,6 +790,15 @@ public class MineClansAPI {
         return kick(null, playerName);
     }
 
+    /**
+     * Removes a member from a clan. A null {@code kicker} means the player is
+     * leaving voluntarily. On success a {@link com.arkflame.mineclans.api.events.MemberLeaveEvent}
+     * is fired. Call off the main thread.
+     *
+     * @param kicker     the acting moderator, or null for a self-leave
+     * @param playerName the target player name
+     * @return the kick/leave result
+     */
     public KickResult kick(Player kicker, String playerName) {
         try {
             // Validate kicker if provided
@@ -807,6 +869,9 @@ public class MineClansAPI {
             // Update data stores
             factionPlayerManager.save(kickedPlayer);
             provider.getMemberDAO().removeMember(faction.getId(), kickedPlayer.getPlayerId());
+
+            EventDispatcher.fire(new MemberLeaveEvent(kickedPlayer.getPlayer(), faction,
+                    kickerPlayer != null));
 
             return new KickResult(KickResultType.SUCCESS, faction, kickedPlayer);
         } catch (Exception e) {
@@ -1113,8 +1178,7 @@ public class MineClansAPI {
         }
 
         // Updated Regex for a valid Discord invite link
-        String discordLinkPattern = "^(https?://)?(www\\.)?(discord\\.gg|discord\\.com/invite)/[a-zA-Z0-9]{1,16}$";
-        Pattern pattern = Pattern.compile(discordLinkPattern);
+        Pattern pattern = DISCORD_LINK_PATTERN;
 
         // Check if the discordLink is null, empty, or doesn't match the pattern
         if (discordLink == null || discordLink.isEmpty() || !pattern.matcher(discordLink).matches()) {
@@ -1251,6 +1315,23 @@ public class MineClansAPI {
         return MineClans.getInstance().getClaimedChunks();
     }
 
+    /**
+     * Cache-only variant of {@link #isSameTeam(Player, UUID)} for hot paths such
+     * as movement listeners: it never triggers a database load.
+     *
+     * @param player     the viewer
+     * @param toFactionId the faction owning the chunk
+     * @return true when the player is known to belong to that faction
+     */
+    public boolean isSameTeamCached(Player player, UUID toFactionId) {
+        if (player == null || toFactionId == null) {
+            return false;
+        }
+        FactionPlayer factionPlayer = factionPlayerManager.getIfCached(player.getUniqueId());
+        Faction faction = factionPlayer == null ? null : factionPlayer.getFactionIfCached();
+        return faction != null && toFactionId.equals(faction.getId());
+    }
+
     public boolean isSameTeam(Player player, UUID toFactionId) {
         if (toFactionId == null) {
             return false;
@@ -1266,7 +1347,55 @@ public class MineClansAPI {
         return toFactionId.equals(faction.getId());
     }
 
+    /**
+     * Unclaims a single chunk and fires a cancellable {@link ClaimEvent} first.
+     *
+     * @param player      the acting player, may be null for console/admin actions
+     * @param factionId   the clan the acting player expects to own the chunk
+     * @param x           chunk X coordinate
+     * @param z           chunk Z coordinate
+     * @param worldName   world holding the chunk
+     * @return true when the chunk was unclaimed
+     */
+    public boolean unclaimChunk(Player player, UUID factionId, int x, int z, String worldName) {
+        if (factionId == null) {
+            return false;
+        }
+        ClaimedChunks claims = getClaimedChunks();
+        if (!factionId.equals(claims.getClaimingFactionId(x, z, worldName))) {
+            return false;
+        }
+        Faction faction = getFaction(factionId);
+        if (faction != null && EventDispatcher.fireCancellable(
+                new ClaimEvent(player, faction, x, z, worldName, ClaimEvent.Action.UNCLAIM))) {
+            return false;
+        }
+        return claims.unclaimChunk(x, z, worldName, true);
+    }
+
     public ClaimResult claimChunk(UUID claimingFaction, int x, int z, String worldName, boolean publishUpdate) {
+        return claimChunk(null, claimingFaction, x, z, worldName, publishUpdate);
+    }
+
+    /**
+     * Claims a chunk, firing a cancellable
+     * {@link com.arkflame.mineclans.api.events.ClaimEvent} first.
+     *
+     * @param player         the acting player, may be null for API calls
+     * @param claimingFaction the clan claiming the chunk
+     * @param x              chunk X coordinate
+     * @param z              chunk Z coordinate
+     * @param worldName      world holding the chunk
+     * @param publishUpdate  whether to persist and broadcast the claim
+     * @return the claim result, including {@code CANCELLED} when vetoed
+     */
+    public ClaimResult claimChunk(Player player, UUID claimingFaction, int x, int z, String worldName,
+            boolean publishUpdate) {
+        Faction faction = getFaction(claimingFaction);
+        if (faction != null && EventDispatcher.fireCancellable(
+                new ClaimEvent(player, faction, x, z, worldName, ClaimEvent.Action.CLAIM))) {
+            return ClaimResult.CANCELLED;
+        }
         ClaimedChunks claims = getClaimedChunks();
         synchronized (claims) {
             ClaimResult claimResult = canBeClaimed(claimingFaction, x, z, worldName);

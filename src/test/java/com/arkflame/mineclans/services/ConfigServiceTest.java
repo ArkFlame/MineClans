@@ -116,4 +116,44 @@ public class ConfigServiceTest {
     private ConfigService load() throws Exception {
         return new ConfigService(directory.getRoot(), name -> getClass().getResourceAsStream("/" + name));
     }
+
+    @Test
+    public void reloadIsIdempotentAndReReadsEveryFeatureFile() throws Exception {
+        ConfigService service = load();
+        String serverId = (String) service.get("general", "server-id");
+        assertTrue(service.isEnabled("warps"));
+
+        assertTrue(service.reload().isEmpty());
+        assertEquals(serverId, service.get("general", "server-id"));
+        assertTrue(service.isEnabled("warps"));
+        assertEquals(100, service.getInt("holograms", "duration-ticks", -1));
+
+        File warps = new File(directory.getRoot(), "warps.yml");
+        Files.write(warps.toPath(), "enabled: false\n".getBytes(StandardCharsets.UTF_8));
+        File holograms = new File(directory.getRoot(), "holograms.yml");
+        Files.write(holograms.toPath(), "enabled: true\nduration-ticks: 40\ndistance: 1.5\n"
+                .getBytes(StandardCharsets.UTF_8));
+
+        assertEquals(0, service.reload().size());
+        assertFalse(service.isEnabled("warps"));
+        assertEquals(40, service.getInt("holograms", "duration-ticks", -1));
+        assertEquals(1.5, service.getDouble("holograms", "distance", -1), 0);
+
+        for (int i = 0; i < 3; i++) {
+            assertTrue(service.reload().isEmpty());
+            assertFalse(service.isEnabled("warps"));
+            assertEquals(40, service.getInt("holograms", "duration-ticks", -1));
+        }
+    }
+
+    @Test
+    public void reloadFallsBackToDefaultsAndReportsInvalidValues() throws Exception {
+        ConfigService service = load();
+        File upgrades = new File(directory.getRoot(), "upgrades.yml");
+        Files.write(upgrades.toPath(), "enabled: true\nbase_member_cap: -3\n".getBytes(StandardCharsets.UTF_8));
+
+        assertFalse(service.reload().isEmpty());
+        assertEquals(5, service.getInt("upgrades", "base_member_cap", 5));
+        assertTrue(service.isEnabled("upgrades"));
+    }
 }

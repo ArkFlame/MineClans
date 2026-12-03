@@ -24,6 +24,14 @@ public class ChatListener implements Listener {
         this.bankEnabled = bankEnabled;
     }
 
+    public boolean chatEnabled() {
+        return chatEnabled;
+    }
+
+    public boolean bankEnabled() {
+        return bankEnabled;
+    }
+
     @EventHandler(ignoreCancelled = true, priority = EventPriority.LOW)
     public void onPlayerChat(AsyncPlayerChatEvent event) {
         Player player = event.getPlayer();

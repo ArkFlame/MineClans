@@ -60,6 +60,9 @@ public class PlayerMoveListener implements Listener {
 
             // Get chunk coordinates
             String worldName = event.getTo().getWorld().getName();
+            if (plugin.getBorders() != null) {
+                plugin.getBorders().onChunkChange(player, toX, toZ, worldName);
+            }
 
             // Get chunk claim data
             ChunkCoordinate fromChunk = plugin.getClaimedChunks().getChunkAt(fromX, fromZ, event.getFrom().getWorld().getName());
@@ -80,7 +83,7 @@ public class PlayerMoveListener implements Listener {
                         plugin.getFactionManager().preloadFactionAsync(fromFactionId);
                     }
                     String fromFactionName = fromFaction != null ? fromFaction.getName() : "Unknown";
-                    boolean isSameTeam = MineClans.getInstance().getAPI().isSameTeam(player, fromFactionId);
+                    boolean isSameTeam = MineClans.getInstance().getAPI().isSameTeamCached(player, fromFactionId);
                     String leftMessage = isSameTeam ? "factions.claims.left.message-team"
                             : "factions.claims.left.message-enemy";
 
@@ -102,7 +105,7 @@ public class PlayerMoveListener implements Listener {
                     plugin.getFactionManager().preloadFactionAsync(toFactionId);
                 }
                 String toFactionName = toFaction != null ? toFaction.getName() : "Unknown";
-                boolean isSameTeam = MineClans.getInstance().getAPI().isSameTeam(player, toFactionId);
+                boolean isSameTeam = MineClans.getInstance().getAPI().isSameTeamCached(player, toFactionId);
                 String enteredMessage = isSameTeam ? "factions.claims.entered.message-team"
                         : "factions.claims.entered.message-enemy";
 

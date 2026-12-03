@@ -36,12 +36,12 @@ public final class LanguageService implements AutoCloseable {
     private static final Method SPIGOT_LOCALE = findLocaleMethod(Player.Spigot.class);
 
     private final Plugin plugin;
-    private final ConfigWrapper legacy;
-    private final boolean enabled;
-    private final boolean autoDetect;
-    private final String defaultCode;
+    private volatile ConfigWrapper legacy;
+    private boolean enabled;
+    private boolean autoDetect;
+    private String defaultCode;
     private final File file;
-    private final ExecutorService writer;
+    private ExecutorService writer;
     private final Map<String, ConfigWrapper> catalogs = new HashMap<>();
     private final Map<UUID, String> preferences = new ConcurrentHashMap<>();
     private final Map<UUID, String> detected = new ConcurrentHashMap<>();
@@ -58,7 +58,29 @@ public final class LanguageService implements AutoCloseable {
         file = new File(plugin.getDataFolder(), "player-languages.yml");
         writer = enabled ? Executors.newSingleThreadExecutor() : null;
         if (!enabled) return;
+        loadCatalogs();
+        loadPreferences();
+    }
 
+    /** Re-reads language.yml and both bundled catalogs without losing preferences. */
+    public synchronized void reload() {
+        ConfigWrapper settings = new ConfigWrapper(plugin, "language.yml").saveDefault().load();
+        boolean wasEnabled = enabled;
+        enabled = settings.getConfig().getBoolean("enabled", enabled);
+        autoDetect = settings.getConfig().getBoolean("auto-detect", autoDetect);
+        defaultCode = normalize(settings.getString("default-language", defaultCode));
+        if (!enabled) return;
+        if (writer == null) {
+            writer = Executors.newSingleThreadExecutor();
+        }
+        catalogs.clear();
+        loadCatalogs();
+        if (!wasEnabled) {
+            loadPreferences();
+        }
+    }
+
+    private void loadCatalogs() {
         Map<String, ConfigurationSection> translations = new HashMap<>();
         for (String code : CODES) {
             String path = "lang/" + code + ".yml";
@@ -94,6 +116,9 @@ public final class LanguageService implements AutoCloseable {
                 }
             });
         }
+    }
+
+    private void loadPreferences() {
         YamlConfiguration stored = YamlConfiguration.loadConfiguration(file);
         for (String id : stored.getKeys(false)) {
             String code = normalize(stored.getString(id, ""));
@@ -125,6 +150,13 @@ public final class LanguageService implements AutoCloseable {
 
     public boolean isEnabled() {
         return enabled;
+    }
+
+    /** Points the fallback catalog at the freshly reloaded messages.yml. */
+    public void setLegacy(ConfigWrapper legacy) {
+        if (legacy != null) {
+            this.legacy = legacy;
+        }
     }
 
     public boolean shouldDetect() {
@@ -164,7 +196,7 @@ public final class LanguageService implements AutoCloseable {
 
     public synchronized boolean setLanguage(Player player, String language) {
         String code = language.toLowerCase(Locale.ROOT);
-        if (!enabled || writer.isShutdown() || !CODES.contains(code)) return false;
+        if (!enabled || writer == null || writer.isShutdown() || !CODES.contains(code)) return false;
         preferences.put(player.getUniqueId(), code);
         dirty = true;
         if (!saving) {
@@ -209,7 +241,7 @@ public final class LanguageService implements AutoCloseable {
 
     @Override
     public void close() {
-        if (!enabled) return;
+        if (!enabled || writer == null) return;
         synchronized (this) {
             if (writer.isShutdown()) return;
             writer.execute(this::save);

@@ -136,6 +136,7 @@ factions:
     no_permission: "&cYou must be at least a Co-Leader to claim land!"
     overlaps_region: "&cThis claim overlaps a WorldGuard region!"
     disabled: "&cClaiming is disabled in your clan"
+    cancelled: "&cClaiming was cancelled by another plugin."
   
   unclaim:
     not_in_faction: "&cYou must be in a clan to unclaim land!"
@@ -191,10 +192,12 @@ factions:
       claimflags: "Show or edit protections for your claimed land"
       top: "Browse the clan score leaderboard"
       inviteexpiry: "Show how long new invitations last"
+      reload: "Reload MineClans configuration"
       join: "Join a clan"
       leave: "Leave your current clan"
       home: "Teleport to your clan home"
       sethome: "Set your clan’s home at your location"
+      borders: "Toggle the client-side claim borders"
       claim: "Claim a chunk"
       unclaim: "Unclaim a chunk"
       claims: "List all your claimed chunks"
@@ -398,6 +401,7 @@ factions:
     success: "&aYou have joined the clan %faction%."
     faction_joined: "&7%player%&a has joined the clan."
     banned: "&cEstas prohibido en este clan."
+    cancelled: "&cJoining the clan was cancelled by another plugin."
   kick:
     success: "&cPlayer %player% has been kicked from the clan."
     not_in_faction: "&cYou are not in a clan."
@@ -461,6 +465,7 @@ factions:
     no_permission: "&cYou have to be LEADER to disband the clan."
     no_faction: "&cYou have no clan."
     success: "&aDisbanded clan."
+    cancelled: "&cDisbanding the clan was cancelled by another plugin."
   displayname:
     different_name: "&cThe clan display name cannot be different from the original name."
     not_in_faction: "&cYou are not in a clan."
@@ -521,6 +526,7 @@ factions:
     name_too_long: "&cClan name cannot be longer than 8 characters."
     invalid_characters: "&cClan names can only contain ASCII letters and numbers."
     invalid_name: "&cInvalid name."
+    cancelled: "&cClan creation was cancelled by another plugin."
   chest:
     success: "&aYou have opened the clan chest."
     not_in_faction: "&cYou are not in a clan."
@@ -537,6 +543,11 @@ features:
   no-clan: "&cYou must be in a clan."
   no-permission: "&cYou must be a clan moderator or leader."
   error: "&cMineClans could not complete that operation."
+  reload:
+    success: "&aMineClans configuration reloaded%warnings%."
+    warnings: " with %count% warning(s) in the server log"
+    no-permission: "&cYou do not have permission to reload MineClans."
+    failed: "&cMineClans could not reload its configuration; see the server log."
   description:
     usage: "&eUsage: /f description [show [clan]|set <text>|clear]"
     not-found: "&cClan not found."
@@ -625,3 +636,9 @@ features:
     motd-cleared: "&aMOTD del clan eliminado."
     motd-invalid: "&cEl MOTD debe tener 1-%max% caracteres de texto plano."
     motd-join: "&eMOTD del clan: &f%motd%"
+  borders:
+    usage: "&eUsage: /f borders"
+    no-permission: "&cYou do not have permission to use claim borders."
+    disabled: "&cClaim borders are disabled on this server."
+    enabled: "&aClaim borders enabled."
+    turned-off: "&7Claim borders disabled."

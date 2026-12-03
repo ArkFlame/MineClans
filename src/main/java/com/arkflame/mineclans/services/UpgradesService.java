@@ -27,6 +27,8 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.api.events.EventDispatcher;
+import com.arkflame.mineclans.api.events.UpgradeEvent;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 
@@ -35,41 +37,82 @@ import net.milkbowl.vault.economy.Economy;
 public class UpgradesService implements Listener {
     public static final String PERMISSION = "mineclans.upgrades";
     private final MineClans plugin;
-    private final boolean enabled;
-    private final int baseMembers;
+    private boolean enabled;
+    private int baseMembers;
     private final Map<UpgradeType, List<Tier>> tiers = new EnumMap<>(UpgradeType.class);
     private final Map<UUID, Consumer<Player>> refunds = new ConcurrentHashMap<>();
     private final Function<Player, Wallet> wallets;
 
     public UpgradesService(MineClans plugin) {
         this.plugin = plugin;
+        wallets = plugin.getServer().getPluginManager().isPluginEnabled("Vault") ? vaultWallets(plugin) : player -> null;
+        reload();
+    }
+
+    /**
+     * Re-reads upgrades.yml and rebuilds every tier. Invalid levels are logged
+     * and skipped, keeping the levels that parsed before the bad entry.
+     */
+    public synchronized void reload() {
         File file = new File(plugin.getDataFolder(), "upgrades.yml");
         if (!file.exists()) {
             plugin.saveResource("upgrades.yml", false);
         }
-        YamlConfiguration config = YamlConfiguration.loadConfiguration(file);
-        enabled = config.getBoolean("enabled", true);
-        baseMembers = Math.max(1, config.getInt("base_member_cap", 5));
-        wallets = plugin.getServer().getPluginManager().isPluginEnabled("Vault") ? vaultWallets(plugin) : player -> null;
+        Definitions definitions = parse(YamlConfiguration.loadConfiguration(file),
+                message -> plugin.getLogger().warning(message));
+        enabled = definitions.enabled;
+        baseMembers = definitions.baseMembers;
+        tiers.clear();
+        tiers.putAll(definitions.tiers);
+    }
+
+    /**
+     * Parses upgrades.yml without a running server so the bundled file and the
+     * disabled toggle can be exercised by unit tests.
+     */
+    static Definitions parse(YamlConfiguration config, Consumer<String> warnings) {
+        Map<UpgradeType, List<Tier>> parsed = new EnumMap<>(UpgradeType.class);
         for (UpgradeType type : UpgradeType.values()) {
             List<Tier> levels = new ArrayList<>();
             for (Map<?, ?> entry : config.getMapList("upgrades." + type.key() + ".levels")) {
                 try {
-                    Tier tier = parseTier(entry);
-                    int previous = levels.isEmpty() ? (type == UpgradeType.CHEST_PAGES ? 1 : 0)
-                            : levels.get(levels.size() - 1).value;
-                    if (tier.value <= previous) {
-                        throw new IllegalArgumentException("effect must increase from " + previous);
-                    }
-                    levels.add(tier);
+                    int previous = levels.isEmpty() ? 0 : levels.get(levels.size() - 1).value;
+                    levels.add(parseLevel(type, entry, previous));
                 } catch (IllegalArgumentException exception) {
-                    plugin.getLogger().warning("Invalid MineClans " + type.key() + " level "
+                    warnings.accept("Invalid MineClans " + type.key() + " level "
                             + (levels.size() + 1) + ": " + exception.getMessage());
                     break;
                 }
             }
-            tiers.put(type, levels);
+            parsed.put(type, levels);
         }
+        return new Definitions(config.getBoolean("enabled", true),
+                Math.max(1, config.getInt("base_member_cap", 5)), parsed);
+    }
+
+    public static final class Definitions {
+        public final boolean enabled;
+        public final int baseMembers;
+        public final Map<UpgradeType, List<Tier>> tiers;
+
+        Definitions(boolean enabled, int baseMembers, Map<UpgradeType, List<Tier>> tiers) {
+            this.enabled = enabled;
+            this.baseMembers = baseMembers;
+            this.tiers = tiers;
+        }
+    }
+
+    /**
+     * Parses one level and verifies it raises the effect above {@code previous}.
+     * Used by {@link #reload()} so an invalid level is skipped, never applied.
+     */
+    static Tier parseLevel(UpgradeType type, Map<?, ?> entry, int previous) {
+        Tier tier = parseTier(entry);
+        int minimum = previous > 0 ? previous : (type == UpgradeType.CHEST_PAGES ? 1 : 0);
+        if (tier.value <= minimum) {
+            throw new IllegalArgumentException("effect must increase from " + minimum);
+        }
+        return tier;
     }
 
     static Tier parseTier(Map<?, ?> entry) {
@@ -91,7 +134,11 @@ public class UpgradesService implements Listener {
                 items.merge(material, amount, Integer::sum);
             }
         }
-        return new Tier(integer(entry.get("value"), -1), number(requirements.get("money"), 0),
+        int value = integer(entry.get("value"), -1);
+        if (value <= 0) {
+            throw new IllegalArgumentException("level value must be a positive integer: " + entry.get("value"));
+        }
+        return new Tier(value, number(requirements.get("money"), 0),
                 integer(requirements.get("min_members"), 0), integer(requirements.get("min_kills"), 0), items);
     }
 
@@ -144,6 +191,11 @@ public class UpgradesService implements Listener {
 
     public boolean isEnabled() {
         return enabled;
+    }
+
+    public int levels(UpgradeType type) {
+        List<Tier> levels = tiers.get(type);
+        return levels == null ? 0 : levels.size();
     }
 
     public int effect(Faction faction, UpgradeType type) {
@@ -235,6 +287,12 @@ public class UpgradesService implements Listener {
         int expected = faction.getUpgradeLevel(type);
         Tier tier = nextTier(faction, type);
         if (tier == null || tier != requested || faction.getUpgradeLevel(type) != expected) {
+            faction.endUpgrade();
+            refresh.run();
+            return;
+        }
+        if (EventDispatcher.fireCancellable(
+                new UpgradeEvent(player, faction, type, expected, expected + 1))) {
             faction.endUpgrade();
             refresh.run();
             return;

@@ -32,9 +32,18 @@ public class PowerTask implements Runnable {
     @Override
     public void run() {
         MineClans plugin = MineClans.getInstance();
+        if (plugin == null) {
+            return;
+        }
         Map<FactionPlayer, Double> updates = new ConcurrentHashMap<>();
         List<CompletableFuture<?>> checks = new ArrayList<>();
         for (Player player : Bukkit.getOnlinePlayers()) {
+            // Skip players without a cached profile; preloading them every two
+            // minutes only thrashes the database pool.
+            FactionPlayer cached = plugin.getFactionPlayerManager().getIfCached(player.getUniqueId());
+            if (cached == null) {
+                continue;
+            }
             checks.add(plugin.getSchedulerProvider().callSyncForEntity(player, () -> {
                 if (player.isOnline()) {
                     FactionPlayer factionPlayer = plugin.getFactionPlayerManager().getIfCached(player.getUniqueId());
@@ -48,6 +57,9 @@ public class PowerTask implements Runnable {
                 return null;
             }));
         }
+        if (checks.isEmpty()) {
+            return;
+        }
         CompletableFuture.allOf(checks.toArray(new CompletableFuture<?>[0])).thenCompose(ignored ->
                 updates.isEmpty() ? CompletableFuture.completedFuture(null)
                         : plugin.getDatabaseExecutor().run(() -> plugin.getAPI().regeneratePower(updates)))
@@ -57,10 +69,10 @@ public class PowerTask implements Runnable {
                 });
     }
 
-    public static void start() {
+    public static com.arkflame.mineclans.scheduler.ScheduledTaskHandle start() {
         if (MineClans.scheduler() == null) {
-            return;
+            return com.arkflame.mineclans.scheduler.ScheduledTaskHandle.noop();
         }
-        MineClans.scheduler().runTaskTimer(new PowerTask(), POWER_UPDATE_INTERVAL, POWER_UPDATE_INTERVAL);
+        return MineClans.scheduler().runTaskTimer(new PowerTask(), POWER_UPDATE_INTERVAL, POWER_UPDATE_INTERVAL);
     }
 }

@@ -89,7 +89,7 @@ public class FactionsUnclaimCommand {
 
         // Attempt to unclaim the chunk
         MineClans.runDatabaseThenForEntity(player,
-                () -> api.getClaimedChunks().unclaimOwnedChunk(faction.getId(), chunkX, chunkZ, worldName),
+                () -> api.unclaimChunk(player, faction.getId(), chunkX, chunkZ, worldName),
                 success -> ChatColors.sendMessage(player, ChatColors.color(success
                         ? messages.getText(BASE_PATH + "success")
                                 .replace("%x%", String.valueOf(chunkX))

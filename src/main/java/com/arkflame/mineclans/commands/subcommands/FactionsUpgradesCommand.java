@@ -15,7 +15,7 @@ public final class FactionsUpgradesCommand {
         if (!player.hasPermission(UpgradesService.PERMISSION)) {
             player.sendMessage("§cMineClans: You do not have permission to view upgrades.");
         } else if (!service.isEnabled()) {
-            player.sendMessage("§cMineClans: Clan upgrades are disabled.");
+            player.sendMessage(plugin.getMessages(player).getText("features.disabled"));
         } else {
             FactionPlayer profile = plugin.getAPI().getFactionPlayer(player);
             Faction faction = profile == null ? null : profile.getFaction();

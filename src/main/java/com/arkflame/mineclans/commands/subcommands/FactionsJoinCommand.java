@@ -33,6 +33,9 @@ public class FactionsJoinCommand {
             case NOT_INVITED:
                 ChatColors.sendMessage(player, messages.getText(basePath + "not_invited"));
                 break;
+            case CANCELLED:
+                ChatColors.sendMessage(player, messages.getText(basePath + "cancelled"));
+                break;
             case NO_FACTION:
                 ChatColors.sendMessage(player, messages.getText(basePath + "no_faction"));
                 break;

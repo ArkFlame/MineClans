@@ -14,6 +14,7 @@ import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.Relation;
@@ -22,10 +23,24 @@ import com.arkflame.mineclans.utils.FactionNamingUtil;
 import com.arkflame.mineclans.utils.LocationData;
 
 public class FactionManager {
+    /**
+     * Upper bound for the faction caches. A public server can grow the caches
+     * without limit because every lookup by name/ID inserts a new faction, so
+     * idle clans without online members or claims are evicted past this size.
+     */
+    private static final int MAX_CACHED_FACTIONS = 4096;
+    /** Entries inspected per eviction sweep to keep the cost bounded. */
+    private static final int MAX_EVICTION_SCAN = 64;
     // Cache for factions by Name
     private Map<String, Faction> factionCacheByName = new ConcurrentHashMap<>();
     // Cache for factions by ID
     private Map<UUID, Faction> factionCacheByID = new ConcurrentHashMap<>();
+    /**
+     * Last score written per faction. Mutations that do not change the score
+     * (renames, homes, ranks, relations) skip the extra score upsert and the
+     * leaderboard position query.
+     */
+    private final Map<UUID, Double> savedScores = new ConcurrentHashMap<>();
     private final Set<String> pendingNames = ConcurrentHashMap.newKeySet();
     private final Set<UUID> pendingIds = ConcurrentHashMap.newKeySet();
     private final DatabaseExecutor databaseExecutor;
@@ -51,8 +66,41 @@ public class FactionManager {
                 pendingIds.remove(faction.getId());
                 factionCacheByID.put(faction.getId(), faction);
             }
+            evictIfOversized();
         }
         return faction;
+    }
+
+    /**
+     * Drops idle clans once the cache exceeds its bound. Factions with online
+     * members or claimed chunks are kept because both are hot lookups. Only a
+     * small batch is inspected per insert so the cost stays bounded even when
+     * every cached faction is currently active.
+     */
+    private void evictIfOversized() {
+        int excess = factionCacheByID.size() - MAX_CACHED_FACTIONS;
+        if (excess <= 0) {
+            return;
+        }
+        MineClans plugin = MineClans.getInstance();
+        ClaimedChunks claims = plugin == null ? null : plugin.getClaimedChunks();
+        int inspected = 0;
+        java.util.Iterator<Map.Entry<UUID, Faction>> iterator = factionCacheByID.entrySet().iterator();
+        while (iterator.hasNext() && excess > 0 && inspected < MAX_EVICTION_SCAN) {
+            inspected++;
+            Faction cached = iterator.next().getValue();
+            // Claims are a plain map lookup, unlike Bukkit.getPlayer which is not
+            // safe from the database threads that call cache().
+            if (claims != null && claims.getClaimedChunkCount(cached.getId()) > 0) {
+                continue;
+            }
+            iterator.remove();
+            if (cached.getName() != null) {
+                factionCacheByName.remove(cached.getName(), cached);
+            }
+            savedScores.remove(cached.getId());
+            excess--;
+        }
     }
 
     // Get faction from cache or load from database
@@ -162,7 +210,12 @@ public class FactionManager {
     public void saveFactionToDatabase(Faction faction) {
         databaseExecutor.runOrInline(() -> {
             MineClans.getInstance().getDatabaseProvider().getFactionDAO().insertOrUpdateFaction(faction);
-            MineClans.getInstance().getScoreManager().updateScore(faction.getId(), faction.getScore());
+            UUID factionId = faction.getId();
+            double score = faction.getScore();
+            Double previous = savedScores.put(factionId, score);
+            if (previous == null || Double.compare(previous, score) != 0) {
+                MineClans.getInstance().getScoreManager().updateScore(factionId, score);
+            }
         });
     }
 
@@ -182,6 +235,7 @@ public class FactionManager {
         faction.disbandFaction();
         factionCacheByName.remove(factionName, faction);
         factionCacheByID.remove(factionId, faction);
+        savedScores.remove(factionId);
     }
 
     // Create a new faction
@@ -204,6 +258,7 @@ public class FactionManager {
     public void clearFactions() {
         factionCacheByName.clear();
         factionCacheByID.clear();
+        savedScores.clear();
     }
 
     // Add a player to a faction

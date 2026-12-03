@@ -10,10 +10,12 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.scheduler.ScheduledTaskHandle;
 
 public class FactionBenefitsTask implements Runnable {
     private final Collection<UUID> toUpdate = ConcurrentHashMap.newKeySet();
     private boolean updating = false;
+    private ScheduledTaskHandle handle;
 
     public void scheduleUpdate(UUID uuid) {
         if (uuid != null) {
@@ -50,6 +52,14 @@ public class FactionBenefitsTask implements Runnable {
         if (MineClans.scheduler() == null) {
             return;
         }
-        MineClans.scheduler().runTaskTimerAsync(this, 20, 20);
+        handle = MineClans.scheduler().runTaskTimerAsync(this, 20, 20);
+    }
+
+    /** Cancels the repeating update task; safe to call more than once. */
+    public void cancel() {
+        if (handle != null) {
+            handle.cancel();
+            handle = null;
+        }
     }
 }

@@ -25,6 +25,9 @@ public class FactionsDisbandCommand {
             case NO_PERMISSION:
                 ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "no_permission"));
                 break;
+            case CANCELLED:
+                ChatColors.sendMessage(player, messages.getText(basePath + "cancelled"));
+                break;
             case NO_FACTION:
                 ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "no_faction"));
                 break;

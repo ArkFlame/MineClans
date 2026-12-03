@@ -14,10 +14,17 @@ import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 public final class SoundUtil {
     private static final String[] PLING = {"BLOCK_NOTE_BLOCK_PLING", "BLOCK_NOTE_PLING", "NOTE_PLING"};
     private static final ConcurrentMap<String, Optional<Sound>> SOUNDS = new ConcurrentHashMap<>();
-    private final Cue info;
-    private final Cue claimEnter;
+    private final Plugin plugin;
+    private Cue info;
+    private Cue claimEnter;
 
     public SoundUtil(Plugin plugin) {
+        this.plugin = plugin;
+        reload();
+    }
+
+    /** Re-reads sounds.yml and rebuilds both cues. */
+    public synchronized void reload() {
         ConfigurationSection config = new ConfigWrapper(plugin, "sounds.yml").saveDefault().load().getConfig();
         boolean enabled = config.getBoolean("enabled", true);
         info = enabled ? new Cue(config, "sounds.info") : null;
@@ -25,14 +32,16 @@ public final class SoundUtil {
     }
 
     public void playInfo(Player player) {
-        if (info != null) {
-            info.play(player);
+        Cue cue = info;
+        if (cue != null) {
+            cue.play(player);
         }
     }
 
     public void playClaimEnter(Player player) {
-        if (claimEnter != null) {
-            claimEnter.play(player);
+        Cue cue = claimEnter;
+        if (cue != null) {
+            cue.play(player);
         }
     }
 

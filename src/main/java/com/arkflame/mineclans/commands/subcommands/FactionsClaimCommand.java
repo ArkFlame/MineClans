@@ -61,7 +61,7 @@ public class FactionsClaimCommand {
 
         // Attempt to claim the chunk
         UUID factionId = faction.getId();
-        MineClans.runDatabaseThenForEntity(player, () -> api.claimChunk(factionId, chunkX, chunkZ, worldName, true),
+        MineClans.runDatabaseThenForEntity(player, () -> api.claimChunk(player, factionId, chunkX, chunkZ, worldName, true),
                 result -> handleClaimResult(player, result, chunkX, chunkZ, worldName));
     }
 
@@ -82,6 +82,10 @@ public class FactionsClaimCommand {
                 .replace("%z%", String.valueOf(chunkZ));
 
         switch (result) {
+            case CANCELLED:
+                message = messages.getText("factions.claim.cancelled");
+                ChatColors.sendMessage(player, ChatColors.color(message));
+                break;
             case CLAIM_LIMIT_REACHED:
                 FactionPlayer playerData = mineClans.getFactionPlayerManager().getIfCached(player.getUniqueId());
                 Faction faction = playerData != null ? playerData.getFaction() : null;
@@ -98,6 +102,9 @@ public class FactionsClaimCommand {
             default:
                 ChatColors.sendMessage(player, ChatColors.color(message));
                 break;
+        }
+        if (result.isSuccess() && mineClans.getBorders() != null) {
+            mineClans.getBorders().highlight(player);
         }
     }
 }

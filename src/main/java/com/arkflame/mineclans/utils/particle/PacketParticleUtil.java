@@ -7,8 +7,8 @@ import org.bukkit.entity.Player;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * A utility class to send particles directly via packets in Bukkit 1.8
@@ -16,10 +16,10 @@ import java.util.Map;
 public class PacketParticleUtil {
 
     // Reflection cache
-    private static final Map<String, Class<?>> classCache = new HashMap<>();
-    private static final Map<String, Constructor<?>> constructorCache = new HashMap<>();
-    private static final Map<String, Method> methodCache = new HashMap<>();
-    private static final Map<String, Field> fieldCache = new HashMap<>();
+    private static final Map<String, Class<?>> classCache = new ConcurrentHashMap<>();
+    private static final Map<String, Constructor<?>> constructorCache = new ConcurrentHashMap<>();
+    private static final Map<String, Method> methodCache = new ConcurrentHashMap<>();
+    private static final Map<String, Field> fieldCache = new ConcurrentHashMap<>();
 
     // NMS version
     private static final String NMS_VERSION;
