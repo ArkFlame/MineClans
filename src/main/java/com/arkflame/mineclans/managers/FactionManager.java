@@ -338,10 +338,18 @@ public class FactionManager {
 
         if (relationFrom1To2 == RelationType.ENEMY || relationFrom2To1 == RelationType.ENEMY) {
             return RelationType.ENEMY;
-        } else if (relationFrom1To2 == RelationType.NEUTRAL && relationFrom2To1 == RelationType.NEUTRAL) {
-            return RelationType.NEUTRAL;
-        } else if (relationFrom1To2 == RelationType.ALLY && relationFrom2To1 == RelationType.ALLY) {
+        }
+        if (relationFrom1To2 == RelationType.ALLY && relationFrom2To1 == RelationType.ALLY) {
             return RelationType.ALLY;
+        }
+        if (relationFrom1To2 == RelationType.TRUCE && relationFrom2To1 == RelationType.TRUCE) {
+            return RelationType.TRUCE;
+        }
+        if (relationFrom1To2 == RelationType.TRUCE || relationFrom2To1 == RelationType.TRUCE) {
+            return RelationType.TRUCE;
+        }
+        if (relationFrom1To2 == RelationType.NEUTRAL && relationFrom2To1 == RelationType.NEUTRAL) {
+            return RelationType.NEUTRAL;
         }
 
         return RelationType.NEUTRAL; // Default relation if no specific relation is found

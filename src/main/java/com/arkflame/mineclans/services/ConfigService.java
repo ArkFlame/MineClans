@@ -41,6 +41,11 @@ public final class ConfigService {
         route("claim-flags");
         route("leaderboard");
         route("invite-expiry");
+        route("relations");
+        route("roles");
+        route("map");
+        route("autoclaim");
+        route("extras");
     }
 
     private static void route(String feature, String... paths) {

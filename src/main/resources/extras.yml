@@ -1,0 +1,4 @@
+# Extra clan commands: /f delhome, /f near, /f ban, /f unban and /f motd.
+enabled: true
+# Maximum length of a clan MOTD.
+motd-max-length: 120

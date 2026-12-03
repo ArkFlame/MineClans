@@ -10,6 +10,11 @@ import com.arkflame.mineclans.MineClans;
 public class FactionsKickCommand {
     public static void onCommand(Player player, ModernArguments args) {
         String playerName = args.getText(1);
+        if (!com.arkflame.mineclans.services.RoleGate.allowed(player, "kick")) {
+            ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player)
+                    .getText("factions.kick.not_moderator"));
+            return;
+        }
         MineClans.runDatabaseThenForEntity(player, () -> MineClans.getInstance().getAPI().kick(player, playerName), kickResult -> {
         String basePath = "factions.kick.";
 

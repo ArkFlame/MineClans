@@ -63,6 +63,11 @@ public final class WarpsFeature extends FeatureCommand {
         if (own == null) {
             return;
         }
+        if (plugin.getConfigService().isEnabled("roles")
+                && !plugin.getRolesService().allows(own, member(player).getRank(), "warp")) {
+            send(player, "warps.no-permission");
+            return;
+        }
         UUID id = own.getId();
         if (action.equals("set")) {
             LocationData location = new LocationData(player.getLocation(), MineClans.getServerId());
