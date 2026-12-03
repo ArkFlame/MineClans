@@ -72,6 +72,7 @@ public class MineClansAPI {
     public MineClansAPI(FactionManager factionManager, FactionPlayerManager factionPlayerManager,
             DatabaseProvider provider, RedisProvider redisProvider) {
         this.ctx = new ApiContext(factionManager, factionPlayerManager, provider, redisProvider);
+        this.ctx.facade = this;
         this.members = new ClanMemberOps(ctx);
         this.lifecycle = new ClanLifecycleOps(ctx);
         this.chat = new ClanChatOps(ctx);
@@ -93,7 +94,7 @@ public class MineClansAPI {
     }
 
     public Faction getFaction(UUID id) {
-        return ctx.getFaction(id);
+        return ctx.factionManager.getFaction(id);
     }
 
     public FactionPlayer getFactionPlayer(UUID uuid) {
@@ -314,7 +315,7 @@ public class MineClansAPI {
     }
 
     public ClaimedChunks getClaimedChunks() {
-        return ctx.getClaimedChunks();
+        return MineClans.getInstance().getClaimedChunks();
     }
 
     /**

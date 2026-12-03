@@ -17,6 +17,8 @@ final class ApiContext {
     final FactionPlayerManager factionPlayerManager;
     final DatabaseProvider provider;
     final RedisProvider redisProvider;
+    /** The public facade, so subclasses overriding its lookups still affect every delegate. */
+    MineClansAPI facade;
 
     ApiContext(FactionManager factionManager, FactionPlayerManager factionPlayerManager,
             DatabaseProvider provider, RedisProvider redisProvider) {
@@ -39,6 +41,9 @@ final class ApiContext {
     }
 
     Faction getFaction(UUID id) {
+        if (facade != null) {
+            return facade.getFaction(id);
+        }
         return factionManager.getFaction(id);
     }
 
@@ -78,6 +83,9 @@ final class ApiContext {
     }
 
     ClaimedChunks getClaimedChunks() {
+        if (facade != null) {
+            return facade.getClaimedChunks();
+        }
         return MineClans.getInstance().getClaimedChunks();
     }
 
