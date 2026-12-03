@@ -5,6 +5,9 @@ warmup: 10
 # Hard claim cap (Faction.getClaimLimit): a clan holds at most min(40 + Power Cap upgrade effect, current clan power)
 # chunks. The Power Cap upgrade is described as "+N maximum power", but its effect also raises this cap by N chunks.
 # The base of 40 is fixed in code and is not a config key.
+# true (default): the Power Cap upgrade effect raises the cap by N chunks (40 + N, still min with power).
+# false: the cap stays min(40, power) and the Power Cap upgrade does not raise the claim limit.
+power-cap-upgrade-raises-claim-limit: true
 # Overclaim rule. false: a clan can be raided only at negative power.
 # true: a clan can be raided when its power is below its number of claimed chunks.
 overclaim-when-power-below-claims: false

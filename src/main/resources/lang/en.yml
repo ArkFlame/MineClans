@@ -237,6 +237,7 @@ factions:
     overlaps_region: "&cThis claim overlaps a WorldGuard region!"
     disabled: "&cClaiming is disabled in your clan"
     cancelled: "&cClaiming was cancelled by another plugin."
+    clan_gone: "&cThis clan no longer exists, so the change was not saved."
   
   unclaim:
     not_in_faction: "&cYou must be in a clan to unclaim land!"
@@ -397,6 +398,7 @@ factions:
     error: "&cAn error occurred while processing your withdrawal. Please try again later."
     invalid_amount: "&cInvalid amount entered: $%amount%"
     no_economy: "&cVault is not installed. No economy system present."
+    clan_gone: "&cThis clan no longer exists, so the change was not saved."
   who:
     format: |-
       &7&m-------------------------
@@ -607,6 +609,7 @@ factions:
     success: "&aDeposit of $%amount% successful!"
     not_in_faction: "&cYou are not in a clan."
     no_permission: "&cYou do not have permission to deposit funds."
+    clan_gone: "&cThis clan no longer exists, so the deposit was not saved."
     no_money: "&cYou have insufficient funds."
     error: "&cAn error occurred while processing your deposit. Please try again later."
     invalid_amount: "&cInvalid amount entered: $%amount%"

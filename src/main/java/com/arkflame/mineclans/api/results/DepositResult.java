@@ -25,6 +25,8 @@ public class DepositResult {
         INVALID_AMOUNT,
         NO_VAULT, NO_ECONOMY, NO_MONEY,
         /** A listener cancelled the {@link com.arkflame.mineclans.api.events.BankTransactionEvent}. */
-        CANCELLED
+        CANCELLED,
+        /** The clan is being disbanded; nothing was deposited. */
+        CLAN_GONE
     }
 }

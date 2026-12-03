@@ -84,21 +84,41 @@ final class ClanChestOps {
         });
     }
 
-    private void writeChestEdit(Faction faction, int page, String data) throws Exception {
+    /**
+     * Saves one chest page unless the clan is being disbanded. Returns false when the save was skipped,
+     * so the caller can report that the chest edit was not stored.
+     */
+    private boolean writeChestEdit(Faction faction, int page, String data) throws Exception {
         boolean saved = false;
+        boolean live = true;
         try {
             if (data != null) {
-                RetryPolicy.run(CHEST_SAVE_ATTEMPTS, CHEST_SAVE_BACKOFF_MILLIS, CHEST_SAVE_MAX_BACKOFF_MILLIS,
-                        RetryPolicy::sleep, () -> {
-                            ctx.provider.getChestDAO().savePage(faction.getId(), page, data);
-                            return null;
-                        });
-                saved = true;
+                Exception[] failure = {null};
+                live = MineClans.getInstance().getDisbandTombstones().writeIfLive(faction.getId(), () -> {
+                    try {
+                        RetryPolicy.run(CHEST_SAVE_ATTEMPTS, CHEST_SAVE_BACKOFF_MILLIS, CHEST_SAVE_MAX_BACKOFF_MILLIS,
+                                RetryPolicy::sleep, () -> {
+                                    ctx.provider.getChestDAO().savePage(faction.getId(), page, data);
+                                    return null;
+                                });
+                    } catch (Exception error) {
+                        failure[0] = error;
+                    }
+                });
+                if (failure[0] != null) {
+                    throw failure[0];
+                }
+                saved = live;
+                if (!live) {
+                    MineClans.getInstance().getLogger().warning(
+                            "MineClans discarded a chest edit: the clan no longer exists");
+                }
             }
         } finally {
             if (saved) ctx.redisProvider.endChestUpdate(faction, page);
             else ctx.redisProvider.endChestUpdate(faction, false);
         }
+        return live;
     }
 
 }

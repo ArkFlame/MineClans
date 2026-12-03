@@ -45,6 +45,9 @@ final class ClanBankOps {
 
         Faction faction = factionPlayer.getFaction();
         Rank playerRank = factionPlayer.getRank();
+        if (MineClans.getInstance().getDisbandTombstones().isDisbanded(faction.getId())) {
+            return new WithdrawResult(WithdrawResultType.CLAN_GONE, 0);
+        }
 
         // Check if player rank is above a certain rank
         if (playerRank.isLowerThan(Rank.COLEADER)) {
@@ -90,8 +93,10 @@ final class ClanBankOps {
         UUID playerId = player.getUniqueId();
         String playerName = player.getName();
         long now = System.currentTimeMillis();
-        plugin.getDatabaseExecutor().run(() -> plugin.getDatabaseProvider().getBankLogDAO()
-                .insert(factionId, playerId, playerName, action, amount, now))
+        // Bank history is a clan write: skip it once the clan is disbanding so it cannot outlive the clan.
+        plugin.getDatabaseExecutor().run(() -> plugin.getDisbandTombstones().writeIfLive(factionId,
+                () -> plugin.getDatabaseProvider().getBankLogDAO()
+                        .insert(factionId, playerId, playerName, action, amount, now)))
                 .exceptionally(error -> {
                     plugin.getLogger().log(Level.WARNING, "MineClans could not record a bank entry", error);
                     return null;
@@ -116,6 +121,9 @@ final class ClanBankOps {
 
         Faction faction = factionPlayer.getFaction();
         Rank playerRank = factionPlayer.getRank();
+        if (MineClans.getInstance().getDisbandTombstones().isDisbanded(faction.getId())) {
+            return new DepositResult(DepositResultType.CLAN_GONE, 0);
+        }
 
         if (playerRank.isLowerThan(Rank.RECRUIT)) {
             return new DepositResult(DepositResultType.NO_PERMISSION, 0); // Player doesn't have sufficient permission

@@ -723,8 +723,24 @@ public class Faction {
         return power;
     }
 
+    /** Base hard claim cap, in chunks, before any Power Cap upgrade effect. */
+    public static final long BASE_CLAIM_LIMIT = 40L;
+
     public int getClaimLimit() {
-        return (int) Math.min(40L + upgradeEffect(UpgradeType.POWER_CAP), power);
+        MineClans plugin = MineClans.getInstance();
+        com.arkflame.mineclans.services.ConfigService configs = plugin == null ? null : plugin.getConfigService();
+        boolean powerCapRaisesLimit = configs == null
+                || configs.getBoolean("claims", "power-cap-upgrade-raises-claim-limit", true);
+        return claimLimit(power, upgradeEffect(UpgradeType.POWER_CAP), powerCapRaisesLimit);
+    }
+
+    /**
+     * Pure claim cap: {@code min(40 + powerCapEffect, power)} when the Power Cap upgrade raises the limit,
+     * otherwise {@code min(40, power)}. A negative power yields a negative limit, as before.
+     */
+    public static int claimLimit(int power, long powerCapEffect, boolean powerCapRaisesLimit) {
+        long base = BASE_CLAIM_LIMIT + (powerCapRaisesLimit ? powerCapEffect : 0L);
+        return (int) Math.min(base, power);
     }
 
     public void updatePower() {

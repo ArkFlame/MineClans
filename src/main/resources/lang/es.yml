@@ -237,6 +237,7 @@ factions:
     overlaps_region: "&c¡Esta parcela se superpone con una región de WorldGuard!"
     disabled: "&cLa reclamación de terreno está desactivada en tu clan"
     cancelled: "&cOtro plugin canceló la reclamación del terreno."
+    clan_gone: "&cEste clan ya no existe, así que el cambio no se guardó."
   
   unclaim:
     not_in_faction: "&c¡Debes pertenecer a un clan para liberar terreno!"
@@ -397,6 +398,7 @@ factions:
     error: "&cOcurrió un error al procesar el retiro. Inténtalo más tarde."
     invalid_amount: "&cCantidad inválida: $%amount%"
     no_economy: "&cVault no está instalado. No hay sistema de economía."
+    clan_gone: "&cEste clan ya no existe, así que el cambio no se guardó."
   who:
     format: |-
       &7&m-------------------------
@@ -607,6 +609,7 @@ factions:
     success: "&a¡Has depositado $%amount%!"
     not_in_faction: "&cNo perteneces a ningún clan."
     no_permission: "&cNo tienes permiso para depositar fondos."
+    clan_gone: "&cEste clan ya no existe, así que el depósito no se guardó."
     no_money: "&cNo tienes fondos suficientes."
     error: "&cOcurrió un error al procesar el depósito. Inténtalo más tarde."
     invalid_amount: "&cCantidad inválida: $%amount%"

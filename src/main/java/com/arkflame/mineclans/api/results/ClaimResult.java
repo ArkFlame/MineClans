@@ -8,7 +8,9 @@ public enum ClaimResult {
     NO_ADJACENT_CLAIM("factions.claim.no_adjacent"),
     NOT_RAIDABLE("factions.claim.not_raidable"),
     CANCELLED("factions.claim.cancelled"),
-    CHUNK_FACTION_GONE("factions.claim.success");
+    CHUNK_FACTION_GONE("factions.claim.success"),
+    /** The claiming clan is being disbanded; the claim was not written. */
+    CLAN_GONE("factions.claim.clan_gone");
 
     private final String messagePath;
 

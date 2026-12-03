@@ -33,6 +33,9 @@ public class FactionsWithdrawCommand {
             case NOT_IN_FACTION:
                 ChatColors.sendMessage(player, ChatColor.RED + MineClans.getInstance().getMessages(player).getText(basePath + "not_in_faction"));
                 break;
+            case CLAN_GONE:
+                ChatColors.sendMessage(player, ChatColor.RED + MineClans.getInstance().getMessages(player).getText(basePath + "clan_gone"));
+                break;
             case NO_PERMISSION:
                 ChatColors.sendMessage(player, ChatColor.RED + MineClans.getInstance().getMessages(player).getText(basePath + "no_permission"));
                 break;

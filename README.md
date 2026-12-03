@@ -184,7 +184,7 @@ server to apply them:
 | `chest.yml` | Shared clan chest. | `enabled: true` |
 | `claim-flags.yml` | Claim flags changed with `/f claimflags`, and the `protections` toggles. | `enabled: true` |
 | `claiminfo.yml` | `/f claiminfo`: which clan owns the chunk you stand in. | `enabled: true` |
-| `claims.yml` | Claiming, unclaiming, claim list and claim teleport warmup. | `enabled: true` |
+| `claims.yml` | Claiming, unclaiming, claim list, claim teleport warmup, and the hard claim cap. `power-cap-upgrade-raises-claim-limit: true` (default) lets the Power Cap upgrade raise the cap by N chunks (40 + N, still limited by power); `false` keeps the cap at min(40, power) and ignores the upgrade. | `enabled: true` |
 | `database.yml` | Storage backend (`SQLITE` or `MYSQL`), table prefix, SQLite file and MySQL connection. | none (core setting) |
 | `description.yml` | Public clan description. | `enabled: true` |
 | `events.yml` | Competition interval, time limit and custom event definitions. | `enabled: true` |

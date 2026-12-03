@@ -26,6 +26,9 @@ public class FactionsDepositCommand {
             case NOT_IN_FACTION:
                 ChatColors.sendMessage(player, mineClans.getMessages(player).getText(basePath + "not_in_faction"));
                 break;
+            case CLAN_GONE:
+                ChatColors.sendMessage(player, mineClans.getMessages(player).getText(basePath + "clan_gone"));
+                break;
             case NO_PERMISSION:
                 ChatColors.sendMessage(player, mineClans.getMessages(player).getText(basePath + "no_permission"));
                 break;

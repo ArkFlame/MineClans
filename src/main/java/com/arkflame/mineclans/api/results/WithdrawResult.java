@@ -26,6 +26,8 @@ public class WithdrawResult {
         INVALID_AMOUNT,
         NO_VAULT, NO_ECONOMY,
         /** A listener cancelled the {@link com.arkflame.mineclans.api.events.BankTransactionEvent}. */
-        CANCELLED
+        CANCELLED,
+        /** The clan is being disbanded; nothing was withdrawn. */
+        CLAN_GONE
     }
 }

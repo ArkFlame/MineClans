@@ -106,7 +106,12 @@ public final class TagService {
         final String previousKey = previous == null ? null : ClanTagRules.uniqueKey(previous);
         // Any non-exception result counts as saved: an identical re-save changes zero rows on MySQL.
         return writes.submit(id, () -> plugin.getDatabaseExecutor().supply(() -> {
-            plugin.getDatabaseProvider().getFactionDAO().setFeature(id, FEATURE, KEY, stored);
+            boolean live = plugin.getDisbandTombstones().writeIfLive(id, () ->
+                    plugin.getDatabaseProvider().getFactionDAO().setFeature(id, FEATURE, KEY, stored));
+            if (!live) {
+                // The clan is disbanding: the tag is not stored and must not count as saved.
+                throw new IllegalStateException("clan no longer exists; tag not saved");
+            }
             return Boolean.TRUE;
         })).handle((saved, error) -> {
             if (error != null) {
@@ -137,7 +142,9 @@ public final class TagService {
         }
         faction.setTag(null);
         return writes.submit(id, () -> plugin.getDatabaseExecutor().supply(() -> {
-            plugin.getDatabaseProvider().getFactionDAO().setFeature(id, FEATURE, KEY, null);
+            // A disbanded clan's tag row goes with the clan delete, so a skipped clear has nothing left to undo.
+            plugin.getDisbandTombstones().writeIfLive(id, () ->
+                    plugin.getDatabaseProvider().getFactionDAO().setFeature(id, FEATURE, KEY, null));
             return Outcome.CLEARED;
         })).exceptionally(error -> {
             plugin.getLogger().log(Level.WARNING, "MineClans could not clear a clan tag", error);

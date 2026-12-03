@@ -220,13 +220,16 @@ public class FactionManager {
     // Save a faction to the database
     public void saveFactionToDatabase(Faction faction) {
         databaseExecutor.runOrInline(() -> {
-            MineClans.getInstance().getDatabaseProvider().getFactionDAO().insertOrUpdateFaction(faction);
+            // insertOrUpdateFaction re-creates the row, so a queued save must not run after the clan is disbanded.
             UUID factionId = faction.getId();
-            double score = faction.getScore();
-            Double previous = savedScores.put(factionId, score);
-            if (previous == null || Double.compare(previous, score) != 0) {
-                MineClans.getInstance().getScoreManager().updateScore(factionId, score);
-            }
+            MineClans.getInstance().getDisbandTombstones().writeIfLive(factionId, () -> {
+                MineClans.getInstance().getDatabaseProvider().getFactionDAO().insertOrUpdateFaction(faction);
+                double score = faction.getScore();
+                Double previous = savedScores.put(factionId, score);
+                if (previous == null || Double.compare(previous, score) != 0) {
+                    MineClans.getInstance().getScoreManager().updateScore(factionId, score);
+                }
+            });
         });
     }
 

@@ -92,9 +92,17 @@ final class ClanClaimOps {
         }
         ClaimedChunks claims = ctx.getClaimedChunks();
         synchronized (claims) {
+            if (MineClans.getInstance().getDisbandTombstones().isDisbanded(claimingFaction)) {
+                return ClaimResult.CLAN_GONE;
+            }
             ClaimResult claimResult = canBeClaimed(claimingFaction, x, z, worldName);
             if (claimResult.isSuccess()) {
-                claims.claimChunk(claimingFaction, x, z, worldName, publishUpdate);
+                // The chunk row is a clan write: it is skipped (and the player told) once the clan is disbanding.
+                boolean written = MineClans.getInstance().getDisbandTombstones().writeIfLive(claimingFaction,
+                        () -> claims.claimChunk(claimingFaction, x, z, worldName, publishUpdate));
+                if (!written) {
+                    return ClaimResult.CLAN_GONE;
+                }
                 if (faction != null) {
                     AuditLogFeature.record(faction, actorName(player), "claim", chunkDetail(x, z, worldName));
                 }

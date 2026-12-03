@@ -122,6 +122,87 @@ public class DisbandTombstonesTest {
         assertFalse(lateRan[0]);
     }
 
+    /**
+     * Chest save in flight while the clan is disbanded: the page write finishes first (the delete that
+     * follows removes it), and a chest save queued after the mark is skipped and reported as not saved.
+     */
+    @Test
+    public void chestSaveInFlightFinishesAndLaterChestSaveIsSkipped() throws InterruptedException {
+        DisbandTombstones tombstones = new DisbandTombstones();
+        UUID clan = UUID.randomUUID();
+        Queue<String> pages = new ConcurrentLinkedQueue<>();
+        CountDownLatch pageWriting = new CountDownLatch(1);
+        CountDownLatch releasePage = new CountDownLatch(1);
+
+        Thread chestSave = new Thread(() -> tombstones.writeIfLive(clan, () -> {
+            pageWriting.countDown();
+            awaitQuietly(releasePage);
+            pages.add("page-1");
+        }));
+        chestSave.start();
+        assertTrue(pageWriting.await(5, TimeUnit.SECONDS));
+
+        Thread disband = new Thread(() -> tombstones.mark(clan));
+        disband.start();
+        releasePage.countDown();
+        chestSave.join(TimeUnit.SECONDS.toMillis(5));
+        disband.join(TimeUnit.SECONDS.toMillis(5));
+        assertFalse(chestSave.isAlive() || disband.isAlive());
+
+        assertEquals("page-1", pages.poll());
+        assertFalse(tombstones.writeIfLive(clan, () -> pages.add("page-2")));
+        assertEquals(null, pages.poll());
+    }
+
+    /** A claim whose chunk write is queued after the disband is not written and is not a success. */
+    @Test
+    public void claimAfterDisbandIsNotWrittenAndReportsClanGone() {
+        DisbandTombstones tombstones = new DisbandTombstones();
+        UUID clan = UUID.randomUUID();
+        int[] chunkRows = {0};
+        tombstones.mark(clan);
+
+        boolean written = tombstones.writeIfLive(clan, () -> chunkRows[0]++);
+
+        assertFalse(written);
+        assertEquals(0, chunkRows[0]);
+        assertFalse(com.arkflame.mineclans.api.results.ClaimResult.CLAN_GONE.isSuccess());
+        assertEquals("factions.claim.clan_gone",
+                com.arkflame.mineclans.api.results.ClaimResult.CLAN_GONE.getMessagePath());
+    }
+
+    /**
+     * A bank history row or balance save that starts while a disband marks the clan. The in-flight insert
+     * completes before the mark; a deposit queued after the mark is skipped so the row cannot outlive the clan.
+     */
+    @Test
+    public void bankWriteInFlightFinishesBeforeMarkAndLaterBankWriteIsSkipped() throws InterruptedException {
+        DisbandTombstones tombstones = new DisbandTombstones();
+        UUID clan = UUID.randomUUID();
+        Queue<String> rows = new ConcurrentLinkedQueue<>();
+        CountDownLatch insideInsert = new CountDownLatch(1);
+        CountDownLatch releaseInsert = new CountDownLatch(1);
+
+        Thread bankWriter = new Thread(() -> tombstones.writeIfLive(clan, () -> {
+            insideInsert.countDown();
+            awaitQuietly(releaseInsert);
+            rows.add("bank-log-insert");
+        }));
+        bankWriter.start();
+        assertTrue(insideInsert.await(5, TimeUnit.SECONDS));
+
+        Thread disband = new Thread(() -> tombstones.mark(clan));
+        disband.start();
+        releaseInsert.countDown();
+        bankWriter.join(TimeUnit.SECONDS.toMillis(5));
+        disband.join(TimeUnit.SECONDS.toMillis(5));
+        assertFalse(bankWriter.isAlive() || disband.isAlive());
+
+        assertEquals("bank-log-insert", rows.poll());
+        assertFalse(tombstones.writeIfLive(clan, () -> rows.add("deposit-after-disband")));
+        assertEquals(null, rows.poll());
+    }
+
     private static void awaitQuietly(CountDownLatch latch) {
         try {
             latch.await(5, TimeUnit.SECONDS);
