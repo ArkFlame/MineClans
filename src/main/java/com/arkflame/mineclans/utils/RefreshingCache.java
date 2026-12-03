@@ -50,7 +50,7 @@ public final class RefreshingCache<K, V> {
         this.clock = clock;
         this.entries = new LinkedHashMap<K, Entry<V>>(16, 0.75f, true) {
             @Override
-            protected boolean removeEldestEntry(Map.Entry<K, Entry<V>> eldest) {
+            protected boolean removeEldestEntry(Map.Entry<K, RefreshingCache.Entry<V>> eldest) {
                 return size() > RefreshingCache.this.maxEntries;
             }
         };

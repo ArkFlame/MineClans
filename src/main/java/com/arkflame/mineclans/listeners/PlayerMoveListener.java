@@ -37,117 +37,132 @@ public class PlayerMoveListener implements Listener {
         }
     }
 
+    /**
+     * Per-move entry point. The common case (same chunk, same world, no pending teleport)
+     * returns after a few comparisons; no allocation happens on that path.
+     */
     @EventHandler(ignoreCancelled = true)
     public void onPlayerMove(PlayerMoveEvent event) {
-        Player player = event.getPlayer();
-        if (event.getTo() == null) {
+        Location to = event.getTo();
+        if (to == null) {
             return;
         }
-        TeleportScheduler teleportScheduler = MineClans.getInstance().getTeleportScheduler();
+        Player player = event.getPlayer();
+        Location from = event.getFrom();
+        MineClans plugin = MineClans.getInstance();
+        TeleportScheduler teleportScheduler = plugin.getTeleportScheduler();
 
-        // Check if player is teleporting
         if (teleportScheduler.isTeleporting(player)) {
-            // Ignore if only the player's head rotated (yaw/pitch change)
-            if (event.getFrom().getWorld() == event.getTo().getWorld() &&
-                    event.getFrom().getX() == event.getTo().getX() &&
-                    event.getFrom().getY() == event.getTo().getY() &&
-                    event.getFrom().getZ() == event.getTo().getZ()) {
-                return; // No actual movement, only head rotation
+            // Head rotation alone is not a move; nothing else can change chunks here either.
+            if (MovementGeometry.isRotationOnly(from.getWorld() == to.getWorld(),
+                    from.getX(), from.getY(), from.getZ(), to.getX(), to.getY(), to.getZ())) {
+                return;
             }
-
-            // Get the original teleport start location
-            Location startLocation = teleportScheduler.getStartLocation(player);
-            if (startLocation != null) {
-                // Check if the player moved more than 1 block from the starting location
-                if (startLocation.getWorld() != event.getTo().getWorld()
-                        || startLocation.distanceSquared(event.getTo()) > 1.0) {
-                    ConfigWrapper messages = MineClans.getInstance().getMessages(player);
-                    teleportScheduler.cancelTeleport(player);
-                    ChatColors.sendMessage(player, messages.getText("factions.home.cancelled"));
-                }
-            }
+            cancelTeleportIfMovedAway(plugin, player, teleportScheduler, to);
         }
 
-        int fromX = event.getFrom().getBlockX() >> 4;
-        int fromZ = event.getFrom().getBlockZ() >> 4;
-        int toX = event.getTo().getBlockX() >> 4;
-        int toZ = event.getTo().getBlockZ() >> 4;
+        int fromX = MovementGeometry.chunkOf(from.getBlockX());
+        int fromZ = MovementGeometry.chunkOf(from.getBlockZ());
+        int toX = MovementGeometry.chunkOf(to.getBlockX());
+        int toZ = MovementGeometry.chunkOf(to.getBlockZ());
+        boolean sameWorld = from.getWorld() == to.getWorld();
+        if (!MovementGeometry.changedChunk(sameWorld, from.getBlockX(), from.getBlockZ(),
+                to.getBlockX(), to.getBlockZ())) {
+            return;
+        }
+        handleChunkChange(plugin, player, from, to, fromX, fromZ, toX, toZ);
+    }
 
-        // Player changes chunks
-        if (fromX != toX || fromZ != toZ || event.getFrom().getWorld() != event.getTo().getWorld()) {
-            // Get plugin instance once to avoid repeated calls
-            MineClans plugin = MineClans.getInstance();
+    /** Cancels a pending teleport once the player has left the one-block radius of its start. */
+    private void cancelTeleportIfMovedAway(MineClans plugin, Player player, TeleportScheduler teleportScheduler,
+            Location to) {
+        Location startLocation = teleportScheduler.getStartLocation(player);
+        if (startLocation == null) {
+            return;
+        }
+        boolean sameWorld = startLocation.getWorld() == to.getWorld();
+        // distanceSquared rejects cross-world input, so it is only evaluated when worlds match.
+        double distanceSquared = sameWorld ? startLocation.distanceSquared(to) : 0.0;
+        if (MovementGeometry.isBeyondCancelRadius(sameWorld, distanceSquared)) {
+            ConfigWrapper messages = plugin.getMessages(player);
+            teleportScheduler.cancelTeleport(player);
+            ChatColors.sendMessage(player, messages.getText("factions.home.cancelled"));
+        }
+    }
 
-            // Get chunk coordinates
-            String worldName = event.getTo().getWorld().getName();
-            if (plugin.getBorders() != null) {
-                plugin.getBorders().onChunkChange(player, toX, toZ, worldName);
+    /** Runs only after a real chunk or world change: border tracking, leave and enter messages. */
+    private void handleChunkChange(MineClans plugin, Player player, Location from, Location to,
+            int fromX, int fromZ, int toX, int toZ) {
+        String worldName = to.getWorld().getName();
+        if (plugin.getBorders() != null) {
+            plugin.getBorders().onChunkChange(player, toX, toZ, worldName);
+        }
+
+        ChunkCoordinate fromChunk = plugin.getClaimedChunks().getChunkAt(fromX, fromZ, from.getWorld().getName());
+        ChunkCoordinate toChunk = plugin.getClaimedChunks().getChunkAt(toX, toZ, worldName);
+        UUID fromFactionId = fromChunk != null ? fromChunk.getFactionId() : null;
+        UUID toFactionId = toChunk != null ? toChunk.getFactionId() : null;
+
+        if (fromChunk != null
+                && (toChunk == null || (fromFactionId == null || !fromFactionId.equals(toFactionId)))) {
+            announceLeaving(plugin, player, fromX, fromZ, fromFactionId, toFactionId);
+        }
+
+        if (toChunk != null
+                && (fromChunk == null || (toFactionId != null && !toFactionId.equals(fromFactionId)))) {
+            announceEntering(plugin, player, toX, toZ, toFactionId);
+        }
+    }
+
+    /** Leaving a claim into the wilderness or another faction's land; hides the claim hologram. */
+    private void announceLeaving(MineClans plugin, Player player, int fromX, int fromZ, UUID fromFactionId,
+            UUID toFactionId) {
+        if (toFactionId == null) {
+            Faction fromFaction = plugin.getFactionManager().getFactionIfCached(fromFactionId);
+            if (fromFaction == null) {
+                plugin.getFactionManager().preloadFactionAsync(fromFactionId);
             }
+            String fromFactionName = fromFaction != null ? fromFaction.getName() : "Unknown";
+            boolean isSameTeam = MineClans.getInstance().getAPI().isSameTeamCached(player, fromFactionId);
+            String leftMessage = isSameTeam ? "factions.claims.left.message-team"
+                    : "factions.claims.left.message-enemy";
 
-            // Get chunk claim data
-            ChunkCoordinate fromChunk = plugin.getClaimedChunks().getChunkAt(fromX, fromZ, event.getFrom().getWorld().getName());
-            ChunkCoordinate toChunk = plugin.getClaimedChunks().getChunkAt(toX, toZ, worldName);
+            Titles.sendActionBar(player, plugin.getMessages(player).getText(leftMessage,
+                    "%x%", String.valueOf(fromX),
+                    "%z%", String.valueOf(fromZ),
+                    "%owner%", fromFactionName));
+        }
+        // Leaving a claim removes that player's temporary hologram.
+        if (plugin.getHolograms() != null) {
+            plugin.getHolograms().hide(player);
+        }
+    }
 
-            // Get faction IDs (may be null if chunk is not claimed)
-            UUID fromFactionId = fromChunk != null ? fromChunk.getFactionId() : null;
-            UUID toFactionId = toChunk != null ? toChunk.getFactionId() : null;
+    /** Entering a claim from the wilderness or another faction's land; may show the claim hologram. */
+    private void announceEntering(MineClans plugin, Player player, int toX, int toZ, UUID toFactionId) {
+        Faction toFaction = plugin.getFactionManager().getFactionIfCached(toFactionId);
+        boolean showHologram = toFactionId != null && plugin.getHolograms() != null
+                && plugin.getHolograms().showsOnClaimEnter();
+        if (toFaction == null && !showHologram) {
+            plugin.getFactionManager().preloadFactionAsync(toFactionId);
+        }
+        String toFactionName = toFaction != null ? toFaction.getName() : "Unknown";
+        boolean isSameTeam = MineClans.getInstance().getAPI().isSameTeamCached(player, toFactionId);
+        String enteredMessage = isSameTeam ? "factions.claims.entered.message-team"
+                : "factions.claims.entered.message-enemy";
 
-            // Handle leaving message - only if we're actually leaving a faction's territory
-            // to wilderness
-            // or to a different faction's territory
-            if (fromChunk != null
-                    && (toChunk == null || (fromFactionId == null || !fromFactionId.equals(toFactionId)))) {
-                if (toFactionId == null) {
-                    Faction fromFaction = plugin.getFactionManager().getFactionIfCached(fromFactionId);
-                    if (fromFaction == null) {
-                        plugin.getFactionManager().preloadFactionAsync(fromFactionId);
-                    }
-                    String fromFactionName = fromFaction != null ? fromFaction.getName() : "Unknown";
-                    boolean isSameTeam = MineClans.getInstance().getAPI().isSameTeamCached(player, fromFactionId);
-                    String leftMessage = isSameTeam ? "factions.claims.left.message-team"
-                            : "factions.claims.left.message-enemy";
-
-                    Titles.sendActionBar(player, plugin.getMessages(player).getText(leftMessage,
-                            "%x%", String.valueOf(fromX),
-                            "%z%", String.valueOf(fromZ),
-                            "%owner%", fromFactionName));
-                }
-                // Leaving a claim removes that player's temporary hologram.
-                if (plugin.getHolograms() != null) {
-                    plugin.getHolograms().hide(player);
-                }
-            }
-
-            // Handle entering message - only if we're entering a faction's territory from
-            // wilderness
-            // or from a different faction's territory
-            if (toChunk != null
-                    && (fromChunk == null || (toFactionId != null && !toFactionId.equals(fromFactionId)))) {
-                Faction toFaction = plugin.getFactionManager().getFactionIfCached(toFactionId);
-                boolean showHologram = toFactionId != null && plugin.getHolograms() != null
-                        && plugin.getHolograms().showsOnClaimEnter();
-                if (toFaction == null && !showHologram) {
-                    plugin.getFactionManager().preloadFactionAsync(toFactionId);
-                }
-                String toFactionName = toFaction != null ? toFaction.getName() : "Unknown";
-                boolean isSameTeam = MineClans.getInstance().getAPI().isSameTeamCached(player, toFactionId);
-                String enteredMessage = isSameTeam ? "factions.claims.entered.message-team"
-                        : "factions.claims.entered.message-enemy";
-
-                Titles.sendActionBar(player, plugin.getMessages(player).getText(enteredMessage,
-                        "%x%", String.valueOf(toX),
-                        "%z%", String.valueOf(toZ),
-                        "%owner%", toFactionName));
-                plugin.getSounds().playClaimEnter(player);
-                if (showHologram) {
-                    if (toFaction == null) {
-                        MineClans.runDatabaseThenForEntity(player, () -> plugin.getFactionManager().getFaction(toFactionId),
-                                faction -> showIfInClaim(plugin, player, faction, toFactionId));
-                    } else {
-                        plugin.getSchedulerProvider().runTaskForEntity(player,
-                                () -> showIfInClaim(plugin, player, toFaction, toFactionId));
-                    }
-                }
+        Titles.sendActionBar(player, plugin.getMessages(player).getText(enteredMessage,
+                "%x%", String.valueOf(toX),
+                "%z%", String.valueOf(toZ),
+                "%owner%", toFactionName));
+        plugin.getSounds().playClaimEnter(player);
+        if (showHologram) {
+            if (toFaction == null) {
+                MineClans.runDatabaseThenForEntity(player, () -> plugin.getFactionManager().getFaction(toFactionId),
+                        faction -> showIfInClaim(plugin, player, faction, toFactionId));
+            } else {
+                plugin.getSchedulerProvider().runTaskForEntity(player,
+                        () -> showIfInClaim(plugin, player, toFaction, toFactionId));
             }
         }
     }

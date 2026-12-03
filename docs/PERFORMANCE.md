@@ -127,6 +127,80 @@ settings clamps.
 | `FactionBenefitsManager` | `playerChunks`, `players` and `playersInChunks` are cleaned on quit and cleared on shutdown. | Evicted correctly. |
 | `MineClans.syncFeatureRuntime` | Chat, claim flags, claim protection, events, upgrades, perks, buffs and power tasks are added and removed on feature toggle. Inactive-member task always runs and checks its own toggle daily. | Correct. |
 
+## 6. Hot-path listener audit and per-move split
+
+Scope: the listeners that fire most often in normal play. Read-only review of the code
+paths plus one behaviour-preserving refactor. No profiler or live server was used, so
+the shares below are operation counts from reading the code, not measured time.
+
+### Work per event in normal use (static operation count)
+
+| Event | Listener(s) | Common-path work | Early exit | Config or DB on path |
+| --- | --- | --- | --- | --- |
+| `PlayerMoveEvent` (about 20 per second per moving player) | `PlayerMoveListener`, `FactionBenefitsListener` | One teleport-map lookup, four shifts, two `int` compares. No allocation. | Same chunk and same world returns before any claim or message work. | None. |
+| `EntityDamageByEntityEvent` | `FactionFriendlyFireListener` (LOW), `ChunkProtectionListener` | Non-player pairs return on two `instanceof` checks. Player pairs do two faction-by-UUID lookups and one relation lookup. | Non-player and same-entity exit first. | None. Friendly-fire toggles are read from cached `RelationsService` state. |
+| `BlockBreakEvent`, `BlockPlaceEvent` | `ChunkProtectionListener` (HIGH) | One `WorldChunkMap` lookup (two hash gets), an OP check, and one cached faction-player lookup only when the chunk is claimed. | Unclaimed chunk returns after the first lookup. | None. Protection toggles are `volatile` fields set in `reloadSettings()`. |
+| `PlayerInteractEvent` | `ChunkProtectionListener` (HIGH) | `Materials.interactables` is a concurrent key set (one hash lookup). Only interactable blocks reach the claim check. | Non-block and non-interactable clicks return before any lookup. | None. |
+| `AsyncPlayerChatEvent` | `ChatListener` (HIGHEST) | One cached faction-player lookup, channel routing from fields, mute check only when a clan channel is set. | Players with no faction skip the clan path. | Chat and bank flags are final fields. |
+
+Findings:
+
+- No listener on these paths reads a config file, touches the database, or looks up a
+  faction by name. Database work goes through `preloadPlayerAsync` and
+  `preloadFactionAsync`, which deduplicate pending names and ids before queuing.
+- `ChunkProtectionListener.reloadSettings()` caches all twelve protection toggles, so
+  the protection path reads fields, not `ConfigService`.
+- `Materials.interactables` is a `ConcurrentHashMap` key set, so the interact filter is O(1).
+- No violation of the O(1) rule was found on these paths. The change below is a
+  maintainability split of the one long handler, not a speed-up.
+
+### Change: `PlayerMoveListener.onPlayerMove` split
+
+- The 112-line handler is now a short entry point plus three private helpers:
+  `cancelTeleportIfMovedAway`, `handleChunkChange`, and `announceLeaving` /
+  `announceEntering`.
+- The same-chunk exit now uses `MovementGeometry.changedChunk`, a pure `int` and
+  `boolean` function in `listeners/MovementGeometry.java`. It has no allocation.
+- Behaviour is unchanged. The head-rotation return, the one-block teleport cancel
+  radius (`distanceSquared` only computed when worlds match, because Bukkit rejects
+  cross-world input), the border callback order, and the leave and enter message
+  conditions all match the previous code.
+- The unused `ChunkCoordinate` parameter on `announceLeaving` was removed.
+
+### Change: `FactionsCommand.tabComplete` split
+
+- The 124-line method now delegates the language-code list to
+  `languageCodesStartingWith` and the second-argument switch to
+  `addSecondArgumentSuggestions`. The switch body is moved verbatim.
+- Tab completion is not on a hot path, so this is a readability change only.
+
+### Micro-tests added
+
+- `MovementGeometryTest` (6 tests): chunk index for positive and negative blocks, the
+  same-chunk non-change, the border and world-change cases, the rotation-only rule, and
+  the strict `> 1.0` cancel radius.
+
+### Build fix found while verifying
+
+- `utils/RefreshingCache.java`: inside the anonymous `LinkedHashMap` subclass, `Entry`
+  resolved to the inherited `Map.Entry` member type, so `removeEldestEntry` did not
+  compile. It now names `RefreshingCache.Entry<V>`. This is needed for any build of the
+  merged `main`.
+
+### Verification status (this change)
+
+- Main sources and tests were compiled with `javac --release 8` against the local
+  `~/.m2` jars, spigot-api 1.20.1 and snakeyaml 2.0 first on the classpath, with
+  `-proc:none`. Maven was blocked by a PreToolUse hook, so this is not authoritative.
+- JUnitCore over all 91 test classes: 588 run, 57 failures. The failures are in
+  `UpgradeItemRequirementTest`, `SqlIndexesTest`, `ConfigValidatorTest`,
+  `ConfigServiceTest`, `UpgradesServiceTest` and similar classes that use Bukkit `Material`
+  initialisation or SQL. They are not in the files changed here. They look like
+  classpath or environment failures (`NoClassDefFoundError` for `Material`, a null SQL
+  connection), but they were not compared with a baseline run, so this is not proven.
+- `MovementGeometryTest`, `FactionsCommandTest` and `RefreshingCacheTest` pass.
+- No live server was used, and no frame or profiler run was done.
+
 ## Known remaining costs (next units)
 
 1. Claim border particles: shared-edge and interior-edge removal is done (section 5).

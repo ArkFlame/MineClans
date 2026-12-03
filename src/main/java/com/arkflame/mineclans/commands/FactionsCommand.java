@@ -187,20 +187,77 @@ public class FactionsCommand extends ModernCommand {
         return usages;
     }
 
+    private static List<String> languageCodesStartingWith(LanguageService languages, String typed) {
+        String prefix = typed.toLowerCase(Locale.ROOT);
+        List<String> codes = new ArrayList<>();
+        for (String code : languages.codes()) {
+            if (code.startsWith(prefix)) {
+                codes.add(code);
+            }
+        }
+        return codes;
+    }
+
+    /** Suggestions for the argument after a subcommand, e.g. pages, online players or melodies. */
+    private static void addSecondArgumentSuggestions(CommandSender sender, Subcommand command,
+            Set<String> suggestions) {
+        switch (command.name) {
+            case "chat":
+                suggestions.addAll(Arrays.asList("f", "a", "t", "public"));
+                break;
+            case "list":
+            case "claims":
+            case "help":
+            case "audit":
+                for (int page = 1; page <= 5; page++) {
+                    suggestions.add(String.valueOf(page));
+                }
+                if ("audit".equals(command.name)) {
+                    suggestions.add("disbanded");
+                }
+                break;
+            case "events":
+                if (sender.hasPermission("mineclans.events.start")) suggestions.add("start");
+                if (sender.hasPermission("mineclans.events.end")) suggestions.add("end");
+                break;
+            case "unclaim":
+                suggestions.add("all");
+                break;
+            case "melody":
+                for (MelodyUtil.Melody melody : MelodyUtil.Melody.values()) {
+                    suggestions.add(melody.name().toLowerCase(Locale.ROOT));
+                }
+                break;
+            case "who":
+            case "power":
+            case "invite":
+            case "uninvite":
+            case "kick":
+            case "promote":
+            case "demote":
+            case "transfer":
+            case "ban":
+            case "unban":
+            case "mute":
+            case "unmute":
+                if (sender instanceof Player) {
+                    Player viewer = (Player) sender;
+                    for (Player target : sender.getServer().getOnlinePlayers()) {
+                        if (viewer.canSee(target)) suggestions.add(target.getName());
+                    }
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
     @Override
     public List<String> tabComplete(CommandSender sender, String alias, String[] args) {
         LanguageService languages = MineClans.getInstance() == null ? null : MineClans.getInstance().getLanguages();
-        if (sender instanceof Player && languages != null && languages.isEnabled()) {
-            if (args.length == 2 && "lang".equalsIgnoreCase(args[0])) {
-                String prefix = args[1].toLowerCase(Locale.ROOT);
-                List<String> codes = new ArrayList<>();
-                for (String code : languages.codes()) {
-                    if (code.startsWith(prefix)) {
-                        codes.add(code);
-                    }
-                }
-                return codes;
-            }
+        if (sender instanceof Player && languages != null && languages.isEnabled()
+                && args.length == 2 && "lang".equalsIgnoreCase(args[0])) {
+            return languageCodesStartingWith(languages, args[1]);
         }
         Set<String> suggestions = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         if (args.length == 1) {
@@ -216,55 +273,7 @@ public class FactionsCommand extends ModernCommand {
             String first = args[0].toLowerCase(Locale.ROOT);
             Subcommand command = COMMANDS.get(first);
             if (args.length == 2 && command != null && command.isVisible(sender)) {
-                switch (command.name) {
-                    case "chat":
-                        suggestions.addAll(Arrays.asList("f", "a", "t", "public"));
-                        break;
-                    case "list":
-                    case "claims":
-                    case "help":
-                    case "audit":
-                        for (int page = 1; page <= 5; page++) {
-                            suggestions.add(String.valueOf(page));
-                        }
-                        if ("audit".equals(command.name)) {
-                            suggestions.add("disbanded");
-                        }
-                        break;
-                    case "events":
-                        if (sender.hasPermission("mineclans.events.start")) suggestions.add("start");
-                        if (sender.hasPermission("mineclans.events.end")) suggestions.add("end");
-                        break;
-                    case "unclaim":
-                        suggestions.add("all");
-                        break;
-                    case "melody":
-                        for (MelodyUtil.Melody melody : MelodyUtil.Melody.values()) {
-                            suggestions.add(melody.name().toLowerCase(Locale.ROOT));
-                        }
-                        break;
-                    case "who":
-                    case "power":
-                    case "invite":
-                    case "uninvite":
-                    case "kick":
-                    case "promote":
-                    case "demote":
-                    case "transfer":
-                    case "ban":
-                    case "unban":
-                    case "mute":
-                    case "unmute":
-                        if (sender instanceof Player) {
-                            Player viewer = (Player) sender;
-                            for (Player target : sender.getServer().getOnlinePlayers()) {
-                                if (viewer.canSee(target)) suggestions.add(target.getName());
-                            }
-                        }
-                        break;
-                    default:
-                        break;
-                }
+                addSecondArgumentSuggestions(sender, command, suggestions);
             }
             if (args.length == 3 && sender instanceof Player && command != null
                     && ("promote".equals(command.name) || "demote".equals(command.name))) {
