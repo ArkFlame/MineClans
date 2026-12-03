@@ -1,10 +1,7 @@
 package com.arkflame.mineclans.tasks;
 
 import java.util.Iterator;
-import java.util.UUID;
-
-import org.bukkit.Bukkit;
-import org.bukkit.entity.Player;
+import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.buff.ActiveBuff;
@@ -28,26 +25,13 @@ public class BuffExpireTask extends ModernTask {
                 Faction faction = activeBuff.getFaction();
                 if (faction != null) {
                     faction.removeBuff(activeBuff);
-                    String title = MineClans.getInstance().getMessages().getString("factions.buffs.expired.title")
-                            .replace("%buff%", activeBuff.getDisplayName());
-                    String subtitle = MineClans.getInstance().getMessages()
-                            .getString("factions.buffs.expired.subtitle")
-                            .replace("%buff%", activeBuff.getDisplayName());
-                    String msg = ChatColors
-                            .color(MineClans.getInstance().getMessages().getString("factions.buffs.expired.msg")
-                                    .replace("%buff%", activeBuff.getDisplayName()));
-                    for (UUID uuid : faction.getOnlineMembers()) {
-                        Player player = Bukkit.getPlayer(uuid);
-                        if (player != null && player.isOnline()) {
-                            MineClans.runForEntity(player, () -> {
-                                Titles.sendTitle(player,
-                                        title,
-                                        subtitle, 0,
-                                        0, 0);
-                                player.sendMessage(msg);
-                            });
-                        }
-                    }
+                    faction.forEachOnlinePlayer(player -> {
+                        ConfigWrapper messages = MineClans.getInstance().getMessages(player);
+                        String buff = activeBuff.getDisplayName();
+                        Titles.sendTitle(player, messages.getText("factions.buffs.expired.title", "%buff%", buff),
+                                messages.getText("factions.buffs.expired.subtitle", "%buff%", buff), 0, 0, 0);
+                        ChatColors.sendMessage(player, messages.getText("factions.buffs.expired.msg", "%buff%", buff));
+                    });
                 }
             }
         }

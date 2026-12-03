@@ -22,24 +22,24 @@ public class FactionsTPClaimCommand {
     public static void onCommand(Player player, ModernArguments args) {
         MineClans mineClans = MineClans.getInstance();
         MineClansAPI api = mineClans.getAPI();
-        ConfigWrapper messages = mineClans.getMessages();
+        ConfigWrapper messages = mineClans.getMessages(player);
 
         Faction faction = api.getFaction(player);
         if (faction == null) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "not_in_faction")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "not_in_faction")));
             return;
         }
 
         List<ChunkCoordinate> claims = new ArrayList<>(api.getClaimedChunks().getClaimedChunks(faction.getId()));
 
         if (claims == null || claims.isEmpty()) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "no_claims")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "no_claims")));
             return;
         }
 
         final int claimIndex = args.getNumber(1);
         if (claimIndex < 0 || claimIndex >= claims.size()) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "invalid_claim_number")
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "invalid_claim_number")
                     .replace("{max}", String.valueOf(claims.size()))));
             return;
         }
@@ -48,7 +48,7 @@ public class FactionsTPClaimCommand {
         final String worldName = targetClaim.getWorldName();
 
         if (worldName == null || mineClans.getServer().getWorld(worldName) == null) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "invalid_world")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "invalid_world")));
             return;
         }
 
@@ -59,14 +59,14 @@ public class FactionsTPClaimCommand {
         if (api.getClaimedChunks().isChunkClaimed(targetChunkX, targetChunkZ, worldName, serverName)) {
             ChunkCoordinate claim = api.getClaimedChunks().getChunkAt(targetChunkX, targetChunkZ, worldName, serverName);
             if (claim != null && !claim.getFactionId().equals(faction.getId())) {
-                player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "enemy_claim")));
+                ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "enemy_claim")));
                 return;
             }
         }
 
         org.bukkit.World targetWorld = org.bukkit.Bukkit.getWorld(worldName);
         if (targetWorld == null || MineClans.scheduler() == null) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "invalid_world")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "invalid_world")));
             return;
         }
         MineClans.scheduler().runTaskForRegion(targetWorld, targetChunkX, targetChunkZ, () -> {
@@ -89,7 +89,7 @@ public class FactionsTPClaimCommand {
                     return;
                 }
                 int warmup = mineClans.getCfg().getInt("claims.warmup", 10);
-                player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "teleporting")
+                ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "teleporting")
                         .replace("{time}", String.valueOf(warmup))
                         .replace("{claim}", String.valueOf(claimIndex))
                         .replace("{x}", String.valueOf(targetChunkX))
@@ -103,10 +103,10 @@ public class FactionsTPClaimCommand {
 
     public static void showHelp(Player player) {
         MineClans mineClans = MineClans.getInstance();
-        ConfigWrapper messages = mineClans.getMessages();
+        ConfigWrapper messages = mineClans.getMessages(player);
 
-        player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "help.title")));
-        player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "help.usage")));
-        player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "help.description")));
+        ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "help.title")));
+        ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "help.usage")));
+        ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "help.description")));
     }
 }

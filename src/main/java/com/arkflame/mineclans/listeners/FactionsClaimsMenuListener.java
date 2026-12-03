@@ -70,7 +70,7 @@ public class FactionsClaimsMenuListener implements Listener {
 
             // Prevent taking items from the menu
             if (event.getView().getTitle().contains(ChatColors
-                    .color(plugin.getMessages().getText("factions.claims.menu.title", "Claims").split("%")[0]))) {
+                    .color(plugin.getMessages(player).getText("factions.claims.menu.title", "Claims").split("%")[0]))) {
                 event.setCancelled(true);
 
                 // Handle the click in the menu

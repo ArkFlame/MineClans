@@ -13,6 +13,7 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.projectiles.ProjectileSource;
 import org.bukkit.Bukkit;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.models.Faction;
@@ -58,7 +59,7 @@ public class FactionFriendlyFireListener implements Listener {
         if ((relation == RelationType.ALLY || relation == RelationType.SAME_FACTION) && !attackerFaction.isFriendlyFire()) {
             event.setCancelled(true);
             if (!updateLastMessageCooldown(entity)) {
-                damager.sendMessage(MineClans.getInstance().getMessages().getText("factions.friendly_fire.cannot_attack"));
+                ChatColors.sendMessage(damager, MineClans.getInstance().getMessages(damager).getText("factions.friendly_fire.cannot_attack"));
             }
         }
     }

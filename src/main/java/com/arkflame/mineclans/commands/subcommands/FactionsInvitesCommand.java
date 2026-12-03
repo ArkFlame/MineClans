@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
 
 public class FactionsInvitesCommand {
     public static void onCommand(Player player, ModernArguments args) {
-        ConfigWrapper messages = MineClans.getInstance().getMessages();
+        ConfigWrapper messages = MineClans.getInstance().getMessages(player);
         MineClans.runDatabaseThenForEntity(player, () -> {
             FactionPlayer factionPlayer = MineClans.getInstance().getAPI().getFactionPlayer(player);
             java.util.List<String> result = new java.util.ArrayList<>();

@@ -2,6 +2,7 @@ package com.arkflame.mineclans.commands.subcommands;
 
 import org.bukkit.entity.Player;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.results.TransferResult;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
@@ -14,23 +15,23 @@ public class FactionsTransferCommand {
         MineClans.runDatabaseThenForEntity(player, () -> MineClans.getInstance().getAPI().transfer(player, newOwnerName), transferResult -> {
         switch (transferResult.getState()) {
             case MEMBER_NOT_FOUND:
-                player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "member_not_found"));
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "member_not_found"));
                 break;
             case NOT_OWNER:
-                player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "not_owner"));
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "not_owner"));
                 break;
             case NO_FACTION:
-                player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "no_faction"));
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "no_faction"));
                 break;
             case NULL_NAME:
-                player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "null_name"));
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "null_name"));
                 break;
             case SUCCESS:
-                player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "success")
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "success")
                                        .replace("%new_owner%", newOwnerName));
                 break;
             default:
-                player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "unknown_error"));
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "unknown_error"));
                 break;
         }
         });

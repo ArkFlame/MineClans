@@ -22,17 +22,17 @@ public class FactionsClaimsCommand {
     public static void onCommand(Player player, ModernArguments args) {
         MineClans mineClans = MineClans.getInstance();
         MineClansAPI api = mineClans.getAPI();
-        ConfigWrapper messages = mineClans.getMessages();
+        ConfigWrapper messages = mineClans.getMessages(player);
 
         if (!mineClans.getCfg().getBoolean("claims.enabled", true)) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "disabled")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "disabled")));
             return;
         }
 
         // Check if player is in a faction
         Faction faction = api.getFaction(player);
         if (faction == null) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "not_in_faction")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "not_in_faction")));
             return;
         }
 
@@ -41,7 +41,7 @@ public class FactionsClaimsCommand {
         int totalClaims = claims.size();
 
         if (totalClaims == 0) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "no_claims")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "no_claims")));
             return;
         }
 
@@ -80,7 +80,7 @@ public class FactionsClaimsCommand {
 
         // Validate page number
         if (page < 1 || page > maxPage) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "invalid_page")
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "invalid_page")
                     .replace("%max%", String.valueOf(maxPage))));
             return;
         }
@@ -124,12 +124,12 @@ public class FactionsClaimsCommand {
         }
 
         // Send formatted message
-        player.sendMessage(header);
-        player.sendMessage(claimsOutput.toString());
+        ChatColors.sendMessage(player, header);
+        ChatColors.sendMessage(player, claimsOutput.toString());
 
         // Add footer with pagination help if there are multiple pages
         if (maxPage > 1) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "footer")
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "footer")
                     .replace("%command%", "/f claims")
                     .replace("%page%", String.valueOf(page))
                     .replace("%max_page%", String.valueOf(maxPage))));

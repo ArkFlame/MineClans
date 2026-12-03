@@ -15,7 +15,7 @@ public class FactionsBuffCommand {
                 MineClans.getInstance().getBuffManager().openBuffMenu(player, faction);
             });
         } else {
-            player.sendMessage(ChatColors.color(MineClans.getInstance().getMessages().getString("factions.buffs.no_faction")));
+            ChatColors.sendMessage(player, ChatColors.color(MineClans.getInstance().getMessages(player).getString("factions.buffs.no_faction")));
         }
     }
 }

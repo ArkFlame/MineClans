@@ -2,6 +2,7 @@ package com.arkflame.mineclans.commands.subcommands;
 
 import org.bukkit.entity.Player;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.results.ToggleChatResult;
 import com.arkflame.mineclans.api.results.ToggleChatResult.ToggleChatState;
@@ -16,19 +17,19 @@ public class FactionsChatCommand {
 
         switch (state) {
             case FACTION:
-                player.sendMessage(mineClans.getMessages().getText(basePath + "faction"));
+                ChatColors.sendMessage(player, mineClans.getMessages(player).getText(basePath + "faction"));
                 break;
             case ALLIANCE:
-                player.sendMessage(mineClans.getMessages().getText(basePath + "alliance"));
+                ChatColors.sendMessage(player, mineClans.getMessages(player).getText(basePath + "alliance"));
                 break;
             case DISABLED:
-                player.sendMessage(mineClans.getMessages().getText(basePath + "disabled"));
+                ChatColors.sendMessage(player, mineClans.getMessages(player).getText(basePath + "disabled"));
                 break;
             case NOT_IN_FACTION:
-                player.sendMessage(mineClans.getMessages().getText(basePath + "not_in_faction"));
+                ChatColors.sendMessage(player, mineClans.getMessages(player).getText(basePath + "not_in_faction"));
                 break;
             default:
-                player.sendMessage(mineClans.getMessages().getText(basePath + "unknown_error"));
+                ChatColors.sendMessage(player, mineClans.getMessages(player).getText(basePath + "unknown_error"));
                 break;
         }
     }

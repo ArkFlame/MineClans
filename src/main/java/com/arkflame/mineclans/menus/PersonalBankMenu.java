@@ -4,6 +4,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
@@ -15,8 +16,10 @@ import com.arkflame.mineclans.utils.NumberUtil;
 import net.milkbowl.vault.economy.Economy;
 
 public class PersonalBankMenu extends Menu {
+    private final Player player;
     public PersonalBankMenu(Player player) {
-        super(MineClans.getInstance().getConfig().getString("menus.personal_bank.title", "Personal Bank"), 4);
+        super(getTitle(player, "menus.personal_bank.title", "Personal Bank"), 4);
+        this.player = player;
         Menu menu = this;
         // Setting the Deposit and Withdraw buttons
         setItem(11, new MenuItem(Material.CHEST, 1, (short) 0, getConfigString("menus.personal_bank.deposit.name"),
@@ -52,7 +55,13 @@ public class PersonalBankMenu extends Menu {
     }
 
     private String getConfigString(String path) {
-        return MineClans.getInstance().getMessages().getString(path);
+        return MineClans.getInstance().getMessages(player).getString(path);
+    }
+
+    static String getTitle(Player player, String path, String fallback) {
+        MineClans plugin = MineClans.getInstance();
+        return plugin.getLanguages().isEnabled() ? plugin.getMessages(player).getString(path)
+                : plugin.getConfig().getString(path, fallback);
     }
 }
 
@@ -61,7 +70,7 @@ class DepositWithdrawMenu extends Menu {
     private final EnteringType enteringType;
 
     public DepositWithdrawMenu(Player player, EnteringType enteringType, Menu oldMenu) {
-        super(MineClans.getInstance().getConfig().getString(
+        super(PersonalBankMenu.getTitle(player,
                 enteringType == EnteringType.DEPOSIT ? "menus.deposit_withdraw.deposit.title"
                         : "menus.deposit_withdraw.withdraw.title",
                 enteringType == EnteringType.DEPOSIT ? "Deposit" : "Withdraw"), 4); // 4 rows menu
@@ -126,7 +135,7 @@ class DepositWithdrawMenu extends Menu {
     }
 
     private String getConfigString(String path) {
-        return MineClans.getInstance().getMessages().getString(path);
+        return MineClans.getInstance().getMessages(player).getString(path);
     }
 
     private void handleSpecificAmount() {
@@ -134,14 +143,14 @@ class DepositWithdrawMenu extends Menu {
 
         player.closeInventory();
         if (factionPlayer == null) {
-            player.sendMessage(MineClans.getInstance().getMessages().getText("factions.bank.no_faction"));
+            ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText("factions.bank.no_faction"));
             return;
         }
-        player.sendMessage(MineClans.getInstance().getMessages().getText("factions.bank.type_amount"));
+        ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText("factions.bank.type_amount"));
 
         MineClans.runForEntityLater(player, () -> {
             if (player.isOnline()) {
-                player.sendMessage(MineClans.getInstance().getMessages().getText("factions.bank.expired"));
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText("factions.bank.expired"));
             }
         }, 20 * 30); // 30 seconds timeout
 
@@ -165,20 +174,20 @@ class DepositWithdrawMenu extends Menu {
         public void onClick(Player player, int slot) {
             Faction faction = MineClans.getInstance().getAPI().getFaction(player);
             if (faction == null) {
-                player.sendMessage(MineClans.getInstance().getMessages().getText("factions.bank.no_faction"));
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText("factions.bank.no_faction"));
             } else if (enteringType == EnteringType.DEPOSIT) {
                 Economy economy = MineClans.getInstance().getVaultEconomy();
                 double balance = economy.getBalance(player);
                 double amount = balance * (percentage / 100.0);
                 MineClans.getInstance().getAPI().deposit(player, amount); // Deposit into faction's bank
-                player.sendMessage(MineClans.getInstance().getMessages().getText("factions.deposit.success_menu")
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText("factions.deposit.success_menu")
                         .replace("%amount%", NumberUtil.formatBalance(amount))
                         .replace("%percentage%", String.valueOf(percentage)));
             } else {
                 double balance = faction.getBalance();
                 double amount = balance * (percentage / 100.0);
                 MineClans.getInstance().getAPI().withdraw(player, amount); // Withdraw from faction's bank
-                player.sendMessage(MineClans.getInstance().getMessages().getText("factions.withdraw.success_menu")
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText("factions.withdraw.success_menu")
                         .replace("%amount%", NumberUtil.formatBalance(amount))
                         .replace("%percentage%", String.valueOf(percentage)));
             }

@@ -69,7 +69,7 @@ public class FactionsClaimsInventoryMenu {
      */
     private void createMenu() {
         MineClans mineClans = MineClans.getInstance();
-        ConfigWrapper messages = mineClans.getMessages();
+        ConfigWrapper messages = mineClans.getMessages(player);
 
         String menuTitle = ChatColors.color(messages.getText(BASE_PATH + "title")
                 .replace("%faction%", faction.getDisplayName())
@@ -237,13 +237,13 @@ public class FactionsClaimsInventoryMenu {
      */
     private void teleportToClaimIndex(int claimIndex) {
         MineClans mineClans = MineClans.getInstance();
-        ConfigWrapper messages = mineClans.getMessages();
+        ConfigWrapper messages = mineClans.getMessages(player);
 
         ChunkCoordinate targetClaim = claims.get(claimIndex);
         String worldName = targetClaim.getWorldName();
 
         if (worldName == null || mineClans.getServer().getWorld(worldName) == null) {
-            player.sendMessage(ChatColors.color(messages.getText("factions.tpclaim.invalid_world")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText("factions.tpclaim.invalid_world")));
             return;
         }
 
@@ -253,7 +253,7 @@ public class FactionsClaimsInventoryMenu {
         // Calculate teleport location (center of the chunk)
         org.bukkit.World targetWorld = mineClans.getServer().getWorld(worldName);
         if (targetWorld == null || MineClans.scheduler() == null) {
-            player.sendMessage(ChatColors.color(messages.getText("factions.tpclaim.invalid_world")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText("factions.tpclaim.invalid_world")));
             return;
         }
         MineClans.scheduler().runTaskForRegion(targetWorld, targetClaim.getX(), targetClaim.getZ(), () -> {
@@ -271,7 +271,7 @@ public class FactionsClaimsInventoryMenu {
                     return;
                 }
                 int warmup = mineClans.getCfg().getInt("claims.warmup", 10);
-                player.sendMessage(ChatColors.color(messages.getText("factions.tpclaim.teleporting")
+                ChatColors.sendMessage(player, ChatColors.color(messages.getText("factions.tpclaim.teleporting")
                         .replace("{time}", String.valueOf(warmup))
                         .replace("{claim}", String.valueOf(claimIndex))
                         .replace("{x}", String.valueOf(targetClaim.getX()))

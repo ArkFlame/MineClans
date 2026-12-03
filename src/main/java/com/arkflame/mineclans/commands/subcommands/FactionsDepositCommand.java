@@ -2,6 +2,7 @@ package com.arkflame.mineclans.commands.subcommands;
 
 import org.bukkit.entity.Player;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.results.DepositResult;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
@@ -20,25 +21,25 @@ public class FactionsDepositCommand {
 
         switch (depositResult.getResultType()) {
             case SUCCESS:
-                player.sendMessage(mineClans.getMessages().getText(basePath + "success").replace("%amount%", NumberUtil.formatBalance(amount)));
+                ChatColors.sendMessage(player, mineClans.getMessages(player).getText(basePath + "success").replace("%amount%", NumberUtil.formatBalance(amount)));
                 break;
             case NOT_IN_FACTION:
-                player.sendMessage(mineClans.getMessages().getText(basePath + "not_in_faction"));
+                ChatColors.sendMessage(player, mineClans.getMessages(player).getText(basePath + "not_in_faction"));
                 break;
             case NO_PERMISSION:
-                player.sendMessage(mineClans.getMessages().getText(basePath + "no_permission"));
+                ChatColors.sendMessage(player, mineClans.getMessages(player).getText(basePath + "no_permission"));
                 break;
             case NO_MONEY:
-                player.sendMessage(mineClans.getMessages().getText(basePath + "no_money"));
+                ChatColors.sendMessage(player, mineClans.getMessages(player).getText(basePath + "no_money"));
                 break;
             case ERROR:
-                player.sendMessage(mineClans.getMessages().getText(basePath + "error"));
+                ChatColors.sendMessage(player, mineClans.getMessages(player).getText(basePath + "error"));
                 break;
             case INVALID_AMOUNT:
-                player.sendMessage(mineClans.getMessages().getText(basePath + "invalid_amount").replace("%amount%", NumberUtil.formatBalance(amount)));
+                ChatColors.sendMessage(player, mineClans.getMessages(player).getText(basePath + "invalid_amount").replace("%amount%", NumberUtil.formatBalance(amount)));
                 break;
             case NO_ECONOMY:
-                player.sendMessage(mineClans.getMessages().getText(basePath + "no_economy"));
+                ChatColors.sendMessage(player, mineClans.getMessages(player).getText(basePath + "no_economy"));
                 break;
             default:
                 break;

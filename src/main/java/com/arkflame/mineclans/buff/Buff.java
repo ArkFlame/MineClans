@@ -9,6 +9,8 @@ import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.utils.MelodyUtil.Melody;
+import com.arkflame.mineclans.utils.MelodyUtil;
+import com.arkflame.mineclans.utils.Titles;
 
 import net.milkbowl.vault.economy.Economy;
 
@@ -67,7 +69,7 @@ public class Buff {
             if (economy.has(player, price)) {
                 economy.withdrawPlayer(player, price);
             } else {
-                player.sendMessage(MineClans.getInstance().getMessages().getText("factions.buffs.no_money").replace("%price%", String.valueOf(price)).replace("%buff%", displayName));
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText("factions.buffs.no_money").replace("%price%", String.valueOf(price)).replace("%buff%", displayName));
                 return false;
             }
         }
@@ -84,17 +86,14 @@ public class Buff {
     }
 
     public void notify(String playerName, Faction faction) {
-        ConfigWrapper messages = MineClans.getInstance().getMessages();
-        String title = messages.getString("factions.buffs.activated_other.title");
-        String subtitle = messages
-                .getString("factions.buffs.activated_other.subtitle")
-                .replace("%player%", playerName)
-                .replace("%buff%", getDisplayName());
-        String notificationMsg = messages
-                .getString("factions.buffs.activated_other.msg")
-                .replace("%player%", playerName)
-                .replace("%buff%", getDisplayName());
-        faction.sendMessageTitleMelody(ChatColors.color(notificationMsg), ChatColors.color(title),
-                ChatColors.color(subtitle), 10, 40, 10, Melody.BUFF_ACTIVE);
+        faction.forEachOnlinePlayer(player -> {
+            ConfigWrapper messages = MineClans.getInstance().getMessages(player);
+            String base = "factions.buffs.activated_other.";
+            String[] placeholders = {"%player%", playerName, "%buff%", getDisplayName()};
+            ChatColors.sendMessage(player, messages.getText(base + "msg", placeholders));
+            Titles.sendTitle(player, messages.getText(base + "title"),
+                    messages.getText(base + "subtitle", placeholders), 10, 40, 10);
+            MelodyUtil.playMelody(MineClans.getInstance(), player, Melody.BUFF_ACTIVE);
+        });
     }
 }

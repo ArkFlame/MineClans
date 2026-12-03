@@ -5,6 +5,7 @@ import java.util.function.Consumer;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.results.SetHomeResult;
 import com.arkflame.mineclans.utils.LocationData;
@@ -18,19 +19,19 @@ public class FactionsSetHomeCommand {
 
             switch (result.getState()) {
                 case NO_PERMISSION:
-                    player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "no_permission"));
+                    ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "no_permission"));
                     break;
                 case SUCCESS:
-                    player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "success"));
+                    ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "success"));
                     break;
                 case ERROR:
-                    player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "error"));
+                    ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "error"));
                     break;
                 case NOT_IN_FACTION:
-                    player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "not_in_faction"));
+                    ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "not_in_faction"));
                     break;
                 case AT_ENEMY_CLAIM:
-                    player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "at_enemy_claim"));
+                    ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "at_enemy_claim"));
                     break;
                 default:
                     break;

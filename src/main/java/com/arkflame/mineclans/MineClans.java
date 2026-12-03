@@ -11,6 +11,7 @@ import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import org.bukkit.command.CommandSender;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Server;
@@ -54,6 +55,8 @@ import com.arkflame.mineclans.managers.FactionBenefitsManager;
 import com.arkflame.mineclans.services.FactionLifecycleService;
 import com.arkflame.mineclans.services.ConfigService;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
+import com.arkflame.mineclans.services.LanguageService;
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.managers.FactionManager;
 import com.arkflame.mineclans.managers.FactionPlayerManager;
 import com.arkflame.mineclans.managers.LeaderboardManager;
@@ -305,6 +308,7 @@ public class MineClans extends JavaPlugin {
 
     private ConfigWrapper config;
     private ConfigWrapper messages;
+    private LanguageService languages;
 
     private DatabaseExecutor databaseExecutor;
     private UpgradesService upgradesService;
@@ -373,7 +377,15 @@ public class MineClans extends JavaPlugin {
     }
 
     public ConfigWrapper getMessages() {
-        return messages;
+        return getMessages(null);
+    }
+
+    public ConfigWrapper getMessages(CommandSender recipient) {
+        return languages == null ? messages : languages.messages(recipient);
+    }
+
+    public LanguageService getLanguages() {
+        return languages;
     }
 
     public DatabaseProvider getDatabaseProvider() {
@@ -476,6 +488,7 @@ public class MineClans extends JavaPlugin {
         Server server = getServer();
         this.schedulerProvider = new SchedulerProviderFactory(this, server).create();
         setInstance(this);
+        ChatColors.configureServerVersion();
 
         try {
             configService = new ConfigService(this);
@@ -488,6 +501,7 @@ public class MineClans extends JavaPlugin {
         messages = new ConfigWrapper(this, "messages.yml").saveDefault().load();
         holograms = new HologramService(this, schedulerProvider);
         sounds = new SoundUtil(this);
+        languages = new LanguageService(this, messages);
 
         serverId = config.getString("serverId");
 
@@ -654,6 +668,9 @@ public class MineClans extends JavaPlugin {
     public void onDisable() {
         fullyEnabled = false;
         HandlerList.unregisterAll(this);
+        if (languages != null) {
+            languages.close();
+        }
 
         if (redisProvider != null) {
             redisProvider.shutdown();

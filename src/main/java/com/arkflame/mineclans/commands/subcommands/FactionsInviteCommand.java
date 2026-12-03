@@ -2,6 +2,7 @@ package com.arkflame.mineclans.commands.subcommands;
 
 import org.bukkit.entity.Player;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.results.InviteResult;
 import com.arkflame.mineclans.api.results.InviteResult.InviteResultState;
@@ -13,9 +14,9 @@ import com.arkflame.mineclans.utils.Titles;
 
 public class FactionsInviteCommand {
     public static void onCommand(Player player, ModernArguments args) {
-        ConfigWrapper messages = MineClans.getInstance().getMessages();
+        ConfigWrapper messages = MineClans.getInstance().getMessages(player);
         if (!args.hasArg(1)) {
-            player.sendMessage(messages.getText("factions.invite.usage"));
+            ChatColors.sendMessage(player, messages.getText("factions.invite.usage"));
             return;
         }
 
@@ -26,16 +27,16 @@ public class FactionsInviteCommand {
 
         switch (state) {
             case NO_FACTION:
-                player.sendMessage(messages.getText(basePath + "no_faction"));
+                ChatColors.sendMessage(player, messages.getText(basePath + "no_faction"));
                 break;
             case NO_PERMISSION:
-                player.sendMessage(messages.getText(basePath + "no_permission"));
+                ChatColors.sendMessage(player, messages.getText(basePath + "no_permission"));
                 break;
             case MEMBER_EXISTS:
-                player.sendMessage(messages.getText(basePath + "member_exists"));
+                ChatColors.sendMessage(player, messages.getText(basePath + "member_exists"));
                 break;
             case ALREADY_INVITED:
-                player.sendMessage(messages.getText(basePath + "already_invited"));
+                ChatColors.sendMessage(player, messages.getText(basePath + "already_invited"));
                 break;
             case SUCCESS:
                 Faction faction = inviteResult.getFaction();
@@ -44,15 +45,14 @@ public class FactionsInviteCommand {
                         messages.getText("factions.invite.subtitle_invited_other").replace("%player%",
                                 targetPlayerName),
                         10, 20, 10);
-                player.sendMessage(messages.getText(basePath + "success"));
+                ChatColors.sendMessage(player, messages.getText(basePath + "success"));
                 FactionPlayer factionPlayer = inviteResult.getPlayer();
                 if (factionPlayer != null) {
-                    factionPlayer.sendMessage(
-                            messages.getText(basePath + "invite_message").replace("%faction%", faction.getDisplayName()));
+                    factionPlayer.sendLocalizedMessage(basePath + "invite_message", "%faction%", faction.getDisplayName());
                 }
                 break;
             case PLAYER_NOT_FOUND:
-                player.sendMessage(messages.getText(basePath + "player_not_found"));
+                ChatColors.sendMessage(player, messages.getText(basePath + "player_not_found"));
                 break;
             default:
                 break;

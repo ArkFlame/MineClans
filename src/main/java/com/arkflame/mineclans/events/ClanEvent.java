@@ -14,6 +14,7 @@ import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.enums.EventObjectiveType;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
+import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.utils.Titles;
 import com.arkflame.mineclans.utils.Materials;
 import com.arkflame.mineclans.utils.MelodyUtil;
@@ -137,29 +138,34 @@ public class ClanEvent {
     public void startEvent() {
         this.isActive = true;
 
-        String titleMessage = MineClans.getInstance().getMessages().getText("event.start.title");
-        String subtitleMessage = MineClans.getInstance().getMessages().getText("event.start.subtitle")
-                .replace("%description%", getConfig().getDescription());
-
-        Titles.sendTitle(titleMessage, subtitleMessage, 10, 70, 10);
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            MineClans.runForEntity(player, () -> {
+                ConfigWrapper messages = MineClans.getInstance().getMessages(player);
+                Titles.sendTitle(player, messages.getText("event.start.title"),
+                        messages.getText("event.start.subtitle", "%description%", getConfig().getDescription()),
+                        10, 70, 10);
+            });
+        }
         MelodyUtil.playMelody(MineClans.getInstance(), Melody.EVENT_START_MELODY);
     }
 
     public void finish(Faction winner) {
         if (this.isActive) {
             this.isActive = false;
-            String winnerName = MineClans.getInstance().getMessages().getText("event.end.default_winner");
-
             if (winner != null) {
                 rewardWinnerFaction(winner);
-                winnerName = winner.getName();
             }
 
-            String titleMessage = MineClans.getInstance().getMessages().getText("event.end.title");
-            String subtitleMessage = MineClans.getInstance().getMessages().getText("event.end.subtitle")
-                    .replace("%winnerName%", winnerName);
-
-            Titles.sendTitle(titleMessage, subtitleMessage, 10, 70, 20);
+            String winnerName = winner == null ? null : winner.getName();
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                MineClans.runForEntity(player, () -> {
+                    ConfigWrapper messages = MineClans.getInstance().getMessages(player);
+                    Titles.sendTitle(player, messages.getText("event.end.title"),
+                            messages.getText("event.end.subtitle", "%winnerName%",
+                                    winnerName == null ? messages.getText("event.end.default_winner") : winnerName),
+                            10, 70, 20);
+                });
+            }
             MelodyUtil.playMelody(MineClans.getInstance(), Melody.EVENT_END_MELODY);
         }
     }

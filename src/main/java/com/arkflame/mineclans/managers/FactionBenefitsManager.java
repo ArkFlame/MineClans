@@ -26,11 +26,9 @@ public class FactionBenefitsManager {
 
     private Map<String, Set<UUID>> playersInChunks = new ConcurrentHashMap<>();
     private Map<UUID, String> playerChunks = new ConcurrentHashMap<>();
-    private ConfigWrapper messages;
 
     public FactionBenefitsManager() {
         this.api = MineClans.getInstance().getAPI();
-        this.messages = MineClans.getInstance().getMessages();
     }
 
     public String getChunkKey(String worldName, int chunkX, int chunkZ) {
@@ -136,16 +134,17 @@ public class FactionBenefitsManager {
             return;
         }
         if (factionPlayer.isGodMode() || factionPlayer.isFlying()) {
+            ConfigWrapper messages = MineClans.getInstance().getMessages(player);
             boolean canUseRankBenefits = canUseRankBenefits(factionPlayer, player);
             if (factionPlayer.isGodMode()) {
                 boolean invulnerable = !canUseRankBenefits;
                 if (factionPlayer.canReceiveDamage() != invulnerable) {
                     factionPlayer.setCanReceiveDamage(invulnerable);
                     if (invulnerable) {
-                        player.sendMessage(
+                        ChatColors.sendMessage(player,
                                 ChatColors.color(messages.getText(FactionsGodCommand.BASE_PATH + "activated")));
                     } else {
-                        player.sendMessage(
+                        ChatColors.sendMessage(player,
                                 ChatColors.color(messages.getText(FactionsGodCommand.BASE_PATH + "deactivated")));
                     }
                 }
@@ -155,10 +154,10 @@ public class FactionBenefitsManager {
                 if (player.getAllowFlight() != canFly) {
                     Players.setFlying(player, canFly);
                     if (canFly) {
-                        player.sendMessage(
+                        ChatColors.sendMessage(player,
                                 ChatColors.color(messages.getText(FactionsFlyCommand.BASE_PATH + "activated")));
                     } else {
-                        player.sendMessage(
+                        ChatColors.sendMessage(player,
                                 ChatColors.color(messages.getText(FactionsFlyCommand.BASE_PATH + "deactivated")));
                     }
                 }
