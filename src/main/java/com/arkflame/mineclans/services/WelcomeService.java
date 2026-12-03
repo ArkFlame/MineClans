@@ -8,6 +8,7 @@ import java.util.logging.Level;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.utils.ColorUtil;
 import com.arkflame.mineclans.utils.OrderedLanes;
 
 /**
@@ -92,12 +93,15 @@ public final class WelcomeService {
         return new Text(title, subtitles.getOrDefault(factionId, ""));
     }
 
-    /** Validates and saves a welcome given as "title | subtitle". */
-    public CompletableFuture<Outcome> set(Faction faction, String raw) {
+    /**
+     * Validates and saves a welcome given as "title | subtitle". Colour codes are kept only when
+     * {@code allowColor} is true (the sender has {@code mineclans.color}); otherwise they are stripped.
+     */
+    public CompletableFuture<Outcome> set(Faction faction, String raw, boolean allowColor) {
         if (!enabled()) {
             return CompletableFuture.completedFuture(Outcome.DISABLED);
         }
-        Text text = parse(raw);
+        Text text = parse(raw, allowColor);
         if (text == null) {
             return CompletableFuture.completedFuture(Outcome.EMPTY);
         }
@@ -166,20 +170,34 @@ public final class WelcomeService {
      * empty. Returns null when the title is empty. Pure.
      */
     static Text parse(String raw) {
+        return parse(raw, false);
+    }
+
+    /**
+     * Splits and cleans a welcome. Section signs and control characters are always removed; colour codes
+     * survive only with {@code allowColor}. A title with no visible text is rejected.
+     */
+    static Text parse(String raw, boolean allowColor) {
         if (raw == null) {
             return null;
         }
         int bar = raw.indexOf('|');
-        String title = (bar < 0 ? raw : raw.substring(0, bar)).trim();
-        String subtitle = bar < 0 ? "" : raw.substring(bar + 1).trim();
-        if (title.isEmpty()) {
+        String title = ColorUtil.storable(bar < 0 ? raw : raw.substring(0, bar), allowColor);
+        String subtitle = bar < 0 ? "" : ColorUtil.storable(raw.substring(bar + 1), allowColor);
+        if (ColorUtil.visibleLength(title) == 0) {
             return null;
         }
         return new Text(title, subtitle);
     }
 
-    /** Both parts must be at most {@code maxLength} characters. Pure. */
+    /**
+     * Both parts must fit {@code maxLength} visible characters (colour codes are free) and the stored raw
+     * text must stay under {@link ColorUtil#MAX_RAW_LENGTH}. Pure.
+     */
     static boolean fits(Text text, int maxLength) {
-        return text.title.length() <= maxLength && text.subtitle.length() <= maxLength;
+        return ColorUtil.visibleLength(text.title) <= maxLength
+                && ColorUtil.visibleLength(text.subtitle) <= maxLength
+                && text.title.length() <= ColorUtil.MAX_RAW_LENGTH
+                && text.subtitle.length() <= ColorUtil.MAX_RAW_LENGTH;
     }
 }

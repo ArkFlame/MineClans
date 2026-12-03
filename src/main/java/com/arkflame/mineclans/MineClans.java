@@ -990,7 +990,7 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
                     : messages.getText("features.reload.warnings", "%count%", Integer.toString(issues));
             sender.sendMessage(messages.getText("features.reload.success", "%warnings%", warnings));
             if (!restart.isEmpty()) {
-                sender.sendMessage("Restart needed for: " + String.join(", ", restart));
+                sender.sendMessage(messages.getText("features.reload.restart", "%keys%", String.join(", ", restart)));
             }
         }
     }

@@ -13,7 +13,6 @@ import com.arkflame.mineclans.modernlib.commands.ModernArguments;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.modernlib.utils.ChatColors;
 
-import net.md_5.bungee.api.ChatColor;
 
 public class FactionsUnclaimCommand {
     private static final String BASE_PATH = "factions.unclaim.";
@@ -84,8 +83,8 @@ public class FactionsUnclaimCommand {
         String worldName = player.getLocation().getWorld().getName();
         MineClans.runDatabaseThenForEntity(player,
                 () -> api.getClaimedChunks().unclaimChunk(chunkX, chunkZ, worldName, true),
-                removed -> ChatColors.sendMessage(player, removed ? ChatColor.RED + "Administrator forced unclaimed chunk!!!"
-                        : ChatColors.color(messages.getText(BASE_PATH + "not_claimed"))));
+                removed -> ChatColors.sendMessage(player, ChatColors.color(messages.getText(
+                        BASE_PATH + (removed ? "admin_forced" : "not_claimed")))));
     }
 
     private static void unclaimEverything(Player player, MineClansAPI api, MineClans mineClans,

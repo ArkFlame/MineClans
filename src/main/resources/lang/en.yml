@@ -244,6 +244,7 @@ factions:
     not_in_faction: "&cYou must be in a clan to unclaim land!"
     no_permission: "&cYou must be at least a Co-Leader to unclaim land!"
     not_claimed: "&cThis chunk is not claimed by anyone"
+    admin_forced: "&cAdministrator forced unclaimed chunk!!!"
     claimed_by_other: "&cThis chunk is claimed by %faction% and cannot be unclaimed"
     success: "&aSuccessfully unclaimed chunk at X:%x% Z:%z%"
     error: "&cAn error occurred while unclaiming this chunk"
@@ -401,6 +402,10 @@ factions:
     no_economy: "&cVault is not installed. No economy system present."
     clan_gone: "&cThis clan no longer exists, so the change was not saved."
   who:
+    no_announcement: "No announcements."
+    no_discord: "No Discord link."
+    status_open: "Open"
+    status_closed: "Closed"
     format: |-
       &7&m-------------------------
       &c %faction_name%&7 [%online_count%/%member_count%]&e HQ: &f%hq_coords%&8 [%invite_status%]
@@ -755,6 +760,7 @@ features:
   reload:
     success: "&aMineClans configuration reloaded%warnings%."
     warnings: " with %count% warning(s) in the server log"
+    restart: "&eRestart needed for: %keys%"
     no-permission: "&cYou do not have permission to reload MineClans."
     failed: "&cMineClans could not reload its configuration; see the server log."
   description:

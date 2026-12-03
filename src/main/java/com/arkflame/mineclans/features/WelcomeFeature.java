@@ -7,6 +7,7 @@ import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.services.WelcomeService;
+import com.arkflame.mineclans.utils.ColorUtil;
 import com.arkflame.mineclans.services.WelcomeService.Outcome;
 import com.arkflame.mineclans.services.WelcomeService.Text;
 
@@ -45,7 +46,8 @@ public final class WelcomeFeature extends FeatureCommand {
             welcome.clear(faction).whenComplete((outcome, error) -> reply(player, outcome));
             return;
         }
-        welcome.set(faction, String.join(" ", args)).whenComplete((outcome, error) -> reply(player, outcome));
+        welcome.set(faction, String.join(" ", args), player.hasPermission(ColorUtil.COLOR_PERMISSION))
+                .whenComplete((outcome, error) -> reply(player, outcome));
     }
 
     private void showCurrent(Player player, Faction faction, WelcomeService welcome) {

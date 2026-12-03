@@ -1,5 +1,6 @@
 package com.arkflame.mineclans.menus;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -25,5 +26,14 @@ public class FactionChestPageTest {
         assertTrue(FactionChestPage.PREVIOUS >= FactionChestPage.STORAGE);
         assertTrue(FactionChestPage.NEXT >= FactionChestPage.STORAGE);
         assertTrue(FactionChestPage.NEXT < FactionChestPage.STORAGE + 9);
+    }
+
+    @Test
+    public void pageButtonsAreSymmetricAroundThePageIndicator() {
+        int indicator = FactionChestPage.STORAGE + 4;
+        assertEquals(indicator - FactionChestPage.PREVIOUS, FactionChestPage.NEXT - indicator);
+        // Both buttons sit on the same bottom row as the indicator.
+        assertEquals((FactionChestPage.PREVIOUS - FactionChestPage.STORAGE) / 9,
+                (FactionChestPage.NEXT - FactionChestPage.STORAGE) / 9);
     }
 }

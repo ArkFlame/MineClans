@@ -244,6 +244,7 @@ factions:
     not_in_faction: "&c¡Debes pertenecer a un clan para liberar terreno!"
     no_permission: "&c¡Debes ser al menos colíder para liberar terreno!"
     not_claimed: "&cNadie ha reclamado este terreno"
+    admin_forced: "&cUn administrador liberó este terreno a la fuerza!!!"
     claimed_by_other: "&cEste terreno pertenece a %faction% y no se puede liberar"
     success: "&aTerreno liberado en X:%x% Z:%z%"
     error: "&cOcurrió un error al liberar este terreno"
@@ -401,6 +402,10 @@ factions:
     no_economy: "&cVault no está instalado. No hay sistema de economía."
     clan_gone: "&cEste clan ya no existe, así que el cambio no se guardó."
   who:
+    no_announcement: "Sin anuncios."
+    no_discord: "Sin enlace de Discord."
+    status_open: "Abierto"
+    status_closed: "Cerrado"
     format: |-
       &7&m-------------------------
       &c %faction_name%&7 [%online_count%/%member_count%]&e Base: &f%hq_coords%&8 [%invite_status%]
@@ -755,6 +760,7 @@ features:
   reload:
     success: "&aConfiguración de MineClans recargada%warnings%."
     warnings: " con %count% advertencia(s) en el registro del servidor"
+    restart: "&eSe necesita reiniciar para: %keys%"
     no-permission: "&cNo tienes permiso para recargar MineClans."
     failed: "&cMineClans no pudo recargar su configuración; revisa el registro del servidor."
   description:

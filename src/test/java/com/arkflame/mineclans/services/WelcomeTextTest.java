@@ -45,4 +45,38 @@ public class WelcomeTextTest {
         assertFalse(WelcomeService.fits(new Text("abcde", "ef"), 4));
         assertFalse(WelcomeService.fits(new Text("abc", "efgh!"), 4));
     }
+
+    @Test
+    public void colourCodesAreStrippedWithoutTheColourPermission() {
+        Text text = WelcomeService.parse("&aHi&#ff00ff there | <gradient:#f00:#00f>Sub</gradient>", false);
+        assertEquals("Hi there", text.title);
+        assertEquals("Sub", text.subtitle);
+    }
+
+    @Test
+    public void colourCodesSurviveWithTheColourPermission() {
+        Text text = WelcomeService.parse("&aHi|&cSub", true);
+        assertEquals("&aHi", text.title);
+        assertEquals("&cSub", text.subtitle);
+    }
+
+    @Test
+    public void sectionSignsAreNeverStoredEvenWithTheColourPermission() {
+        Text text = WelcomeService.parse("a§bc|d§", true);
+        assertEquals("abc", text.title);
+        assertEquals("d", text.subtitle);
+    }
+
+    @Test
+    public void colourOnlyTitleIsRejectedBecauseItHasNoVisibleText() {
+        assertNull(WelcomeService.parse("&a&r", true));
+        assertNull(WelcomeService.parse("&a&r", false));
+        assertEquals("Hi", WelcomeService.parse("&aHi", false).title);
+    }
+
+    @Test
+    public void lengthLimitCountsVisibleCharactersOnly() {
+        assertTrue(WelcomeService.fits(new Text("&aabcd", "&cef"), 4));
+        assertFalse(WelcomeService.fits(new Text("&aabcde", "ef"), 4));
+    }
 }

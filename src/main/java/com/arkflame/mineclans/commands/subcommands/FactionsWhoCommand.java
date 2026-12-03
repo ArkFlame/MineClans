@@ -71,15 +71,17 @@ public class FactionsWhoCommand {
         String hqCoords = Optional.ofNullable(factionHome)
                 .map(loc -> loc.getBlockX() + ", " + loc.getBlockY() + ", " + loc.getBlockZ())
                 .orElse("N/A");
-        String inviteStatus = faction.isOpen() ? "Open" : "Closed";
+        String inviteStatus = messages.getText(BASE_PATH + (faction.isOpen() ? "status_open" : "status_closed"));
         String memberList = buildMemberList(messages, faction, api);
 
         String formattedBalance = NumberUtil.formatBalance(faction.getBalance());
         String kills = String.valueOf(faction.getKills());
         String score = NumberUtil.formatScore(faction.getScore());
         String foundedDate = faction.getCreationDate();
-        String announcement = Optional.ofNullable(faction.getAnnouncement()).orElse("No announcements.");
-        String discordLink = Optional.ofNullable(faction.getDiscord()).orElse("No Discord link.");
+        String announcement = Optional.ofNullable(faction.getAnnouncement())
+                .orElseGet(() -> messages.getText(BASE_PATH + "no_announcement"));
+        String discordLink = Optional.ofNullable(faction.getDiscord())
+                .orElseGet(() -> messages.getText(BASE_PATH + "no_discord"));
 
         return messages.getText(BASE_PATH + "format")
                 .replace("%faction_name%", factionName)
