@@ -143,7 +143,7 @@ public class QuestService {
             }
         }
         return new Quest(id, period, section.getString("name", id), section.getString("description", ""), type,
-                target, Math.max(0, section.getDouble("rewards.money", 0)),
+                target, ClanLevelService.finiteNonNegative(section.getDouble("rewards.money", 0)),
                 Math.max(0, section.getInt("rewards.xp", 0)), Math.max(0, section.getInt("rewards.points", 0)),
                 Math.max(0, section.getInt("rewards.power", 0)), items);
     }

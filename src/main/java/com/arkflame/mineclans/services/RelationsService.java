@@ -36,7 +36,19 @@ public final class RelationsService {
 
     private int limit(String path) {
         Object value = plugin.getConfigService().get("relations", path);
-        return value instanceof Number ? Math.max(0, ((Number) value).intValue()) : 10;
+        return value instanceof Number ? clampLimit((Number) value) : 10;
+    }
+
+    /**
+     * Relation limit from configuration. Clamped rather than narrowed: a large value must not wrap to a negative
+     * number and silently forbid every relation. NaN falls back to the default of 10.
+     */
+    static int clampLimit(Number value) {
+        double limit = value.doubleValue();
+        if (Double.isNaN(limit)) {
+            return 10;
+        }
+        return (int) Math.max(0, Math.min(Integer.MAX_VALUE, limit));
     }
 
     public int maxAllies() {
@@ -50,7 +62,12 @@ public final class RelationsService {
     public long requestExpiryMillis() {
         Object value = plugin.getConfigService().get("relations", "requests.expiry-minutes");
         long minutes = value instanceof Number ? ((Number) value).longValue() : 60L;
-        return Math.max(1L, minutes) * 60_000L;
+        return expiryMillis(minutes);
+    }
+
+    /** Minutes to milliseconds, at least one minute and saturated so a huge setting cannot overflow negative. */
+    static long expiryMillis(long minutes) {
+        return Math.max(1L, Math.min(minutes, Long.MAX_VALUE / 60_000L)) * 60_000L;
     }
 
     public boolean requestExpired(RelationRequest request) {

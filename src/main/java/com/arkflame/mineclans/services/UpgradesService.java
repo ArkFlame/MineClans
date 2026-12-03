@@ -340,7 +340,9 @@ public class UpgradesService implements Listener {
 
     /** Shows whole amounts without a trailing ".0" (1000.0 becomes 1000, 1000.5 stays). */
     static String formatMoney(double amount) {
-        return amount == Math.rint(amount) ? String.valueOf((long) amount) : String.valueOf(amount);
+        // Past 1e18 a (long) cast saturates, so such amounts keep the plain double form.
+        boolean whole = amount == Math.rint(amount) && Math.abs(amount) < 1e18;
+        return whole ? String.valueOf((long) amount) : String.valueOf(amount);
     }
 
     private static ItemStack[] storage(Player player) {

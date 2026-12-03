@@ -110,6 +110,11 @@ final class ClanClaimOps {
             return ClaimResult.FACTION_NOT_FOUND;
         }
 
+        // A chunk the faction already holds is "already claimed", even when the faction is at its limit.
+        if (claimingFactionId.equals(ctx.getClaimedChunks().getClaimingFactionId(x, z, worldName))) {
+            return ClaimResult.ALREADY_CLAIMED;
+        }
+
         // 2. Check claim limits
         int currentClaims = claimingFaction.getClaimedLandCount();
         int maxClaims = claimingFaction.getClaimLimit();

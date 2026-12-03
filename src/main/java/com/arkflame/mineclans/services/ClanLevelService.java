@@ -2,8 +2,10 @@ package com.arkflame.mineclans.services;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
@@ -70,28 +72,46 @@ public class ClanLevelService {
         killXp = configs == null ? 10 : configs.getInt(FEATURE, "xp.player-kill", 10);
         blockXp = configs == null ? 1 : configs.getInt(FEATURE, "xp.block-mine", 1);
         questXp = configs == null ? 25 : configs.getInt(FEATURE, "xp.quest", 25);
-        List<LevelDefinition> parsed = new ArrayList<>();
         ConfigurationSection section = configs == null ? null : configs.getSection(FEATURE, "levels");
-        if (section != null) {
-            for (String key : section.getKeys(false)) {
-                int number;
-                try {
-                    number = Integer.parseInt(key);
-                } catch (NumberFormatException ignored) {
-                    continue;
-                }
-                long required = section.getLong(key + ".required-xp", -1);
-                if (number <= 0 || required <= 0) {
-                    continue;
-                }
-                parsed.add(new LevelDefinition(number, required,
-                        Math.max(0, section.getInt(key + ".member-bonus", 0)),
-                        Math.max(0, section.getInt(key + ".upgrade-points", 0)),
-                        Math.max(0, section.getDouble(key + ".money", 0))));
+        definitions = parseDefinitions(section);
+    }
+
+    /**
+     * Parses the levels section. Keys that name the same level number ("1" and "01") keep only the first
+     * entry, otherwise the member bonus would be counted twice. Sorted by required experience.
+     */
+    static List<LevelDefinition> parseDefinitions(ConfigurationSection section) {
+        List<LevelDefinition> parsed = new ArrayList<>();
+        if (section == null) {
+            return parsed;
+        }
+        Set<Integer> seen = new HashSet<>();
+        for (String key : section.getKeys(false)) {
+            int number;
+            try {
+                number = Integer.parseInt(key);
+            } catch (NumberFormatException ignored) {
+                continue;
             }
+            long required = section.getLong(key + ".required-xp", -1);
+            if (number <= 0 || required <= 0 || !seen.add(number)) {
+                continue;
+            }
+            parsed.add(new LevelDefinition(number, required,
+                    Math.max(0, section.getInt(key + ".member-bonus", 0)),
+                    Math.max(0, section.getInt(key + ".upgrade-points", 0)),
+                    finiteNonNegative(section.getDouble(key + ".money", 0))));
         }
         parsed.sort((left, right) -> Long.compare(left.requiredXp, right.requiredXp));
-        definitions = parsed;
+        return parsed;
+    }
+
+    /**
+     * Money read from configuration. NaN and infinite values become 0 so they can never reach a bank or wallet
+     * (Math.max(0, NaN) is NaN and Math.max(0, +Infinity) is +Infinity, so they must be filtered explicitly).
+     */
+    static double finiteNonNegative(double value) {
+        return Double.isFinite(value) && value > 0 ? value : 0D;
     }
 
     public boolean isEnabled() {
