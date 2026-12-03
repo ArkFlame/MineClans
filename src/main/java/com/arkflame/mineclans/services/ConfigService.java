@@ -64,6 +64,8 @@ public final class ConfigService {
         route("chatspy");
         route("seen");
         route("claiminfo");
+        route("banklog");
+        route("inactive");
         route("language");
     }
 

@@ -1,0 +1,7 @@
+# Clan bank history for /f banklog [page]. Shows every deposit and withdraw,
+# with the player, amount and time. Turn off to hide the command and stop
+# recording new entries. Existing rows are kept but not shown.
+enabled: true
+# Days of bank history to keep. Older entries are deleted when the server starts.
+# Set to 0 to keep history forever.
+keep-days: 30

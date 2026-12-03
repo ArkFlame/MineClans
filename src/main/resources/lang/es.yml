@@ -620,6 +620,15 @@ features:
     enabled: "&aEl espía de chat está &l&2ACTIVADO&a. Verás el chat de clan y de alianza de otros clanes."
     disabled: "&aEl espía de chat está &l&cDESACTIVADO&a."
     format: "&8[Espía &7%type%&8] &7[%faction%] &f%player%&7: &f%message%"
+  banklog:
+    usage: "&cUso: /f banklog [página]"
+    empty: "&7Aún no se ha registrado ninguna transacción del banco."
+    header: "&6Registro del banco &7(página %page%/%pages%)&6:"
+    line: "&7- &f%player% &8» %action% &e%amount% &8(hace %time%)"
+    deposit: "&adepositó"
+    withdraw: "&cretiró"
+  inactive:
+    kicked: "&e%player%&7 fue expulsado del clan por estar desconectado más de %days% días."
   seen:
     header: "&6Miembros de &e%faction%&6:"
     line: "&7- &f%player% &8» %status%"

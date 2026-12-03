@@ -126,6 +126,7 @@ public class MineClans extends JavaPlugin {
         private final String questProgress;
         private final String perks;
         private final String progress;
+        private final String bankLog;
 
         private SqlTableNames(String prefix) {
             this.factions = prefix + "_factions";
@@ -143,6 +144,7 @@ public class MineClans extends JavaPlugin {
             this.questProgress = prefix + "_quest_progress";
             this.perks = prefix + "_perks";
             this.progress = prefix + "_progress";
+            this.bankLog = prefix + "_bank_log";
         }
 
         public static SqlTableNames fromPrefix(String prefix) {
@@ -167,6 +169,7 @@ public class MineClans extends JavaPlugin {
         public String getQuestProgress() { return questProgress; }
         public String getPerks() { return perks; }
         public String getProgress() { return progress; }
+        public String getBankLog() { return bankLog; }
     }
 
     public static SqlTableNames getSqlTableNames() {
@@ -346,6 +349,7 @@ public class MineClans extends JavaPlugin {
     private PerkService perkService;
     private WebhookService webhookService;
     private PerkTask perkTask;
+    private com.arkflame.mineclans.tasks.InactiveMemberTask inactiveTask;
     private QuestListener questListener;
     private WebhookListener webhookListener;
 
@@ -659,6 +663,16 @@ public class MineClans extends JavaPlugin {
         clanLevelService = new ClanLevelService(this);
         questService = new QuestService(this);
         perkService = new PerkService(this);
+        // Prune bank history older than banklog.keep-days once per start; 0 keeps everything.
+        int bankKeepDays = configService.getInt("banklog", "keep-days", 30);
+        if (bankKeepDays > 0) {
+            long bankCutoff = System.currentTimeMillis() - bankKeepDays * 86_400_000L;
+            databaseExecutor.run(() -> databaseProvider.getBankLogDAO().prune(bankCutoff))
+                    .exceptionally(error -> {
+                        getLogger().log(java.util.logging.Level.WARNING, "MineClans could not prune bank log", error);
+                        return null;
+                    });
+        }
         webhookService = new WebhookService(this);
 
         clanEventManager = new ClanEventManager(this);
@@ -922,6 +936,12 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
             perkTask = null;
         }
 
+        // The task itself checks inactive.enabled and inactive.days each day, so it can stay registered.
+        if (inactiveTask == null) {
+            inactiveTask = new com.arkflame.mineclans.tasks.InactiveMemberTask();
+            inactiveTask.register();
+        }
+
         if (configService.isEnabled("buffs") && buffExpireTask == null) {
             buffExpireTask = new BuffExpireTask();
             buffExpireTask.register();
@@ -1029,6 +1049,10 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
         if (perkTask != null) {
             perkTask.cancel();
             perkTask = null;
+        }
+        if (inactiveTask != null) {
+            inactiveTask.cancel();
+            inactiveTask = null;
         }
         if (webhookService != null) {
             webhookService.shutdown();
