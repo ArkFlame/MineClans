@@ -283,10 +283,10 @@ public class QuestService {
         QuestDAO dao = plugin.getDatabaseProvider().getQuestDAO();
         List<Quest> earned = new ArrayList<>();
         synchronized (progress) {
-        Map<String, Quest> current = quests;
+        Map<String, Quest> snapshot = quests;
         for (Map.Entry<String, Integer> entry : pending.entrySet()) {
             int amount = entry.getValue();
-            for (Quest quest : current.values()) {
+            for (Quest quest : snapshot.values()) {
                 if (!quest.type.equals(entry.getKey())) {
                     continue;
                 }
