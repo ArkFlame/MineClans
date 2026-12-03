@@ -115,7 +115,12 @@ public class UpgradeRefundQueueTest {
         assertTrue(store.rows.isEmpty());
 
         UpgradeRefund taken = queue.claimForDelivery(alice).get(0);
-        queue.settle(taken, false);
+        try {
+            queue.settle(taken, false);
+            org.junit.Assert.fail("a failed write-back must reach the caller");
+        } catch (IllegalStateException expected) {
+            // the refund stays in memory for this session
+        }
         List<UpgradeRefund> again = queue.claimForDelivery(alice);
         assertEquals("an undelivered memory refund is still owed", 1, again.size());
 
