@@ -16,6 +16,7 @@ public class FactionsKickCommand {
         switch (kickResult.getState()) {
             case SUCCESS:
                 ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "success").replace("%player%", playerName));
+                MineClans.getInstance().getSounds().playKick(player);
                 break;
             case NOT_IN_FACTION:
                 ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "not_in_faction"));

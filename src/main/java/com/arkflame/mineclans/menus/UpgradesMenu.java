@@ -6,7 +6,9 @@ import java.util.List;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 
+import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.modernlib.menus.Menu;
 import com.arkflame.mineclans.modernlib.menus.items.MenuItem;
 import com.arkflame.mineclans.services.UpgradeType;
@@ -16,58 +18,113 @@ import com.arkflame.mineclans.services.UpgradesService.Tier;
 import com.arkflame.mineclans.utils.InventoryUtil;
 
 public final class UpgradesMenu extends Menu {
+    private static final String BASE_PATH = "menus.upgrades.";
+    private static final int[] ICON_SLOTS = {20, 22, 24};
+
     private final UpgradesService service;
     private final Faction faction;
+    private final MenuConfig config;
+    private final Player viewer;
 
     public UpgradesMenu(UpgradesService service, Faction faction, Player viewer) {
-        super("&8MineClans Upgrades", 6);
+        super(title(viewer, faction), MenuConfig.load(MineClans.getInstance(), "upgrades").rows(5));
         this.service = service;
         this.faction = faction;
-        Material pane = Material.getMaterial("GRAY_STAINED_GLASS_PANE");
-        short data = 0;
-        if (pane == null) {
-            pane = Material.getMaterial("STAINED_GLASS_PANE");
-            data = 7;
-        }
+        this.viewer = viewer;
+        this.config = MenuConfig.load(MineClans.getInstance(), "upgrades");
+        border();
+        render(viewer);
+        setItem(closeSlot(), closeButton(viewer));
+        MineClans.getInstance().getSounds().playMenuOpen(viewer);
+    }
+
+    private static String title(Player viewer, Faction faction) {
+        return MineClans.getInstance().getMessages(viewer).getText(BASE_PATH + "title",
+                "%faction%", faction.getDisplayName());
+    }
+
+    private void border() {
+        Material pane = config.material("border-material", "GRAY_STAINED_GLASS_PANE", "STAINED_GLASS_PANE");
+        short data = config.data("border-data", (short) 7);
+        MenuItem filler = new MenuItem(pane, 1, data, " ");
+        int rows = getSize() / 9;
         for (int slot = 0; slot < getSize(); slot++) {
-            if (slot < 9 || slot >= 45 || slot % 9 == 0 || slot % 9 == 8) {
-                setItem(slot, new MenuItem(pane, 1, data, " "));
+            int row = slot / 9;
+            int column = slot % 9;
+            if (row == 0 || row == rows - 1 || column == 0 || column == 8) {
+                setItem(slot, filler);
             }
         }
-        render(viewer);
+    }
+
+    private int closeSlot() {
+        return config.number("close-slot", getSize() - 5);
+    }
+
+    private MenuItem closeButton(Player viewer) {
+        Material material = config.material("close-material", "BARRIER");
+        return new MenuItem(material, 1, (short) 0,
+                MineClans.getInstance().getMessages(viewer).getText(BASE_PATH + "close.name"),
+                MineClans.getInstance().getMessages(viewer).getText(BASE_PATH + "close.lore")) {
+            @Override
+            public void onClick(Player player, int slot) {
+                player.closeInventory();
+            }
+        };
     }
 
     private void render(Player viewer) {
         boolean leader = service.isLeader(faction, viewer);
-        setItem(20, icon(UpgradeType.MEMBER_CAP, viewer, leader));
-        setItem(22, icon(UpgradeType.POWER_CAP, viewer, leader));
-        setItem(24, icon(UpgradeType.CHEST_PAGES, viewer, leader));
+        UpgradeType[] types = {UpgradeType.MEMBER_CAP, UpgradeType.POWER_CAP, UpgradeType.CHEST_PAGES};
+        for (int i = 0; i < types.length; i++) {
+            setItem(ICON_SLOTS[i], icon(types[i], viewer, leader));
+        }
     }
 
     private MenuItem icon(UpgradeType type, Player viewer, boolean leader) {
+        ConfigWrapper messages = MineClans.getInstance().getMessages(viewer);
         List<String> lore = new ArrayList<>();
-        lore.add("&7Level: &f" + faction.getUpgradeLevel(type));
+        lore.add(messages.getText(BASE_PATH + "level").replace("%level%",
+                String.valueOf(faction.getUpgradeLevel(type))));
         Tier tier = service.nextTier(faction, type);
         if (tier == null) {
-            lore.add("&aMaximum level");
+            lore.add(messages.getText(BASE_PATH + "max_level"));
         } else {
-            String effect = type == UpgradeType.CHEST_PAGES ? tier.value + " total pages"
-                    : "+" + tier.value + (type == UpgradeType.MEMBER_CAP ? " member capacity" : " maximum power");
-            lore.add("&7Next effect: &f" + effect);
+            String effect = type == UpgradeType.CHEST_PAGES
+                    ? messages.getText(BASE_PATH + "next_effect.chest_pages").replace("%value%",
+                            String.valueOf(tier.value))
+                    : messages.getText(BASE_PATH + "next_effect." + type.key()).replace("%value%",
+                            String.valueOf(tier.value));
+            lore.add(messages.getText(BASE_PATH + "next_effect_line").replace("%effect%", effect));
             for (Requirement requirement : service.canUpgrade(faction, viewer, tier)) {
-                lore.add((requirement.passed ? "&a✓ " : "&c✗ ") + requirement.label);
+                String key = requirement.passed ? BASE_PATH + "requirement.passed" : BASE_PATH + "requirement.failed";
+                lore.add(messages.getText(key).replace("%requirement%", requirement.label));
             }
-            lore.add(leader ? "&eClick to upgrade" : "&7Only the clan leader can upgrade");
+            lore.add(leader ? messages.getText(BASE_PATH + "click") : messages.getText(BASE_PATH + "leader_only"));
         }
-        return new MenuItem(Material.valueOf(type.icon), 1, (short) 0, "&6" + type.title, lore) {
+        Material material = config.material("icons." + type.key(), type.icon);
+        return new MenuItem(material, 1, (short) 0, messages.getText(BASE_PATH + "icon." + type.key()), lore) {
             @Override
             public void onClick(Player player, int slot) {
-                if (tier != null) service.upgrade(faction, player, type, tier, () -> {
+                MineClans plugin = MineClans.getInstance();
+                if (tier == null) {
+                    plugin.getSounds().playUpgradeFail(player);
+                    return;
+                }
+                service.upgrade(faction, player, type, tier, () -> {
                     if (player.isOnline() && InventoryUtil.getTopInventory(player).getHolder() == UpgradesMenu.this) {
                         render(player);
                     }
                 });
             }
         };
+    }
+
+    public Faction getFaction() {
+        return faction;
+    }
+
+    public Player getViewer() {
+        return viewer;
     }
 }

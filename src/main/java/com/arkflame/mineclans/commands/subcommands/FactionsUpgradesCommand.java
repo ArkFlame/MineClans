@@ -3,6 +3,7 @@ package com.arkflame.mineclans.commands.subcommands;
 import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.menus.MenuConfig;
 import com.arkflame.mineclans.menus.UpgradesMenu;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
@@ -14,7 +15,8 @@ public final class FactionsUpgradesCommand {
         UpgradesService service = plugin.getUpgradesService();
         if (!player.hasPermission(UpgradesService.PERMISSION)) {
             player.sendMessage("§cMineClans: You do not have permission to view upgrades.");
-        } else if (!service.isEnabled()) {
+        } else if (!service.isEnabled() || !MenuConfig.globallyEnabled(plugin)
+                || !MenuConfig.load(plugin, "upgrades").enabled(true)) {
             player.sendMessage(plugin.getMessages(player).getText("features.disabled"));
         } else {
             FactionPlayer profile = plugin.getAPI().getFactionPlayer(player);

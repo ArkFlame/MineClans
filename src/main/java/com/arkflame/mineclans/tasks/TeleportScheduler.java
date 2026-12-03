@@ -112,6 +112,13 @@ public class TeleportScheduler {
         task = MineClans.scheduler().runTaskTimerAsync(() -> {
             long currentTime = System.currentTimeMillis();
             teleportMap.forEach((uuid, teleportTask) -> {
+                if (currentTime < teleportTask.getScheduledTime()) {
+                    Player waiting = teleportTask.getPlayer();
+                    if (waiting != null && waiting.isOnline() && MineClans.getInstance().getSounds() != null) {
+                        MineClans.runForEntity(waiting,
+                                () -> MineClans.getInstance().getSounds().playTeleportCountdown(waiting));
+                    }
+                }
                 if (currentTime >= teleportTask.getScheduledTime() && teleportMap.remove(uuid, teleportTask)) {
                     Player player = teleportTask.getPlayer();
                     MineClans.runForEntity(player, () -> {

@@ -9,6 +9,7 @@ import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.MineClansAPI;
 import com.arkflame.mineclans.menu.FactionsClaimsInventoryMenu;
+import com.arkflame.mineclans.menus.MenuConfig;
 import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
@@ -59,7 +60,10 @@ public class FactionsClaimsCommand {
         List<ChunkCoordinate> claimsList = orderedClaims(claims);
         
         // Check if we should use the GUI menu or console output
-        if (args.hasArg(1) || player.isConversing() || Boolean.getBoolean("mineclans.force_console_output")) {
+        boolean menuEnabled = MenuConfig.globallyEnabled(mineClans)
+                && MenuConfig.load(mineClans, "claims").enabled(true);
+        if (!menuEnabled || args.hasArg(1) || player.isConversing()
+                || Boolean.getBoolean("mineclans.force_console_output")) {
             // Console-style text output (original functionality)
             showTextOutput(player, claimsList, faction, args, mineClans, messages);
         } else {

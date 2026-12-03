@@ -102,8 +102,13 @@ public class FactionsClaimCommand {
                 ChatColors.sendMessage(player, ChatColors.color(message));
                 break;
         }
-        if (result.isSuccess() && mineClans.getBorders() != null) {
-            mineClans.getBorders().highlight(player);
+        if (result.isSuccess()) {
+            mineClans.getSounds().playClaim(player);
+            if (mineClans.getBorders() != null) {
+                mineClans.getBorders().highlight(player);
+            }
+        } else {
+            mineClans.getSounds().playUpgradeFail(player);
         }
     }
 }

@@ -19,6 +19,13 @@ menus:
     close:
       name: "&cClose"
       lore: "&7Click to close the menu"
+    balance:
+      name: "&6Clan Balance"
+      lore: "&7View the clan bank balance"
+      value: "&6Balance: &f$%balance%"
+    back:
+      name: "&eBack"
+      lore: "&7Return to the bank menu"
   deposit_withdraw:
     deposit:
       title: "&aDeposit Money"
@@ -51,6 +58,59 @@ menus:
         name: "&eSpecific Amount"
         lore: "&7Enter specific amount to withdraw"
 
+  # Shared menu strings, used by the polished inventory menus.
+  common:
+    close:
+      name: "&cClose"
+      lore: "&7Click to close this menu"
+    back:
+      name: "&eBack"
+      lore: "&7Return to the previous menu"
+    previous:
+      name: "&ePrevious Page"
+    next:
+      name: "&eNext Page"
+    page:
+      name: "&7Page %page%&8/&7%max_page%"
+    no_permission: "&cYou do not have permission to use this menu"
+  upgrades:
+    title: "&8MineClans Upgrades"
+    level: "&7Level: &f%level%"
+    max_level: "&aMaximum level reached"
+    next_effect:
+      member_cap: "+%value% member capacity"
+      power_cap: "+%value% maximum power"
+      chest_pages: "%value% total chest pages"
+    next_effect_line: "&7Next effect: &f%effect%"
+    requirement:
+      passed: "&a✔ %requirement%"
+      failed: "&c✘ %requirement%"
+    click: "&eClick to purchase this upgrade"
+    leader_only: "&7Only the clan leader can purchase upgrades"
+    icon:
+      member_cap: "&6Member Capacity"
+      power_cap: "&6Power Capacity"
+      chest_pages: "&6Chest Pages"
+    close:
+      name: "&cClose"
+      lore: "&7Click to close this menu"
+  members:
+    title: "&8%faction% Members"
+    entry:
+      name: "&e%player%"
+      lore:
+        - "&7Rank: &f%rank%"
+        - "&7Status: %status%"
+        - "&7Power: &f%power%"
+        - "&7Kills: &f%kills% &7Deaths: &f%deaths%"
+    status:
+      online: "&aOnline"
+      offline: "&7Offline"
+    empty: "&7This clan has no members"
+    previous_page: "&e← Previous Page"
+    next_page: "&eNext Page →"
+    page_info: "&7Page %page%&8/&7%max_page%"
+    close: "&cClose"
 prefix: "&a&lMineClans&8 » "
 factions:
   last_member: "&cThe last member cannot leave or be kicked. Disband the clan instead."
@@ -109,6 +169,8 @@ factions:
         - "&7Server: &f%server%"
         - "&7Coordinates: &f%x%, %z%"
       click_to_teleport: "&eClick to teleport to this claim"
+      page_info: "&7Page %page%&8/&7%max_page%"
+      close: "&cClose"
     entered:
       message-team: "&7Entering claim %x%, %z% owned by &a%owner%."
       message-enemy: "&7Entering claim %x%, %z% owned by &c%owner%."
@@ -234,6 +296,7 @@ factions:
       transfer: "Transfer leadership of the clan to another player"
       help: "List available clan commands"
       tpclaim: "Teleport to a clan claim"
+      members: "Browse the clan member list"
       map: "Show the claim map"
       bank: "Open the clan bank"
       discord: "Change your clan Discord"
@@ -521,6 +584,11 @@ factions:
     unknown_result: "&cUnknown result."
   usage: "&cUsage: /mineclans <create|disband> <clanName>"
   no-console: "&cYou cannot use this command from console."
+  members:
+    usage: "&eUsage: /f members [clan]"
+    invalid_faction: "&cThat clan does not exist"
+    not_in_faction: "&cYou must be in a clan to view its members"
+
   lang:
     usage: "&cUsage: /f lang <code>. Available: %codes%"
     changed: "&aLanguage set to %code%."

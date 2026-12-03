@@ -39,6 +39,7 @@ public class FactionsInviteCommand {
                 ChatColors.sendMessage(player, messages.getText(basePath + "already_invited"));
                 break;
             case SUCCESS:
+                MineClans.getInstance().getSounds().playInvite(player);
                 Faction faction = inviteResult.getFaction();
                 Titles.sendTitle(player,
                         messages.getText("factions.invite.title_invited_other").replace("%player%", targetPlayerName),

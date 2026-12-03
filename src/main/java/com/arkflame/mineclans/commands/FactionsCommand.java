@@ -45,6 +45,7 @@ public class FactionsCommand extends ModernCommand {
         addPlayer("withdraw", "<amount>", FactionsWithdrawCommand::onCommand, "w");
         addPlayer("who", "[player|faction]", (p, a) ->
                 FactionsWhoCommand.onCommand(p, a, "info".equalsIgnoreCase(a.getText(0))), "show", "info");
+        addPlayer("members", "[faction]", FactionsMembersCommand::onCommand);
         addPlayer("power", "[player]", FactionsPowerCommand::onCommand);
         addPlayer("invite", "<player>", FactionsInviteCommand::onCommand);
         addPlayer("uninvite", "<player>", FactionsUninviteCommand::onCommand, "deinvite");
@@ -209,7 +210,8 @@ public class FactionsCommand extends ModernCommand {
             }
             MineClans plugin = MineClans.getInstance();
             if (plugin != null && command != null
-                    && (command.arguments.equals("<faction>") || command.name.equals("who"))) {
+                    && (command.arguments.equals("<faction>") || command.name.equals("who")
+                            || command.name.equals("members"))) {
                 suggestions.addAll(plugin.getFactionManager().getCachedNames());
             }
         } else {

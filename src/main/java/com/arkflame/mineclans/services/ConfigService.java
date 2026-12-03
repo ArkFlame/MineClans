@@ -48,6 +48,7 @@ public final class ConfigService {
         route("upgrades");
         route("holograms");
         route("sounds");
+        route("menus");
         route("border-effects");
         route("glow");
     }
@@ -295,6 +296,11 @@ public final class ConfigService {
     public ConfigurationSection getSection(String feature, String path) {
         YamlConfiguration config = configs.get(feature);
         return config == null ? null : config.getConfigurationSection(path);
+    }
+
+    /** Returns the whole feature file as a section, or null when it is not loaded. */
+    public ConfigurationSection getRoot(String feature) {
+        return configs.get(feature);
     }
 
     public List<ConfigValidator.Issue> getIssues() {

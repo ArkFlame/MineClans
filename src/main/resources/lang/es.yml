@@ -19,6 +19,13 @@ menus:
     close:
       name: "&cCerrar"
       lore: "&7Haz clic para cerrar el menú"
+    balance:
+      name: "&6Saldo del clan"
+      lore: "&7Consulta el saldo del banco del clan"
+      value: "&6Saldo: &f$%balance%"
+    back:
+      name: "&eVolver"
+      lore: "&7Vuelve al menú del banco"
   deposit_withdraw:
     deposit:
       title: "&aDepositar dinero"
@@ -51,6 +58,59 @@ menus:
         name: "&eCantidad específica"
         lore: "&7Introduce la cantidad que quieres retirar"
 
+  # Cadenas compartidas de los menús de inventario.
+  common:
+    close:
+      name: "&cCerrar"
+      lore: "&7Haz clic para cerrar este menú"
+    back:
+      name: "&eVolver"
+      lore: "&7Vuelve al menú anterior"
+    previous:
+      name: "&ePágina anterior"
+    next:
+      name: "&ePágina siguiente"
+    page:
+      name: "&7Página %page%&8/&7%max_page%"
+    no_permission: "&cNo tienes permiso para usar este menú"
+  upgrades:
+    title: "&8Mejoras de MineClans"
+    level: "&7Nivel: &f%level%"
+    max_level: "&aNivel máximo alcanzado"
+    next_effect:
+      member_cap: "+%value% de capacidad de miembros"
+      power_cap: "+%value% de poder máximo"
+      chest_pages: "%value% páginas de cofre en total"
+    next_effect_line: "&7Siguiente efecto: &f%effect%"
+    requirement:
+      passed: "&a✔ %requirement%"
+      failed: "&c✘ %requirement%"
+    click: "&eHaz clic para comprar esta mejora"
+    leader_only: "&7Solo el líder del clan puede comprar mejoras"
+    icon:
+      member_cap: "&6Capacidad de miembros"
+      power_cap: "&6Capacidad de poder"
+      chest_pages: "&6Páginas de cofre"
+    close:
+      name: "&cCerrar"
+      lore: "&7Haz clic para cerrar este menú"
+  members:
+    title: "&8Miembros de %faction%"
+    entry:
+      name: "&e%player%"
+      lore:
+        - "&7Rango: &f%rank%"
+        - "&7Estado: %status%"
+        - "&7Poder: &f%power%"
+        - "&7Muertes de jugadores: &f%kills% &7Muertes: &f%deaths%"
+    status:
+      online: "&aConectado"
+      offline: "&7Desconectado"
+    empty: "&7Este clan no tiene miembros"
+    previous_page: "&e← Página anterior"
+    next_page: "&ePágina siguiente →"
+    page_info: "&7Página %page%&8/&7%max_page%"
+    close: "&cCerrar"
 prefix: "&a&lMineClans&8 » "
 factions:
   last_member: "&cEl último miembro no puede salir ni ser expulsado. Disuelve el clan."
@@ -109,6 +169,8 @@ factions:
         - "&7Servidor: &f%server%"
         - "&7Coordenadas: &f%x%, %z%"
       click_to_teleport: "&eHaz clic para teletransportarte a esta parcela"
+      page_info: "&7Página %page%&8/&7%max_page%"
+      close: "&cCerrar"
     entered:
       message-team: "&7Entrando en la parcela %x%, %z% de &a%owner%."
       message-enemy: "&7Entrando en la parcela %x%, %z% de &c%owner%."
@@ -233,6 +295,7 @@ factions:
       transfer: "Transfiere el liderazgo del clan a otro jugador"
       help: "Enumera los comandos de clan disponibles"
       tpclaim: "Teletranspórtate a una parcela de tu clan"
+      members: "Consulta la lista de miembros del clan"
       map: "Muestra el mapa de parcelas"
       bank: "Abre el banco del clan"
       discord: "Cambia el Discord de tu clan"
@@ -521,6 +584,11 @@ factions:
     unknown_result: "&cResultado desconocido."
   usage: "&cUso: /mineclans <create|disband> <nombre>"
   no-console: "&cNo puedes usar este comando desde la consola."
+  members:
+    usage: "&eUso: /f members [clan]"
+    invalid_faction: "&cEse clan no existe"
+    not_in_faction: "&cDebes pertenecer a un clan para ver sus miembros"
+
   lang:
     usage: "&cUso: /f lang <código>. Disponibles: %codes%"
     changed: "&aIdioma cambiado a %code%."

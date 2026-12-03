@@ -80,9 +80,13 @@ public final class ConfigValidator {
             case "holograms":
                 validateHolograms(config, defaults, file, issues);
                 break;
+            case "menus":
+                validateMenus(config, defaults, file, issues);
+                break;
             case "sounds":
-                validateSound(config, defaults, file, "sounds.info", issues);
-                validateSound(config, defaults, file, "sounds.claim-enter", issues);
+                for (String cue : SOUND_CUES) {
+                    validateSound(config, defaults, file, "sounds." + cue, issues);
+                }
                 break;
             case "invite-expiry":
                 positiveNumber(config, defaults, file, "duration-minutes", 1440, issues);
@@ -107,12 +111,37 @@ public final class ConfigValidator {
     private static void validateHolograms(YamlConfiguration config, ConfigurationSection defaults, String file,
             List<Issue> issues) {
         positiveNumber(config, defaults, file, "duration-ticks", 100, issues);
-        nonNegativeNumber(config, defaults, file, "distance", 2.0, issues);
+        nonNegativeNumber(config, defaults, file, "throttle-seconds", 5, issues);
+        nonNegativeNumber(config, defaults, file, "distance", 2.5, issues);
+        nonNegativeNumber(config, defaults, file, "offset", 0.0, issues);
         Object lines = config.get("lines");
         if (lines != null && !(lines instanceof List)) {
             issue(config, defaults, file, "lines", "expected a list of strings", null, issues);
         }
     }
+
+    private static void validateMenus(YamlConfiguration config, ConfigurationSection defaults, String file,
+            List<Issue> issues) {
+        ConfigurationSection menus = config.getConfigurationSection("menus");
+        if (menus == null) {
+            return;
+        }
+        for (String menu : menus.getKeys(false)) {
+            ConfigurationSection section = menus.getConfigurationSection(menu);
+            if (section == null) {
+                continue;
+            }
+            Object rows = section.get("rows");
+            if (rows != null && (!(rows instanceof Number) || ((Number) rows).intValue() < 1
+                    || ((Number) rows).intValue() > 6)) {
+                issue(config, defaults, file, "menus." + menu + ".rows", "expected a row count from 1 to 6, got "
+                        + rows, 5, issues);
+            }
+        }
+    }
+
+    private static final String[] SOUND_CUES = {"info", "claim-enter", "menu-click", "menu-open", "claim", "unclaim",
+            "invite", "upgrade-success", "upgrade-fail", "teleport-countdown", "kick"};
 
     private static void validateSound(YamlConfiguration config, ConfigurationSection defaults, String file,
             String path, List<Issue> issues) {

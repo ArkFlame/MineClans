@@ -281,6 +281,7 @@ public class UpgradesService implements Listener {
     private void purchase(Faction faction, Player player, UpgradeType type, Tier requested, Runnable refresh) {
         if (!enabled || !player.hasPermission(PERMISSION) || !isLeader(faction, player)) {
             player.sendMessage("§cMineClans: Only the clan leader with permission can buy upgrades.");
+            plugin.getSounds().playUpgradeFail(player);
             return;
         }
         if (!faction.beginUpgrade()) return;
@@ -288,6 +289,7 @@ public class UpgradesService implements Listener {
         Tier tier = nextTier(faction, type);
         if (tier == null || tier != requested || faction.getUpgradeLevel(type) != expected) {
             faction.endUpgrade();
+            plugin.getSounds().playUpgradeFail(player);
             refresh.run();
             return;
         }
@@ -310,6 +312,7 @@ public class UpgradesService implements Listener {
                     || tier.money > 0 && !(charged = wallet.withdraw(tier.money))) {
                 faction.endUpgrade();
                 player.sendMessage("§cMineClans: Upgrade requirements are not met or payment was declined.");
+                plugin.getSounds().playUpgradeFail(player);
                 refresh.run();
                 return;
             }
@@ -341,6 +344,7 @@ public class UpgradesService implements Listener {
                 plugin.getRedisProvider().publishUpdate("faction", factionId, "upgradeLevels");
                 MineClans.runForEntity(player, () -> {
                     player.sendMessage("§aMineClans: Purchased " + type.title + " level " + (expected + 1) + ".");
+                    plugin.getSounds().playUpgradeSuccess(player);
                     refresh.run();
                 });
                 return;
@@ -352,6 +356,7 @@ public class UpgradesService implements Listener {
                 if (!player.isOnline()) return;
                 applyRefund(player);
                 player.sendMessage("§cMineClans: Upgrade could not be saved.");
+                plugin.getSounds().playUpgradeFail(player);
                 refresh.run();
             }, null, 1);
         });

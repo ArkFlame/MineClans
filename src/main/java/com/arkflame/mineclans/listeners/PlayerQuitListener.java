@@ -33,6 +33,9 @@ public class PlayerQuitListener implements Listener {
             plugin.getGlow().quit(player);
         }
         plugin.getTeleportScheduler().cancelTeleport(player);
+        if (plugin.getHolograms() != null) {
+            plugin.getHolograms().hide(player);
+        }
         plugin.getLanguages().forget(player);
         FactionPlayer factionPlayer = factionPlayerManager.getIfCached(id);
         Faction faction = factionPlayer != null ? factionPlayer.getFaction() : null;
