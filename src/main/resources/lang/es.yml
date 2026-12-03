@@ -655,6 +655,13 @@ features:
     ago: "&7hace %time%"
     never: "&cnunca"
     invalid-faction: "&cNo se encontró ningún clan con ese nombre."
+  war:
+    header: "&6Marcador de guerra (muertes desde que se declaró el enemigo):"
+    empty: "&7Tu clan no está en guerra. Declara un clan enemigo para iniciar una guerra."
+    line-leading: "&7vs &c%enemy%&7: tú &a%mine%&7, ellos &c%theirs%&7 &8(ganando)"
+    line-tied: "&7vs &c%enemy%&7: tú &e%mine%&7, ellos &e%theirs%&7 &8(empate)"
+    line-trailing: "&7vs &c%enemy%&7: tú &c%mine%&7, ellos &a%theirs%&7 &8(perdiendo)"
+    no-permission: "&cNo tienes permiso para ver el marcador de guerra."
   stats:
     header: "&6Estadísticas de &e%faction%&6:"
     members: "&7Miembros: &f%members% &8(&a%online% en línea&8)"

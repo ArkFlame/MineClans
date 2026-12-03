@@ -169,6 +169,23 @@ public class FactionDAO {
         provider.executeUpdateQuery("DELETE FROM " + featureTable + " WHERE faction_id = ?", factionId);
     }
 
+    /** Reads the stored balance of every clan, cached or not. Runs on the database executor. */
+    public void loadBalances(java.util.function.BiConsumer<UUID, Double> consumer) {
+        provider.executeSelectQuery("SELECT faction_id, balance FROM " + TABLE_NAME, new ResultSetProcessor() {
+            @Override
+            public void run(ResultSet rows) throws SQLException {
+                while (rows.next()) {
+                    consumer.accept(UUID.fromString(rows.getString(1)), rows.getDouble(2));
+                }
+            }
+        });
+    }
+
+    public void updateBalance(UUID factionId, double balance) {
+        provider.executeUpdateQuery("UPDATE " + TABLE_NAME + " SET balance = ? WHERE faction_id = ?",
+                balance, factionId.toString());
+    }
+
     public void clearHome(UUID factionId) {
         provider.executeUpdateQuery("UPDATE " + TABLE_NAME + " SET home = NULL WHERE faction_id = ?",
                 factionId.toString());

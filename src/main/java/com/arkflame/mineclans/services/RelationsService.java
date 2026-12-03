@@ -93,9 +93,16 @@ public final class RelationsService {
     }
 
     public void apply(Faction faction, Faction other, RelationType type) {
+        Relation previous = faction.getRelation(other.getId());
+        boolean warEnded = previous != null && previous.getRelationType() == RelationType.ENEMY
+                && type != RelationType.ENEMY;
         faction.setRelation(other.getId(), new Relation(faction.getId(), other.getId(), type.name()));
         dao().insertOrUpdateRelation(faction.getId(), other.getId(), type.name());
         plugin.getRedisProvider().updateRelation(faction.getId(), other.getId(), type);
+        if (warEnded) {
+            // Leaving the enemy relation ends the war, so its kill tally starts over next time.
+            plugin.getDatabaseProvider().getWarKillDAO().clearPair(faction.getId(), other.getId());
+        }
     }
 
     public void applyMutual(Faction faction, Faction other, RelationType type) {

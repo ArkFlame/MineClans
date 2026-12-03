@@ -92,6 +92,7 @@ import com.arkflame.mineclans.services.WebhookService;
 import com.arkflame.mineclans.listeners.QuestListener;
 import com.arkflame.mineclans.listeners.WebhookListener;
 import com.arkflame.mineclans.tasks.ClaimedChunksParticleTask;
+import com.arkflame.mineclans.tasks.BankInterestTask;
 import com.arkflame.mineclans.tasks.FactionBenefitsTask;
 import com.arkflame.mineclans.tasks.PowerTask;
 import com.arkflame.mineclans.tasks.TeleportScheduler;
@@ -131,6 +132,7 @@ public class MineClans extends JavaPlugin {
         private final String progress;
         private final String bankLog;
         private final String upgradeRefunds;
+        private final String warKills;
 
         private SqlTableNames(String prefix) {
             this.factions = prefix + "_factions";
@@ -151,6 +153,7 @@ public class MineClans extends JavaPlugin {
             this.progress = prefix + "_progress";
             this.bankLog = prefix + "_bank_log";
             this.upgradeRefunds = prefix + "_upgrade_refunds";
+            this.warKills = prefix + "_war_kills";
         }
 
         public static SqlTableNames fromPrefix(String prefix) {
@@ -178,6 +181,7 @@ public class MineClans extends JavaPlugin {
         public String getProgress() { return progress; }
         public String getBankLog() { return bankLog; }
         public String getUpgradeRefunds() { return upgradeRefunds; }
+        public String getWarKills() { return warKills; }
     }
 
     public static SqlTableNames getSqlTableNames() {
@@ -432,6 +436,7 @@ public class MineClans extends JavaPlugin {
 
     private FactionBenefitsManager benefitsManager;
     private FactionBenefitsTask benefitsTask;
+    private BankInterestTask bankInterestTask;
 
     private FactionLifecycleService factionLifecycleService;
 
@@ -716,6 +721,9 @@ public class MineClans extends JavaPlugin {
         benefitsManager = new FactionBenefitsManager();
         benefitsTask = new FactionBenefitsTask();
         benefitsTask.register();
+
+        bankInterestTask = new BankInterestTask(this);
+        bankInterestTask.register();
 
         PluginManager pluginManager = server.getPluginManager();
         chunkProtectionListener = new ChunkProtectionListener(this);
@@ -1083,6 +1091,9 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
         }
         if (benefitsTask != null) {
             benefitsTask.cancel();
+        }
+        if (bankInterestTask != null) {
+            bankInterestTask.cancel();
         }
         if (perkTask != null) {
             perkTask.cancel();

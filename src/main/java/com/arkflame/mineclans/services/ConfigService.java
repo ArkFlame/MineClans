@@ -79,6 +79,8 @@ public final class ConfigService {
         route("audit");
         route("mute");
         route("rejoin-cooldown");
+        route("war");
+        route("bank-interest");
         route("language");
     }
 

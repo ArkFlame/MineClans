@@ -1,0 +1,9 @@
+# Periodic interest on clan bank balances. Off by default so existing economies
+# do not change until an admin opts in.
+enabled: false
+# How often interest is paid, in minutes.
+interval-minutes: 60
+# Interest added per period, in percent of the current balance (1.0 = 1%).
+rate-percent: 1.0
+# Upper bound for a balance after interest. 0 means no cap.
+max-balance: 0

@@ -1,0 +1,4 @@
+# War scoreboard for /f war. A clan you have declared an enemy is at war with it:
+# every member kill of that clan counts for you, and the tally resets when the
+# enemy relation ends. Turn off to hide the command and stop recording kills.
+enabled: true
