@@ -13,6 +13,15 @@ Status as of `main` at `820f87f` (2026-12-03).
   - `PermissionDeclarationTest` (4 tests plus a parser test) scans `src/main/java` for `"mineclans.` literals and parses `plugin.yml` by line. It checks that every literal is declared, every declared node is referenced (or a wildcard whose children are checked), and that `mineclans.*`, `mineclans.admin.*` and `mineclans.admin` grant exactly the nodes they should.
   - `PermissionNodesTest` covers the multiplier bug fix (`2.0` must build `mineclans.power-multiplier.2`).
   - `DeprecatedConfigKeysTest` uses temp YAML files: it reports only retired keys still present, produces one warning message per file, returns nothing for a clean file, and never writes the file.
+  - Purchase leak, preload guards, war hand-off, quest flush and disband seam (this change set, worktree
+    `agent-af78463e79f8d2805`): `PerkServicePurchaseTest` (9), `PreloadGuardReleaseTest` (4),
+    `SettlementGuardReleaseTest` (3), `FactionLifecycleServiceDisbandTest` (3). **19 tests pass (9 + 4 + 3 + 3)** under
+    `javac` plus `JUnitCore`, with `paper-api` 1.20.6 and `guava` 32.1.2 first on the classpath (Bukkit API
+    classes needed for the `Player.Spigot` and `getMinHeight` symbols). Maven was blocked by a hook, so this is not an
+    authoritative run. Caveats: the purchase and preload fixes were verified by reasoning and a passing run, not by
+    confirming each new test fails against the pre-fix code (the purchase test was first red only by compile error,
+    since `submitPurchase` did not exist). `QuestService.flush`, `WarService.resolve` and `FactionManager` preloads have
+    no end-to-end test; only the extracted helpers are covered. Creation-fee refunds are not covered (see CHANGELOG).
   - Run status: **`mvn` was blocked by a hook in this session**, so the tests were compiled with `javac` against jars in `~/.m2` (spigot-api 1.21.11, snakeyaml 2.7, guava 33.8.0, junit 4.13.2) and run with `JUnitCore`. Result: **25 of 25 passed** for `PermissionDeclarationTest`, `DeprecatedConfigKeysTest`, `PermissionNodesTest` and `ConfigMergerTest`. This is not an authoritative Maven run. The full suite and `mvn -o clean install` still need to run on the owner's machine.
   - Main sources changed: `MineClans.java`, `models/FactionPlayer.java`, `services/ConfigService.java` and two new classes. `javac` on those files reported no error in them, but it stopped at missing optional soft-dependency packages (Vault, PacketEvents, Dynmap, Jedis and others), so full compilation was not proven.
 - What the unit tests cover (by name and by commit message; read the test code before

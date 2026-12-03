@@ -51,11 +51,92 @@ public class FactionLifecycleService {
     private final LeaderboardManager leaderboardManager;
     private final FactionMembershipPolicy policy = new FactionMembershipPolicy();
     private final DisbandDrain drain;
+    private final LifecycleHost host;
+
+    /**
+     * The plugin-singleton touchpoints of a clan delete. The default reads {@link MineClans#getInstance()}; tests pass
+     * a fake so the order of tombstone, writes, cache purge and main-thread stages can be checked without a server.
+     */
+    interface LifecycleHost {
+        DisbandTombstones tombstones();
+
+        /** Queues work for the server thread (or runs it inline when the scheduler is gone). */
+        void runOnServerThread(Runnable task);
+
+        /** Drops level and other database-backed caches for a clan whose rows were just deleted. */
+        void forgetClanCaches(UUID factionId);
+
+        /** Drops the plugin-owned clan services: tags, welcome text, wars, claim flags and roles. */
+        void forgetPluginServices(UUID factionId);
+
+        void recordDisband(String clanName, String actorName);
+    }
+
+    /** Default host: every touchpoint goes through the plugin singleton, exactly as before the seam existed. */
+    static final class SingletonHost implements LifecycleHost {
+        @Override
+        public DisbandTombstones tombstones() {
+            return MineClans.getInstance().getDisbandTombstones();
+        }
+
+        @Override
+        public void runOnServerThread(Runnable task) {
+            MineClans.runSync(task);
+        }
+
+        @Override
+        public void forgetClanCaches(UUID factionId) {
+            MineClans plugin = MineClans.getInstance();
+            if (plugin == null) {
+                return;
+            }
+            ClanLevelService levels = plugin.getClanLevelService();
+            if (levels != null) {
+                levels.forget(factionId);
+            }
+        }
+
+        @Override
+        public void forgetPluginServices(UUID factionId) {
+            MineClans plugin = MineClans.getInstance();
+            if (plugin == null) {
+                return;
+            }
+            if (plugin.getTagService() != null) {
+                plugin.getTagService().forget(factionId);
+            }
+            if (plugin.getWelcomeService() != null) {
+                plugin.getWelcomeService().forget(factionId);
+            }
+            if (plugin.getWarService() != null) {
+                plugin.getWarService().forgetFaction(factionId);
+            }
+            if (plugin.getClaimFlags() != null) {
+                plugin.getClaimFlags().forgetFaction(factionId);
+            }
+            if (plugin.getRolesService() != null) {
+                plugin.getRolesService().forgetFaction(factionId);
+            }
+        }
+
+        @Override
+        public void recordDisband(String clanName, String actorName) {
+            AuditLogFeature.recordDisband(clanName, actorName);
+        }
+    }
 
     public FactionLifecycleService(DatabaseExecutor databaseExecutor, DatabaseProvider provider,
             FactionManager factionManager, FactionPlayerManager factionPlayerManager,
             com.arkflame.mineclans.providers.redis.RedisProvider redisProvider,
             ClaimedChunks claimedChunks, LeaderboardManager leaderboardManager) {
+        this(databaseExecutor, provider, factionManager, factionPlayerManager, redisProvider, claimedChunks,
+                leaderboardManager, new SingletonHost());
+    }
+
+    FactionLifecycleService(DatabaseExecutor databaseExecutor, DatabaseProvider provider,
+            FactionManager factionManager, FactionPlayerManager factionPlayerManager,
+            com.arkflame.mineclans.providers.redis.RedisProvider redisProvider,
+            ClaimedChunks claimedChunks, LeaderboardManager leaderboardManager, LifecycleHost host) {
         this.databaseExecutor = databaseExecutor;
         this.provider = provider;
         this.factionManager = factionManager;
@@ -63,6 +144,7 @@ public class FactionLifecycleService {
         this.redisProvider = redisProvider;
         this.claimedChunks = claimedChunks;
         this.leaderboardManager = leaderboardManager;
+        this.host = host;
         this.drain = new DisbandDrain(this::shuttingDown, IN_FLIGHT_DRAIN_TIMEOUT_MILLIS,
                 message -> MineClans.getInstance().getLogger().warning(message));
     }
@@ -138,9 +220,9 @@ public class FactionLifecycleService {
      * Deletes the clan's rows and caches. Runs on a database thread after the drain. A failed transaction releases the
      * tombstone mark so the clan is not left half-disbanded; a failure after the commit keeps it.
      */
-    private void commitDelete(Faction faction, String actorName) throws Exception {
+    void commitDelete(Faction faction, String actorName) throws Exception {
         UUID factionId = faction.getId();
-        DisbandTombstones tombstones = MineClans.getInstance().getDisbandTombstones();
+        DisbandTombstones tombstones = host.tombstones();
         boolean committed = false;
         try {
             provider.withTransaction(conn -> {
@@ -153,19 +235,19 @@ public class FactionLifecycleService {
                 tombstones.unmark(factionId);
             }
         }
-        forgetClanCaches(factionId);
+        host.forgetClanCaches(factionId);
 
         if (redisProvider != null) {
             redisProvider.removeFaction(factionId);
         }
 
-        MineClans.runSync(() -> {
+        host.runOnServerThread(() -> {
             factionManager.removeFactionFromCache(faction);
             leaderboardManager.invalidateAfterFactionRemoval();
             forgetMainThreadClanState(factionId);
         });
 
-        AuditLogFeature.recordDisband(faction.getName(), actorName);
+        host.recordDisband(faction.getName(), actorName);
     }
 
     private void deleteFactionAndDependencies(UUID factionId) throws SQLException {
@@ -181,25 +263,7 @@ public class FactionLifecycleService {
             claimedChunks.unclaimAllChunks(factionId);
             claimedChunks.notifyClanReleased(factionId);
         }
-        MineClans plugin = MineClans.getInstance();
-        if (plugin == null) {
-            return;
-        }
-        if (plugin.getTagService() != null) {
-            plugin.getTagService().forget(factionId);
-        }
-        if (plugin.getWelcomeService() != null) {
-            plugin.getWelcomeService().forget(factionId);
-        }
-        if (plugin.getWarService() != null) {
-            plugin.getWarService().forgetFaction(factionId);
-        }
-        if (plugin.getClaimFlags() != null) {
-            plugin.getClaimFlags().forgetFaction(factionId);
-        }
-        if (plugin.getRolesService() != null) {
-            plugin.getRolesService().forgetFaction(factionId);
-        }
+        host.forgetPluginServices(factionId);
     }
 
     public CompletableFuture<Void> leaveFaction(UUID playerId, UUID factionId) {
@@ -362,15 +426,4 @@ public class FactionLifecycleService {
     /** Upper bound for a disband to wait on writers that were already running when the clan was marked. */
     static final long IN_FLIGHT_DRAIN_TIMEOUT_MILLIS = 10_000L;
 
-    /** Drops the in-memory progress and upgrade-point cache of a clan whose rows were just deleted. */
-    private static void forgetClanCaches(UUID factionId) {
-        MineClans plugin = MineClans.getInstance();
-        if (plugin == null) {
-            return;
-        }
-        ClanLevelService levels = plugin.getClanLevelService();
-        if (levels != null) {
-            levels.forget(factionId);
-        }
-    }
 }

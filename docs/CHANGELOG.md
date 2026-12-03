@@ -11,6 +11,23 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Fixed: a perk purchase whose database task was refused synchronously (pool shutting down) never released the
+  clan's `PurchaseGate`, so that clan could not buy perks until restart. The gate is now released by
+  `PerkService.submitPurchase`, and a synchronous refusal reaches the caller's handler as a failed future.
+  `PerkServicePurchaseTest` gained three tests (synchronous refusal, refused future, completed purchase releases).
+- Fixed: the same leak class in four more guards. `FactionManager.preloadFactionAsync` (by name and by id) released
+  its pending name/id only inside the job body, so a job dropped at shutdown kept it forever. `FactionPlayerManager`
+  preloads also left their pending entry after a synchronous refusal. `WarService.resolve` marked the settlement as
+  handed off before scheduling the server-thread stage, so a refused schedule left the war pair settling until
+  restart. `QuestService.flush` lost buffered progress when the write was refused synchronously. Tests:
+  `PreloadGuardReleaseTest` (4) and `SettlementGuardReleaseTest` (3).
+- Changed: `FactionLifecycleService` takes a package-private `LifecycleHost` seam (tombstones, server-thread
+  scheduling, cache and plugin-service purges, audit). The original 7-argument constructor is unchanged and uses
+  `SingletonHost`, which reads `MineClans.getInstance()` as before. `FactionLifecycleServiceDisbandTest` (3 tests)
+  checks that a committed delete keeps the tombstone, purges run after the commit in order, and a failed transaction
+  releases the tombstone and runs no purge.
+- Not done: creation-fee charge and refund tests. The charge and refund live in `FactionsCreateCommand`,
+  `FactionsDisbandCommand` and `ClanLifecycleOps`, not in `FactionLifecycleService`, so they need a separate seam.
 - Fixed: `EventObjective.increaseScore` read the score, added the points and wrote it back, so concurrent scoring
   lost points (8 threads x 50,000 increments kept 135,504 of 400,000). It now uses an atomic `ConcurrentHashMap.merge`.
   `EventObjectiveConcurrencyTest` failed before the fix (both tests) and passes after.

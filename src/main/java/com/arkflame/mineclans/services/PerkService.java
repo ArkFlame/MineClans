@@ -7,8 +7,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.logging.Level;
 
 import org.bukkit.Material;
@@ -250,6 +252,26 @@ public class PerkService {
         }
     }
 
+    /**
+     * Hands a purchase body to {@code submitter} and releases the clan's gate when it settles. A submitter that
+     * throws synchronously (the pool refused the task) also releases the gate, and the body never runs, so the
+     * refusal reaches the caller's exceptionally handler instead of locking the clan out until restart. The caller
+     * must already hold the gate via {@link PurchaseGate#tryEnter}.
+     */
+    static CompletableFuture<Void> submitPurchase(PurchaseGate gate, UUID factionId,
+            Function<Runnable, CompletableFuture<Void>> submitter, Runnable body) {
+        CompletableFuture<Void> settled;
+        try {
+            settled = submitter.apply(body);
+        } catch (RuntimeException rejected) {
+            gate.leave(factionId);
+            CompletableFuture<Void> failed = new CompletableFuture<>();
+            failed.completeExceptionally(rejected);
+            return failed;
+        }
+        return settled.whenComplete((ignored, error) -> gate.leave(factionId));
+    }
+
     private final PurchaseGate buying = new PurchaseGate();
 
     public void purchase(Faction faction, Player player, Perk perk, Runnable refresh) {
@@ -296,7 +318,7 @@ public class PerkService {
                 plugin.getDatabaseProvider().getPerkDAO().save(factionId, perkKey, expiresAt);
             }
         };
-        plugin.getDatabaseExecutor().run(() -> {
+        submitPurchase(buying, id, task -> plugin.getDatabaseExecutor().run(task::run), () -> {
             if (settlePurchase(store, active, faction, perk, System.currentTimeMillis()) == PurchaseOutcome.NO_MONEY) {
                 if (player.isOnline()) {
                     MineClans.runForEntity(player, () -> player.sendMessage(
@@ -313,7 +335,7 @@ public class PerkService {
                     }
                 });
             }
-        }).whenComplete((ignored, error) -> buying.leave(id)).exceptionally(error -> {
+        }).exceptionally(error -> {
             plugin.getLogger().log(Level.WARNING, "Could not purchase perk " + perk.key + " for " + id, error);
             return null;
         });

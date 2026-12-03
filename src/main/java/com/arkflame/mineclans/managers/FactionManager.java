@@ -184,13 +184,13 @@ public class FactionManager {
         if (!pendingNames.add(key)) {
             return;
         }
-        databaseExecutor.run(() -> {
-            try {
-                getFaction(key);
-            } finally {
-                pendingNames.remove(key);
-            }
-        });
+        // Release on the future, not in the body: a job dropped at shutdown never runs its body, so a finally there
+        // would leave the name pending forever. A refusal that throws synchronously releases it here.
+        try {
+            databaseExecutor.run(() -> getFaction(key)).whenComplete((ignored, error) -> pendingNames.remove(key));
+        } catch (RuntimeException refused) {
+            pendingNames.remove(key);
+        }
     }
 
     public void preloadFactionAsync(UUID id) {
@@ -200,13 +200,11 @@ public class FactionManager {
         if (!pendingIds.add(id)) {
             return;
         }
-        databaseExecutor.run(() -> {
-            try {
-                getFaction(id);
-            } finally {
-                pendingIds.remove(id);
-            }
-        });
+        try {
+            databaseExecutor.run(() -> getFaction(id)).whenComplete((ignored, error) -> pendingIds.remove(id));
+        } catch (RuntimeException refused) {
+            pendingIds.remove(id);
+        }
     }
 
     public boolean loadFactionFromDatabase(String name, Faction faction) {

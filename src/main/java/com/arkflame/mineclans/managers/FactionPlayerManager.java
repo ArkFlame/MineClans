@@ -198,7 +198,12 @@ public class FactionPlayerManager {
         if (!pendingNames.add(name)) {
             return;
         }
-        databaseExecutor.run(() -> getOrLoad(name)).whenComplete((ignored, error) -> pendingNames.remove(name));
+        try {
+            databaseExecutor.run(() -> getOrLoad(name)).whenComplete((ignored, error) -> pendingNames.remove(name));
+        } catch (RuntimeException refused) {
+            // Best-effort preload: release the guard so a later attempt can run once the pool accepts work again.
+            pendingNames.remove(name);
+        }
     }
 
     public void preloadPlayerAsync(UUID id) {
@@ -208,12 +213,16 @@ public class FactionPlayerManager {
         if (!pendingIds.add(id)) {
             return;
         }
-        databaseExecutor.run(() -> {
-            FactionPlayer player = getOrLoad(id);
-            if (player != null) {
-                player.getFaction();
-            }
-        }).whenComplete((ignored, error) -> pendingIds.remove(id));
+        try {
+            databaseExecutor.run(() -> {
+                FactionPlayer player = getOrLoad(id);
+                if (player != null) {
+                    player.getFaction();
+                }
+            }).whenComplete((ignored, error) -> pendingIds.remove(id));
+        } catch (RuntimeException refused) {
+            pendingIds.remove(id);
+        }
     }
 
     public CompletableFuture<Void> saveAsync(FactionPlayer factionPlayer) {

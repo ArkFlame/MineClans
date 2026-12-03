@@ -11,7 +11,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.logging.Level;
 
 import org.bukkit.Material;
@@ -262,11 +264,27 @@ public class QuestService {
                 resetPending(progress, pending);
                 continue;
             }
-            plugin.getDatabaseExecutor().run(() -> applyProgress(faction, id, pending)).exceptionally(error -> {
+            submitBuffered(task -> plugin.getDatabaseExecutor().run(task::run),
+                    () -> applyProgress(faction, id, pending)).exceptionally(error -> {
                 resetPending(progress, pending);
                 plugin.getLogger().log(Level.WARNING, "Could not save quest progress for " + id, error);
                 return null;
             });
+        }
+    }
+
+    /**
+     * Submits a buffered write. A refusal that throws synchronously is turned into a failed future so the caller's
+     * exceptionally handler restores the buffered amounts; before, the throw skipped that handler and the progress
+     * was lost.
+     */
+    static CompletableFuture<Void> submitBuffered(Function<Runnable, CompletableFuture<Void>> submitter, Runnable write) {
+        try {
+            return submitter.apply(write);
+        } catch (RuntimeException refused) {
+            CompletableFuture<Void> failed = new CompletableFuture<>();
+            failed.completeExceptionally(refused);
+            return failed;
         }
     }
 

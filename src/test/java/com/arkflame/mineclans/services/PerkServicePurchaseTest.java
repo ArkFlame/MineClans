@@ -12,10 +12,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -166,6 +168,57 @@ public class PerkServicePurchaseTest {
         assertEquals(100, clan.getBalance(), 0.0001);
         assertTrue(active.isEmpty());
         assertFalse(store.calls.contains("savePerk"));
+    }
+
+    /** Submitter that refuses synchronously, as a pool does once shutdown has begun and the throw escapes the call. */
+    private static CompletableFuture<Void> throwingSubmitter(Runnable task) {
+        throw new RejectedExecutionException("database executor shutting down");
+    }
+
+    @Test
+    public void synchronousSubmitRejectionReleasesTheClanGateAndNeverRunsTheBody() {
+        PurchaseGate gate = new PurchaseGate();
+        UUID clan = UUID.randomUUID();
+        AtomicInteger ran = new AtomicInteger();
+        assertTrue(gate.tryEnter(clan));
+
+        CompletableFuture<Void> outcome = PerkService.submitPurchase(gate, clan,
+                PerkServicePurchaseTest::throwingSubmitter, () -> ran.incrementAndGet());
+
+        assertTrue("the rejection must surface to the caller's exceptionally handler", outcome.isCompletedExceptionally());
+        assertEquals("the body must not run when the pool refused it", 0, ran.get());
+        assertTrue("a rejected purchase must not lock the clan out until restart", gate.tryEnter(clan));
+    }
+
+    @Test
+    public void refusedFutureReleasesTheClanGate() {
+        PurchaseGate gate = new PurchaseGate();
+        UUID clan = UUID.randomUUID();
+        assertTrue(gate.tryEnter(clan));
+
+        CompletableFuture<Void> outcome = PerkService.submitPurchase(gate, clan, task -> {
+            CompletableFuture<Void> failed = new CompletableFuture<>();
+            failed.completeExceptionally(new RejectedExecutionException("refused"));
+            return failed;
+        }, () -> { });
+
+        assertTrue(outcome.isCompletedExceptionally());
+        assertTrue(gate.tryEnter(clan));
+    }
+
+    @Test
+    public void completedPurchaseReleasesTheClanGateAfterTheBodyRuns() {
+        PurchaseGate gate = new PurchaseGate();
+        UUID clan = UUID.randomUUID();
+        AtomicInteger ran = new AtomicInteger();
+        assertTrue(gate.tryEnter(clan));
+
+        CompletableFuture<Void> outcome = PerkService.submitPurchase(gate, clan,
+                task -> CompletableFuture.runAsync(task), () -> ran.incrementAndGet());
+        outcome.join();
+
+        assertEquals(1, ran.get());
+        assertTrue(gate.tryEnter(clan));
     }
 
     @Test

@@ -261,12 +261,26 @@ public final class WarService {
                     settlement.reward = rewardAmount(rewardMode(), rewardPercent(), rewardFixed(), storedLoserBalance);
                 }
             }
+            handOffReleasingOnRefusal(settling, key, () -> MineClans.runSync(() -> chargeOnServerThread(settlement)));
             handedOff = true;
-            MineClans.runSync(() -> chargeOnServerThread(settlement));
         } finally {
             if (!handedOff) {
                 settling.remove(key);
             }
+        }
+    }
+
+    /**
+     * Schedules the server-thread stage. If the scheduler refuses it synchronously the settling key is released
+     * before the refusal propagates; otherwise the later stage owns the release. Previously the key was marked as
+     * handed off before the call, so a refusal left the war pair settling until restart.
+     */
+    static void handOffReleasingOnRefusal(Set<String> settling, String key, Runnable schedule) {
+        try {
+            schedule.run();
+        } catch (RuntimeException refused) {
+            settling.remove(key);
+            throw refused;
         }
     }
 
