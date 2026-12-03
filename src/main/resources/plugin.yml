@@ -30,7 +30,7 @@ permissions:
     description: Show the ASCII claim map
     default: true
   mineclans.chatspy:
-    description: Toggle read-only spying on faction and alliance chat
+    description: Toggle read-only spying on clan and alliance chat
     default: op
   mineclans.banklog:
     description: View the clan bank deposit and withdraw history with /f banklog

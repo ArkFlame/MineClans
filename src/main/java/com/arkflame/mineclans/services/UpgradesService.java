@@ -240,12 +240,26 @@ public class UpgradesService implements Listener {
     }
 
     public static final class Requirement {
+        /** English text, used when the catalog has no line for {@link #key}. */
         public final String label;
+        /** Catalog suffix under {@code menus.upgrades.label.}: money, money_unavailable, members, kills or item. */
+        public final String key;
+        /** The number or item text substituted for {@code %value%} in the catalog line. */
+        public final String value;
         public final boolean passed;
 
-        Requirement(String label, boolean passed) {
+        Requirement(String key, String value, String label, boolean passed) {
+            this.key = key;
+            this.value = value;
             this.label = label;
             this.passed = passed;
+        }
+
+        /** The player-facing line in the viewer's language; falls back to the English label. */
+        public String localize(java.util.function.Function<String, String> catalog) {
+            String path = "menus.upgrades.label." + key;
+            String line = catalog.apply(path);
+            return line == null || line.isEmpty() || line.equals(path) ? label : line.replace("%value%", value);
         }
     }
 
@@ -326,16 +340,30 @@ public class UpgradesService implements Listener {
 
     static List<Requirement> canUpgrade(Tier tier, int members, int kills, Double balance, List<Facts> stacks) {
         List<Requirement> results = new ArrayList<>();
-        results.add(new Requirement("Money: " + formatMoney(tier.money) + (tier.money > 0 && balance == null ? " (Vault unavailable)" : ""),
+        boolean vaultMissing = tier.money > 0 && balance == null;
+        String money = formatMoney(tier.money);
+        results.add(new Requirement(vaultMissing ? "money_unavailable" : "money", money,
+                "Money: " + money + (vaultMissing ? " (Vault unavailable)" : ""),
                 tier.money == 0 || balance != null && balance >= tier.money));
-        results.add(new Requirement("Members: " + tier.members, members >= tier.members));
-        results.add(new Requirement("Kills: " + tier.kills, kills >= tier.kills));
+        results.add(new Requirement("members", String.valueOf(tier.members), "Members: " + tier.members,
+                members >= tier.members));
+        results.add(new Requirement("kills", String.valueOf(tier.kills), "Kills: " + tier.kills, kills >= tier.kills));
         UpgradeItemRequirement.Allocation allocation = UpgradeItemRequirement.allocate(tier.items, stacks);
         for (int index = 0; index < tier.items.size(); index++) {
             UpgradeItemRequirement item = tier.items.get(index);
-            results.add(new Requirement(item.amount + " " + item.describe(), allocation.satisfied(index)));
+            String text = item.amount + " " + item.describe();
+            results.add(new Requirement("item", text, text, allocation.satisfied(index)));
         }
         return results;
+    }
+
+    /** The player-facing text of each requirement that is not met, in the order the menu shows them. */
+    static List<String> unmetLabels(List<Requirement> requirements, Function<String, String> catalog) {
+        List<String> labels = new ArrayList<>();
+        for (Requirement requirement : requirements) {
+            if (!requirement.passed) labels.add(requirement.localize(catalog));
+        }
+        return labels;
     }
 
     /** Shows whole amounts without a trailing ".0" (1000.0 becomes 1000, 1000.5 stays). */
@@ -415,9 +443,19 @@ public class UpgradesService implements Listener {
             Double balance = paidWithPoint ? Double.valueOf(tier.money)
                     : funds == Funds.BANK ? Double.valueOf(faction.getBalance())
                     : wallet == null ? null : wallet.balance();
-            if (canUpgrade(tier, faction.getMembers().size(), faction.getKills(), balance,
-                    Facts.listOf(contents)).stream().anyMatch(r -> !r.passed)
-                    || funds == Funds.BANK && !(chargedBank = chargeBank(faction, player, tier.money))
+            List<Requirement> requirements = canUpgrade(tier, faction.getMembers().size(), faction.getKills(), balance,
+                    Facts.listOf(contents));
+            // Name the unmet requirements first, so a click that fails on members or items says why.
+            List<String> missing = unmetLabels(requirements, key -> plugin.getMessages(player).getText(key));
+            if (!missing.isEmpty()) {
+                faction.endUpgrade();
+                player.sendMessage(plugin.getMessages(player).getText("features.upgrades.unmet",
+                        "%missing%", String.join(", ", missing)));
+                plugin.getSounds().playUpgradeFail(player);
+                refresh.run();
+                return;
+            }
+            if (funds == Funds.BANK && !(chargedBank = chargeBank(faction, player, tier.money))
                     || funds == Funds.WALLET && tier.money > 0 && !(charged = wallet.withdraw(tier.money))) {
                 faction.endUpgrade();
                 player.sendMessage(plugin.getMessages(player).getText("features.upgrades.declined"));

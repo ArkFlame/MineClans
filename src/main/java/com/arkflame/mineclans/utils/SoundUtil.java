@@ -59,7 +59,13 @@ public final class SoundUtil {
             return null;
         }
         Cue cue = new Cue(config, "sounds." + key, fallback);
-        return cue.sound == null ? null : cue;
+        if (cue.sound == null) {
+            // Logged once per reload, never per play: the cue stays silent for this server.
+            plugin.getLogger().warning("sounds.yml: unknown sound '" + config.getString("sounds." + key + ".sound", fallback)
+                    + "' for '" + key + "' on this server version; that cue is silent.");
+            return null;
+        }
+        return cue;
     }
 
     public void playInfo(Player player) {
@@ -153,6 +159,19 @@ public final class SoundUtil {
             }
         }
         return null;
+    }
+
+    /**
+     * The alias group that {@code name} belongs to, in lookup order (modern first). Empty when the name is
+     * not a known alias. Exposed for tests that check every bundled default has a fallback on old servers.
+     */
+    static String[] aliasesOf(String name) {
+        for (String[] aliases : ALIAS_GROUPS) {
+            if (contains(aliases, name)) {
+                return aliases.clone();
+            }
+        }
+        return new String[0];
     }
 
     private static boolean contains(String[] names, String name) {
