@@ -284,7 +284,11 @@ public final class HomesFeature extends FeatureCommand {
 
     /** Starts the home teleport cooldown and drops expired entries so the map stays small. */
     static void startCooldown(UUID player, int seconds) {
-        long now = System.currentTimeMillis();
+        startCooldown(player, seconds, System.currentTimeMillis());
+    }
+
+    /** Clock-injected form of {@link #startCooldown(UUID, int)} so tests can pin the start time. */
+    static void startCooldown(UUID player, int seconds, long now) {
         COOLDOWN_UNTIL.values().removeIf(expiry -> expiry <= now);
         COOLDOWN_UNTIL.put(player, now + seconds * 1000L);
     }

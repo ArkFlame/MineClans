@@ -24,7 +24,15 @@ public class PowerTask implements Runnable {
 
     private static double getPowerPerUpdate(Player player, FactionPlayer factionPlayer) {
         double rankMultiplier = MineClans.getInstance().getPowerMultiplier(player);
-        double negativeMultiplier = factionPlayer != null && factionPlayer.getPower() < 0 ? 2 : 1;
+        return regenPerUpdate(rankMultiplier, factionPlayer != null ? factionPlayer.getPower() : 0.0);
+    }
+
+    /**
+     * Pure regen formula: hourly rate scaled to one update interval, by the rank multiplier, doubled while the
+     * faction power is negative. No Bukkit or plugin state, so it can be measured directly.
+     */
+    static double regenPerUpdate(double rankMultiplier, double factionPower) {
+        double negativeMultiplier = factionPower < 0 ? 2 : 1;
         double multiplier = (double) POWER_UPDATE_INTERVAL / 20 / 60 / 60;
         return POWER_PER_HOUR * multiplier * rankMultiplier * negativeMultiplier;
     }

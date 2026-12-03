@@ -68,7 +68,9 @@ public class ChestSaveSequencerTest {
         sequencer.submit(clan, () -> {
             overlaps.addAndGet(inWrite.getAndIncrement());
             firstStarted.countDown();
-            releaseFirst.await(WAIT_SECONDS, TimeUnit.SECONDS);
+            if (!releaseFirst.await(WAIT_SECONDS, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("test never released the first save");
+            }
             persisted.add("page-0");
             inWrite.decrementAndGet();
         }, (outcome, error) -> {
@@ -127,17 +129,21 @@ public class ChestSaveSequencerTest {
         CountDownLatch settled = new CountDownLatch(1);
         List<ChestSaveSequencer.Outcome> outcomes = Collections.synchronizedList(new ArrayList<>());
 
+        // Assertions on the callback thread would be swallowed, so the callback only records what it saw.
+        List<Throwable> errors = Collections.synchronizedList(new ArrayList<>());
         sequencer.submit(clan, () -> {
             if (writes.incrementAndGet() < 2) throw new IOException("busy");
         }, (outcome, error) -> {
-            assertEquals(null, error);
             outcomes.add(outcome);
+            errors.add(error);
             settled.countDown();
         });
 
         assertTrue(settled.await(WAIT_SECONDS, TimeUnit.SECONDS));
+        awaitIdle(sequencer);
         assertEquals(2, writes.get());
         assertEquals(Arrays.asList(ChestSaveSequencer.Outcome.SAVED), outcomes);
+        assertEquals(Arrays.asList((Throwable) null), errors);
     }
 
     @Test
@@ -147,24 +153,32 @@ public class ChestSaveSequencerTest {
         CountDownLatch firstStarted = new CountDownLatch(1);
         CountDownLatch releaseFirst = new CountDownLatch(1);
         CountDownLatch settled = new CountDownLatch(2);
+        List<ChestSaveSequencer.Outcome> outcomes = Collections.synchronizedList(new ArrayList<>());
 
         // The first page save is slow; the inventory is closed while it is still being written.
         sequencer.submit(clan, () -> {
             firstStarted.countDown();
-            releaseFirst.await(WAIT_SECONDS, TimeUnit.SECONDS);
+            if (!releaseFirst.await(WAIT_SECONDS, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("test never released the first save");
+            }
             persisted.add("edit-before-close");
-        }, (outcome, error) -> settled.countDown());
+        }, (outcome, error) -> {
+            outcomes.add(outcome);
+            settled.countDown();
+        });
         assertTrue(firstStarted.await(WAIT_SECONDS, TimeUnit.SECONDS));
 
         // The close path submits the final snapshot. It must queue behind the in-flight save, not drop it.
         sequencer.submit(clan, () -> persisted.add("snapshot-at-close"), (outcome, error) -> {
-            assertEquals(ChestSaveSequencer.Outcome.SAVED, outcome);
+            outcomes.add(outcome);
             settled.countDown();
         });
         releaseFirst.countDown();
 
         assertTrue(settled.await(WAIT_SECONDS, TimeUnit.SECONDS));
         assertEquals(Arrays.asList("edit-before-close", "snapshot-at-close"), persisted);
+        assertEquals(Arrays.asList(ChestSaveSequencer.Outcome.SAVED, ChestSaveSequencer.Outcome.SAVED), outcomes);
+        awaitIdle(sequencer);
     }
 
     @Test

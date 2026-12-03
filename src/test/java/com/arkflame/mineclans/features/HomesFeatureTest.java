@@ -31,10 +31,11 @@ public class HomesFeatureTest {
         UUID player = UUID.randomUUID();
         UUID other = UUID.randomUUID();
         assertEquals(0L, HomesFeature.cooldownRemainingMillis(player, 1_000L));
-        HomesFeature.startCooldown(player, 30);
-        long remaining = HomesFeature.cooldownRemainingMillis(player, System.currentTimeMillis());
-        assertTrue(remaining > 29_000L && remaining <= 30_000L);
-        assertEquals(0L, HomesFeature.cooldownRemainingMillis(other, System.currentTimeMillis()));
+        long start = 5_000_000L; // injected clock: no wall-clock dependence
+        HomesFeature.startCooldown(player, 30, start);
+        assertEquals(30_000L, HomesFeature.cooldownRemainingMillis(player, start));
+        assertEquals(29_000L, HomesFeature.cooldownRemainingMillis(player, start + 1_000L));
+        assertEquals(0L, HomesFeature.cooldownRemainingMillis(other, start));
         assertEquals(0L, HomesFeature.cooldownRemainingMillis(player, Long.MAX_VALUE / 2));
     }
 }

@@ -35,8 +35,8 @@ public class DatabaseExecutorTest {
     @Test
     public void awaitIdleReturnsOnlyAfterAcceptedWorkFinishes() throws Exception {
         DatabaseExecutor executor = new DatabaseExecutor();
+        CompletableFuture<Void> gate = new CompletableFuture<>();
         try {
-            CompletableFuture<Void> gate = new CompletableFuture<>();
             AtomicInteger completed = new AtomicInteger();
             executor.run(() -> {
                 gate.join();
@@ -50,6 +50,7 @@ public class DatabaseExecutorTest {
             assertEquals(1, completed.get());
             assertTrue("an idle executor returns at once", executor.awaitIdle(0));
         } finally {
+            gate.complete(null); // never leave a pool thread parked if an assertion fails above
             executor.shutdown();
         }
     }

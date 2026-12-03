@@ -44,8 +44,12 @@ Before: `getChunk` walked four nested `ConcurrentHashMap` levels and boxed `x` a
 `Integer` objects. Values outside -128..127 allocated on every lookup.
 
 After: the innermost level is keyed by a `long` packed as `(x << 32) | (z & 0xFFFFFFFF)`.
-Lookups do three map hops and no boxing. The public API is unchanged. Distinct coordinate
-pairs always produce distinct keys, which is covered by a unit test.
+Lookups do three map hops. The public API is unchanged. Distinct coordinate pairs always
+produce distinct keys, which is covered by a unit test.
+
+Correction (section 7): the innermost map is still `Map<Long, ...>`, so each lookup boxes
+the packed key. Measured steady state is about 50 bytes allocated per `getChunk`, not zero.
+Removing the boxing needs a primitive-keyed concurrent index. It is an open unit.
 
 ### 3. `ChunkCoordinate.hashCode`
 
@@ -200,6 +204,55 @@ Findings:
   connection), but they were not compared with a baseline run, so this is not proven.
 - `MovementGeometryTest`, `FactionsCommandTest` and `RefreshingCacheTest` pass.
 - No live server was used, and no frame or profiler run was done.
+
+## 7. Scoped perf composition (micro-benchmarks as tests)
+
+Method: one component per test, 100k calls (about one simulated second of one hot path).
+Each test has a loose wall-clock ceiling (2 s) and, where the path should not allocate,
+a per-thread allocation ceiling read from `ThreadMXBean`. Tests skip when the JVM does not
+report allocation. Helper: `src/test/java/com/arkflame/mineclans/perf/MicroBench.java`.
+Tests: `perf/MovementMicroBenchTest`, `perf/ClaimLookupMicroBenchTest`,
+`hooks/PlaceholderMicroBenchTest`, `tasks/PowerRegenMicroBenchTest`,
+`holograms/HologramPlacementMicroBenchTest`.
+
+Per-operation cost measured on the javac fallback build, steady state, 1M calls each:
+
+| Component | ns/op | Allocation per call | Notes |
+| --- | --- | --- | --- |
+| Move geometry (`MovementGeometry.changedChunk`) | 3.9 | 0 | Per move, about 20 per second per player |
+| Claim lookup (`WorldChunkMap.getChunk`) | 98.5 | about 50 B | Boxed `Long` key plus three map hops |
+| Placeholder resolution (`FactionPlaceholders.resolve`) | 55.3 | string results | Includes a constant-answer `Proxy` facts source, so the proxy dominates |
+| Hologram placement (`HologramPlacement.compute`) | 15.0 | one `Point` (32 B) | Per viewer position change |
+| Power regen (`PowerTask.regenPerUpdate`) | not in the mix | 0 | Runs once per 2 minutes per cached player, negligible |
+
+Composition for one player, one simulated second, using the mix above (20 moves, one claim
+lookup, one placeholder refresh, one hologram placement):
+
+| Subsystem | ns per second | Share |
+| --- | --- | --- |
+| Claim lookup | 98.5 | 40.1% |
+| Move geometry | 77.0 | 31.3% |
+| Placeholder resolution | 55.3 | 22.5% |
+| Hologram placement | 15.0 | 6.1% |
+| Total | 245.9 | 100% |
+
+Reading: the whole mix costs about 0.25 microseconds per player per second, against a 50 ms
+tick budget. None of these paths is a measurable share of the server. The biggest share is
+the claim lookup, and its cost is the boxing plus three hash hops. The shares depend on the
+assumed frequencies, so treat them as a ranking, not a measured server profile.
+
+Fixes in this unit:
+- `FactionPlaceholders.upgradeType` called `UpgradeType.values()` (an array clone) and
+  scanned it on every `upgrade_*` placeholder. It now uses a name index built once.
+- `PowerTask` regen formula moved into the pure `regenPerUpdate` so it can be measured
+  without Bukkit state. The arithmetic is unchanged.
+
+Checked and not changed: `PlayerMoveListener` already returns before any allocation on the
+same-chunk path. `ClaimedChunks.chunkKey` builds a string, but it is used only on the write
+path (claim and unclaim), not on lookups.
+
+Open unit: replace the `Map<Long, ChunkCoordinate>` in `WorldChunkMap` with a primitive-keyed
+index to remove the per-lookup boxing (about 24 to 50 B per lookup).
 
 ## Known remaining costs (next units)
 

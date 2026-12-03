@@ -1,6 +1,8 @@
 package com.arkflame.mineclans.hooks;
 
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 
 import com.arkflame.mineclans.services.UpgradeType;
 
@@ -194,13 +196,16 @@ final class FactionPlaceholders {
 
     /** Maps the suffix of upgrade_&lt;name&gt; to an upgrade type, case-insensitively; null when unknown. */
     static UpgradeType upgradeType(String key) {
-        String normalized = key.toUpperCase(Locale.ROOT);
+        // values() clones the enum array on every call; the name index is built once instead.
+        return UPGRADES_BY_NAME.get(key.toUpperCase(Locale.ROOT));
+    }
+
+    private static final Map<String, UpgradeType> UPGRADES_BY_NAME = new HashMap<>();
+
+    static {
         for (UpgradeType type : UpgradeType.values()) {
-            if (type.name().equals(normalized)) {
-                return type;
-            }
+            UPGRADES_BY_NAME.put(type.name(), type);
         }
-        return null;
     }
 
     private static String orEmpty(String value) {
