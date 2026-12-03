@@ -19,6 +19,18 @@ final class ClanRelationOps {
         this.ctx = ctx;
     }
 
+    /**
+     * True when both handles name the same clan. Compares ids, not instances: two
+     * cache entries for one clan are distinct objects and must still count as self.
+     */
+    static boolean isSelfTarget(Faction faction, Faction otherFaction) {
+        if (faction == null || otherFaction == null) {
+            return false;
+        }
+        UUID id = faction.getId();
+        return id != null && id.equals(otherFaction.getId());
+    }
+
     SetRelationResult setRelation(Player player, String otherFactionName, String relationName) {
         relationName = relationName.toUpperCase();
 
@@ -41,7 +53,7 @@ final class ClanRelationOps {
                     null, null, null);
         }
 
-        if (faction == otherFaction) {
+        if (isSelfTarget(faction, otherFaction)) {
             return new SetRelationResult(SetRelationResult.SetRelationResultState.SAME_FACTION, faction,
                     otherFaction, null, null);
         }
