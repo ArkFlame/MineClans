@@ -694,7 +694,7 @@ features:
     not-found: "&cClan not found."
     empty: "&7This clan has no description."
     value: "&eClan description: &f%description%"
-    invalid: "&cEnter up to 120 plain-text characters."
+    invalid: "&cEnter 1-120 visible characters (colour codes do not count)."
     cleared: "&aClan description cleared."
     saved: "&aClan description saved."
   upgrades:
@@ -814,7 +814,7 @@ features:
     motd-empty: "&7Tu clan no tiene MOTD."
     motd-saved: "&aMOTD del clan guardado."
     motd-cleared: "&aMOTD del clan eliminado."
-    motd-invalid: "&cEl MOTD debe tener 1-%max% caracteres de texto plano."
+    motd-invalid: "&cEl MOTD debe tener entre 1 y %max% caracteres visibles (los códigos de color no cuentan)."
     motd-join: "&eMOTD del clan: &f%motd%"
   borders:
     usage: "&eUsage: /f borders"

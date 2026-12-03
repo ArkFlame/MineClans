@@ -10,15 +10,17 @@ import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.utils.ColorUtil;
 
 public final class DescriptionFeature extends FeatureCommand {
     public DescriptionFeature(MineClans plugin) {
         super(plugin, "description", "description");
     }
 
+    /** Length is judged on the visible text; colour codes are kept in storage and cost nothing. */
     static boolean valid(String text) {
-        return !text.trim().isEmpty() && text.codePointCount(0, text.length()) <= 120
-                && text.codePoints().noneMatch(c -> Character.isISOControl(c) || c == '\u00a7');
+        return text != null && text.length() <= ColorUtil.MAX_RAW_LENGTH
+                && ColorUtil.visibleLength(text) >= 1 && ColorUtil.visibleLength(text) <= 120;
     }
 
     @Override
@@ -49,7 +51,9 @@ public final class DescriptionFeature extends FeatureCommand {
             if (own == null) {
                 return;
             }
-            String text = action.equals("clear") ? null : String.join(" ", Arrays.copyOfRange(args, 1, args.length)).trim();
+            String text = action.equals("clear") ? null
+                    : ColorUtil.storable(String.join(" ", Arrays.copyOfRange(args, 1, args.length)),
+                            player.hasPermission(ColorUtil.COLOR_PERMISSION));
             if (text != null && !valid(text)) {
                 send(player, "description.invalid");
                 return;
