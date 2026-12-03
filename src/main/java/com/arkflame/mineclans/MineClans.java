@@ -59,6 +59,7 @@ import com.arkflame.mineclans.services.FactionLifecycleService;
 import com.arkflame.mineclans.services.ConfigService;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
 import com.arkflame.mineclans.services.LanguageService;
+import com.arkflame.mineclans.services.WarService;
 import com.arkflame.mineclans.services.RelationsService;
 import com.arkflame.mineclans.services.RolesService;
 import com.arkflame.mineclans.modernlib.utils.ChatColors;
@@ -134,6 +135,8 @@ public class MineClans extends JavaPlugin {
         private final String upgradeRefunds;
         private final String warKills;
         private final String playtime;
+        private final String wars;
+        private final String warHistory;
 
         private SqlTableNames(String prefix) {
             this.factions = prefix + "_factions";
@@ -156,6 +159,8 @@ public class MineClans extends JavaPlugin {
             this.upgradeRefunds = prefix + "_upgrade_refunds";
             this.warKills = prefix + "_war_kills";
             this.playtime = prefix + "_playtime";
+            this.wars = prefix + "_wars";
+            this.warHistory = prefix + "_war_history";
         }
 
         public static SqlTableNames fromPrefix(String prefix) {
@@ -185,6 +190,8 @@ public class MineClans extends JavaPlugin {
         public String getUpgradeRefunds() { return upgradeRefunds; }
         public String getWarKills() { return warKills; }
         public String getPlaytime() { return playtime; }
+        public String getWars() { return wars; }
+        public String getWarHistory() { return warHistory; }
     }
 
     public static SqlTableNames getSqlTableNames() {
@@ -228,6 +235,11 @@ public class MineClans extends JavaPlugin {
         if (provider != null) {
             provider.runTaskLaterAsync(runnable, delay);
         }
+    }
+
+    /** Clan war results: kill limit, duration timer and the mutual end. Null before enable. */
+    public com.arkflame.mineclans.services.WarService getWarService() {
+        return warService;
     }
 
     public static void runSync(Runnable runnable) {
@@ -450,6 +462,7 @@ public class MineClans extends JavaPlugin {
     private FactionBenefitsManager benefitsManager;
     private FactionBenefitsTask benefitsTask;
     private BankInterestTask bankInterestTask;
+    private com.arkflame.mineclans.services.WarService warService;
 
     private FactionLifecycleService factionLifecycleService;
 
@@ -740,6 +753,9 @@ public class MineClans extends JavaPlugin {
 
         bankInterestTask = new BankInterestTask(this);
         bankInterestTask.register();
+
+        warService = new WarService(this);
+        warService.register();
 
         PluginManager pluginManager = server.getPluginManager();
         chunkProtectionListener = new ChunkProtectionListener(this);
@@ -1109,6 +1125,9 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
         }
         if (benefitsTask != null) {
             benefitsTask.cancel();
+        }
+        if (warService != null) {
+            warService.cancel();
         }
         if (bankInterestTask != null) {
             bankInterestTask.cancel();

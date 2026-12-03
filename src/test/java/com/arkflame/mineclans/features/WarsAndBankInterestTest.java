@@ -47,7 +47,12 @@ public class WarsAndBankInterestTest {
         YamlConfiguration english = load("lang/en.yml");
         YamlConfiguration spanish = load("lang/es.yml");
         String[] keys = {"war.header", "war.empty", "war.line-leading", "war.line-tied",
-                "war.line-trailing", "war.no-permission"};
+                "war.line-trailing", "war.no-permission", "war.usage", "war.history-usage",
+                "war.history-empty", "war.history-header", "war.history-line", "war.result-won",
+                "war.result-draw", "war.result-mutual", "war.end-usage", "war.end-leader-only",
+                "war.end-unknown", "war.end-not-at-war", "war.end-requested", "war.ended-mutual",
+                "war.ended-won", "war.ended-draw", "war.reason-kills", "war.reason-duration",
+                "banklog.war-loss", "banklog.war-payout"};
         for (String key : keys) {
             assertTrue(key, messages.contains("features." + key));
             assertTrue(key, english.contains("features." + key));

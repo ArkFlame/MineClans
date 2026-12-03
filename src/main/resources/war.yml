@@ -1,4 +1,25 @@
 # War scoreboard for /f war. A clan you have declared an enemy is at war with it:
 # every member kill of that clan counts for you, and the tally resets when the
 # enemy relation ends. Turn off to hide the command and stop recording kills.
+#
+# A war ends in one of three ways:
+#   - /f war end <clan>: both clans agree (clan leader or co-leader). No winner, no reward.
+#   - win-kills: the first clan to score this many kills on the other wins.
+#   - duration-hours: once this many hours have passed since the declaration, the clan with
+#     more kills wins (a tie is a draw).
+# Finished wars are listed by /f war history [page].
 enabled: true
+
+# Kills one clan must score on the other to win the war. 0 turns the kill limit off.
+win-kills: 0
+
+# Hours after the declaration before the war ends on its own. 0 turns the timer off.
+duration-hours: 0
+
+# Reward paid to the winner's bank when a war is won (not for a draw or a mutual end).
+# The money comes out of the loser's bank and is written to banklog as war-loss and war-payout.
+#   PERCENT: take reward-percent of the loser's bank balance.
+#   FIXED:   take reward-fixed, capped at what the loser's bank holds.
+reward-mode: PERCENT
+reward-percent: 10.0
+reward-fixed: 0.0

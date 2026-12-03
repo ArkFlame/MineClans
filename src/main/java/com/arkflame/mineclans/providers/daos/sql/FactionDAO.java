@@ -187,6 +187,15 @@ public class FactionDAO {
                 delta, factionId.toString());
     }
 
+    /**
+     * Atomic debit: takes {@code amount} only when the bank holds at least that much, in one
+     * statement, so a concurrent withdrawal can never drive the balance negative. Returns true when debited.
+     */
+    public boolean debitIfEnough(UUID factionId, double amount) {
+        return provider.executeUpdateQuery("UPDATE " + TABLE_NAME + " SET balance = balance - ?"
+                + " WHERE faction_id = ? AND balance >= ?", amount, factionId.toString(), amount) > 0;
+    }
+
     public void updateBalance(UUID factionId, double balance) {
         provider.executeUpdateQuery("UPDATE " + TABLE_NAME + " SET balance = ? WHERE faction_id = ?",
                 balance, factionId.toString());

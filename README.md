@@ -17,7 +17,8 @@ their members, chat privately, and compete for score. The main command is
 | Perks | `/f perks [buy <perk>]` sells temporary potion perks paid from the clan bank. |
 | Levels | Clans earn experience and levels (`/f level`) that feed the upgrade system. |
 | Relations | Ally, truce, enemy and neutral relations with requests, limits and colors (`/f relations`). |
-| War scoreboard | Kills a clan scores on a clan it has declared an enemy show up in `/f war`, with who is leading. The tally resets when the enemy relation ends. Kill counts only; no winner payout. Toggle with `war.yml`. |
+| War scoreboard | Kills a clan scores on a clan it has declared an enemy show up in `/f war`, with who is leading. The tally resets when the enemy relation ends. Toggle with `war.yml`. |
+| War results | `/f war end` (mutual, both sides must agree) ends a war as a draw or with the side that has more kills. A war also ends automatically at `win-kills` kills (0 disables) or after `duration-hours` (0 disables). The winner takes money from the loser bank (`reward-mode: percent` or `fixed`) through the bank log. Finished wars are kept in the war history table and listed by `/f war history [page]`. A `WarEndedEvent` fires for other plugins. Configured in `war.yml`. |
 | Bank interest | Optional periodic interest on every clan bank balance (`bank-interest.yml`, off by default), paid from the database executor with an optional cap. |
 | Clan tag | A short 2-5 character tag (`/f tag <tag>`, leader only) shown in chat and `%factions_tag%`, separate from the clan name. Tags are unique (case-insensitive), letters and digits only, checked against the clan-name blacklist, and may use colour codes with `mineclans.color`. Clearing it (`/f tag clear`) shows the name again. Toggle and set length limits in `tag.yml`. |
 | Member playtime | Online time per clan member, counted in memory and written to the database every few minutes and on quit (`playtime.yml`). `/f playtime [player]` shows a member of your clan, and `%factions_playtime%` shows your own total. Toggle and flush interval in `playtime.yml`. |
@@ -177,6 +178,7 @@ server to apply them:
 | `warps.yml` | Named clan warps (`/f warp`). | `enabled: true` |
 | `tag.yml` | Short clan tag (`/f tag`): on/off and the 2-5 character length limits. | `enabled: true` |
 | `playtime.yml` | Member playtime tracking (`/f playtime`) and how often it is written (`flush-minutes`). | `enabled: true` |
+| `war.yml` | Clan war scoreboard, `win-kills`, `duration-hours`, and the money reward (`reward-mode`, `reward-percent`, `reward-fixed`). | `enabled: true` |
 | `webhook.yml` | Discord-compatible webhook URL, rate limit, queue and timeout. | `enabled: false` (off by default) |
 | `messages.yml` | Legacy English message catalog; also the fallback key set. | none (text catalog) |
 | `lang/en.yml`, `lang/es.yml` | Bundled English and Spanish catalogs, key-identical to `messages.yml`. | none (text catalogs) |
