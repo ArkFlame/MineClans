@@ -660,6 +660,8 @@ features:
     line: "&7- &f%player% &8» %action% &e%amount% &8(%time% ago)"
     deposit: "&adeposited"
     withdraw: "&cwithdrew"
+    upgrade: "&cspent on a clan upgrade"
+    refund: "&arefunded from a failed clan upgrade"
   inactive:
     kicked: "&e%player%&7 was removed from the clan for being offline more than %days% days."
   seen:
@@ -868,9 +870,9 @@ homes:
 holograms:
   default-lines:
     - "&6{faction}"
-    - "&eMembers: &f{members}"
-    - "&ePower: &f{power}"
-    - "&eClaims: &f{claims}"
+    - "&eOwner: &f{owner} &7| &eOnline: &f{online}"
+    - "&ePower: &f{power} &7| &eClaims: &f{claims}"
+    - "&eUpgrades: &f{upgrades}"
   unknown-owner: "Unknown"
   no-upgrades: "None"
   upgrade-line: "&f%name% &e%level%"

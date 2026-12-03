@@ -10,6 +10,13 @@
 # Constrained entries are satisfied first, so a plain entry for the same material never uses up
 # the items a stricter entry needs. Every entry is checked separately in the upgrade menu.
 enabled: true
+# Whose money pays the money part of an upgrade:
+#   player: the leader's wallet (Vault). Only the leader can buy. This is the default.
+#   bank:   the clan bank balance. The leader, or any member whose role has the withdraw
+#           permission in roles.yml (officers by default), can buy.
+#   both:   the clan bank when it covers the cost, otherwise the leader's wallet.
+# Items and the other requirements are always taken from the buyer as before.
+payment-source: player
 # Member capacity every clan starts with, before purchased upgrades.
 base_member_cap: 5
 # Upgrade tracks and their purchasable levels, cheapest first.

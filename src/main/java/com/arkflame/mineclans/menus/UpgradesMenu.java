@@ -74,7 +74,7 @@ public final class UpgradesMenu extends Menu {
     }
 
     private void render(Player viewer) {
-        boolean leader = service.isLeader(faction, viewer);
+        boolean leader = service.canPurchase(faction, viewer);
         UpgradeType[] types = {UpgradeType.MEMBER_CAP, UpgradeType.POWER_CAP, UpgradeType.CHEST_PAGES,
                 UpgradeType.HOME_SLOTS};
         for (int i = 0; i < types.length; i++) {
@@ -108,7 +108,7 @@ public final class UpgradesMenu extends Menu {
             @Override
             public void onClick(Player player, int slot) {
                 MineClans plugin = MineClans.getInstance();
-                if (!service.isLeader(faction, player)) {
+                if (!service.canPurchase(faction, player)) {
                     // Disbanded clan or lost role: the menu is stale, so close it instead of offering a purchase.
                     player.sendMessage(plugin.getMessages(player).getText("features.upgrades.leader-only"));
                     player.closeInventory();

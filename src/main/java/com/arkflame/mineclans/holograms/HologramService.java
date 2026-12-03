@@ -35,7 +35,8 @@ public final class HologramService {
     private double offset;
     private long durationTicks;
     private long throttleMillis;
-    private List<String> templates;
+    /** Lines set by the server owner in holograms.yml; null when the file has no {@code lines} key. */
+    private List<String> customLines;
 
     public HologramService(Plugin plugin, SchedulerProvider scheduler) {
         this.plugin = plugin;
@@ -48,16 +49,24 @@ public final class HologramService {
         removeActive();
         lastShown.clear();
         ConfigurationSection config = new ConfigWrapper(plugin, "holograms.yml").saveDefault().load().getConfig();
-        ConfigWrapper messages = messages();
-        Display display = parse(config, messages == null ? Collections.<String>emptyList()
-                : messages.getStringList("holograms.default-lines"));
+        Display display = parse(config, Collections.<String>emptyList());
         backend = display.enabled ? selectBackend() : null;
         showOnClaimEnter = backend != null && display.showOnClaimEnter;
         distance = display.distance;
         offset = display.offset;
         durationTicks = display.durationTicks;
         throttleMillis = display.throttleTicks * 50L;
-        templates = display.templates;
+        customLines = display.enabled && config.contains("lines") ? display.templates : null;
+    }
+
+    /**
+     * Lines for one viewer: the owner's {@code lines} when configured, otherwise the
+     * {@code holograms.default-lines} of that viewer's language. Never null.
+     */
+    static List<String> linesFor(List<String> customLines, Function<String, List<String>> viewerCatalog) {
+        if (customLines != null) return customLines;
+        List<String> defaults = viewerCatalog == null ? null : viewerCatalog.apply("holograms.default-lines");
+        return defaults == null ? Collections.<String>emptyList() : defaults;
     }
 
     /**
@@ -131,7 +140,13 @@ public final class HologramService {
 
     // Invoked on the player's owning thread by the command or move listener.
     public void show(Player player, Faction faction) {
-        if (backend == null || templates.isEmpty() || faction == null || player == null) {
+        if (backend == null || faction == null || player == null) {
+            return;
+        }
+        // Text follows the viewer's own language, so resolve the catalog before anything else.
+        ConfigWrapper viewer = messages(player);
+        List<String> templates = linesFor(customLines, viewer == null ? null : key -> viewer.getStringList(key));
+        if (templates.isEmpty()) {
             return;
         }
         if (!claimThrottle(player)) {
@@ -139,7 +154,7 @@ public final class HologramService {
         }
         Location eye = player.getEyeLocation();
         Location target = placement(player, eye);
-        List<String> lines = format(templates, faction, labels());
+        List<String> lines = format(templates, faction, labels(viewer));
         Runnable checkLocation = () -> {
             World world = target.getWorld();
             if (world == null || !world.isChunkLoaded(target.getBlockX() >> 4, target.getBlockZ() >> 4)
@@ -204,13 +219,13 @@ public final class HologramService {
         return new double[] {eyeX + dx / length * distance, eyeZ + dz / length * distance};
     }
 
-    private ConfigWrapper messages() {
-        return plugin instanceof MineClans ? ((MineClans) plugin).getMessages() : null;
+    /** The catalog the viewer reads, resolved by LanguageService (stored preference, detection, then default). */
+    private ConfigWrapper messages(Player viewer) {
+        return plugin instanceof MineClans ? ((MineClans) plugin).getMessages(viewer) : null;
     }
 
-    /** Localized labels from the server-default catalog; holograms are shared by every viewer. */
-    private Labels labels() {
-        ConfigWrapper messages = messages();
+    /** Localized labels from the viewer's catalog. */
+    private static Labels labels(ConfigWrapper messages) {
         return messages == null ? Labels.of(key -> key) : Labels.of(key -> messages.getText(key));
     }
 
