@@ -101,7 +101,7 @@ public class ConfigMergerTest {
     }
 
     @Test
-    public void removedKeysComeBackExactlyAsBundled() {
+    public void removedKeysComeBackExactlyAsBundled() throws Exception {
         String olderRelease = DEFAULTS.replace("  # Cooldown in seconds.\n  cooldown: 10\n", "")
                 .replace("# Brand new section.\nmessages:\n  # Shown on success.\n  success: \"Teleported\"\n", "");
 
