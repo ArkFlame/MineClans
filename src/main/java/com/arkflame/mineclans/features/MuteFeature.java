@@ -99,34 +99,36 @@ public final class MuteFeature extends FeatureCommand implements Listener {
             send(player, "mute.invalid-duration", "%max%", String.valueOf(max));
             return;
         }
-        UUID targetId = resolve(args[0]);
-        if (targetId == null) {
-            send(player, "mute.player-missing", "%player%", args[0]);
-            return;
-        }
-        if (targetId.equals(player.getUniqueId()) || targetId.equals(own.getOwner())) {
-            send(player, "mute.self");
-            return;
-        }
-        if (!own.getMembers().contains(targetId)) {
-            send(player, "mute.not-member", "%player%", args[0]);
-            return;
-        }
-        Rank actorRank = member(player).getRank();
-        Rank targetRank = own.getRank(targetId);
-        if (targetRank != null && actorRank != null && targetRank.isEqualOrHigherThan(actorRank)) {
-            send(player, "mute.superior");
-            return;
-        }
-        long expiresAt = expiresAt(System.currentTimeMillis(), minutes);
-        UUID factionId = own.getId();
-        query(player, () -> {
-            dao().setFeature(factionId, MUTES, targetId.toString(), String.valueOf(expiresAt));
-            return true;
-        }, ignored -> {
-            ACTIVE.put(targetId, new Mute(factionId, expiresAt));
-            AuditLogFeature.record(own, player.getName(), "mute", args[0] + " for " + minutes + " min");
-            send(player, "mute.done", "%player%", args[0], "%minutes%", String.valueOf(minutes));
+        // Name resolution can wait on a profile lookup, so it runs on the database executor first.
+        MineClans.runDatabaseThenForEntity(player, () -> resolve(args[0]), targetId -> {
+            if (targetId == null) {
+                send(player, "mute.player-missing", "%player%", args[0]);
+                return;
+            }
+            if (targetId.equals(player.getUniqueId()) || targetId.equals(own.getOwner())) {
+                send(player, "mute.self");
+                return;
+            }
+            if (!own.getMembers().contains(targetId)) {
+                send(player, "mute.not-member", "%player%", args[0]);
+                return;
+            }
+            Rank actorRank = member(player).getRank();
+            Rank targetRank = own.getRank(targetId);
+            if (targetRank != null && actorRank != null && targetRank.isEqualOrHigherThan(actorRank)) {
+                send(player, "mute.superior");
+                return;
+            }
+            long expiresAt = expiresAt(System.currentTimeMillis(), minutes);
+            UUID factionId = own.getId();
+            query(player, () -> {
+                dao().setFeature(factionId, MUTES, targetId.toString(), String.valueOf(expiresAt));
+                return true;
+            }, ignored -> {
+                ACTIVE.put(targetId, new Mute(factionId, expiresAt));
+                AuditLogFeature.record(own, player.getName(), "mute", args[0] + " for " + minutes + " min");
+                send(player, "mute.done", "%player%", args[0], "%minutes%", String.valueOf(minutes));
+            });
         });
     }
 
@@ -158,19 +160,20 @@ public final class MuteFeature extends FeatureCommand implements Listener {
             send(player, "mute.unmute-usage");
             return;
         }
-        UUID targetId = resolve(args[0]);
-        if (targetId == null) {
-            send(player, "mute.player-missing", "%player%", args[0]);
-            return;
-        }
-        UUID factionId = own.getId();
-        query(player, () -> {
-            dao().setFeature(factionId, MUTES, targetId.toString(), null);
-            return true;
-        }, ignored -> {
-            forgetCached(targetId, factionId);
-            AuditLogFeature.record(own, player.getName(), "unmute", args[0]);
-            send(player, "mute.undone", "%player%", args[0]);
+        MineClans.runDatabaseThenForEntity(player, () -> resolve(args[0]), targetId -> {
+            if (targetId == null) {
+                send(player, "mute.player-missing", "%player%", args[0]);
+                return;
+            }
+            UUID factionId = own.getId();
+            query(player, () -> {
+                dao().setFeature(factionId, MUTES, targetId.toString(), null);
+                return true;
+            }, ignored -> {
+                forgetCached(targetId, factionId);
+                AuditLogFeature.record(own, player.getName(), "unmute", args[0]);
+                send(player, "mute.undone", "%player%", args[0]);
+            });
         });
     }
 

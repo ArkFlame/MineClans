@@ -1,10 +1,11 @@
 package com.arkflame.mineclans.features;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.logging.Level;
 
 import org.bukkit.Bukkit;
-import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -51,13 +52,51 @@ public final class RejoinCooldownFeature {
         }
     }
 
-    /** True when {@code playerId} left {@code faction} recently enough that the cooldown still applies. */
+    /**
+     * True when {@code playerId} left {@code faction} recently enough that the cooldown still applies.
+     * Reads only this player's row. An expired row is deleted on the way out, so the table does not
+     * keep growing between prune passes. Runs on the database executor.
+     */
     public static boolean isCoolingDown(Faction faction, UUID playerId, long now) {
         if (faction == null || playerId == null || !enabled()) {
             return false;
         }
-        String stored = dao().getFeatures(faction.getId(), REJOIN).get(playerId.toString());
-        return stored != null && isBlocked(parseExpiry(stored), now);
+        String key = playerId.toString();
+        String stored = dao().getFeatureValue(faction.getId(), REJOIN, key);
+        if (stored == null) {
+            return false;
+        }
+        if (isBlocked(parseExpiry(stored), now)) {
+            return true;
+        }
+        dao().setFeature(faction.getId(), REJOIN, key, null);
+        return false;
+    }
+
+    /**
+     * Deletes every rejoin cooldown whose expiry has passed. Runs on the database executor from a periodic
+     * timer, never on a join. Returns the number of rows removed.
+     */
+    public static int pruneExpired(long now) {
+        return pruneExpired(dao(), now);
+    }
+
+    public static int pruneExpired(FactionDAO dao, long now) {
+        List<Object[]> expired = new ArrayList<>();
+        dao.loadFeatureValues(REJOIN, (factionId, entry) -> {
+            if (isExpired(entry.getValue(), now)) {
+                expired.add(new Object[] { factionId, entry.getKey() });
+            }
+        });
+        for (Object[] row : expired) {
+            dao.setFeature((UUID) row[0], REJOIN, (String) row[1], null);
+        }
+        return expired.size();
+    }
+
+    /** True when a stored expiry is past (or unreadable, which counts as stale). */
+    static boolean isExpired(String stored, long now) {
+        return !isBlocked(parseExpiry(stored), now);
     }
 
     /**
@@ -74,27 +113,31 @@ public final class RejoinCooldownFeature {
             return;
         }
         String name = args[1];
-        OfflinePlayer target = Bukkit.getOfflinePlayer(name);
-        if (target == null || !(target.hasPlayedBefore() || target.isOnline())) {
-            reply(sender, "cooldown.player-missing", "%player%", name);
-            return;
-        }
-        String key = target.getUniqueId().toString();
-        plugin.getDatabaseExecutor().supply(() -> dao().clearFeatureKeyEverywhere(REJOIN, key))
-                .whenComplete((cleared, error) -> {
-                    if (error != null) {
-                        plugin.getLogger().log(Level.WARNING, "MineClans could not clear a rejoin cooldown", error);
-                    }
-                    String result = error != null ? "cooldown.failed"
-                            : Boolean.TRUE.equals(cleared) ? "cooldown.cleared" : "cooldown.none";
-                    Runnable send = () -> reply(sender, result, "%player%", name);
-                    if (sender instanceof Player) {
-                        // Folia: a player may only be messaged from the region that owns it.
-                        MineClans.runForEntity((Player) sender, send);
-                    } else {
-                        runOnPrimary(send);
-                    }
-                });
+        // Bukkit.getOfflinePlayer(name) can wait on a profile lookup, so it runs on the database executor.
+        // The reply comes back on the sender's thread.
+        Player senderPlayer = sender instanceof Player ? (Player) sender : null;
+        MineClans.runDatabaseThenForEntity(senderPlayer, () -> Bukkit.getOfflinePlayer(name), target -> {
+            if (target == null || !(target.hasPlayedBefore() || target.isOnline())) {
+                reply(sender, "cooldown.player-missing", "%player%", name);
+                return;
+            }
+            String key = target.getUniqueId().toString();
+            plugin.getDatabaseExecutor().supply(() -> dao().clearFeatureKeyEverywhere(REJOIN, key))
+                    .whenComplete((cleared, error) -> {
+                        if (error != null) {
+                            plugin.getLogger().log(Level.WARNING, "MineClans could not clear a rejoin cooldown", error);
+                        }
+                        String result = error != null ? "cooldown.failed"
+                                : Boolean.TRUE.equals(cleared) ? "cooldown.cleared" : "cooldown.none";
+                        Runnable send = () -> reply(sender, result, "%player%", name);
+                        if (senderPlayer != null) {
+                            // Folia: a player may only be messaged from the region that owns it.
+                            MineClans.runForEntity(senderPlayer, send);
+                        } else {
+                            runOnPrimary(send);
+                        }
+                    });
+        });
     }
 
     private static void reply(CommandSender sender, String key, String... replacements) {

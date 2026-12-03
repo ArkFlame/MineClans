@@ -1,5 +1,6 @@
 # Periodic interest on clan bank balances. Off by default so existing economies
-# do not change until an admin opts in.
+# do not change until an admin opts in. When banklog is enabled, each payout is
+# recorded there as an "interest" entry.
 enabled: false
 # How often interest is paid, in minutes.
 interval-minutes: 60

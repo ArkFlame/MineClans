@@ -49,6 +49,8 @@ import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.providers.dialect.MySqlDialect;
 import com.arkflame.mineclans.providers.daos.sql.BankLogDAO;
 import com.arkflame.mineclans.providers.daos.sql.ClanProgressDAO;
+import com.arkflame.mineclans.providers.daos.sql.FactionDAO;
+import com.arkflame.mineclans.features.RejoinCooldownFeature;
 import com.arkflame.mineclans.providers.daos.sql.SchemaMigrationDAO;
 import com.arkflame.mineclans.providers.dialect.SqliteDialect;
 import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
@@ -719,5 +721,38 @@ public class SqliteStorageTest {
         assertEquals("newer", page.get(0).playerName);
         assertEquals(1, provider.getBankLogDAO().prune(1500L));
         assertEquals(1, provider.getBankLogDAO().count(faction));
+    }
+
+    @Test
+    public void storedBalanceIsReadFromTheDatabaseAndDebitsAreConditional() {
+        Faction loser = newFaction("loser");
+        loser.setBalance(500);
+        provider.getFactionDAO().insertOrUpdateFaction(loser);
+        UUID id = loser.getId();
+        assertEquals(500.0, provider.getFactionDAO().loadBalance(id), 1e-9);
+        assertEquals(0.0, provider.getFactionDAO().loadBalance(UUID.randomUUID()), 1e-9);
+        // A debit larger than the stored balance is refused and moves nothing.
+        assertFalse(provider.getFactionDAO().debitIfEnough(id, 600));
+        assertEquals(500.0, provider.getFactionDAO().loadBalance(id), 1e-9);
+        assertTrue(provider.getFactionDAO().debitIfEnough(id, 200));
+        assertEquals(300.0, provider.getFactionDAO().loadBalance(id), 1e-9);
+    }
+
+    @Test
+    public void rejoinCooldownLookupReadsOneKeyAndPruneKeepsLiveRows() {
+        Faction clan = newFaction("rejoin");
+        provider.getFactionDAO().insertOrUpdateFaction(clan);
+        UUID id = clan.getId();
+        UUID expiredPlayer = UUID.randomUUID();
+        UUID livePlayer = UUID.randomUUID();
+        FactionDAO dao = provider.getFactionDAO();
+        dao.setFeature(id, "rejoin", expiredPlayer.toString(), "100");
+        dao.setFeature(id, "rejoin", livePlayer.toString(), "9999999999999");
+        assertEquals("100", dao.getFeatureValue(id, "rejoin", expiredPlayer.toString()));
+        assertNull(dao.getFeatureValue(id, "rejoin", UUID.randomUUID().toString()));
+        assertEquals(1, RejoinCooldownFeature.pruneExpired(dao, 5_000L));
+        assertNull(dao.getFeatureValue(id, "rejoin", expiredPlayer.toString()));
+        assertEquals("9999999999999", dao.getFeatureValue(id, "rejoin", livePlayer.toString()));
+        assertEquals(0, RejoinCooldownFeature.pruneExpired(dao, 5_000L));
     }
 }

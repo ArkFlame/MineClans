@@ -116,21 +116,24 @@ public final class WarsFeature extends FeatureCommand {
             return;
         }
         Faction own = member.getFaction();
-        Faction enemy = plugin.getFactionManager().getFaction(args[1]);
-        if (enemy == null) {
-            send(player, "war.end-unknown", "%clan%", args[1]);
-            return;
-        }
-        if (!isAtWar(own, enemy)) {
-            send(player, "war.end-not-at-war", "%clan%", enemy.getName());
-            return;
-        }
-        if (plugin.getWarService() == null) {
-            send(player, "error");
-            return;
-        }
-        plugin.getWarService().endMutual(own.getId(), enemy.getId());
-        send(player, "war.end-requested", "%clan%", enemy.getName());
+        String enemyName = args[1];
+        // A name lookup can load the clan from the database, so it runs on the database executor.
+        query(player, () -> plugin.getFactionManager().getFaction(enemyName), enemy -> {
+            if (enemy == null) {
+                send(player, "war.end-unknown", "%clan%", enemyName);
+                return;
+            }
+            if (!isAtWar(own, enemy)) {
+                send(player, "war.end-not-at-war", "%clan%", enemy.getName());
+                return;
+            }
+            if (plugin.getWarService() == null) {
+                send(player, "error");
+                return;
+            }
+            plugin.getWarService().endMutual(own.getId(), enemy.getId());
+            send(player, "war.end-requested", "%clan%", enemy.getName());
+        });
     }
 
     private static boolean isAtWar(Faction a, Faction b) {

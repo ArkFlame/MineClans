@@ -21,6 +21,11 @@ import com.arkflame.mineclans.scheduler.ScheduledTaskHandle;
  */
 public final class BankInterestTask {
     private static final long TICKS_PER_MINUTE = 20L * 60L;
+    /** Banklog actor for interest: there is no player behind it. */
+    static final UUID INTEREST_ACTOR = new UUID(0L, 0L);
+    static final String INTEREST_ACTOR_NAME = "Interest";
+    /** Banklog action key; the label lives under features.banklog.interest in the catalogs. */
+    static final String INTEREST_ACTION = "interest";
 
     private final MineClans plugin;
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -81,6 +86,8 @@ public final class BankInterestTask {
             return;
         }
         FactionDAO dao = plugin.getDatabaseProvider().getFactionDAO();
+        boolean logged = plugin.getConfigService().isEnabled("banklog");
+        long now = System.currentTimeMillis();
         List<Map.Entry<UUID, Double>> balances = new ArrayList<>();
         dao.loadBalances((id, balance) -> balances.add(new AbstractMap.SimpleImmutableEntry<>(id, balance)));
         for (Map.Entry<UUID, Double> entry : balances) {
@@ -89,7 +96,12 @@ public final class BankInterestTask {
             if (Double.compare(after, before) == 0) {
                 continue;
             }
+            // One clan appears once in loadBalances, so this is one aggregated row per clan per run.
             dao.addToBalance(entry.getKey(), after - before);
+            if (logged) {
+                plugin.getDatabaseProvider().getBankLogDAO().insert(entry.getKey(), INTEREST_ACTOR,
+                        INTEREST_ACTOR_NAME, INTEREST_ACTION, after - before, now);
+            }
             Faction cached = plugin.getFactionManager().getFactionIfCached(entry.getKey());
             if (cached != null) {
                 // Same lock the war settlement uses, so a deposit on the server thread is not overwritten.

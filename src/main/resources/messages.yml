@@ -648,6 +648,7 @@ features:
     withdraw: "&cwithdrew"
     war-loss: "&clost in war"
     war-payout: "&awon in war"
+    interest: "&aearned bank interest"
     upgrade: "&cspent on a clan upgrade"
     refund: "&arefunded from a failed clan upgrade"
   inactive:

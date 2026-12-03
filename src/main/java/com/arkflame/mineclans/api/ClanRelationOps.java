@@ -5,11 +5,11 @@ import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.events.EventDispatcher;
 import com.arkflame.mineclans.api.events.RelationChangeEvent;
-import com.arkflame.mineclans.api.events.WarDeclaredEvent;
 import com.arkflame.mineclans.api.results.SetRelationResult;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.Relation;
+import com.arkflame.mineclans.services.WarService;
 
 /** Package-private delegate behind {@link MineClansAPI}; call through the facade. */
 final class ClanRelationOps {
@@ -81,16 +81,12 @@ final class ClanRelationOps {
             // Leaving the enemy relation forgets the running war and its kill tally.
             MineClans.getInstance().getWarService().forget(factionId, otherFactionId);
         }
-        if (relationType == RelationType.ENEMY && MineClans.getInstance().getWebhookService() != null) {
-            MineClans.getInstance().getWebhookService().clanWar(faction.getName(), otherFaction.getName(),
-                    player == null ? null : player.getName());
-        }
-
         if (relationType == RelationType.ENEMY) {
-            if (MineClans.getInstance().getWarService() != null) {
-                MineClans.getInstance().getWarService().declare(factionId, otherFactionId);
+            // Shared with /f relation enemy: webhook, war timer and WarDeclaredEvent in one place.
+            WarService wars = MineClans.getInstance().getWarService();
+            if (wars != null) {
+                wars.declared(player, faction, otherFaction);
             }
-            EventDispatcher.fire(new WarDeclaredEvent(player, faction, otherFaction));
         }
 
         // Send update to redis

@@ -8,9 +8,12 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
+import org.bukkit.entity.Player;
+
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.events.BankTransactionEvent;
 import com.arkflame.mineclans.api.events.EventDispatcher;
+import com.arkflame.mineclans.api.events.WarDeclaredEvent;
 import com.arkflame.mineclans.api.events.WarEndedEvent;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.models.Faction;
@@ -133,6 +136,19 @@ public final class WarService {
                 });
     }
 
+    /**
+     * The one path for a clan declaring an enemy, whichever command or API call made it: starts the war
+     * timer and kill limit, sends the webhook and fires {@link WarDeclaredEvent}. Safe from any thread.
+     */
+    public void declared(Player actor, Faction faction, Faction other) {
+        if (plugin.getWebhookService() != null) {
+            plugin.getWebhookService().clanWar(faction.getName(), other.getName(),
+                    actor == null ? null : actor.getName());
+        }
+        declare(faction.getId(), other.getId());
+        EventDispatcher.fire(new WarDeclaredEvent(actor, faction, other));
+    }
+
     /** Server thread: a war relation was replaced by something else (ally, truce, neutral). Forgets the war. */
     public void forget(UUID first, UUID second) {
         inPairOrder(first, second, () -> {
@@ -230,8 +246,11 @@ public final class WarService {
             if (side != 0) {
                 settlement.winner = side > 0 ? attacker : defender;
                 settlement.loser = side > 0 ? defender : attacker;
-                settlement.reward = rewardAmount(rewardMode(), rewardPercent(), rewardFixed(),
-                        settlement.loser.getBalance());
+                // The reward is a share of the stored balance, not the cached copy, which can lag a deposit
+                // or a withdrawal. finishOnDatabaseThread still debits with a conditional statement.
+                double storedLoserBalance = plugin.getDatabaseProvider().getFactionDAO()
+                        .loadBalance(settlement.loser.getId());
+                settlement.reward = rewardAmount(rewardMode(), rewardPercent(), rewardFixed(), storedLoserBalance);
             }
             handedOff = true;
             MineClans.runSync(() -> chargeOnServerThread(settlement));
