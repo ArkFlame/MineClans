@@ -1,0 +1,194 @@
+# Verification status
+
+This file says what has been checked, how, and what has not. It is written for the
+owner, who needs a trustworthy picture without re-reading the history.
+
+Status as of `main` at `820f87f` (2026-12-03).
+
+## 1. What automated tests verify
+
+- Test inventory, counted from source (not from a run): about **740** `@Test`
+  annotations in **108** test classes under `src/test/java`. This is a static count.
+- Test run status: **not refreshed in this pass.** The last `mvn -o clean install`
+  surefire summary was not available (no `target/surefire-reports` in this checkout).
+  The command was blocked by a local tool hook during this pass, so no new pass or
+  fail counts are claimed. To get the real numbers, run `mvn -o clean install` and read
+  `target/surefire-reports/*.txt`; the totals line is the authoritative count.
+- What the unit tests cover (by name and by commit message; read the test code before
+  relying on any single item):
+  - Startup ordering and failure handling: `LifecycleSequenceTest`,
+    `SoftDependencyIsolationTest` (startup classes load with soft-dependency packages
+    hidden).
+  - SQL and storage: `SqliteStorageTest`, `SqlTablePrefixTest`, `DatabaseExecutorTest`,
+    hot-path index tests, `ClaimedChunksPersistenceTest`.
+  - Commands and text: `CatalogUsageTest`, `FactionsCommandDispatchTest`, chat
+    routing and `plugin.yml` alias parity, `ReadmeConfigTableTest`, catalog bracket
+    balance, language and colour tests.
+  - Config: config merger tests, `FeatureSyncTest`, validator tests.
+  - Holograms: `HologramServiceTest` (placement maths, clamping).
+  - Claims, chests, upgrades, refunds, war settlement, bank, clan API and events.
+- What the unit tests do **not** cover: a real Bukkit or Folia server, real packets
+  reaching a client, real Dynmap, DecentHolograms, FancyHolograms, PacketEvents or
+  ProtocolLib rendering, real MySQL or Redis servers, client-side sounds, and the
+  look and feel of menus.
+
+## 2. What has never been verified in a running server
+
+Nothing below has been checked on a running Minecraft server with a real client. The
+checklists in section 3 are how to check each one. Until a checklist passes, treat
+the feature as unverified.
+
+| # | Item | Why it is unverified |
+| --- | --- | --- |
+| 1 | Claim border particles (packet-based, `border-effects.yml`) | Unit tests cover the logic, not what a client shows. |
+| 2 | Holograms: backends and text | No DecentHolograms, FancyHolograms or PacketEvents run has been seen. |
+| 3 | Hologram placement (`height-offset`, `max-vertical-distance`, `max-horizontal-distance`) | Maths is tested; the result in-world is not. |
+| 4 | Sounds per Minecraft version | `version-safe sounds` is a fallback path; each version's names have not been heard. |
+| 5 | Upgrade menu look and behaviour | Menu code is tested; the layout and click feel are not. |
+| 6 | Chest pagination feel | Paging logic is tested; the click response and page order in play are not. |
+| 7 | Redis cross-server (clans, homes, buffs, claim broadcasts) | No two-server run with a real Redis. |
+| 8 | MySQL migrations, including the `setting_key` VARCHAR widening | SQLite is tested; MySQL migrations run only against a test MySQL, not verified. |
+| 9 | Folia region behaviour | `FoliaScheduler` provider is code; no Folia server has run it. |
+| 10 | Startup stage order and optional-stage logging | Unit tests check the sequence; the real `onEnable` on a server has not been observed. |
+| 11 | PacketEvents features (member glow, hologram backend) | Glow and holograms need the real library and a client. |
+| 12 | Dynmap marker cleanup on disable and marker recreation on start | Code calls `cleanup()`; the web map result has not been checked. |
+
+## 3. Manual test checklists (about 30 minutes total)
+
+Use a fresh test server (Paper 1.20.1 or the version you run in production) with the
+jar from `mvn -o clean install`. Do not test on a production world. Make a backup before
+starting.
+
+Prepare once (about 5 minutes):
+
+1. Copy the built jar to `plugins/`. Start the server. Let it finish starting.
+2. Open the console. Confirm the startup stage lines appear in order (see item 10).
+3. Make two test accounts (or use a second client). Call them `Alpha` and `Beta`.
+4. Create a clan with `Alpha` (`/f create TestClan`). Claim one chunk (`/f claim`).
+
+### Item 1: Claim border particles (about 3 minutes)
+
+1. `Alpha` stands on the claimed chunk border. Look at the border from outside.
+2. Expected: particles visible along the claim edge, colour matches the clan style.
+3. Toggle `/f map` (or the particle option) off, then on. Expected: particles stop, then
+   come back.
+4. Move `Beta` in and out of the chunk. Expected: no client errors in the log.
+5. Record: did particles appear, and at the expected edge? Yes or no, with a
+   screenshot.
+
+### Item 2 and 3: Holograms and placement (about 7 minutes)
+
+1. Edit `plugins/MineClans/holograms.yml`: set `enabled: true`, `show-on-claim-enter: true`.
+   Run `/f reload`.
+2. Stand in the claimed chunk, then leave and re-enter (wait longer than
+   `throttle-seconds`, 5 s by default). Expected: a hologram with the clan name,
+   members and power appears.
+3. Check placement. Stand at ground level in the middle of the chunk. The hologram
+   should sit about 1 block above your eyes (`height-offset: 1.0`). Measure with F3 (the
+   Y coordinate of your eyes is about Y + 1.62).
+4. Walk to a corner of the chunk. The hologram should move to the chunk centre and
+   not be more than 12 blocks away (`max-horizontal-distance`).
+5. Set `height-offset: 20` and `/f reload`. Expected: the hologram is clamped to
+   6 blocks above eye level (`max-vertical-distance`).
+6. Try each backend: install DecentHolograms, then FancyHolograms, then only PacketEvents.
+   Note which one shows. Expected: the preferred backend is used.
+7. Disband the clan. Expected: the hologram disappears.
+
+### Item 4: Sounds per version (about 3 minutes)
+
+1. Open `sounds.yml`. Pick three events (claim enter, clan join, upgrade purchase).
+2. Trigger each on the test server. Expected: a sound plays, and the console has no
+   `Unknown sound` error.
+3. If you run more than one Minecraft version, repeat on each. Record the version and
+   which sounds were silent.
+
+### Item 5: Upgrade menu look (about 4 minutes)
+
+1. Open `/f upgrades` (or the upgrades menu command in `menus.yml`).
+2. Check: titles are readable, no empty slots that should show an item, lore lines are
+   not cut off, colours are right, and the Spanish text (set your client to `es_es`)
+   has no raw catalog keys showing (a key path such as `menu.upgrades.title` in place of text).
+3. Click an upgrade you can afford. Expected: the charge happens once, the level goes up,
+   and the menu refreshes.
+4. Click an upgrade you cannot afford. Expected: a clear message, no charge.
+5. Record: screenshot of the menu, and any key that showed raw.
+
+### Item 6: Chest pagination (about 3 minutes)
+
+1. Put items in the clan chest until it has more than one page (`/f chest`).
+2. Use the next and previous buttons. Expected: each page shows the right items, no
+   item is shown twice, and no item is lost.
+3. Close the chest and reopen it. Expected: the same page content is shown.
+4. Rapid-click next several times. Expected: no duplicated items or errors in the console.
+
+### Item 7: Redis cross-server (about 5 minutes; needs a Redis server)
+
+1. Run a Redis server reachable from both test servers. Set `redis.yml`
+   (`enabled: true`, same `host`, `port`, `channel`) on both.
+2. Start both. Check the console for the Redis connection line on each.
+3. On server A, set a clan home (`/f sethome`). On server B, run `/f home`. Expected:
+   B teleports to the home that was set on A (or shows the cross-server message if the
+   setting is for the other server).
+4. On server A, claim a chunk. Expected: server B shows the claim within a second.
+5. Stop Redis. Expected: each server logs one warning and keeps running; no tick lag.
+6. Record: which steps passed, with the console lines.
+
+### Item 8: MySQL migrations (about 5 minutes; needs a MySQL server)
+
+Back up the test database first.
+
+1. Start with an old database (or a database created by the previous release).
+2. Set `database.yml` to `MYSQL` and fill the `mysql.*` keys. Start the server.
+3. Check the console for `Migration` lines. Expected: no `Migration failed`, and the
+   backup tables listed in `docs/OPERATIONS.md` appear only where documented.
+4. Check the `_features` table: `SHOW COLUMNS FROM <prefix>_features LIKE 'setting_key';`
+   Expected: `varchar(64)`.
+5. Ban a player-id-keyed entry (or mute by UUID). Expected: the write succeeds (it
+   failed with `VARCHAR(24)` before the widening).
+6. Stop the server. Keep the database for the next steps.
+
+### Item 9: Folia region behaviour (about 3 minutes; needs a Folia server)
+
+1. Start the plugin on Folia. Check the console for scheduler errors. Expected: none.
+2. Make a claim near a region boundary and walk across it. Expected: no thread
+   errors (`Accessing ... off thread` or `Region` exceptions).
+3. Run `/f home` from two regions at once. Expected: both teleport without error.
+
+### Item 10: Startup stage order (about 2 minutes)
+
+1. Start the server with a clean `plugins/MineClans` folder.
+2. In the console, find the stage lines in this order: `config`, `services-core`,
+   `database`, `hooks`, `services`, `tasks`, `listeners`, `commands`,
+   `hooks-placeholders`, `feature-sync`, `hooks-economy`, `self-check`.
+3. Break the database on purpose (wrong MySQL password). Start again. Expected:
+   startup stops at `database` as a required failure, the plugin disables, and
+   `onDisable` runs for the stages that started.
+4. Restore the database. Remove PlaceholderAPI. Start again. Expected: an optional
+   stage is logged and startup finishes, with `self-check` listing the missing piece.
+
+### Item 11: PacketEvents features (about 3 minutes)
+
+1. Install PacketEvents and ProtocolLib as the server allows. Set `glow.yml`
+   `enabled: true`.
+2. Put two members in the clan. Expected: each member glows to the other.
+3. Remove PacketEvents. Restart. Expected: no glow, and a single warning from
+   `BorderService`, not one per member.
+
+### Item 12: Dynmap markers (about 2 minutes; needs Dynmap)
+
+1. With Dynmap installed, claim a chunk. Open the Dynmap web map. Expected: the claim
+   area and the clan marker are visible with the clan info.
+2. Stop the server. Start it again. Expected: the markers return.
+3. Stop the server with Dynmap removed. Expected: the marker set is removed when the
+   plugin disables (`DynmapIntegration.cleanup()`), and no leftover marker set appears
+   when Dynmap is installed again.
+
+## 4. How to record a result
+
+For each checklist, write one line in the owner's notes:
+
+`<item number> <date> <server version> <PASS|FAIL|PARTIAL> <screenshot or console line>`
+
+A PASS needs the observed result from the checklist, not only the absence of errors.
+Anything that fails goes back into the issue tracker with the screenshot and the
+console excerpt.

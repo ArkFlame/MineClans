@@ -10,6 +10,8 @@ Deeper guides live in `docs/`:
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): package map, threading, config system, feature commands, database and events.
 - [`docs/OPERATIONS.md`](docs/OPERATIONS.md): upgrades, config merging, backups, MySQL and SQLite, Redis, troubleshooting.
 - [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) and [`TESTING.md`](TESTING.md): performance notes and how to run the tests.
+- [`docs/CHANGELOG.md`](docs/CHANGELOG.md): changes by theme, with upgrade notes for config, database, permissions and startup.
+- [`docs/VERIFICATION.md`](docs/VERIFICATION.md): what automated tests cover, what has never run on a live server, and manual test checklists.
 
 ## Features
 

@@ -1,0 +1,234 @@
+# Changelog
+
+Built from `git log` on `main` (HEAD `820f87f`, 2026-12-03). Commit hashes are
+short hashes. The history has no release tags for most of it, so entries are
+grouped by theme, not by version. Versions named in commit subjects (`1.0.3` to
+`1.2.1`) are noted where they appear.
+
+Scope: the initial commit `f6500de` (2024-05-16) is the baseline. Most of the
+work below landed in a large refactor and hardening pass in late 2026, so
+"previous version" means the initial import unless a line says otherwise.
+
+## Upgrade notes
+
+Read this section before upgrading. Each item is a user-visible change to config,
+data, permissions, or behaviour. Nothing here was tested on a running server
+(see `docs/VERIFICATION.md`).
+
+### New config files (split from one `config.yml`)
+
+The single `config.yml` was split into one file per feature (`5c83e9e`). On first
+start, a legacy `config.yml` is migrated once into the feature files. New files
+include `database.yml`, `redis.yml`, `holograms.yml`, `glow.yml`, `chat.yml`,
+`claims.yml`, `claim-flags.yml`, `border-effects.yml`, `upgrades.yml`, `levels.yml`,
+`quests.yml`, `perks.yml`, `webhook.yml`, `sounds.yml`, `menus.yml`, `map.yml`,
+`relations.yml`, `roles.yml`, `war.yml`, `bank.yml`, `bank-interest.yml`,
+`banklog.yml`, `audit.yml`, `chest.yml`, `homes.yml`, `warps.yml`, `tag.yml`,
+`welcome.yml`, `stats.yml`, `playtime.yml`, `seen.yml`, `mute.yml`, `chatspy.yml`,
+`inactive.yml`, `invite-expiry.yml`, `rejoin-cooldown.yml`, `creation-fee.yml`,
+`description.yml`, `events.yml`, `extras.yml`, `general.yml`, `language.yml`,
+`leaderboard.yml`, `autoclaim.yml`, `buffs.yml`, `claiminfo.yml`, `power.yml`,
+`lang/en.yml`, `lang/es.yml`.
+
+Config merging on start and on `/f reload` adds new keys and keeps your values and
+comments. Check the console line `added N new key(s)` after the first start.
+Keys you removed by hand may come back with their defaults; re-check each file.
+
+### Renamed and replaced keys
+
+- `holograms.yml`: the old `distance` (2.5) and `offset` (0.0) keys are replaced by
+  `height-offset` (default `1.0`, blocks above eye level), `max-vertical-distance`
+  (`6.0`, clamps the height offset) and `max-horizontal-distance` (`12.0`, the
+  hologram is pulled toward the chunk centre at this range). If you set the old
+  keys, set the new ones instead. Whether the merger removes the old keys was not
+  checked; they may stay in your file and be ignored.
+- Hologram placement moved to the centre of the player's chunk (`2a883d2`). Claim
+  holograms are removed when the claim is released or the clan disbands.
+- `show-on-claim-enter` in `holograms.yml` defaults to `false` in the shipped file.
+  The previous default was not verified from history; check your file.
+- Hologram and Dynmap text is per language. Set `lines` in `holograms.yml` to use
+  your own text for every language.
+
+### Database
+
+- Migrations run on start. They are idempotent, but a stopped run can leave backup
+  or shadow tables (MySQL). Back up before upgrading. Downgrading is not supported
+  after a migration has run. See `docs/OPERATIONS.md`.
+- Migrations added: players UUID key v2, invites composite key v2, faction `rally`
+  column v2, player join history v1, marker preferences v1, `name_lower` lookup
+  column and backfill, hot-path indexes (also with configured table prefixes),
+  invite `expires_at` column, and the `_features` `setting_key` column widened from
+  `VARCHAR(24)` to `VARCHAR(64)` on MySQL (see `DatabaseMigrationRunner`; the commit is not identified here).
+- The players `CREATE TABLE` statement had a stray comma (`11a13fa`). Fixed; new
+  installs were affected.
+- SQLite index names are prefixed (`b2873fa`). Indexes created by older builds
+  are not renamed.
+- Storage is selectable: SQLite (default) or MySQL (`014e0fb`).
+
+### Redis
+
+- `redis.yml` `enabled` gates all Jedis use. Redis is created only when enabled
+  (`820f87f`). Claim broadcasts publish right after the in-memory change, not
+  inside the database write. A failed write publishes one undo (`f3a25d2`).
+
+### Startup stage order
+
+`onEnable` runs named stages in this order (`820f87f`):
+
+1. `config` (required)
+2. `services-core` (optional)
+3. `database` (required)
+4. `hooks` (optional): ProtocolLib, Dynmap, WorldGuard are constructed here, after
+   the database connects
+5. `services`, `tasks`, `listeners`, `commands` (optional)
+6. `hooks-placeholders`, `feature-sync`, `hooks-economy`, `self-check` (optional)
+
+A required stage that throws disables the plugin and runs `onDisable`. An optional
+stage that throws is logged and startup continues. Soft-dependency classes are not
+loaded unless the soft dependency is enabled. PlaceholderAPI, Vault, Dynmap and
+the chat listener check `isPluginEnabled`, not plugin presence.
+
+### Commands and chat
+
+- `/c` with text that is not a subcommand is now sent as chat through
+  `Player.chat`, so `chat.yml` routing applies (`f3a25d2`). Before, it showed usage.
+  `/c` with no arguments still shows help, and known subcommands are unchanged.
+- `/c` is a registered alias (`7052a89`, `a4da4af`). The `/f` command and its aliases
+  are unchanged.
+- Usage strings were corrected (`tpclaim` takes a required number, `/mineclans` is now
+  `/f`, `Uso`/`Usage` mixing fixed in `messages.yml` and `es.yml`).
+
+### Dynmap
+
+- Dynmap listener registers only when Dynmap is installed (`0f17fae`).
+- Marker sets are removed on plugin disable: `DynmapIntegration.cleanup()` runs in
+  `onDisable` (`MineClans.java`, `cleanup()` deletes the marker set and drops queued
+  edits). Markers are recreated on startup (`8097666`).
+- Marker text is localized (`9f2d5b9`) and shows clan info.
+
+### Permissions
+
+`plugin.yml` now lists the `mineclans.*` permission nodes explicitly. The diff from the
+initial commit adds nodes including `mineclans.upgrades`, `mineclans.autoclaim`,
+`mineclans.relations`, `mineclans.roles`, `mineclans.map`, `mineclans.chatspy`,
+`mineclans.banklog`, `mineclans.war`, `mineclans.tag`, `mineclans.welcome`,
+`mineclans.playtime`, `mineclans.stats`, `mineclans.extras`, `mineclans.audit`,
+`mineclans.mute`, `mineclans.color`, `mineclans.borders`, `mineclans.admin`,
+`mineclans.fly`, `mineclans.god` and `mineclans.vanish`. Check the list in
+`plugin.yml` before granting. Not every node was reviewed against its command.
+
+### Behaviour defaults that changed
+
+- Claim protections: server-wide claim protections and overclaim/death power rules
+  were added (`459670d`). Hard claim limit added earlier (`f5b40b5`).
+- Disband purges every clan-keyed table and clears caches (`6950b9a`). Clan
+  creation can have a fee with disband refund (`ef6c06d`, `creation-fee.yml`).
+- Chest saves are ordered per clan and retried on failure (`456a6e7`, `0b2d66f`).
+- Upgrade refunds persist, and item costs match by name, lore and model (`0c02b19`).
+- Perk purchases refund on save failure (`de93cf8`).
+- Clan war payouts are gated (`064c066`).
+- Bank interest adds atomically (`84e74b8`).
+
+## Features
+
+- Clan wars: scoreboard, optional bank interest, results with duration and money reward, history (`482b8e2`, `50abc8f`).
+- Clan tags and member playtime (`ce20d52`).
+- Explicit rank for promote and demote, playtime in stats and info, blacklist match modes (`291005a`).
+- Clan home teleport cooldown (`7d06af3`); multi-home dashboard with home-slots upgrade (`abac12f`).
+- Clan audit log, rejoin cooldown, clan chat mutes (`f65818c`); `/f cooldown clear` and kick mute clearing (`257e89f`).
+- `/f banklog` history and inactive member kick (`4144d0a`).
+- `/f stats` clan summary (`17f3f92`).
+- Chat channels, role symbols, global clan tag (`587f59e`).
+- Chat spy, member last-seen, chunk owner info (`c486a89`).
+- Clan welcome title and optional creation fee with disband refund (`ef6c06d`).
+- Packet-based claim borders and glow effects (`634d402`); claim particle cost reduced (`47b2130`).
+- Claim holograms (DecentHolograms, FancyHolograms, PacketEvents) (`d7a17b1`, `2a883d2`).
+- Claim stats hologram, menu polish and sounds (`2226ae8`).
+- Upgrades GUI with levels and a paginated faction chest (`6559a03`); clan-bank upgrade payment (`66c485c`).
+- Quests, perks, levels and webhook (`c8efe9a` WIP, `7ccfae7` merge); Spanish text in `0196d45`. Webhook blocks mention injection and caps embed length (`903046e`).
+- Clan events system with API (`161afb1`, `d3008f2` adds rename, relation, war, home, bank and level-up events).
+- Warps, claim flags, descriptions, leaderboard, invite expiry (`de92095`).
+- Feature toggles and config validation (`55af9d6`).
+- Relations, roles, map, autoclaim and extras (`b800c17`).
+- Full Folia support via a runtime scheduler provider (`a2299cd`).
+- Cross-server homes and active buffs over Redis (`0692e1a`, `a480974`), with the Redis caveats in the README.
+- Initial feature set (2024 import): factions, ranks, chests, bank, Vault, claims, relations, events and API.
+
+## Fixes
+
+- Disbanded clans are no longer rewritten by async writers (`fa70535`); guard writes against disband (`444e8bb`); disband tombstones do not hold locks across slow writes (`e340919`).
+- Claim writes are persisted through per-chunk lanes (`064c066`), and claim broadcasts are ordered after memory (`f3a25d2`).
+- Quest and XP farming via place-and-break and clanmate or self kills (`cc722ab`).
+- Serialized quest progress so concurrent flushes cannot double-reward (`ae28975`); XP retry after failed save (`974dd45`).
+- Null guards in clan API and Redis player updates (`ba69083`).
+- First-time players get a profile so they can create clans (`f32f558`).
+- Online players always get a cached profile (`c24fd0d`).
+- Perks load before the menu opens so owned perks are not lost or rebought (`32ba92a`).
+- Per-victim kill cooldown (`e086a31`).
+- Fixed self-relation and non-finite funds (`9f68b95`).
+- Refuse invites to players in another clan; index unloaded clans safely (`cea823c`).
+- Hardened `ModernArguments` null and bounds (`d23bec1`).
+- Command arguments and blank tokens normalised (`0b22178`).
+- Audit entries are recorded only after the action succeeds (`1ca8d36`).
+- DB tick-thread warning is limited to the server tick (`4f13621`).
+- Fixed `/c` usage display; `/c` alias registered in the command executor (`a4da4af`).
+- Fixed `CREATE TABLE players` stray comma (`11a13fa`).
+- Fixed `setting_key` too short for UUIDs on MySQL (migration in Upgrade notes).
+
+## Performance
+
+- Claim border particles cost less (`47b2130`); particle lookups cached and claim chunk keys packed (`d0ceaae`).
+- Skip same-block move events and avoid duplicate claim lookup (`a681a14`).
+- Bounded caches and async rewards (`336e514`); bounded shutdown drain and per-player and per-faction cache release (`4c9344b`).
+- Chunk lookup uses numbers instead of loading chunks (`f1a05a7`).
+- Synchronous and blocking DB work moved off the server tick (`433ff05`, `f5556c4`).
+- Claim writes and chest saves are batched or ordered (`064c066`, `456a6e7`).
+- Async block updates for openables on chunk protection (`5df205d`).
+- Hot-path indexes added (migration in Upgrade notes); `name_lower` lookup added (`7fbd1a1`).
+
+Numbers were not measured for this changelog; see `docs/PERFORMANCE.md` and
+`VERIFICATION.md` for what is and is not measured.
+
+## Reliability and concurrency
+
+- `TaskRegistry` and `OrderedLanes` serialize clan DB writes (`8324930`).
+- Shutdown flushes are staged and hardened (`6280ac3`, `456a6e7`); executor shutdown is bounded (`0b2d66f`).
+- Settle wars idempotently; merge playtime preload with flushes; guard mute join races (`b2873fa`).
+- Player loading: an empty player is stored until loaded instead of blocking synchronously (`b085b50`, `c6f95d7`).
+- Tolerate corrupt chest pages (`0b2d66f`); retry chest saves.
+- Shutdown of Redis (`970ba3a`).
+- Refund queue write-back failures reach the caller (`2541660`).
+- Teleports are always synchronized (`4547976`).
+- Startup stages isolate soft-dependency hooks (`820f87f`).
+
+## i18n
+
+- Message catalogs in `lang/en.yml` and `lang/es.yml`; quests, perks and levels in Spanish (`0196d45`).
+- Hologram and Dynmap text per language (`66c485c`, `9f2d5b9`).
+- Menu titles, protection text and hard-coded join and upgrade messages moved to catalogs (`f7d8553`, `233de63`, `186a36c`).
+- Per-player language and colour formats (`3a23f21`).
+- Clan MOTD and description keep colours (`612f413`).
+- Catalog bracket balance and usage strings tested (`f3a25d2`).
+
+## Tests
+
+- About 740 `@Test` annotations in 108 test classes, counted from source, not from
+  a run. See `docs/VERIFICATION.md`.
+- New suites: `LifecycleSequenceTest`, `SoftDependencyIsolationTest`,
+  `CatalogUsageTest`, `FactionsCommandDispatchTest`, `ClaimedChunksPersistenceTest`,
+  `FeatureSyncTest`, `ReadmeConfigTableTest`, `SqlTablePrefixTest`.
+- Surefire runs forks in parallel (`2833a13`, `TESTING.md`).
+
+## Docs
+
+- `README.md` rewritten and aligned with code (`5f2d6c8`, `afd5511`, `44a14f3`).
+- `docs/ARCHITECTURE.md`, `docs/OPERATIONS.md`, `docs/PERFORMANCE.md`, `TESTING.md`
+  added or updated.
+- Config comments and message catalogs synced with code (`afd5511`).
+- This changelog and `docs/VERIFICATION.md`.
+
+## Build and release
+
+- Versions: `1.0.3` to `1.2.1` appear in commit subjects.
+- `pom.xml` declares the server API and soft-dependency libraries (including a `1.20.1-R0.1-SNAPSHOT` dependency).
+  Build with `mvn -o clean install`.
