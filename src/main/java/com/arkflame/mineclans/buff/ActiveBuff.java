@@ -97,7 +97,9 @@ public class ActiveBuff {
      * @return the remaining time in ticks
      */
     public long getRemainingTicks() {
-        return (getRemainingMillis() / 1000) * 20;
+        long remaining = getRemainingMillis();
+        // An expired buff has no time left; a negative value here reached PotionEffect on the join path.
+        return remaining <= 0 ? 0L : (remaining / 1000) * 20;
     }
 
     /**
@@ -106,7 +108,7 @@ public class ActiveBuff {
      * @param player the Player to give the effect to
      */
     public void giveEffectToPlayer(Player player) {
-        if (player == null || !player.isOnline()) {
+        if (player == null || !player.isOnline() || !isActive()) {
             return;
         }
         MineClans.runForEntity(player, () -> applyEffect(player));

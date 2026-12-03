@@ -434,6 +434,7 @@ public class MineClans extends JavaPlugin {
     private static final String BANK_LOG_PRUNE_TASK = "bank-log-prune";
     private static final String REJOIN_PRUNE_TASK = "rejoin-prune";
     private static final String PERK_TASK = "perks";
+    private static final String CLAN_EVENT_TASK = "clan-events";
     private static final String INACTIVE_TASK = "inactive";
     private static final String BUFF_EXPIRE_TASK = "buffs";
     private static final String PARTICLE_TASK = "particles";
@@ -1039,67 +1040,21 @@ public class MineClans extends JavaPlugin {
      * unchanged listeners are left in place, so reloading repeatedly is safe.
      */
     public void reload(CommandSender sender) {
-        try {
-            configService.reload();
-        } catch (RuntimeException error) {
-            getLogger().log(Level.SEVERE, "MineClans could not reload its configuration", error);
+        java.util.Map<String, Runnable> bodies = new java.util.LinkedHashMap<>();
+        bodies.put(com.arkflame.mineclans.utils.ReloadPlan.CONFIG, this::reloadConfigStage);
+        bodies.put(com.arkflame.mineclans.utils.ReloadPlan.CATALOGS, this::reloadCatalogsStage);
+        bodies.put(com.arkflame.mineclans.utils.ReloadPlan.PRESENTATION, this::reloadPresentationStage);
+        bodies.put(com.arkflame.mineclans.utils.ReloadPlan.FEATURES, this::reloadFeaturesStage);
+        bodies.put(com.arkflame.mineclans.utils.ReloadPlan.TASKS, this::syncTasks);
+        LifecycleSequence.Outcome outcome = com.arkflame.mineclans.utils.ReloadPlan.build(bodies).run(
+                (stage, criticality, error) -> getLogger().log(Level.SEVERE,
+                        "MineClans reload stage '" + stage + "' failed (" + criticality + ")", error));
+        if (outcome.aborted()) {
             if (sender != null) {
                 sender.sendMessage(messages.getText("features.reload.failed"));
             }
             return;
         }
-        config = new ConfigWrapper(this, getConfig());
-        cacheHotConfig();
-        messages = new ConfigWrapper(this, "messages.yml").saveDefault().load();
-        try (java.io.InputStream defaults = getResource("messages.yml")) {
-            if (defaults != null) {
-                ((YamlConfiguration) messages.getConfig()).setDefaults(YamlConfiguration.loadConfiguration(
-                        new java.io.InputStreamReader(defaults, java.nio.charset.StandardCharsets.UTF_8)));
-            }
-        } catch (IOException e) {
-            getLogger().log(Level.WARNING, "Could not close bundled messages", e);
-        }
-        serverId = config.getString("serverId");
-        if (languages != null) {
-            languages.setLegacy(messages);
-            languages.reload();
-        }
-        if (upgradesService != null) {
-            upgradesService.reload();
-        }
-        if (clanLevelService != null) {
-            clanLevelService.reload();
-        }
-        if (questService != null) {
-            questService.reload();
-        }
-        if (perkService != null) {
-            perkService.reload();
-        }
-        if (webhookService != null) {
-            webhookService.reload();
-        }
-        if (holograms != null) {
-            holograms.reload();
-        }
-        if (sounds != null) {
-            sounds.reload();
-        }
-        if (buffManager != null) {
-            buffManager.reload(configService.isEnabled("buffs")
-                    ? config : new ConfigWrapper(this, new YamlConfiguration()));
-        }
-        if (clanEventManager != null) {
-            clanEventManager.reload();
-        }
-        if (clanEventScheduler != null) {
-            clanEventScheduler.reload(config.getInt("events.interval", 25),
-                    config.getInt("events.time-limit", 5));
-        }
-        if (chunkProtectionListener != null) {
-            chunkProtectionListener.reloadSettings();
-        }
-        syncFeatureRuntime();
         List<String> restart = configService.restartRequired();
         if (!restart.isEmpty()) {
             getLogger().warning("MineClans config: these keys changed and need a restart to apply: "
@@ -1114,6 +1069,92 @@ public class MineClans extends JavaPlugin {
                 sender.sendMessage(messages.getText("features.reload.restart", "%keys%", String.join(", ", restart)));
             }
         }
+    }
+
+    /** CONFIG stage: re-reads configuration and messages and re-caches hot values. Required. */
+    private void reloadConfigStage() {
+        configService.reload();
+        config = new ConfigWrapper(this, getConfig());
+        cacheHotConfig();
+        messages = new ConfigWrapper(this, "messages.yml").saveDefault().load();
+        try (java.io.InputStream defaults = getResource("messages.yml")) {
+            if (defaults != null) {
+                ((YamlConfiguration) messages.getConfig()).setDefaults(YamlConfiguration.loadConfiguration(
+                        new java.io.InputStreamReader(defaults, java.nio.charset.StandardCharsets.UTF_8)));
+            }
+        } catch (IOException e) {
+            getLogger().log(Level.WARNING, "Could not close bundled messages", e);
+        }
+        serverId = config.getString("serverId");
+    }
+
+    /**
+     * CATALOGS stage. Each catalog is isolated: one that throws is logged and the others still reload, so a broken
+     * quest file cannot leave the perks or webhooks on stale data.
+     */
+    private void reloadCatalogsStage() {
+        LifecycleSequence catalogs = new LifecycleSequence();
+        if (languages != null) {
+            catalogs.optional("languages", () -> {
+                languages.setLegacy(messages);
+                languages.reload();
+            });
+        }
+        if (upgradesService != null) {
+            catalogs.optional("upgrades", upgradesService::reload);
+        }
+        if (clanLevelService != null) {
+            catalogs.optional("clan-levels", clanLevelService::reload);
+        }
+        if (questService != null) {
+            catalogs.optional("quests", questService::reload);
+        }
+        if (perkService != null) {
+            catalogs.optional("perks", perkService::reload);
+        }
+        if (webhookService != null) {
+            catalogs.optional("webhooks", webhookService::reload);
+        }
+        runIsolated(catalogs);
+    }
+
+    /** PRESENTATION stage: holograms, sounds, buffs, clan events and event timings, each isolated. */
+    private void reloadPresentationStage() {
+        LifecycleSequence presentation = new LifecycleSequence();
+        if (holograms != null) {
+            presentation.optional("holograms", holograms::reload);
+        }
+        if (sounds != null) {
+            presentation.optional("sounds", sounds::reload);
+        }
+        if (buffManager != null) {
+            presentation.optional("buffs", () -> buffManager.reload(configService.isEnabled("buffs")
+                    ? config : new ConfigWrapper(this, new YamlConfiguration())));
+        }
+        if (clanEventManager != null) {
+            presentation.optional("clan-events", clanEventManager::reload);
+        }
+        if (clanEventScheduler != null) {
+            presentation.optional("event-timings", () -> clanEventScheduler.reload(
+                    config.getInt("events.interval", 25), config.getInt("events.time-limit", 5)));
+        }
+        runIsolated(presentation);
+    }
+
+    /** FEATURES stage: feature-gated listeners and chat settings. Commands are never re-registered. */
+    private void reloadFeaturesStage() {
+        LifecycleSequence features = new LifecycleSequence();
+        if (chunkProtectionListener != null) {
+            features.optional("chunk-protection", chunkProtectionListener::reloadSettings);
+        }
+        features.optional("listeners", this::syncFeatureListeners);
+        runIsolated(features);
+    }
+
+    /** Runs a nested sequence whose stages are all optional; failures are logged and the others still run. */
+    private void runIsolated(LifecycleSequence sequence) {
+        sequence.run((stage, criticality, error) -> getLogger().log(Level.SEVERE,
+                "MineClans reload step '" + stage + "' failed", error));
     }
 
     private void cacheHotConfig() {
@@ -1131,21 +1172,21 @@ public class MineClans extends JavaPlugin {
     }
 
     /** Adds or removes listeners and tasks whose feature toggles may have changed. */
+    /** Startup "feature-sync" stage: listeners first, then the tasks they depend on. */
     private synchronized void syncFeatureRuntime() {
+        syncFeatureListeners();
+        syncTasks();
+    }
+
+    /** Registers or unregisters feature-gated listeners and reloads chat settings. Safe to repeat. */
+    private synchronized void syncFeatureListeners() {
         PluginManager pluginManager = getServer().getPluginManager();
         chatSettings = ChatSettings.load(configService, languages == null ? null : languages.defaultCode());
         syncChatListener(pluginManager);
         syncClaimFlagsListener(pluginManager);
         syncClaimProtectionListener(pluginManager);
         syncClanEventListener(pluginManager);
-        if (clanEventScheduler != null) {
-            clanEventScheduler.cancel();
-            if (configService.isEnabled("events")) {
-                clanEventScheduler.runTimer();
-            }
-        }
         syncUpgradesListener(pluginManager);
-        syncTasks();
     }
 
     private void syncChatListener(PluginManager pluginManager) {
@@ -1231,8 +1272,22 @@ public class MineClans extends JavaPlugin {
         }
     }
 
-    /** Starts or stops the periodic tasks whose feature toggles changed. */
+    /**
+     * Starts or stops the periodic tasks whose feature toggles changed. Reload calls this on every run, so each task
+     * is restarted only when its toggle or timing changed; an unchanged task keeps its timer.
+     */
     private void syncTasks() {
+        if (clanEventScheduler != null) {
+            if (configService.isEnabled("events")) {
+                String timing = config.getInt("events.interval", 25) + "|" + config.getInt("events.time-limit", 5);
+                tasks.restartIfChanged(CLAN_EVENT_TASK, timing, () -> {
+                    clanEventScheduler.runTimer();
+                    return clanEventScheduler::cancel;
+                });
+            } else {
+                tasks.stop(CLAN_EVENT_TASK);
+            }
+        }
         if (configService.isEnabled("perks")) {
             tasks.start(PERK_TASK, () -> {
                 PerkTask perk = new PerkTask();

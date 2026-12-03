@@ -11,6 +11,19 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Fixed: `/f relation enemy` and `/f relation neutral` left a standing ally or truce request between the two clans.
+  A later `accept` then turned the new enemy into an ally. A direct relation change now clears that request.
+  Regression tests in `RelationTransitionsTest` failed before the fix.
+- Fixed: an expired buff still in a clan's list reported negative remaining ticks, and the join path applied it
+  with that negative duration. `ActiveBuff` now reports zero ticks and join no longer re-applies an expired buff.
+  Regression test: `ActiveBuffTest.expiredBuffReportsZeroRemainingTicks`.
+- Fixed: `/mineclans reload` restarted the clan-event timer on every reload, even when its timing did not change.
+  Tasks now restart only when their toggle or timing changed (`TaskRegistry.restartIfChanged`).
+- Changed: `/mineclans reload` runs as ordered stages (`ReloadPlan`, built on `LifecycleSequence`): config
+  (required), catalogs, presentation, features, tasks. A failing catalog, presentation or feature step is logged and
+  the others still run; before, the first exception skipped everything after it.
+- Changed: the claim decision (`ClanClaimOps.canBeClaimed`) is now the pure `claims.ClaimRules.decideClaim`, with
+  one test per branch and boundary (`ClaimRulesDecideClaimTest`). Behaviour is unchanged.
 - BlueMap claim layer (opt-in, `bluemap.yml`, `enabled: false` by default). It mirrors the Dynmap layer:
   one marker set per world, one colour per clan, debounced updates through the same host call, markers
   removed on disable, and one warning when BlueMap or its API is missing. It uses reflection only, so there is

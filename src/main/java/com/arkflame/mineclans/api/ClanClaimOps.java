@@ -8,6 +8,7 @@ import com.arkflame.mineclans.api.events.EventDispatcher;
 import com.arkflame.mineclans.hooks.WorldGuardReflectionUtil;
 import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.api.results.ClaimResult;
+import com.arkflame.mineclans.claims.ClaimRules;
 import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.features.AuditLogFeature;
 import com.arkflame.mineclans.models.ChunkCoordinate;
@@ -121,65 +122,36 @@ final class ClanClaimOps {
     }
 
     ClaimResult canBeClaimed(UUID claimingFactionId, int x, int z, String worldName) {
-        // 1. Check if claiming faction exists
-        Faction claimingFaction = ctx.getFaction(claimingFactionId);
-        if (claimingFaction == null) {
-            return ClaimResult.FACTION_NOT_FOUND;
-        }
-
-        // A chunk the faction already holds is "already claimed", even when the faction is at its limit.
-        if (claimingFactionId.equals(ctx.getClaimedChunks().getClaimingFactionId(x, z, worldName))) {
-            return ClaimResult.ALREADY_CLAIMED;
-        }
-
-        // 2. Check claim limits
-        int currentClaims = claimingFaction.getClaimedLandCount();
-        int maxClaims = claimingFaction.getClaimLimit();
-        if (currentClaims >= maxClaims) {
-            return ClaimResult.CLAIM_LIMIT_REACHED;
-        }
-
-        // 3. Check if original faction still exists
+        // Gather the facts, then let the pure rule decide (see ClaimRules.decideClaim for the order).
+        Faction claimingFaction = claimingFactionId == null ? null : ctx.getFaction(claimingFactionId);
         ClaimedChunks claims = ctx.getClaimedChunks();
         UUID chunkFactionId = claims.getClaimingFactionId(x, z, worldName);
-        if (chunkFactionId == null) {
-            return ClaimResult.SUCCESS;
+        Faction chunkFaction = chunkFactionId == null ? null : ctx.getFaction(chunkFactionId);
+        boolean adjacent = false;
+        if (claimingFaction != null && chunkFactionId != null && !claimingFactionId.equals(chunkFactionId)) {
+            adjacent = hasAdjacentClaimOf(claims, claimingFactionId, x, z, worldName);
         }
-        Faction chunkFaction = ctx.getFaction(chunkFactionId);
-        if (chunkFaction == null) {
-            return ClaimResult.CHUNK_FACTION_GONE;
-        }
+        boolean raidable = chunkFaction != null && chunkFaction.canBeRaided();
+        int claimed = claimingFaction == null ? 0 : claimingFaction.getClaimedLandCount();
+        int limit = claimingFaction == null ? 0 : claimingFaction.getClaimLimit();
+        return ClaimRules.decideClaim(claimingFaction != null, claimingFactionId, chunkFactionId,
+                chunkFaction != null, claimed, limit, adjacent, raidable);
+    }
 
-        // 4. Check if chunk is already claimed
-        if (claimingFactionId.equals(chunkFactionId)) {
-            return ClaimResult.ALREADY_CLAIMED;
-        }
-
-        // 5. Check adjacent claims for raiding
-        boolean hasAdjacentClaim = false;
+    /** True when one of the eight neighbouring chunks belongs to {@code factionId}. */
+    private static boolean hasAdjacentClaimOf(ClaimedChunks claims, UUID factionId, int x, int z, String worldName) {
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
-                if (dx == 0 && dz == 0)
+                if (dx == 0 && dz == 0) {
                     continue;
-
+                }
                 ChunkCoordinate adjacent = claims.getChunkAt(x + dx, z + dz, worldName);
-                if (adjacent != null && claimingFactionId.equals(adjacent.getFactionId())) {
-                    hasAdjacentClaim = true; // Has adjacent claim from claiming faction
-                    break;
+                if (adjacent != null && factionId.equals(adjacent.getFactionId())) {
+                    return true;
                 }
             }
         }
-
-        if (!hasAdjacentClaim) {
-            return ClaimResult.NO_ADJACENT_CLAIM;
-        }
-
-        // 6. Check if enemy chunk is raidable
-        if (!chunkFaction.canBeRaided()) {
-            return ClaimResult.NOT_RAIDABLE;
-        }
-
-        return ClaimResult.SUCCESS;
+        return false;
     }
 
 }

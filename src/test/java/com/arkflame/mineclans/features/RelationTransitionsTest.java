@@ -112,6 +112,31 @@ public class RelationTransitionsTest {
         assertEquals(RelationType.ALLY, ok.type);
     }
 
+    /**
+     * Regression: declaring enemy or neutral unilaterally left a pending ally or truce request from the other
+     * clan in storage. A later "accept" then turned the new enemy into an ally via applyMutual. A standing
+     * request between the pair must be cleared by any direct relation change.
+     */
+    @Test
+    public void declaredEnemyClearsAStandingRequestBetweenTheClans() {
+        Outcome enemy = run("enemy", false, false, RelationType.ALLY, null, true, true);
+        assertEquals(Kind.SET_ENEMY, enemy.kind);
+        assertTrue("pending request must be cleared when enemy is declared", enemy.clearRequest);
+    }
+
+    @Test
+    public void declaredNeutralClearsAStandingRequestBetweenTheClans() {
+        Outcome neutral = run("neutral", false, false, RelationType.TRUCE, RelationType.ENEMY, true, true);
+        assertEquals(Kind.SET_NEUTRAL, neutral.kind);
+        assertTrue("pending request must be cleared when neutral is set", neutral.clearRequest);
+    }
+
+    @Test
+    public void unilateralChangesWithoutARequestClearNothing() {
+        assertFalse(run("enemy", false, false, null, null, true, true).clearRequest);
+        assertFalse(run("neutral", false, false, null, null, true, true).clearRequest);
+    }
+
     @Test
     public void actionNamesAndTypes() {
         assertTrue(RelationTransitions.isKnown("ally"));

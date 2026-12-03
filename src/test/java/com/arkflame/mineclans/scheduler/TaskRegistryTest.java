@@ -118,4 +118,48 @@ public class TaskRegistryTest {
         assertTrue(registry.isRunning("power"));
         assertTrue(registry.stop("power"));
     }
+
+    @Test
+    public void restartIfChangedLeavesAnUnchangedTaskAlone() {
+        TaskRegistry registry = new TaskRegistry();
+        List<String> log = new ArrayList<>();
+        registry.restartIfChanged("events", "5|5", () -> new Probe("events#1", log));
+        assertFalse(registry.restartIfChanged("events", "5|5", () -> new Probe("events#2", log)));
+        assertEquals(1, registry.size());
+        assertEquals(new ArrayList<String>(), log);
+    }
+
+    @Test
+    public void restartIfChangedCancelsTheOldTaskAndStartsExactlyOneNewOne() {
+        TaskRegistry registry = new TaskRegistry();
+        List<String> log = new ArrayList<>();
+        registry.restartIfChanged("events", "5|5", () -> new Probe("old", log));
+        assertTrue(registry.restartIfChanged("events", "10|5", () -> new Probe("new", log)));
+        assertEquals(java.util.Arrays.asList("cancel:old"), log);
+        assertEquals(1, registry.size());
+        assertFalse(registry.restartIfChanged("events", "10|5", () -> new Probe("again", log)));
+    }
+
+    @Test
+    public void restartIfChangedStartsAStoppedTaskAndPlainStartKeepsNoFingerprint() {
+        TaskRegistry registry = new TaskRegistry();
+        List<String> log = new ArrayList<>();
+        assertTrue(registry.restartIfChanged("events", "5|5", () -> new Probe("first", log)));
+        registry.stop("events");
+        assertTrue(registry.restartIfChanged("events", "5|5", () -> new Probe("second", log)));
+        assertTrue(registry.start("plain", () -> new Probe("plain", log)));
+        // A plain start has no fingerprint, so a restart with any fingerprint replaces it once.
+        assertTrue(registry.restartIfChanged("plain", "x", () -> new Probe("plain2", log)));
+        assertEquals(java.util.Arrays.asList("cancel:plain"), log.subList(log.size() - 1, log.size()));
+    }
+
+    @Test
+    public void cancelAllForgetsFingerprintsSoTheNextRestartStartsOnce() {
+        TaskRegistry registry = new TaskRegistry();
+        List<String> log = new ArrayList<>();
+        registry.restartIfChanged("events", "5|5", () -> new Probe("a", log));
+        registry.cancelAll();
+        assertTrue(registry.restartIfChanged("events", "5|5", () -> new Probe("b", log)));
+        assertEquals(1, registry.size());
+    }
 }

@@ -1,9 +1,11 @@
 package com.arkflame.mineclans.scheduler;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
@@ -20,6 +22,24 @@ import java.util.function.Supplier;
  */
 public final class TaskRegistry {
     private final Map<String, ScheduledTaskHandle> running = new LinkedHashMap<>();
+    /** Config fingerprint each task was started with, set only by {@link #restartIfChanged}. */
+    private final Map<String, Object> fingerprints = new HashMap<>();
+
+    /**
+     * Starts the named task, or restarts it when its config fingerprint changed since it was started. An
+     * unchanged running task is left alone, so a reload never resets a timer whose settings did not change.
+     *
+     * @return true when this call started (or restarted) the task
+     */
+    public synchronized boolean restartIfChanged(String name, Object fingerprint, Supplier<ScheduledTaskHandle> starter) {
+        if (running.containsKey(name) && Objects.equals(fingerprints.get(name), fingerprint)) {
+            return false;
+        }
+        stop(name);
+        start(name, starter);
+        fingerprints.put(name, fingerprint);
+        return true;
+    }
 
     /**
      * Starts the named task unless it is already running. {@code starter} is called only when the
@@ -39,6 +59,7 @@ public final class TaskRegistry {
     /** Cancels the named task and forgets it. Returns true when a task was running. */
     public synchronized boolean stop(String name) {
         ScheduledTaskHandle handle = running.remove(name);
+        fingerprints.remove(name);
         if (handle == null) {
             return false;
         }
@@ -60,6 +81,7 @@ public final class TaskRegistry {
         synchronized (this) {
             handles = new ArrayList<>(running.values());
             running.clear();
+            fingerprints.clear();
         }
         for (ScheduledTaskHandle handle : handles) {
             handle.cancel();

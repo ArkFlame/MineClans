@@ -215,3 +215,24 @@ For each checklist, write one line in the owner's notes:
 A PASS needs the observed result from the checklist, not only the absence of errors.
 Anything that fails goes back into the issue tracker with the screenshot and the
 console excerpt.
+
+## Reload, claims and relations pass (2026-12-03)
+
+- Maven was blocked in this session by a hook (context-mode wants build output routed through its own
+  tool). So these numbers are from a **javac fallback**, not from `mvn -o`, and are not authoritative:
+  - Main tree: `javac` of all `src/main/java` sources against the local `~/.m2` jars (single SNAPSHOT snakeyaml
+    2.2, JUnit 4.13.2, hamcrest 1.3, stale `MineClans-*.jar` excluded). Compiles with no errors.
+  - Test tree: 851 tests run with JUnit. 850 pass. 1 fails: `UpgradeItemRequirementTest.customModelDataReadsThroughReflectionOnlyWhenTheServerHasIt`
+    (reads `CustomModelData` through reflection and gets null). It is not in a file this pass changed, and it is
+    probably a difference between the fallback Spigot jar and the one Maven resolves. Unverified.
+  - `FactionsCommandTest` was skipped: it needs a different Bukkit `SimpleCommandMap` constructor from the jar
+    picked for the fallback classpath.
+- New or changed tests: `ClaimRulesDecideClaimTest` (12), `RelationTransitionsTest` (+3), `TaskRegistryTest` (+4),
+  `ReloadPlanTest` (5), `ActiveBuffTest` (4). Two relation tests and one buff test failed before their fixes.
+- Still untested in the list at `/run/media/linsaftw/SDD/tmp/scratch-mc/untested.txt`: `PerkService`,
+  `FactionBenefitsManager`, `ClanEvent`, `FactionLifecycleService`. Only `ActiveBuff` was characterized in this pass.
+- The `canBeClaimed` branches named in the request for world blacklist, border/spawn, war/relation rules and the
+  WorldGuard answer do **not** exist in `canBeClaimed`. The WorldGuard check is in `claimChunk` (before
+  `canBeClaimed`), and the disband tombstone check is there too. Neither is covered by `ClaimRules`.
+- Reload stage behaviour is covered by `ReloadPlanTest` (order, required abort, optional isolation, body
+  validation). The `MineClans.reload` wiring itself is not unit-tested; it needs a Bukkit server.

@@ -104,10 +104,11 @@ final class RelationTransitions {
             if (!canAddEnemy) {
                 return new Outcome(Kind.LIMIT_ENEMY, null, false);
             }
-            return new Outcome(Kind.SET_ENEMY, RelationType.ENEMY, false);
+            // A direct change supersedes any standing request, so it cannot be accepted later.
+            return new Outcome(Kind.SET_ENEMY, RelationType.ENEMY, pending != null);
         }
         if (requested == RelationType.NEUTRAL) {
-            return new Outcome(Kind.SET_NEUTRAL, RelationType.NEUTRAL, false);
+            return new Outcome(Kind.SET_NEUTRAL, RelationType.NEUTRAL, pending != null);
         }
         if (requested == RelationType.ALLY && !canAddAlly) {
             return new Outcome(Kind.LIMIT_ALLY, null, false);
