@@ -55,10 +55,14 @@ public class FactionNamingUtil {
                 || !VALID_NAME.matcher(name).matches()) {
             throw new IllegalArgumentException("Invalid clan name");
         }
-        String lowerName = name.toLowerCase(Locale.ROOT);
-        if (BLACKLIST_PATTERN.matcher(lowerName).matches()) {
+        if (isBlacklisted(name)) {
             throw new IllegalArgumentException("Blacklisted name");
         }
+    }
+
+    /** @return true when the text contains a blacklisted word, ignoring case and repeated letters */
+    public static boolean isBlacklisted(String text) {
+        return text != null && BLACKLIST_PATTERN.matcher(text.toLowerCase(Locale.ROOT)).matches();
     }
 
     public static boolean isValidName(String name) {

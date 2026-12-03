@@ -17,6 +17,8 @@ import com.arkflame.mineclans.features.HomesFeature;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.services.UpgradeType;
+import com.arkflame.mineclans.tasks.PlaytimeTracker;
+import com.arkflame.mineclans.utils.PlaytimeFormat;
 
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import me.clip.placeholderapi.expansion.Relational;
@@ -59,6 +61,23 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
         return plugin.getDescription().getVersion();
     }
 
+    /** Online time for %factions_playtime%; empty while the total loads or when playtime is off. */
+    private String playtimeText(Player player) {
+        PlaytimeTracker tracker = plugin.getPlaytimeTracker();
+        if (tracker == null || !tracker.enabled()) {
+            return NONE;
+        }
+        Long seconds = tracker.cachedTotal(player.getUniqueId());
+        if (seconds == null) {
+            return NONE;
+        }
+        return PlaytimeFormat.format(seconds,
+                plugin.getMessages().getText("features.playtime.unit-day"),
+                plugin.getMessages().getText("features.playtime.unit-hour"),
+                plugin.getMessages().getText("features.playtime.unit-minute"),
+                plugin.getMessages().getText("features.playtime.unit-second"));
+    }
+
     @Override
     public String onPlaceholderRequest(Player player, String identifier) {
         String res = onPlaceholderRequest0(player, identifier);
@@ -96,6 +115,8 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
                             : currentEvent.getName();
                 case "event_time_left":
                     return eventScheduler.getTimeLeftFormatted();
+                case "playtime":
+                    return playtimeText(onlinePlayer);
                 default:
                     break;
             }
@@ -121,6 +142,9 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
                     return faction.getName();
                 case "displayname":
                     return faction.getDisplayName();
+                case "tag":
+                    // The short tag when set (and tags are enabled), otherwise the clan name.
+                    return plugin.getTagService().display(faction);
                 case "prefix":
                     String stars = plugin.getChatSettings().roleSymbol(faction.getRank(player.getUniqueId()));
                     return ChatColor.GREEN + stars + faction.getDisplayName() + ChatColor.RESET + " ";

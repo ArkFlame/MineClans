@@ -56,7 +56,8 @@ public class FactionsCommand extends ModernCommand {
         addPlayer("promote", "<player>", FactionsPromoteCommand::onCommand);
         addPlayer("demote", "<player>", FactionsDemoteCommand::onCommand);
         addPlayer("open", "", FactionsOpenCommand::onCommand);
-        addPlayer("rename", "<new name>", FactionsRenameCommand::onCommand, "tag");
+        // "tag" is the short clan tag feature (/f tag), so it is no longer a rename alias.
+        addPlayer("rename", "<new name>", FactionsRenameCommand::onCommand);
         addPlayer("discord", "[invite]", FactionsDiscordCommand::onCommand);
         addPlayer("disband", "", FactionsDisbandCommand::onCommand);
         addPlayer("displayname", "<name>", FactionsDisplaynameCommand::onCommand);
@@ -113,7 +114,8 @@ public class FactionsCommand extends ModernCommand {
                 new RelationsFeature(plugin), new RolesFeature(plugin), plugin.getAutoClaim(),
                 new QuestsFeature(plugin), new PerksFeature(plugin), new LevelFeature(plugin),
                 new ChatSpyFeature(plugin), new SeenFeature(plugin), new ClaimInfoFeature(plugin),
-                new BankLogFeature(plugin), new StatsFeature(plugin), new WarsFeature(plugin))) {
+                new BankLogFeature(plugin), new StatsFeature(plugin), new WarsFeature(plugin),
+                new TagFeature(plugin), new PlaytimeFeature(plugin))) {
             if (feature != null) {
                 commands.add(feature);
             }

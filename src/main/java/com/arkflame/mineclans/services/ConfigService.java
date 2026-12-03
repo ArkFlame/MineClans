@@ -80,6 +80,8 @@ public final class ConfigService {
         route("mute");
         route("rejoin-cooldown");
         route("war");
+        route("tag");
+        route("playtime");
         route("bank-interest");
         route("language");
     }

@@ -72,6 +72,10 @@ public class FactionManager {
             if (faction.getId() != null) {
                 pendingIds.remove(faction.getId());
                 factionCacheByID.put(faction.getId(), faction);
+                MineClans plugin = MineClans.getInstance();
+                if (plugin != null && plugin.getTagService() != null) {
+                    plugin.getTagService().applyTo(faction);
+                }
             }
             evictIfOversized();
         }
@@ -310,6 +314,10 @@ public class FactionManager {
                 factionCacheByName.remove(faction.getNameIfKnown(), faction);
             }
             factionCacheByID.remove(faction.getId());
+            MineClans plugin = MineClans.getInstance();
+            if (plugin != null && plugin.getTagService() != null) {
+                plugin.getTagService().forget(faction.getId());
+            }
         }
     }
 

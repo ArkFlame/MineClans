@@ -38,6 +38,12 @@ permissions:
   mineclans.war:
     description: View the kill tally against enemy clans with /f war
     default: true
+  mineclans.tag:
+    description: Set or clear the short clan tag with /f tag (leaders)
+    default: true
+  mineclans.playtime:
+    description: View member online time with /f playtime [player]
+    default: true
   mineclans.stats:
     description: View a clan summary with /f stats [clan]
     default: true

@@ -22,7 +22,7 @@ import com.arkflame.mineclans.services.ConfigService;
  * chat.yml reports none for a player, so the caller can use messages.yml.
  */
 public final class ChatSettings {
-    static final String DEFAULT_GLOBAL_CLAN_TAG = "%mineclans_prefix%";
+    static final String DEFAULT_GLOBAL_CLAN_TAG = "%factions_tag%";
     static final String DEFAULT_GLOBAL_FALLBACK_TAG = "&e[{clan}] &r{role}";
     /** Key used for a plain string value, which applies to every language. */
     static final String ANY_LANGUAGE = "*";

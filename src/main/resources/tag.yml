@@ -1,0 +1,8 @@
+# Short clan tag for /f tag <tag> (leader only). The tag is shown in global chat and in
+# %factions_tag%; a clan without a tag shows its name instead. Tags are unique (case-insensitive),
+# limited to letters and digits, and checked against the same blacklist as clan names.
+# Colour codes need the mineclans.color permission. Turn off to hide the command.
+enabled: true
+# Visible characters (colour codes do not count).
+min-length: 2
+max-length: 5

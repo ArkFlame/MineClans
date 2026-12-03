@@ -51,7 +51,8 @@ channels:
 global:
   enabled: true
   # PlaceholderAPI template for the tag, used when PlaceholderAPI is installed and resolves it.
-  # %mineclans_prefix% comes from the MineClans hook and uses the role symbols above.
-  clan-tag: "%mineclans_prefix%"
+  # %factions_tag% is the short clan tag from /f tag, or the clan name when the clan has none.
+  # %mineclans_prefix% (role symbols plus name) is still available for servers that prefer it.
+  clan-tag: "%factions_tag%"
   # Tag used without PlaceholderAPI. Placeholders: {clan}, {role}.
   fallback-clan-tag: "&e[{clan}] &r{role}"

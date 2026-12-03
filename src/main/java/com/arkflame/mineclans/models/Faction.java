@@ -63,6 +63,9 @@ public class Faction {
     // Faction name
     private String name;
 
+    // Short clan tag (stored raw, may carry colour codes); null when the clan has no tag.
+    private volatile String tag;
+
     // Faction balance (economy integration)
     private volatile double balance;
 
@@ -182,6 +185,15 @@ public class Faction {
 
     public void setHome(LocationData home) {
         this.home = home;
+    }
+
+    /** The cached clan tag as stored (raw, colour codes kept), or null when none is set. */
+    public String getTag() {
+        return tag;
+    }
+
+    public void setTag(String tag) {
+        this.tag = tag;
     }
 
     public String getDisplayName() {

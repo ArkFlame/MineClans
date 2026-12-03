@@ -60,6 +60,13 @@ public class DatabaseMigrationRunner {
             provider.getUpgradeRefundDAO().createTable();
             migrationDao.markMigrationApplied(refundMigration, "pending upgrade refunds table created");
         }
+        // Idempotent: CREATE TABLE IF NOT EXISTS is valid on both SQLite and MySQL, and the
+        // table name comes from the configured prefix (SqlTableNames).
+        String playtimeMigration = "2026_12_03_member_playtime_v1";
+        if (!migrationDao.isMigrationApplied(playtimeMigration)) {
+            provider.getPlaytimeDAO().createTable();
+            migrationDao.markMigrationApplied(playtimeMigration, "member playtime table created");
+        }
     }
 
     private void migratePlayersUuidKeyV2() {

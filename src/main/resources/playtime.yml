@@ -1,0 +1,5 @@
+# Member playtime for /f playtime [player] and %factions_playtime%. Online time is counted in
+# memory and written to the database every flush-minutes and when the player quits; nothing is
+# written per tick. Only members of your own clan can be looked up. Turn off to stop tracking.
+enabled: true
+flush-minutes: 5

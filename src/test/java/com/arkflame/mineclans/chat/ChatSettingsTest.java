@@ -61,7 +61,7 @@ public class ChatSettingsTest {
     public void globalTagUsesPlaceholderApiThenFallsBackToClanName() {
         ChatSettings settings = ChatSettings.defaults();
         assertTrue(settings.globalEnabled());
-        assertEquals("%mineclans_prefix%", settings.globalClanTag());
+        assertEquals("%factions_tag%", settings.globalClanTag());
         assertTrue(settings.globalFallbackTag().contains("{clan}"));
     }
 

@@ -133,6 +133,7 @@ public class MineClans extends JavaPlugin {
         private final String bankLog;
         private final String upgradeRefunds;
         private final String warKills;
+        private final String playtime;
 
         private SqlTableNames(String prefix) {
             this.factions = prefix + "_factions";
@@ -154,6 +155,7 @@ public class MineClans extends JavaPlugin {
             this.bankLog = prefix + "_bank_log";
             this.upgradeRefunds = prefix + "_upgrade_refunds";
             this.warKills = prefix + "_war_kills";
+            this.playtime = prefix + "_playtime";
         }
 
         public static SqlTableNames fromPrefix(String prefix) {
@@ -182,6 +184,7 @@ public class MineClans extends JavaPlugin {
         public String getBankLog() { return bankLog; }
         public String getUpgradeRefunds() { return upgradeRefunds; }
         public String getWarKills() { return warKills; }
+        public String getPlaytime() { return playtime; }
     }
 
     public static SqlTableNames getSqlTableNames() {
@@ -396,6 +399,8 @@ public class MineClans extends JavaPlugin {
 
     private RelationsService relationsService;
     private RolesService rolesService;
+    private com.arkflame.mineclans.services.TagService tagService;
+    private com.arkflame.mineclans.tasks.PlaytimeTracker playtimeTracker;
     private com.arkflame.mineclans.features.AutoClaimFeature autoClaim;
     private com.arkflame.mineclans.features.ExtrasFeature extras;
 
@@ -405,6 +410,14 @@ public class MineClans extends JavaPlugin {
 
     public RolesService getRolesService() {
         return rolesService;
+    }
+
+    public com.arkflame.mineclans.services.TagService getTagService() {
+        return tagService;
+    }
+
+    public com.arkflame.mineclans.tasks.PlaytimeTracker getPlaytimeTracker() {
+        return playtimeTracker;
     }
 
     public com.arkflame.mineclans.features.AutoClaimFeature getAutoClaim() {
@@ -676,6 +689,9 @@ public class MineClans extends JavaPlugin {
         if (rolesService.enabled()) {
             rolesService.load();
         }
+        tagService = new com.arkflame.mineclans.services.TagService(this);
+        tagService.load();
+        playtimeTracker = new com.arkflame.mineclans.tasks.PlaytimeTracker(this);
         redisProvider = new RedisProvider(factionManager, factionPlayerManager, config, logger);
 
         api = new MineClansAPI(factionManager, factionPlayerManager, databaseProvider, redisProvider);
@@ -743,6 +759,8 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
         pluginManager.registerEvents(new PlayerKillListener(), this);
         pluginManager.registerEvents(new PlayerMoveListener(), this);
         pluginManager.registerEvents(new PlayerQuitListener(factionPlayerManager), this);
+        pluginManager.registerEvents(playtimeTracker, this);
+        playtimeTracker.register();
         pluginManager.registerEvents(new PlayerTeleportListener(), this);
         pluginManager.registerEvents(new MenuListener(), this);
         if (getServer().getPluginManager().getPlugin("dynmap") != null) {
@@ -1094,6 +1112,11 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
         }
         if (bankInterestTask != null) {
             bankInterestTask.cancel();
+        }
+        if (playtimeTracker != null) {
+            // Cancel the timer first, then write every open session so no playtime is lost on stop.
+            playtimeTracker.cancel();
+            playtimeTracker.flushAll();
         }
         if (perkTask != null) {
             perkTask.cancel();

@@ -19,6 +19,8 @@ their members, chat privately, and compete for score. The main command is
 | Relations | Ally, truce, enemy and neutral relations with requests, limits and colors (`/f relations`). |
 | War scoreboard | Kills a clan scores on a clan it has declared an enemy show up in `/f war`, with who is leading. The tally resets when the enemy relation ends. Kill counts only; no winner payout. Toggle with `war.yml`. |
 | Bank interest | Optional periodic interest on every clan bank balance (`bank-interest.yml`, off by default), paid from the database executor with an optional cap. |
+| Clan tag | A short 2-5 character tag (`/f tag <tag>`, leader only) shown in chat and `%factions_tag%`, separate from the clan name. Tags are unique (case-insensitive), letters and digits only, checked against the clan-name blacklist, and may use colour codes with `mineclans.color`. Clearing it (`/f tag clear`) shows the name again. Toggle and set length limits in `tag.yml`. |
+| Member playtime | Online time per clan member, counted in memory and written to the database every few minutes and on quit (`playtime.yml`). `/f playtime [player]` shows a member of your clan, and `%factions_playtime%` shows your own total. Toggle and flush interval in `playtime.yml`. |
 | Roles | Per-role clan permissions that leaders can override with `/f roles`. |
 | Events | Recurring clan competitions; the winning clan earns rewards. |
 | Claim borders | `/f borders` toggles client-side claim borders drawn for each player. |
@@ -53,7 +55,7 @@ All subcommands work with `/mineclans` or any alias.
 | Economy and progression | `/f bank`, `deposit <amount>`, `withdraw <amount>`, `carry`, `chest`, `upgrades`, `level`, `quests`, `perks [buy <perk>]`, `buff`, `events [start\|end]` |
 | Homes and warps | `/f home [menu\|go <name>\|set [name]\|delete <name>]`, `/f warp [list\|go <name>\|set <name>\|delete <name>]` |
 | Relations and roles | `/f relations [list\|ally\|truce\|enemy\|neutral\|accept\|deny <clan>]`, `relationaccept <clan>`, `relationdeny <clan>`, `/f roles [set <role> <permission> <allow\|deny>\|reset]` |
-| Feature commands | `description [show [clan]\|set <text>\|clear]`, `claimflags [<pvp\|explosions\|mobs> <allow\|deny>]`, `top [power\|kills\|balance\|score] [page]`, `inviteexpiry`, `war` (kill tally against enemy clans; needs `mineclans.war`) |
+| Feature commands | `description [show [clan]\|set <text>\|clear]`, `claimflags [<pvp\|explosions\|mobs> <allow\|deny>]`, `top [power\|kills\|balance\|score] [page]`, `inviteexpiry`, `war` (kill tally against enemy clans; needs `mineclans.war`), `tag [<tag>\|clear]` (leader sets the short clan tag), `playtime [player]` (member online time) |
 | Presentation and administration | `/f melody <melody>`, `lang <code>`, `help [page]`, `reload`, `delete <clan>` |
 
 `/f home` accepts `list` and `tp` as aliases for `menu` and `go`, and `del` for
@@ -173,6 +175,8 @@ server to apply them:
 | `sounds.yml` | Sound, volume and pitch of each feedback cue. | `enabled: true` |
 | `upgrades.yml` | Upgrade tracks, base member cap, tier costs and effects. | `enabled: true` |
 | `warps.yml` | Named clan warps (`/f warp`). | `enabled: true` |
+| `tag.yml` | Short clan tag (`/f tag`): on/off and the 2-5 character length limits. | `enabled: true` |
+| `playtime.yml` | Member playtime tracking (`/f playtime`) and how often it is written (`flush-minutes`). | `enabled: true` |
 | `webhook.yml` | Discord-compatible webhook URL, rate limit, queue and timeout. | `enabled: false` (off by default) |
 | `messages.yml` | Legacy English message catalog; also the fallback key set. | none (text catalog) |
 | `lang/en.yml`, `lang/es.yml` | Bundled English and Spanish catalogs, key-identical to `messages.yml`. | none (text catalogs) |
@@ -200,6 +204,8 @@ PlaceholderAPI expansions are registered under `mineclans` and `factions`.
 | `%factions_homes_count%` | Number of saved clan homes. Loads asynchronously, so it is empty on the first request. |
 | `%factions_homes_slots%` | Usable clan home slots: `homes.yml` `base-slots` plus the `HOME_SLOTS` upgrade, capped by `max-slots`. Loads asynchronously, so it is empty on the first request. |
 | `%factions_banklog_entries%` | Number of recorded bank deposits and withdrawals. Loads asynchronously, so it is empty on the first request. |
+| `%factions_tag%` | The clan's short tag, or the clan name when it has none. Used by the default `clan-tag` in `chat.yml`. |
+| `%factions_playtime%` | Your own total online time, for example `2d 3h 4m`. Loads asynchronously, so it is empty on the first request. |
 | `%factions_warps%` | Number of clan warps. |
 | `%factions_level%` | Current clan level. |
 | `%factions_level_xp%` | Current clan experience. |

@@ -58,6 +58,7 @@ public class DatabaseProvider {
     private ClanProgressDAO clanProgressDAO;
     private BankLogDAO bankLogDAO;
     private WarKillDAO warKillDAO;
+    private com.arkflame.mineclans.providers.daos.sql.PlaytimeDAO playtimeDAO;
 
     private boolean connected = false;
     private final DatabaseSettings settings;
@@ -89,6 +90,7 @@ public class DatabaseProvider {
         clanProgressDAO = new ClanProgressDAO(this);
         bankLogDAO = new BankLogDAO(this);
         warKillDAO = new WarKillDAO(this);
+        playtimeDAO = new com.arkflame.mineclans.providers.daos.sql.PlaytimeDAO(this);
 
         generateHikariConfig();
 
@@ -387,6 +389,10 @@ public class DatabaseProvider {
 
     public BankLogDAO getBankLogDAO() {
         return bankLogDAO;
+    }
+
+    public com.arkflame.mineclans.providers.daos.sql.PlaytimeDAO getPlaytimeDAO() {
+        return playtimeDAO;
     }
 
     public WarKillDAO getWarKillDAO() {
