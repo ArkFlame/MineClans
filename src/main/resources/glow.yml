@@ -1,0 +1,5 @@
+# Client-side glowing outlines for clan members and allies.
+# Requires PacketEvents; without it no glow is shown at all.
+enabled: true
+members: true
+allies: true

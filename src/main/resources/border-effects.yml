@@ -1,0 +1,19 @@
+# Client-side claim borders drawn for each player individually.
+enabled: true
+# How long a border stays visible after claiming or entering a claim.
+duration-seconds: 10
+# Chunks around the player that are drawn.
+radius-chunks: 2
+# Fallback Bukkit particle used when PacketEvents is not present.
+# Legacy names (1.8) and modern names (1.20+) are resolved automatically.
+particle: VILLAGER_HAPPY
+# Distance between two particles along a chunk edge (1-16).
+spacing: 4.0
+# Use PacketEvents fake blocks/particles when the plugin is installed.
+use-packetevents: true
+colors:
+  own: "#55FF55"
+  ally: "#55FFFF"
+  enemy: "#FF5555"
+  neutral: "#FFFF55"
+  wild: "#AAAAAA"

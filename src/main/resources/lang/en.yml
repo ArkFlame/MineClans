@@ -219,6 +219,7 @@ factions:
       claimflags: "Show or edit protections for your claimed land"
       top: "Browse the clan score leaderboard"
       inviteexpiry: "Show how long new invitations last"
+      borders: "Toggle the client-side claim borders"
       chest: "Access your faction’s chest"
       enemy: "Declare another faction as enemy"
       neutral: "Set relation to another faction as neutral"
@@ -543,3 +544,9 @@ features:
   invite-expiry:
     usage: "&eUsage: /f inviteexpiry"
     duration: "&eNew clan invitations expire after %minutes% minutes."
+  borders:
+    usage: "&eUsage: /f borders"
+    no-permission: "&cYou do not have permission to use claim borders."
+    disabled: "&cClaim borders are disabled on this server."
+    enabled: "&aClaim borders enabled."
+    turned-off: "&7Claim borders disabled."

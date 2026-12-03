@@ -220,6 +220,7 @@ factions:
       claimflags: "Muestra o edita las protecciones de tu territorio"
       top: "Mira la clasificación de puntuación de clanes"
       inviteexpiry: "Muestra cuánto duran las nuevas invitaciones"
+      borders: "Activa o desactiva los bordes de terreno"
       enemy: "Declara enemiga a otra facción"
       neutral: "Establece una relación neutral con otra facción"
       ally: "Forma una alianza con otra facción"
@@ -543,3 +544,9 @@ features:
   invite-expiry:
     usage: "&eUsage: /f inviteexpiry"
     duration: "&eNew clan invitations expire after %minutes% minutes."
+  borders:
+    usage: "&eUsage: /f borders"
+    no-permission: "&cNo tienes permiso para usar los bordes de terreno."
+    disabled: "&cLos bordes de terreno están desactivados en este servidor."
+    enabled: "&aBordes de terreno activados."
+    turned-off: "&7Bordes de terreno desactivados."

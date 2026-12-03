@@ -27,7 +27,7 @@ public class FactionsCommand extends ModernCommand {
         super("mineclans", "f", "c", "clans", "clan", "guilds", "guild", "factions");
         MineClans plugin = MineClans.getInstance();
         features = Arrays.asList(new WarpsFeature(plugin), new DescriptionFeature(plugin), plugin.getClaimFlags(),
-                new LeaderboardFeature(plugin), new InviteExpiryFeature(plugin));
+                new LeaderboardFeature(plugin), new InviteExpiryFeature(plugin), new BordersFeature(plugin));
     }
 
     @Override

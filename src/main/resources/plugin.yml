@@ -17,3 +17,6 @@ permissions:
   mineclans.upgrades:
     description: View MineClans faction upgrades and purchase them as faction leader
     default: true
+  mineclans.borders:
+    description: Toggle the client-side claim border view
+    default: true

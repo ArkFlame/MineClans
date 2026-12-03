@@ -53,6 +53,7 @@ public class FactionsHelpCommand {
         helpCommands.add(new HelpCommand("claimflags", "/f claimflags [pvp|explosions|mobs] [allow|deny]"));
         helpCommands.add(new HelpCommand("top", "/f top [page]"));
         helpCommands.add(new HelpCommand("inviteexpiry", "/f inviteexpiry"));
+        helpCommands.add(new HelpCommand("borders", "/f borders"));
         helpCommands.add(new HelpCommand("enemy", "/f enemy <faction>"));
         helpCommands.add(new HelpCommand("neutral", "/f neutral <faction>"));
         helpCommands.add(new HelpCommand("ally", "/f ally <faction>"));

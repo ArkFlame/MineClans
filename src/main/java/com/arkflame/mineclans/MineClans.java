@@ -34,6 +34,8 @@ import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.commands.FactionsCommand;
 import com.arkflame.mineclans.events.ClanEventManager;
 import com.arkflame.mineclans.events.ClanEventScheduler;
+import com.arkflame.mineclans.effects.BorderService;
+import com.arkflame.mineclans.effects.GlowService;
 import com.arkflame.mineclans.hooks.DynmapIntegration;
 import com.arkflame.mineclans.hooks.FactionsPlaceholder;
 import com.arkflame.mineclans.hooks.MineClansPlaceholder;
@@ -366,9 +368,19 @@ public class MineClans extends JavaPlugin {
     private SchedulerProvider schedulerProvider;
     private HologramService holograms;
     private SoundUtil sounds;
+    private BorderService borders;
+    private GlowService glow;
 
     public HologramService getHolograms() {
         return holograms;
+    }
+
+    public BorderService getBorders() {
+        return borders;
+    }
+
+    public GlowService getGlow() {
+        return glow;
     }
 
     public SoundUtil getSounds() {
@@ -525,6 +537,10 @@ public class MineClans extends JavaPlugin {
         }
         holograms = new HologramService(this, schedulerProvider);
         sounds = new SoundUtil(this);
+        borders = new BorderService(this);
+        glow = new GlowService(this);
+        borders.start();
+        glow.start();
         languages = new LanguageService(this, messages);
 
         serverId = config.getString("serverId");
@@ -709,6 +725,12 @@ public class MineClans extends JavaPlugin {
     public void onDisable() {
         fullyEnabled = false;
         HandlerList.unregisterAll(this);
+        if (borders != null) {
+            borders.shutdown();
+        }
+        if (glow != null) {
+            glow.shutdown();
+        }
         if (unregisterPlaceholders != null) {
             unregisterPlaceholders.run();
             unregisterPlaceholders = null;
