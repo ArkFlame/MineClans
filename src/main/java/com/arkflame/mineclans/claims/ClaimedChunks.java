@@ -178,15 +178,16 @@ public class ClaimedChunks {
         claim(claimingFaction, chunk);
 
         if (publishUpdate) {
+            // Broadcast once, straight after the in-memory change; the row write does not publish.
+            host.publishChunk(claimingFaction, x, z, worldName, serverName, false);
             queueWrite(chunkKey(x, z, worldName, serverName), claimingFaction,
-                    () -> {
-                        store.claimChunk(claimingFaction, x, z, worldName, serverName);
-                        host.publishChunk(claimingFaction, x, z, worldName, serverName, false);
-                    },
+                    () -> store.claimChunk(claimingFaction, x, z, worldName, serverName),
                     () -> {
                         if (claimingFaction.equals(getClaimingFactionId(x, z, worldName, serverName))) {
                             ChunkCoordinate current = getChunkAt(x, z, worldName, serverName);
                             removeFromMemory(current);
+                            // Undo the broadcast so remote servers do not keep a claim that never saved.
+                            host.publishChunk(claimingFaction, x, z, worldName, serverName, true);
                         }
                     },
                     onFailure);
@@ -220,14 +221,14 @@ public class ClaimedChunks {
         removeFromMemory(chunk);
 
         if (publishUpdate) {
+            // Broadcast once, straight after the in-memory change; the row delete does not publish.
+            host.publishChunk(factionId, x, z, worldName, serverName, true);
             queueWrite(chunkKey(x, z, worldName, serverName), factionId,
-                    () -> {
-                        store.unclaimChunk(x, z, worldName, serverName);
-                        host.publishChunk(factionId, x, z, worldName, serverName, true);
-                    },
+                    () -> store.unclaimChunk(x, z, worldName, serverName),
                     () -> {
                         if (getChunkAt(x, z, worldName, serverName) == null) {
                             claim(factionId, chunk);
+                            host.publishChunk(factionId, x, z, worldName, serverName, false);
                         }
                     },
                     onFailure);

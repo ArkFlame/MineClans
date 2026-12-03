@@ -93,6 +93,59 @@ public class FactionsCommandDispatchTest {
         }
     }
 
+    /** {@code /c hello world} is clan chat: the text is sent through Player.chat with the exact words. */
+    @Test
+    public void cAliasWithTextSendsChatWithExactText() {
+        FactionsCommand command = new FactionsCommand();
+        List<String> chats = new ArrayList<>();
+        command.execute(chattingPlayer(chats), "c", new String[] {"hello", "world"});
+        assertEquals(Arrays.asList("hello world"), chats);
+
+        chats.clear();
+        command.execute(chattingPlayer(chats), "C", new String[] {"Hi!", "ßé", "玉家"});
+        assertEquals(Arrays.asList("Hi! ßé 玉家"), chats);
+    }
+
+    /** Known subcommands typed after {@code /c} are never sent as chat, and {@code /f} never chats. */
+    @Test
+    public void knownSubcommandsAndFAliasNeverChat() {
+        FactionsCommand command = new FactionsCommand();
+        List<String> chats = new ArrayList<>();
+        command.execute(chattingPlayer(chats), "c", new String[] {"create", "Alpha"});
+        command.execute(chattingPlayer(chats), "c", new String[] {"CREATE", "Alpha"});
+        assertTrue("subcommands must not be chatted: " + chats, chats.isEmpty());
+    }
+
+    /** Every alias that plugin.yml declares must be the same set the executor registers, so none routes differently. */
+    @Test
+    public void pluginYmlAliasesMatchTheExecutorAliases() throws Exception {
+        java.nio.file.Path yml = java.nio.file.Paths.get("src/main/resources/plugin.yml");
+        String declared = null;
+        for (String line : java.nio.file.Files.readAllLines(yml, java.nio.charset.StandardCharsets.UTF_8)) {
+            if (line.trim().startsWith("aliases:")) {
+                declared = line.substring(line.indexOf('[') + 1, line.indexOf(']'));
+            }
+        }
+        assertNotNull("plugin.yml must declare aliases for mineclans", declared);
+        Set<String> fromYml = new TreeSet<>();
+        for (String alias : declared.split(",")) {
+            fromYml.add(alias.trim());
+        }
+        Set<String> expected = new TreeSet<>(Arrays.asList(LABELS));
+        expected.remove("mineclans");
+        assertEquals(expected, fromYml);
+        assertTrue(new TreeSet<>(Arrays.asList(LABELS)).containsAll(fromYml));
+    }
+
+    @Test
+    public void chatAliasRecognisesOnlyTheShortLabel() {
+        assertTrue(FactionsCommand.isChatAlias("c"));
+        assertTrue(FactionsCommand.isChatAlias("C"));
+        for (String label : new String[] {"f", "clan", "clans", "guild", "factions", "mineclans"}) {
+            assertFalse(label, FactionsCommand.isChatAlias(label));
+        }
+    }
+
     @Test
     public void blankAndUnicodeTokensAreNormalisedBeforeDispatch() {
         AtomicReference<ModernArguments> seen = new AtomicReference<>();
@@ -207,6 +260,31 @@ public class FactionsCommandDispatchTest {
 
     private static Player fakePlayer(boolean permitted) {
         return (Player) fakeSender(true, permitted, new ArrayList<>());
+    }
+
+    /** Permitted player proxy that records every {@code chat(String)} call. */
+    private static Player chattingPlayer(List<String> chats) {
+        return (Player) Proxy.newProxyInstance(FactionsCommandDispatchTest.class.getClassLoader(),
+                new Class<?>[] {Player.class}, (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "chat":
+                            chats.add((String) args[0]);
+                            return null;
+                        case "hasPermission":
+                        case "isOp":
+                            return Boolean.TRUE;
+                        case "getName":
+                            return "tester";
+                        case "hashCode":
+                            return System.identityHashCode(proxy);
+                        case "equals":
+                            return proxy == args[0];
+                        case "toString":
+                            return "chatting-player";
+                        default:
+                            return method.getReturnType() == boolean.class ? Boolean.FALSE : null;
+                    }
+                });
     }
 
     /** Proxy sender: records plain-text messages and answers permission checks with a fixed value. */

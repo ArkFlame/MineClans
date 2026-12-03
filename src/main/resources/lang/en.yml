@@ -425,7 +425,7 @@ factions:
   uninvite:
     title_uninvited_other: "&cUninvited Player"
     subtitle_uninvited_other: "You uninvited %player% from the clan."
-    null_name: "&cUsage: /mineclans uninvite <player>"
+    null_name: "&cUsage: /f uninvite <player>"
     no_faction: "&cYou have no clan."
     no_permission: "&cYou are not MODERATOR to uninvite."
     not_invited: "&cPlayer is not invited."
@@ -481,7 +481,7 @@ factions:
   invite:
     title_invited_other: "&eInvited Player"
     subtitle_invited_other: "&aYou invited %player% to your clan."
-    usage: "&cUsage: /mineclans invite <player>"
+    usage: "&cUsage: /f invite <player>"
     no_faction: "&cYou have no clan."
     no_permission: "&cYou require rank MODERATOR to do this."
     member_exists: "&cPlayer is already a member."
@@ -496,7 +496,7 @@ factions:
     already_in_faction: "&cYou are already in a clan."
     not_invited: "&cYou are not invited to this clan."
     no_faction: "&cNo clan with this name."
-    usage: "&cUsage: /mineclans join <clan>"
+    usage: "&cUsage: /f join <clan>"
     success: "&aYou have joined the clan %faction%."
     faction_joined: "&7%player%&a has joined the clan."
     banned: "&cYou are banned from this clan."
@@ -521,7 +521,7 @@ factions:
     success: "&cYou left your clan."
     faction_left: "&7%player%&c has left the clan."
   focus:
-    usage: "&c/f focus <clan>"
+    usage: "&cUsage: /f focus <clan>"
     success: "&aSuccessfully focused on clan: %faction%"
     not_in_faction: "&cYou are not in a clan."
     faction_not_found: "&cClan '%faction%' not found. Cleared focus."
@@ -548,7 +548,7 @@ factions:
     teleporting: "&aTeleporting to claim #{claim} at &e({x}, {z})&a in {time} seconds..."
     help:
       title: "&6Teleport to Claim"
-      usage: "&eUsage: /f tpclaim [number]"
+      usage: "&eUsage: /f tpclaim <number>"
       description: "&7Teleport to one of your clan's claimed chunks."
   home:
     no_home_set: "&cYou haven't set a home yet."
@@ -618,7 +618,7 @@ factions:
   create:
     title: "&aCreated Clan"
     subtitle: "&fYou created the clan %faction%."
-    usage: "&cUsage: /mineclans create <clanName>"
+    usage: "&cUsage: /f create <clanName>"
     success: "&aClan %faction% created successfully!"
     error: "&cAn error occurred while creating the clan. (Invalid name?)"
     already_have_faction: "&cYou already have a clan. Disband it or leave first."
@@ -633,7 +633,7 @@ factions:
     no_permission: "&cYou need to be MEMBER to open the clan chest."
     error: "&cAn error occurred while trying to open the chest."
     unknown_result: "&cUnknown result."
-  usage: "&cUsage: /mineclans <create|disband> <clanName>"
+  usage: "&cUsage: /f create <name>"
   no-console: "&cYou cannot use this command from console."
   members:
     usage: "&eUsage: /f members [clan]"
@@ -858,7 +858,7 @@ features:
     failed: "&cCould not process chunk %x%, %z%."
     no-permission: "&cYour clan role does not allow %permission%."
   extras:
-    usage: "&eUsage: /f <delhome|motd [text]|ban <player>|unban <player>"
+    usage: "&eUsage: /f delhome | motd [text] | ban <player> | unban <player>"
     delhome-no-permission: "&cYou must be a co-leader to delete the clan home."
     delhome-done: "&aClan home deleted."
     ban-usage: "&eUsage: /f ban <player>"

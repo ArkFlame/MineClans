@@ -97,7 +97,7 @@ public class FactionsCommand extends ModernCommand {
         add("cooldown", "clear <player>", (s, a) -> RejoinCooldownFeature.handleCooldown(s, a.getArgs(1)),
                 "mineclans.admin.cooldown", "rejoin-cooldown");
         add("delete", "<faction>", (s, a) -> FactionsDeleteCommand.onCommand((Player) s, a), "mineclans.admin.delete", null);
-        addPlayer("lang", "[code]", FactionsLangCommand::onCommand);
+        addPlayer("lang", "<code>", FactionsLangCommand::onCommand);
     }
 
     public FactionsCommand() {
@@ -314,6 +314,24 @@ public class FactionsCommand extends ModernCommand {
         return new ArrayList<>(suggestions);
     }
 
+    /** True when the command was typed as the short {@code /c} alias (case-insensitive). */
+    static boolean isChatAlias(String label) {
+        return "c".equalsIgnoreCase(label);
+    }
+
+    /** A first token that names a subcommand, alias or feature; anything else typed after {@code /c} is chat. */
+    boolean isKnownSubcommand(String name) {
+        if (COMMANDS.containsKey(name)) {
+            return true;
+        }
+        for (FeatureCommand feature : features) {
+            if (feature.name.equalsIgnoreCase(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Override
     public void onCommand(CommandSender sender, ModernArguments args) {
         String name = args.hasArg(0) ? args.getText(0).toLowerCase(Locale.ROOT) : "help";
@@ -326,6 +344,16 @@ public class FactionsCommand extends ModernCommand {
             return;
         }
         Player player = (Player) sender;
+        if (isChatAlias(args.getLabel()) && args.hasArg(0) && !isKnownSubcommand(name)) {
+            // "/c hello world" is clan chat: the whole line is sent as if typed, so chat.yml routing applies.
+            MineClans plugin = MineClans.getInstance();
+            if (plugin != null && !plugin.getConfigService().isEnabled("chat")) {
+                sender.sendMessage(text(sender, "features.disabled"));
+                return;
+            }
+            player.chat(String.join(" ", args.getArgs()));
+            return;
+        }
         for (FeatureCommand feature : features) {
             if (feature.name.equalsIgnoreCase(name)) {
                 if (feature.enabled()) {

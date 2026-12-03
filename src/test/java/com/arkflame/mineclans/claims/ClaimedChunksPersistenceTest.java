@@ -44,6 +44,8 @@ public class ClaimedChunksPersistenceTest {
     private DisbandTombstones tombstones;
     private RecordingStore store;
     private List<Throwable> warnings;
+    /** Redis-style broadcasts in the order the host received them. */
+    private List<String> publishes;
     private final AtomicReference<ClaimedChunks> claimsRef = new AtomicReference<>();
 
     @Before
@@ -52,6 +54,52 @@ public class ClaimedChunksPersistenceTest {
         tombstones = new DisbandTombstones();
         store = new RecordingStore();
         warnings = Collections.synchronizedList(new ArrayList<Throwable>());
+        publishes = Collections.synchronizedList(new ArrayList<String>());
+    }
+
+    /** The broadcast fires right after the in-memory change, before the row write runs, exactly once. */
+    @Test
+    public void broadcastFiresAfterMemoryChangeBeforeTheWriteAndOnce() throws Exception {
+        ClaimedChunks claims = newClaims();
+        UUID clan = UUID.randomUUID();
+        List<String> publishedWhenWriting = Collections.synchronizedList(new ArrayList<String>());
+        store.beforeWrite = op -> publishedWhenWriting.addAll(publishes);
+
+        claims.claimChunk(clan, 7, 8, WORLD, LOCAL, true, null);
+        claims.whenPersisted().get(WAIT_MILLIS, TimeUnit.MILLISECONDS);
+        assertEquals(clan, claims.getChunkAt(7, 8, WORLD, LOCAL).getFactionId());
+
+        assertEquals(Collections.singletonList("claim 7,8=" + clan), publishedWhenWriting);
+        assertEquals(Collections.singletonList("claim 7,8=" + clan), publishes);
+    }
+
+    /** A failed write undoes the broadcast with one unclaim, and the in-memory rollback has already happened. */
+    @Test
+    public void failedWriteBroadcastsOneUndo() throws Exception {
+        ClaimedChunks claims = newClaims();
+        UUID clan = UUID.randomUUID();
+        store.fail = op -> op.startsWith("claim 9,9=");
+
+        claims.claimChunk(clan, 9, 9, WORLD, LOCAL, true, null);
+        claims.whenPersisted().get(WAIT_MILLIS, TimeUnit.MILLISECONDS);
+
+        assertNull(claims.getChunkAt(9, 9, WORLD, LOCAL));
+        assertEquals(Arrays.asList("claim 9,9=" + clan, "unclaim 9,9"), publishes);
+    }
+
+    /** Unclaiming publishes one removal, and a failed delete publishes one restore. */
+    @Test
+    public void unclaimBroadcastsOnceAndRestoreOnFailure() throws Exception {
+        ClaimedChunks claims = newClaims();
+        UUID clan = UUID.randomUUID();
+        claims.claimChunk(clan, 2, 2, WORLD, LOCAL, false, null);
+        store.fail = op -> op.equals("unclaim 2,2");
+
+        assertTrue(claims.unclaimChunk(2, 2, WORLD, LOCAL, true));
+        claims.whenPersisted().get(WAIT_MILLIS, TimeUnit.MILLISECONDS);
+
+        assertEquals(clan, claims.getChunkAt(2, 2, WORLD, LOCAL).getFactionId());
+        assertEquals(Arrays.asList("unclaim 2,2", "claim 2,2=" + clan), publishes);
     }
 
     @After
@@ -256,6 +304,7 @@ public class ClaimedChunksPersistenceTest {
         @Override
         public void publishChunk(UUID factionId, int chunkX, int chunkZ, String worldName, String serverName,
                 boolean removed) {
+            publishes.add(removed ? "unclaim " + chunkX + "," + chunkZ : "claim " + chunkX + "," + chunkZ + "=" + factionId);
         }
 
         @Override
