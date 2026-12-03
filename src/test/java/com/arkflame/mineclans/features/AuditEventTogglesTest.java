@@ -33,6 +33,15 @@ public class AuditEventTogglesTest {
         assertEquals("no stray toggles", RECORDED_ACTIONS.size(), events.getKeys(false).size());
     }
 
+    /** A cancelled disband attempt must not reach the clan log; only the ledger gets completed disbands. */
+    @Test
+    public void cancelledDisbandAttemptsAreNotLoggedToTheClanLog() {
+        for (java.lang.reflect.Method method : AuditEventListener.class.getDeclaredMethods()) {
+            assertTrue("unexpected disband handler " + method.getName(),
+                    !method.getName().toLowerCase(java.util.Locale.ROOT).contains("disband"));
+        }
+    }
+
     @Test
     public void bankWithdrawThresholdIsConfigured() throws Exception {
         assertTrue(load("audit.yml").getDouble("bank-withdraw-threshold", -1) > 0);

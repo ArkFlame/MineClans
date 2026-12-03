@@ -38,6 +38,8 @@ public class ClanRulesFeatureTest {
         assertEquals(2, AuditLogFeature.pageKeys(newestFirst, 1, 2).size());
         assertEquals(newestFirst.get(2), AuditLogFeature.pageKeys(newestFirst, 2, 2).get(0));
         assertTrue(AuditLogFeature.pageKeys(newestFirst, 9, 2).isEmpty());
+        // Pages below 1 have always shown the first page.
+        assertEquals(newestFirst.subList(0, 2), AuditLogFeature.pageKeys(newestFirst, 0, 2));
     }
 
     @Test

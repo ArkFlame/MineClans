@@ -5,7 +5,6 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 
-import com.arkflame.mineclans.api.events.FactionDisbandEvent;
 import com.arkflame.mineclans.api.events.HomeChangeEvent;
 import com.arkflame.mineclans.api.events.RelationChangeEvent;
 import com.arkflame.mineclans.models.Faction;
@@ -37,16 +36,8 @@ public final class AuditEventListener implements Listener {
         record(event.getFaction(), event.getActor(), "relation", event.getNewType() + " with " + other);
     }
 
-    /**
-     * Logs only a blocked attempt, which the clan survives and should see. A completed disband
-     * deletes the clan, so it is recorded in the disband ledger after the delete commits.
-     */
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onDisband(FactionDisbandEvent event) {
-        if (event.isCancelled()) {
-            record(event.getFaction(), event.getActor(), "disband", "attempt cancelled");
-        }
-    }
+    // Disbands are not listed here: a completed disband is written to the disband ledger after
+    // the delete commits, and a cancelled attempt is never written to the clan log.
 
     private static void record(Faction faction, Player actor, String action, String detail) {
         String name = actor == null ? "?" : actor.getName();

@@ -19,6 +19,7 @@ import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.providers.daos.sql.FactionDAO;
+import com.arkflame.mineclans.utils.Paginator;
 
 /**
  * Clan audit log: a short history of joins, leaves, kicks, promotions, claims and other
@@ -268,9 +269,8 @@ public final class AuditLogFeature extends FeatureCommand {
     }
 
     static List<String> pageKeys(List<String> newestFirst, int page, int pageSize) {
-        int from = Math.max(0, (page - 1) * pageSize);
-        int to = Math.min(newestFirst.size(), from + pageSize);
-        return from >= to ? Collections.<String>emptyList() : newestFirst.subList(from, to);
+        // Page 0 and below have always shown the first page; keep that.
+        return new ArrayList<>(new Paginator<>(newestFirst, pageSize).getPage(Math.max(1, page)));
     }
 
     private static String formatTime(String key) {
