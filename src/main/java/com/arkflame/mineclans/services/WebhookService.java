@@ -132,7 +132,8 @@ public class WebhookService {
         ensureStarted();
     }
 
-    private static String quote(String value) {
+    /** JSON string literal for a clan or player name in a webhook body. Package-private for tests. */
+    static String quote(String value) {
         if (value == null) {
             return "\"\"";
         }

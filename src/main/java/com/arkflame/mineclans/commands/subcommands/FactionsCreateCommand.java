@@ -1,5 +1,7 @@
 package com.arkflame.mineclans.commands.subcommands;
 
+import java.util.UUID;
+
 import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.modernlib.utils.ChatColors;
@@ -61,7 +63,6 @@ public class FactionsCreateCommand {
                 createResult -> reportCreateResult(player, messages, factionName, fees, charge, fee, createResult));
     }
 
-    /** Creator's thread, after the database create. Settles the fee, then tells the player the outcome. */
     /**
      * Maps a create result to its message key under {@code factions.create.}. A success without a clan has no
      * name to show, so it is reported as an error. A missing or unknown state also gets the error key, so the
@@ -114,19 +115,24 @@ public class FactionsCreateCommand {
     /** Creator's thread. Keeps the fee when the clan exists, otherwise pays it back. */
     private static void settleCreationFee(Player player, ConfigWrapper messages, CreationFeeService fees,
             CreationFeeService.Charge charge, double fee, CreateResult result) {
-        if (charge != CreationFeeService.Charge.PAID) {
-            return;
-        }
         String basePath = "factions.create.";
-        if (result != null && result.getState() == CreateResultState.SUCCESS && result.getFaction() != null) {
-            fees.recordPaid(result.getFaction().getId(), fee);
-            ChatColors.sendMessage(player, ChatColors.color(messages.getText(basePath + "fee-charged")
-                    .replace("%cost%", String.valueOf(fee))));
-            return;
-        }
-        if (fees.giveBack(player, fee)) {
-            ChatColors.sendMessage(player, ChatColors.color(messages.getText(basePath + "fee-returned")
-                    .replace("%cost%", String.valueOf(fee))));
+        boolean saved = result != null && result.getState() == CreateResultState.SUCCESS && result.getFaction() != null;
+        UUID savedClan = saved ? result.getFaction().getId() : null;
+        switch (fees.settle(player, savedClan, charge, fee)) {
+            case KEPT:
+                ChatColors.sendMessage(player, ChatColors.color(messages.getText(basePath + "fee-charged")
+                        .replace("%cost%", String.valueOf(fee))));
+                break;
+            case RETURNED:
+                ChatColors.sendMessage(player, ChatColors.color(messages.getText(basePath + "fee-returned")
+                        .replace("%cost%", String.valueOf(fee))));
+                break;
+            case RETURN_FAILED:
+                MineClans.getInstance().getLogger().severe("MineClans could not return the clan creation fee of "
+                        + fee + " to " + player.getName() + " after a failed creation");
+                break;
+            default:
+                break;
         }
     }
 }

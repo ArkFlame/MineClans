@@ -3,10 +3,12 @@ package com.arkflame.mineclans.services;
 import java.util.UUID;
 import java.util.logging.Level;
 
+import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.services.CreationFeeLedger.Settlement;
 
 import net.milkbowl.vault.economy.Economy;
 import net.milkbowl.vault.economy.EconomyResponse;
@@ -15,11 +17,11 @@ import net.milkbowl.vault.economy.EconomyResponse;
  * Clan creation fee, switched by creation-fee.yml. The creator pays through Vault before the
  * clan is made, gets the fee back if creation fails, and the paid amount is kept as a clan
  * feature value so a disband can refund it. Money moves on the creator's region thread; the
- * record is written on the database executor, so no table is needed.
+ * record is written on the database executor, so no table is needed. The rules live in
+ * {@link CreationFeeLedger}; this class supplies the Vault and clan-feature adapters.
  */
 public final class CreationFeeService {
     public static final String FEATURE = "creation-fee";
-    private static final String KEY = "paid";
 
     /** What the creator must do before a clan is created. */
     public enum Charge { FREE, PAID, NO_ECONOMY, INSUFFICIENT }
@@ -32,7 +34,7 @@ public final class CreationFeeService {
 
     /** True when the switch is on and a positive cost is set. */
     public boolean enabled() {
-        return plugin.getConfigService() != null && plugin.getConfigService().isEnabled(FEATURE) && cost() > 0;
+        return CreationFeeLedger.active(switchOn(), cost());
     }
 
     public double cost() {
@@ -42,6 +44,10 @@ public final class CreationFeeService {
     public boolean refundOnDisband() {
         return plugin.getConfigService() == null
                 || plugin.getConfigService().getBoolean(FEATURE, "refund-on-disband", true);
+    }
+
+    private boolean switchOn() {
+        return plugin.getConfigService() != null && plugin.getConfigService().isEnabled(FEATURE);
     }
 
     /** Decides the charge from the switch, economy presence and balance. Pure. */
@@ -73,48 +79,86 @@ public final class CreationFeeService {
 
     /** Creator's region thread, before the clan is created. Withdraws the fee when it returns PAID. */
     public Charge charge(Player player) {
-        boolean on = enabled();
-        Economy economy = on ? plugin.getVaultEconomy() : null;
-        double cost = cost();
-        boolean canAfford = economy != null && economy.has(player, cost);
-        Charge decision = decide(on, economy != null, canAfford);
-        if (decision != Charge.PAID) {
-            return decision;
+        return ledger().charge(player.getUniqueId(), switchOn(), cost());
+    }
+
+    /**
+     * Creator's region thread, after the create. Keeps the fee when the clan was saved (recorded on the database
+     * executor) and otherwise pays it back to the creator's wallet.
+     */
+    public Settlement settle(Player player, UUID savedClan, CreationFeeService.Charge charge, double fee) {
+        Settlement settlement = ledger().settle(player.getUniqueId(), savedClan != null, charge, fee);
+        if (settlement == Settlement.KEPT) {
+            recordPaid(savedClan, fee);
         }
-        EconomyResponse response = economy.withdrawPlayer(player, cost);
-        return response.type == EconomyResponse.ResponseType.SUCCESS ? Charge.PAID : Charge.INSUFFICIENT;
+        return settlement;
     }
 
     /** Creator's region thread: returns the fee after a creation that did not succeed. */
     public boolean giveBack(OfflinePlayer player, double amount) {
-        Economy economy = plugin.getVaultEconomy();
-        if (economy == null || amount <= 0) {
-            return false;
-        }
-        return economy.depositPlayer(player, amount).type == EconomyResponse.ResponseType.SUCCESS;
+        return ledger().giveBack(player.getUniqueId(), amount);
     }
 
     /** Database executor: remembers what the new clan paid, so a later disband can refund it. */
     public void recordPaid(UUID factionId, double amount) {
         plugin.getDatabaseExecutor().run(() -> plugin.getDisbandTombstones().writeIfLive(factionId, () ->
-                plugin.getDatabaseProvider().getFactionDAO().setFeature(factionId, FEATURE, KEY,
-                        String.valueOf(amount))));
+                ledger().recordPaid(factionId, amount)));
     }
 
     /**
-     * Database executor, inside a disband and before the clan rows are removed: the amount the
-     * leader is owed back. Zero when refunds are off.
+     * Database executor, inside a disband and before the clan rows are removed: the amount the owner is owed back,
+     * claimed once. Zero when refunds are off.
      */
     public double refundOwedOnDisband(UUID factionId) {
-        if (!refundOnDisband()) {
-            return 0;
-        }
         try {
-            return refundFor(plugin.getDatabaseProvider().getFactionDAO().getFeatureValue(factionId, FEATURE, KEY),
-                    true);
+            return ledger().claimRefund(factionId, refundOnDisband());
         } catch (RuntimeException e) {
             plugin.getLogger().log(Level.WARNING, "MineClans could not read the clan creation fee", e);
             return 0;
+        }
+    }
+
+    private CreationFeeLedger ledger() {
+        return new CreationFeeLedger(new VaultEconomy(), new FeatureStore());
+    }
+
+    /** Vault wallet access. A missing Vault provider reads as no economy. */
+    private final class VaultEconomy implements CreationFeeLedger.Economy {
+        private Economy vault() {
+            return plugin.getVaultEconomy();
+        }
+
+        @Override
+        public boolean has(UUID player, double amount) {
+            Economy economy = vault();
+            return economy != null && economy.has(Bukkit.getOfflinePlayer(player), amount);
+        }
+
+        @Override
+        public boolean withdraw(UUID player, double amount) {
+            Economy economy = vault();
+            return economy != null && economy.withdrawPlayer(Bukkit.getOfflinePlayer(player), amount).type
+                    == EconomyResponse.ResponseType.SUCCESS;
+        }
+
+        @Override
+        public boolean deposit(UUID player, double amount) {
+            Economy economy = vault();
+            return economy != null && economy.depositPlayer(Bukkit.getOfflinePlayer(player), amount).type
+                    == EconomyResponse.ResponseType.SUCCESS;
+        }
+    }
+
+    /** Clan feature values in the factions feature table. */
+    private final class FeatureStore implements CreationFeeLedger.Store {
+        @Override
+        public String read(UUID clan, String key) {
+            return plugin.getDatabaseProvider().getFactionDAO().getFeatureValue(clan, FEATURE, key);
+        }
+
+        @Override
+        public void write(UUID clan, String key, String value) {
+            plugin.getDatabaseProvider().getFactionDAO().setFeature(clan, FEATURE, key, value);
         }
     }
 }

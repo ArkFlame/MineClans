@@ -58,8 +58,15 @@ public class EventObjective {
         return getScore(faction) >= targetScore;
     }
 
+    /**
+     * Progress from 0 to 100, one decimal. Clamped so an overshooting score still reads 100 (the progress bar must not
+     * draw past its length), and a zero target is already complete, so it reads 100 instead of dividing by zero.
+     */
     public double getProgressPercentage(Faction faction) {
-        int score = getScore(faction);
+        if (targetScore <= 0) {
+            return 100.0;
+        }
+        int score = Math.max(0, Math.min(getScore(faction), targetScore));
         return Math.round((double) score / targetScore * 1000) / 10.0;
     }
 

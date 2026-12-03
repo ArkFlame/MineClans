@@ -248,6 +248,34 @@ A PASS needs the observed result from the checklist, not only the absence of err
 Anything that fails goes back into the issue tracker with the screenshot and the
 console excerpt.
 
+## Creation fee, commit-delete and gap pass (2026-12-03)
+
+- Not an authoritative Maven run. `mvn` is blocked by a context-mode hook in this session (the hook asks for
+  `ctx_execute`, which this pass is told not to use). Ran JUnit 4 with `javac` directly, with jars taken from the
+  local Maven repository and the soft-dependency jars added: packetevents, ProtocolLib, PlaceholderAPI, dynmap,
+  bungeecord-chat, guava, slf4j, pool2, gson, adventure). The local `~/.m2` `MineClans-1.2.1.jar` was not used.
+  The javac log still reports one error in an unrelated file (`PacketEventsBackend`: `Examinable` from a jar not
+  on the local path). The test classes compiled and ran. Run `mvn -o -q test` before trusting these.
+- Test results from that run: 62 tests in the touched classes pass (`CreationFeeLedgerTest` 14,
+  `CreationFeeRulesTest` 8, `FactionLifecycleCommitDeleteSqliteTest` 3, `ClanDataPurgeTest` 2,
+  `FactionLifecycleServiceDisbandTest` 3, `EventObjectiveProgressTest` 7, `EventObjectiveTest` (existing),
+  `ClanEventScoringTest` (existing), `WebhookQuoteTest` 6, `NumberUtilTest` 5).
+- Red first, then fixed: `CreationFeeLedgerTest.refundIsPaidOnlyOnceEvenIfDisbandRunsAgain` failed on the ported
+  logic (no marker) and passes after `claimRefund` wrote the `refunded` marker. `EventObjectiveProgressTest`
+  failed three times (overflow to 15 bars of 10, 150%, 0% for a zero target) and passes after the clamp.
+  `NumberUtilTest.powerKeepsOneDecimal` and `scoreKeepsOneDecimal` failed with "12" for 12.7 and pass after the
+  double division.
+- Found by review, no red test: the fee went to the disbanding leader instead of the owner (fixed in
+  `FactionsDisbandCommand`, decision in `CreationFeeLedger.refundRecipient`); a failed payback was silent (now
+  `Settlement.RETURN_FAILED` and a severe log). Stray duplicate Javadoc removed from `FactionsCreateCommand`.
+- Fee rules now live in `CreationFeeLedger` (Economy and Store interfaces). `CreationFeeService` supplies the Vault
+  and clan-feature adapters, so no test needs a server.
+- Still untested: `ChunkProtectionListener`, `MineClansPlaceholder`, `ClanCombatOps`, `ClanBankOps` (withdraw and
+  deposit rollback, reads `MineClans.getInstance()` for the tombstone check), `ClanClaimOps`, `ActiveBuff`,
+  `TeleportScheduler`, `ClanEvent.finish` (Bukkit broadcasts), `FactionsCreateCommand` and `FactionsDisbandCommand`
+  message flow (Bukkit `Player`), `Materials`, `NameUtil`, `FactionLifecycleService` seam is covered only for commit.
+  The creation fee path through `FactionsCreateCommand` (charge, create, settle) is not exercised end to end.
+
 ## Untested-decision pass: events and perks (2026-12-03)
 
 - Ran with `javac` and JUnit 4 directly, not Maven: the `mvn` command is blocked by a hook in this session, so

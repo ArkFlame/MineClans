@@ -11,6 +11,22 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Fixed: a clan disband could refund the creation fee twice. The refund is now claimed once: `CreationFeeLedger`
+  writes a `refunded` marker before paying, and a second claim pays nothing (`CreationFeeLedgerTest`, failing first).
+- Fixed: the creation fee on disband was paid to whichever leader disbanded the clan. It now goes to the clan owner's
+  wallet, and the "returned" message is sent only when the owner is the one disbanding.
+- Fixed: when a failed clan creation could not pay the fee back, the player lost the money with no log line. The
+  failure is now logged at severe level (`CreationFeeLedger.Settlement.RETURN_FAILED`).
+- Fixed: `EventObjective.getProgressPercentage` went above 100 when a score passed its target, so the progress bar drew
+  more segments than its length, and a zero target gave 0% while the objective counted as complete
+  (`EventObjectiveProgressTest`, failing first).
+- Fixed: `NumberUtil.formatPower` and `formatScore` used integer division, so 12.7 was shown as "12"
+  (`NumberUtilTest`, failing first).
+- Tests: `FactionLifecycleCommitDeleteSqliteTest` runs `commitDelete` end to end on SQLite with one seeded clan (seed
+  shared through `ClanSeedFixture`): every clan-keyed table is empty, `war_history`, wallet refunds, playtime, marker
+  preferences and player rows survive, and the host calls run in order.
+- Tests: `WebhookQuoteTest` covers the JSON string quoting used in webhook bodies. `WebhookService.quote` is now
+  package-private for that test.
 - Fixed: a perk purchase whose database task was refused synchronously (pool shutting down) never released the
   clan's `PurchaseGate`, so that clan could not buy perks until restart. The gate is now released by
   `PerkService.submitPurchase`, and a synchronous refusal reaches the caller's handler as a failed future.

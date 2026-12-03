@@ -29,10 +29,13 @@ public class NumberUtil {
             return formatter().format(balance);
         }
     }
+    /** One decimal place. Divides as a double: integer division dropped the decimal (12.7 read as 12). */
     public static String formatPower(double power) {
-        return String.valueOf(Math.round(power * 10) / 10);
+        return formatter().format(Math.round(power * 10) / 10.0);
     }
+
+    /** One decimal place, same rounding as {@link #formatPower}. */
     public static String formatScore(double score) {
-        return String.valueOf(Math.round(score * 10) / 10);
+        return formatter().format(Math.round(score * 10) / 10.0);
     }
 }
