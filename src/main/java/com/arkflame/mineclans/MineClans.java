@@ -3,7 +3,6 @@ package com.arkflame.mineclans;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -15,7 +14,6 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Server;
-import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -629,17 +627,7 @@ public class MineClans extends JavaPlugin {
 
         claimsMenuListener = new FactionsClaimsMenuListener(this);
 
-        factionsCommand = new FactionsCommand() {
-            @Override
-            public void onCommand(CommandSender sender, ModernArguments args) {
-                String feature = args.hasArg(0) ? commandFeature(args.getText(0)) : null;
-                if (feature != null && !configService.isEnabled(feature)) {
-                    sender.sendMessage("This clan feature is disabled.");
-                    return;
-                }
-                super.onCommand(sender, args);
-            }
-        };
+        factionsCommand = new FactionsCommand();
         factionsCommand.register(this);
 
         if (pluginManager.getPlugin("PlaceholderAPI") != null) {
@@ -679,30 +667,6 @@ public class MineClans extends JavaPlugin {
 
     public ConfigService getConfigService() {
         return configService;
-    }
-
-    private static String commandFeature(String command) {
-        switch (command.toLowerCase(Locale.ROOT)) {
-            case "c":
-            case "chat":
-            case "tl":
-            case "telllocation":
-                return "chat";
-            case "chest":
-                return "chest";
-            case "power":
-                return "power";
-            case "buff":
-                return "buffs";
-            case "bank":
-            case "deposit":
-            case "d":
-            case "withdraw":
-            case "w":
-                return "bank";
-            default:
-                return null;
-        }
     }
 
     @Override

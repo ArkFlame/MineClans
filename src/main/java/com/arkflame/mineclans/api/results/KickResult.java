@@ -33,7 +33,8 @@ public class KickResult {
         PLAYER_NOT_FOUND,
         SUPERIOR_RANK, 
         NOT_YOURSELF, 
-        FACTION_OWNER, 
+        FACTION_OWNER,
+        LAST_MEMBER,
         NO_FACTION, DIFFERENT_FACTION, ALREADY_KICKED, ERROR;
     }
 }

@@ -53,6 +53,7 @@ menus:
 
 prefix: "&a&lMineClans&8 » "
 factions:
+  last_member: "&cThe last member cannot leave or be kicked. Disband the clan instead."
   map:
     enabled: "&aClan map enabled."
     disabled: "&cClan map has been disabled!"
@@ -228,6 +229,17 @@ factions:
       events: "View or participate in clan events"
       list: "List all clans on the server"
       transfer: "Transfer leadership of the clan to another player"
+      help: "List available clan commands"
+      tpclaim: "Teleport to a clan claim"
+      map: "Show the claim map"
+      bank: "Open the clan bank"
+      discord: "Change your clan Discord"
+      power: "Show player power"
+      god: "Toggle god mode"
+      fly: "Toggle flight"
+      rally: "Rally clan members"
+      nearby: "Find nearby players"
+      delete: "Delete a clan as an administrator"
   buffs:
     no_money: "&cYou do not have $%price% to purchase %buff%&c."
     activated: "&aYou activated&e %buff%&a%activated_price%&a."
@@ -297,6 +309,7 @@ factions:
   transfer:
     member_not_found: "&cThe specified player is not a member of your clan."
     not_owner: "&cYou must be the clan owner to transfer ownership."
+    same_owner: "&cYou already own this clan."
     no_faction: "&cYou are not in a clan."
     null_name: "&cYou must specify the name of the new owner."
     success: "&aOwnership of the clan has been successfully transferred to %new_owner%."
@@ -414,7 +427,8 @@ factions:
     invalid_claim_number: "&cInvalid claim number. You have {max} claim(s)."
     invalid_number: "&cPlease enter a valid number."
     invalid_world: "&cThe world for this claim does not exist."
-    enemy_claim: "&cThat claim is in an enemy clan's territory. Teleport denied."
+    other_server: "&cThat claim is on another server."
+    enemy_claim: "&cYour clan no longer owns that claim. Teleport denied."
     teleporting: "&aTeleporting to claim #{claim} at &e({x}, {z})&a in {time} seconds..."
     help:
       title: "&6Teleport to Claim"
@@ -491,7 +505,7 @@ factions:
     already_have_faction: "&cYou already have a clan. Disband it or leave first."
     faction_exists: "&cThe clan already exists."
     name_too_long: "&cClan name cannot be longer than 8 characters."
-    invalid_characters: "&cClan name can only contain ASCII characters (letters, numbers, symbols)."
+    invalid_characters: "&cClan names can only contain ASCII letters and numbers."
     invalid_name: "&cInvalid name."
   chest:
     success: "&aYou have opened the clan chest."

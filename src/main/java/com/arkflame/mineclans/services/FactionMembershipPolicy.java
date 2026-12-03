@@ -22,10 +22,10 @@ public class FactionMembershipPolicy {
         DENIED_CORRUPTED_FACTION
     }
 
-    public PolicyResult evaluate(UUID actorId, UUID ownerId, int memberCount, Operation operation) {
+    public PolicyResult evaluate(UUID subjectId, UUID ownerId, int memberCount, Operation operation) {
         switch (operation) {
             case LEAVE:
-                if (actorId.equals(ownerId)) {
+                if (subjectId.equals(ownerId)) {
                     return PolicyResult.DENIED_OWNER_CANNOT_LEAVE;
                 }
                 if (memberCount <= 1) {
@@ -34,7 +34,7 @@ public class FactionMembershipPolicy {
                 return PolicyResult.ALLOWED;
 
             case KICK:
-                if (ownerId.equals(ownerId)) {
+                if (subjectId.equals(ownerId)) {
                     return PolicyResult.DENIED_OWNER_CANNOT_BE_KICKED;
                 }
                 if (memberCount <= 1) {
@@ -43,7 +43,7 @@ public class FactionMembershipPolicy {
                 return PolicyResult.ALLOWED;
 
             case TRANSFER:
-                if (actorId.equals(ownerId)) {
+                if (subjectId.equals(ownerId)) {
                     return PolicyResult.DENIED_TRANSFER_TO_SELF;
                 }
                 return PolicyResult.ALLOWED;

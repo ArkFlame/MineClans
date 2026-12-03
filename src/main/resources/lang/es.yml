@@ -53,6 +53,7 @@ menus:
 
 prefix: "&a&lMineClans&8 » "
 factions:
+  last_member: "&cEl último miembro no puede salir ni ser expulsado. Disuelve el clan."
   map:
     enabled: "&aMapa de clanes activado."
     disabled: "&c¡Mapa de clanes desactivado!"
@@ -228,6 +229,17 @@ factions:
       events: "Consulta los eventos de clan o participa en ellos"
       list: "Enumera todos los clanes del servidor"
       transfer: "Transfiere el liderazgo del clan a otro jugador"
+      help: "Enumera los comandos de clan disponibles"
+      tpclaim: "Teletranspórtate a una parcela de tu clan"
+      map: "Muestra el mapa de parcelas"
+      bank: "Abre el banco del clan"
+      discord: "Cambia el Discord de tu clan"
+      power: "Muestra el poder del jugador"
+      god: "Activa o desactiva el modo dios"
+      fly: "Activa o desactiva el vuelo"
+      rally: "Reúne a los miembros del clan"
+      nearby: "Encuentra jugadores cercanos"
+      delete: "Elimina un clan como administrador"
   buffs:
     no_money: "&cNo tienes $%price% para comprar %buff%&c."
     activated: "&aHas activado&e %buff%&a%activated_price%&a."
@@ -297,6 +309,7 @@ factions:
   transfer:
     member_not_found: "&cEl jugador indicado no pertenece a tu clan."
     not_owner: "&cDebes liderar el clan para transferir el liderazgo."
+    same_owner: "&cYa lideras este clan."
     no_faction: "&cNo perteneces a ningún clan."
     null_name: "&cDebes indicar el nombre del nuevo líder."
     success: "&aSe ha transferido el liderazgo del clan a %new_owner%."
@@ -414,6 +427,7 @@ factions:
     invalid_claim_number: "&cNúmero de parcela inválido. Tienes {max} parcelas."
     invalid_number: "&cIntroduce un número válido."
     invalid_world: "&cEl mundo de esta parcela no existe."
+    other_server: "&cEsa parcela está en otro servidor."
     enemy_claim: "&cEsa parcela está en territorio enemigo. Teletransporte denegado."
     teleporting: "&aTeletransporte a la parcela n.º {claim} en &e({x}, {z})&a dentro de {time} segundos..."
     help:

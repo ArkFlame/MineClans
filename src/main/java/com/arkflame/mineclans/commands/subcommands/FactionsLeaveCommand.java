@@ -23,6 +23,10 @@ public class FactionsLeaveCommand {
             case FACTION_OWNER:
                 ChatColors.sendMessage(player, messages.getText(basePath + "faction_owner"));
                 break;
+            case LAST_MEMBER:
+                ChatColors.sendMessage(player, messages.getText("factions.last_member"));
+                break;
+            case PLAYER_NOT_FOUND:
             case NO_FACTION:
                 ChatColors.sendMessage(player, messages.getText(basePath + "no_faction"));
                 break;

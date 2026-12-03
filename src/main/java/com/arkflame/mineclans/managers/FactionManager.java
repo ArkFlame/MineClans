@@ -1,13 +1,14 @@
 package com.arkflame.mineclans.managers;
 
-import java.util.function.Consumer;
-
+import java.util.Collections;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import org.bukkit.entity.Player;
 
@@ -17,6 +18,7 @@ import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.Relation;
 import com.arkflame.mineclans.providers.DatabaseExecutor;
+import com.arkflame.mineclans.utils.FactionNamingUtil;
 import com.arkflame.mineclans.utils.LocationData;
 
 public class FactionManager {
@@ -38,10 +40,10 @@ public class FactionManager {
         this.serverThreadCheck = serverThreadCheck;
     }
 
-    public Faction cache(Faction faction) {
+    public synchronized Faction cache(Faction faction) {
         if (faction != null) {
             if (faction.getName() != null) {
-                String key = faction.getName().toLowerCase();
+                String key = faction.getName();
                 pendingNames.remove(key);
                 factionCacheByName.put(key, faction);
             }
@@ -58,7 +60,7 @@ public class FactionManager {
         if (name == null) {
             return null;
         }
-        name = name.toLowerCase();
+        name = name.toLowerCase(Locale.ROOT);
         // Check cache first
         Faction faction = factionCacheByName.get(name);
         if (faction != null) {
@@ -104,18 +106,22 @@ public class FactionManager {
         if (name == null) {
             return null;
         }
-        return factionCacheByName.get(name.toLowerCase());
+        return factionCacheByName.get(name.toLowerCase(Locale.ROOT));
     }
 
     public Faction getFactionIfCached(UUID id) {
         return id == null ? null : factionCacheByID.get(id);
     }
 
+    public Set<String> getCachedNames() {
+        return Collections.unmodifiableSet(factionCacheByName.keySet());
+    }
+
     public void preloadFactionAsync(String name) {
         if (name == null || databaseExecutor == null) {
             return;
         }
-        String key = name.toLowerCase();
+        String key = name.toLowerCase(Locale.ROOT);
         if (!pendingNames.add(key)) {
             return;
         }
@@ -184,7 +190,11 @@ public class FactionManager {
     }
 
     // Create a new faction
-    public Faction createFaction(UUID playerId, String factionName, UUID factionId) {
+    public synchronized Faction createFaction(UUID playerId, String factionName, UUID factionId) {
+        FactionNamingUtil.checkName(factionName);
+        if (getFactionIfCached(factionName) != null || getFactionIfCached(factionId) != null) {
+            return null;
+        }
         Faction newFaction = new Faction(factionId, playerId, factionName, factionName);
         cache(newFaction);
         return newFaction;
@@ -193,6 +203,7 @@ public class FactionManager {
     // Clear all factions from cache
     public void clearFactions() {
         factionCacheByName.clear();
+        factionCacheByID.clear();
     }
 
     // Add a player to a faction
@@ -278,17 +289,18 @@ public class FactionManager {
         }
     }
 
-    public void updateFactionName(UUID factionId, String newName) {
+    public synchronized boolean updateFactionName(UUID factionId, String newName) {
+        FactionNamingUtil.checkName(newName);
         Faction faction = getFaction(factionId);
-        if (faction != null) {
-            Faction existingFaction = getFaction(newName);
-            if (existingFaction == null) {
-                faction.setRenameCooldown();
-                factionCacheByName.remove(faction.getName());
-                faction.setName(newName);
-                cache(faction);
-            }
+        if (faction == null || getFactionIfCached(newName) != null) {
+            return false;
         }
+        String oldName = faction.getName();
+        faction.setName(newName);
+        faction.setRenameCooldown();
+        factionCacheByName.remove(oldName, faction);
+        cache(faction);
+        return true;
     }
 
     public void updateFactionDisplayName(UUID factionId, String displayName) {
@@ -348,25 +360,30 @@ public class FactionManager {
     }
 
     public boolean deposit(UUID factionId, double amount) {
-        Faction faction = getFaction(factionId);
-        if (faction != null) {
-            double currentBalance = faction.getBalance();
-            double newBalance = currentBalance + amount;
-            faction.setBalance(newBalance);
-            return true;
-        }
-        return false;
+        return changeBalance(factionId, amount, true);
     }
 
     public boolean withdraw(UUID factionId, double amount) {
+        return changeBalance(factionId, amount, false);
+    }
+
+    private boolean changeBalance(UUID factionId, double amount, boolean deposit) {
+        if (!Double.isFinite(amount) || amount <= 0) {
+            return false;
+        }
         Faction faction = getFaction(factionId);
-        if (faction != null) {
+        if (faction == null) {
+            return false;
+        }
+        synchronized (faction) {
             double currentBalance = faction.getBalance();
-            double newBalance = currentBalance - amount;
+            double newBalance = currentBalance + (deposit ? amount : -amount);
+            if (!Double.isFinite(newBalance) || newBalance < 0 || newBalance == currentBalance) {
+                return false;
+            }
             faction.setBalance(newBalance);
             return true;
         }
-        return false;
     }
 
     public void sendFactionMessage(Faction faction, String message) {

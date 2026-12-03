@@ -1,8 +1,9 @@
 package com.arkflame.mineclans.commands.subcommands;
 
 import java.util.HashMap;
-import java.util.Iterator;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.bukkit.Bukkit;
@@ -60,6 +61,7 @@ public class FactionsWhoCommand {
         String factionName = faction.getDisplayName();
         int onlineCount = (int) faction.getMembers().stream()
                 .map(api::getFactionPlayer)
+                .filter(Objects::nonNull)
                 .filter(FactionPlayer::isOnline)
                 .count();
         int memberCount = faction.getMembers().size();
@@ -96,20 +98,17 @@ public class FactionsWhoCommand {
                 .replace("%max_power%", NumberUtil.formatPower(faction.getMaxPower()));
     }
     
-    private static String buildMemberList(ConfigWrapper messages, Faction faction, MineClansAPI api) {
+    static String buildMemberList(ConfigWrapper messages, Faction faction, MineClansAPI api) {
         Map<Rank, StringBuilder> memberLists = new HashMap<>();
     
-        // Iterate through faction members and organize by rank
-        Iterator<UUID> iterator = faction.getMembers().iterator();
-        while (iterator.hasNext()) {
-            UUID memberUUID = iterator.next();
-            Rank rank = faction.getRank(memberUUID);
-            OfflinePlayer offlinePlayer = Bukkit.getOfflinePlayer(memberUUID);
+        for (UUID memberUUID : faction.getMembers()) {
             FactionPlayer factionPlayer = api.getFactionPlayer(memberUUID);
-            if (factionPlayer.getFaction() != faction) {
-                iterator.remove();
+            Faction profileFaction = factionPlayer == null ? null : factionPlayer.getFaction();
+            if (profileFaction == null || !faction.getId().equals(profileFaction.getId())) {
                 continue;
             }
+            Rank rank = faction.getRank(memberUUID);
+            OfflinePlayer offlinePlayer = Bukkit.getOfflinePlayer(memberUUID);
             String power = NumberUtil.formatPower(factionPlayer.getPower());
             String maxPower = NumberUtil.formatPower(factionPlayer.getMaxPower());
             String playerInfo = (offlinePlayer.isOnline() ? "&a" : "&7") +
@@ -140,7 +139,7 @@ public class FactionsWhoCommand {
     }
     
     private static String formatMemberList(ConfigWrapper messages, Rank rank, StringBuilder members) {
-        String format = messages.getText(BASE_PATH + rank.name().toLowerCase());
+        String format = messages.getText(BASE_PATH + rank.name().toLowerCase(Locale.ROOT));
     
         return format != null && !format.isEmpty() ? format.replace("%members%", members.toString()) : null;
     }
