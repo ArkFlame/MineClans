@@ -32,6 +32,9 @@ permissions:
   mineclans.chatspy:
     description: Toggle read-only spying on faction and alliance chat
     default: op
+  mineclans.banklog:
+    description: View the clan bank deposit and withdraw history with /f banklog
+    default: true
   mineclans.extras:
     description: Use the extra clan commands such as motd and ban
     default: true

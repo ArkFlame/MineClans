@@ -66,6 +66,22 @@ public class MemberDAO {
         provider.executeUpdateQuery(REMOVE_MEMBERS_BY_FACTION_QUERY, factionId.toString());
     }
 
+    /** Every clan's members in one query, keyed by faction id. Used by the inactivity sweep. */
+    public java.util.Map<UUID, Collection<UUID>> membersByFaction() {
+        final java.util.Map<UUID, Collection<UUID>> byFaction = new java.util.HashMap<>();
+        provider.executeSelectQuery("SELECT faction_id, member_id FROM mineclans_members", new ResultSetProcessor() {
+            @Override
+            public void run(ResultSet resultSet) throws SQLException {
+                while (resultSet.next()) {
+                    UUID factionId = UUID.fromString(resultSet.getString(1));
+                    byFaction.computeIfAbsent(factionId, id -> new java.util.ArrayList<>())
+                            .add(UUID.fromString(resultSet.getString(2)));
+                }
+            }
+        });
+        return byFaction;
+    }
+
     public Collection<UUID> getMembers(UUID factionId) {
         final Collection<UUID> members = ConcurrentHashMap.newKeySet();
         provider.executeSelectQuery(SELECT_MEMBERS_BY_FACTION_QUERY, new ResultSetProcessor() {

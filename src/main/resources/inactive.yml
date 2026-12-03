@@ -1,0 +1,7 @@
+# Automatic removal of members who have not logged in for a long time.
+# Runs once a day in the background. The clan leader is never removed, and
+# players who have never logged in are left alone.
+enabled: false
+# Members offline for more than this many days are kicked from their clan.
+# 0 disables the check, even when enabled is true.
+days: 0

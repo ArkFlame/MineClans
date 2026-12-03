@@ -107,7 +107,8 @@ public class FactionsCommand extends ModernCommand {
                 new com.arkflame.mineclans.features.BordersFeature(plugin),
                 new RelationsFeature(plugin), new RolesFeature(plugin), plugin.getAutoClaim(),
                 new QuestsFeature(plugin), new PerksFeature(plugin), new LevelFeature(plugin),
-                new ChatSpyFeature(plugin), new SeenFeature(plugin), new ClaimInfoFeature(plugin))) {
+                new ChatSpyFeature(plugin), new SeenFeature(plugin), new ClaimInfoFeature(plugin),
+                new BankLogFeature(plugin))) {
             if (feature != null) {
                 commands.add(feature);
             }

@@ -1003,8 +1003,28 @@ public class MineClansAPI {
         }
         // Save to database
         factionManager.saveFactionToDatabase(faction);
+        recordBankEntry(faction, player, "withdraw", amount);
         redisProvider.withdraw(faction.getId(), amount);
         return new WithdrawResult(WithdrawResultType.SUCCESS, amount); // Withdrawal successful
+    }
+
+    /** Appends one bank history row on the database thread. No-op when banklog is disabled. */
+    private void recordBankEntry(Faction faction, Player player, String action, double amount) {
+        MineClans plugin = MineClans.getInstance();
+        if (plugin == null || plugin.getConfigService() == null
+                || !plugin.getConfigService().isEnabled("banklog")) {
+            return;
+        }
+        UUID factionId = faction.getId();
+        UUID playerId = player.getUniqueId();
+        String playerName = player.getName();
+        long now = System.currentTimeMillis();
+        plugin.getDatabaseExecutor().run(() -> plugin.getDatabaseProvider().getBankLogDAO()
+                .insert(factionId, playerId, playerName, action, amount, now))
+                .exceptionally(error -> {
+                    plugin.getLogger().log(Level.WARNING, "MineClans could not record a bank entry", error);
+                    return null;
+                });
     }
 
     public DepositResult deposit(Player player, double amount) {
@@ -1045,6 +1065,7 @@ public class MineClansAPI {
         }
         // Save to database
         factionManager.saveFactionToDatabase(faction);
+        recordBankEntry(faction, player, "deposit", amount);
         redisProvider.deposit(faction.getId(), amount);
         QuestService quests = MineClans.getInstance().getQuestService();
         if (quests != null) {
