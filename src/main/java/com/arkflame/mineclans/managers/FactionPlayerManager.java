@@ -88,7 +88,7 @@ public class FactionPlayerManager {
         }
         FactionPlayer loaded = new FactionPlayer(id);
         loadFactionPlayerFromDatabase(id, loaded);
-        return loaded.getName() == null ? null : cache(loaded);
+        return loaded.getName() == null && !isOnlineNow(id) ? null : cache(loaded);
     }
 
     /**
@@ -104,6 +104,10 @@ public class FactionPlayerManager {
         FactionPlayer loaded = new FactionPlayer(id);
         loadFactionPlayerFromDatabase(id, loaded);
         return cache(loaded);
+    }
+
+    private synchronized boolean isOnlineNow(UUID id) {
+        return online.contains(id);
     }
 
     public synchronized FactionPlayer cache(FactionPlayer factionPlayer) {
