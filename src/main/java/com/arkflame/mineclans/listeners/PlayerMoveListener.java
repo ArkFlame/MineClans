@@ -6,6 +6,7 @@ import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 
 import com.arkflame.mineclans.modernlib.utils.ChatColors;
@@ -17,6 +18,15 @@ import com.arkflame.mineclans.tasks.TeleportScheduler;
 import com.arkflame.mineclans.utils.Titles;
 
 public class PlayerMoveListener implements Listener {
+    /** A clan hologram is anchored to the old world, so drop it when the player changes world. */
+    @EventHandler
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        MineClans plugin = MineClans.getInstance();
+        if (plugin != null && plugin.getHolograms() != null) {
+            plugin.getHolograms().hide(event.getPlayer());
+        }
+    }
+
     @EventHandler(ignoreCancelled = true)
     public void onPlayerMove(PlayerMoveEvent event) {
         Player player = event.getPlayer();

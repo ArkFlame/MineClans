@@ -36,9 +36,7 @@ final class DecentHologramsBackend implements HologramBackend {
             setDefaultVisible.invoke(hologram, false);
             setLines.invoke(null, hologram, lines);
             showPlayer.invoke(hologram, player);
-            if (scheduler.isOwnedByCurrentRegion(player)) {
-                show.invoke(hologram, player, 0);
-            }
+            HologramBackend.onViewerRegion(scheduler, player, () -> show.invoke(hologram, player, 0));
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             try {
                 remove.invoke(null, name);
