@@ -16,6 +16,8 @@ import com.arkflame.mineclans.api.results.RankChangeResult;
 import com.arkflame.mineclans.api.results.RankChangeResult.RankChangeResultType;
 import com.arkflame.mineclans.api.results.UninviteResult;
 import com.arkflame.mineclans.enums.Rank;
+import com.arkflame.mineclans.features.AuditLogFeature;
+import com.arkflame.mineclans.features.RejoinCooldownFeature;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 
@@ -140,6 +142,8 @@ final class ClanMemberOps {
 
             // Send update to redis
             ctx.redisProvider.updateRank(targetPlayerId, nextRank);
+            AuditLogFeature.record(sender.getFaction(), player.getName(), "promote",
+                    playerName + " -> " + nextRank.name());
             return new RankChangeResult(RankChangeResultType.SUCCESS, nextRank);
         }
 
@@ -176,6 +180,8 @@ final class ClanMemberOps {
 
             // Send update to redis
             ctx.redisProvider.updateRank(targetPlayerId, previousRank);
+            AuditLogFeature.record(sender.getFaction(), senderPlayer.getName(), "demote",
+                    targetName + " -> " + previousRank.name());
             return new RankChangeResult(RankChangeResultType.SUCCESS, previousRank);
         }
 
@@ -205,6 +211,9 @@ final class ClanMemberOps {
             if (com.arkflame.mineclans.features.ExtrasFeature.isBanned(faction, playerId)) {
                 return new JoinResult(JoinResultState.BANNED, faction, factionPlayer);
             }
+            if (RejoinCooldownFeature.isCoolingDown(faction, playerId, System.currentTimeMillis())) {
+                return new JoinResult(JoinResultState.COOLDOWN, faction, factionPlayer);
+            }
             if (faction.isOpen() || ctx.provider.getInvitedDAO().isMemberInvited(factionId, playerId)) {
                 MemberJoinEvent joinEvent = EventDispatcher.fire(new MemberJoinEvent(player, faction));
                 if (joinEvent.isCancelled()) {
@@ -232,6 +241,7 @@ final class ClanMemberOps {
                 ctx.redisProvider.updateRank(playerId, Rank.RECRUIT);
                 ctx.redisProvider.addPlayer(factionId, playerId);
                 ctx.redisProvider.uninvite(factionId, playerId);
+                AuditLogFeature.record(faction, player.getName(), "join", "");
                 return new JoinResult(JoinResultState.SUCCESS, faction, factionPlayer);
             } else {
                 return new JoinResult(JoinResultState.NOT_INVITED, faction, factionPlayer);
@@ -318,6 +328,15 @@ final class ClanMemberOps {
 
             EventDispatcher.fire(new MemberLeaveEvent(kickedPlayer.getPlayer(), faction,
                     kickerPlayer != null));
+
+            // A kick or a self-leave both start the rejoin cooldown and show up in the audit log.
+            long now = System.currentTimeMillis();
+            RejoinCooldownFeature.markLeft(faction, kickedPlayer.getPlayerId(), now);
+            if (kickerPlayer != null) {
+                AuditLogFeature.record(faction, kicker.getName(), "kick", playerName);
+            } else {
+                AuditLogFeature.record(faction, playerName, "leave", "");
+            }
 
             return new KickResult(KickResultType.SUCCESS, faction, kickedPlayer);
         } catch (Exception e) {

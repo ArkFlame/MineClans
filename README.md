@@ -46,7 +46,8 @@ All subcommands work with `/mineclans` or any alias.
 | Membership and roles | `/f create <name>`, `disband`, `open`, `invite`, `uninvite`, `invites`, `join`, `leave`, `kick`, `promote`, `demote`, `transfer` |
 | Identity and relations | `/f who [clan]`, `list`, `rename`, `displayname`, `discord`, `announcement`, `ally`, `enemy`, `neutral`, `truce`, `focus`, `unfocus` |
 | Territory | `/f claim`, `unclaim [all]`, `claims`, `map`, `tpclaim [number]`, `autoclaim`, `autounclaim`, `borders`, `mapmode`, `power`, `fly`, `god` |
-| Coordination | `/f chat`, `tl`/`telllocation`, `ff`/`friendlyfire`, `sethome`, `rally`, `nearby`/`near`, `motd [text]`, `ban <player>`, `unban <player>`, `delhome` |
+| Coordination | `/f chat`, `tl`/`telllocation`, `ff`/`friendlyfire`, `sethome`, `rally`, `nearby`/`near`, `motd [text]`, `ban <player>`, `unban <player>`, `delhome`, `mute <player> <minutes>`, `unmute <player>` |
+| Oversight | `/f audit [page]` lists the newest joins, leaves, kicks and rank changes (moderators and above). A player who left or was kicked waits 60 minutes before rejoining the same clan (see `rejoin-cooldown.yml`). |
 | Economy and progression | `/f bank`, `deposit <amount>`, `withdraw <amount>`, `carry`, `chest`, `upgrades`, `level`, `quests`, `perks [buy <perk>]`, `buff`, `events [start\|end]` |
 | Homes and warps | `/f home [menu\|go <name>\|set [name]\|delete <name>]`, `/f warp [list\|go <name>\|set <name>\|delete <name>]` |
 | Relations and roles | `/f relations [list\|ally\|truce\|enemy\|neutral\|accept\|deny <clan>]`, `relationaccept <clan>`, `relationdeny <clan>`, `/f roles [set <role> <permission> <allow\|deny>\|reset]` |
@@ -70,6 +71,8 @@ migrating from other clans plugins.
 | `mineclans.roles` | true | View and edit per-role clan permissions. |
 | `mineclans.map` | true | Show the ASCII claim map. |
 | `mineclans.extras` | true | Use the extra clan commands such as MOTD and bans. |
+| `mineclans.audit` | true | View the clan audit log with `/f audit [page]`. Moderators and above only. |
+| `mineclans.mute` | true | Mute and unmute clan members in clan chat with `/f mute` and `/f unmute`. Moderators and above only. |
 | `mineclans.borders` | true | Toggle the client-side claim border view. |
 | `mineclans.fly` | op | Use `/f fly` inside owned claims. |
 | `mineclans.god` | op | Use `/f god` inside owned claims. |
@@ -143,7 +146,10 @@ server to apply them:
 | `database.yml` | Storage backend (`SQLITE` or `MYSQL`), table prefix, SQLite file and MySQL connection. | none (core setting) |
 | `description.yml` | Public clan description. | `enabled: true` |
 | `events.yml` | Competition interval, time limit and custom event definitions. | `enabled: true` |
+| `audit.yml` | Clan audit log: `max-entries` kept per clan (default 200) and `page-size` (default 8) for `/f audit`. | `enabled: true` |
 | `extras.yml` | Clan MOTD, bans, `/f near` and `/f delhome`. | `enabled: true` |
+| `mute.yml` | Clan chat mutes: `max-minutes` a moderator may set (default 1440). | `enabled: true` |
+| `rejoin-cooldown.yml` | `cooldown-minutes` before a player who left or was kicked can rejoin that clan (default 60). Turning it off removes the wait. | `enabled: true` |
 | `general.yml` | Server identity, cross-server homes, home warmup and score weights. | none (core setting) |
 | `glow.yml` | Member glow (requires PacketEvents). | `enabled: true` |
 | `holograms.yml` | Hologram duration, distance, claim-entry behavior and lines. | `enabled: true` |

@@ -71,6 +71,9 @@ public final class ConfigService {
         route("banklog");
         route("stats");
         route("inactive");
+        route("audit");
+        route("mute");
+        route("rejoin-cooldown");
         route("language");
     }
 

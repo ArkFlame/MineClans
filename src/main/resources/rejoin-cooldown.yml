@@ -1,0 +1,4 @@
+# Rejoin cooldown: a player who left or was kicked from a clan cannot join that clan again until this passes.
+enabled: true
+# Minutes a player must wait before rejoining the same clan after leaving or being kicked.
+cooldown-minutes: 60

@@ -1,0 +1,4 @@
+# Clan mutes: a moderator can silence a member in clan and alliance chat with /f mute <player> <minutes>.
+enabled: true
+# Longest mute a moderator may set, in minutes.
+max-minutes: 1440

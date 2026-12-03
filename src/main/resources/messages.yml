@@ -819,6 +819,26 @@ features:
     motd-cleared: "&aMOTD del clan eliminado."
     motd-invalid: "&cEl MOTD debe tener entre 1 y %max% caracteres visibles (los códigos de color no cuentan)."
     motd-join: "&eMOTD del clan: &f%motd%"
+  audit:
+    usage: "&eUsage: /f audit [page]"
+    no-permission: "&cYou do not have permission to view the clan audit log."
+    empty: "&7Your clan has no recorded actions yet."
+    header: "&6Clan audit log &7(page %page%/%pages%)"
+    line: "&8%time% &7%actor% &f%action% &7%detail%"
+  mute:
+    usage: "&eUsage: /f mute <player> <minutes>"
+    unmute-usage: "&eUsage: /f unmute <player>"
+    no-permission: "&cYou do not have permission to mute clan members."
+    invalid-duration: "&cA mute must last between 1 and %max% minutes."
+    player-missing: "&cNo player named %player% was found."
+    not-member: "&c%player% is not in your clan."
+    self: "&cYou cannot mute yourself or the clan leader."
+    superior: "&cYou cannot mute a member of your rank or higher."
+    done: "&a%player% is muted in clan chat for %minutes% minute(s)."
+    undone: "&a%player% can speak in clan chat again."
+    muted: "&cYou are muted and cannot speak in clan or alliance chat."
+  rejoin:
+    cooldown: "&cYou left this clan recently and must wait before you can rejoin it."
   borders:
     usage: "&eUsage: /f borders"
     no-permission: "&cYou do not have permission to use claim borders."

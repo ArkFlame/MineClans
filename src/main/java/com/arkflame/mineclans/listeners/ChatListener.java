@@ -19,6 +19,7 @@ import com.arkflame.mineclans.chat.ChatFormat;
 import com.arkflame.mineclans.chat.ChatSettings;
 import com.arkflame.mineclans.commands.subcommands.FactionsDepositCommand;
 import com.arkflame.mineclans.commands.subcommands.FactionsWithdrawCommand;
+import com.arkflame.mineclans.features.MuteFeature;
 import com.arkflame.mineclans.menus.EnteringType;
 import com.arkflame.mineclans.managers.ChatSpyManager;
 import com.arkflame.mineclans.models.Faction;
@@ -62,6 +63,12 @@ public class ChatListener implements Listener {
         if (factionPlayer != null) {
             ChatChannel channel = ChatChannel.route(chatEnabled, factionPlayer.getChatMode());
             if (channel.isClanChannel()) {
+                Faction current = factionPlayer.getFactionIfCached();
+                if (current != null && MuteFeature.isMuted(player.getUniqueId(), current.getId(), System.currentTimeMillis())) {
+                    event.setCancelled(true); // Muted members cannot speak in clan or alliance chat
+                    MuteFeature.notifyMuted(player);
+                    return;
+                }
                 FactionChatResult result = sendChannel(channel, player, message);
                 if (result.getState() == FactionChatState.SUCCESS) {
                     ChatSpyManager.getInstance().notifySpies(player, result.getFaction(), channelLabel(channel),

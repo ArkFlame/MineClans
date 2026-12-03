@@ -1,0 +1,6 @@
+# Clan audit log: /f audit [page] lists recent joins, leaves, kicks, promotions and demotions.
+enabled: true
+# Newest entries kept per clan; older entries are pruned when new ones are written.
+max-entries: 200
+# Entries shown per /f audit page.
+page-size: 8

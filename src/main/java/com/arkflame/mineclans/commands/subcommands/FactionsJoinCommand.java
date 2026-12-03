@@ -24,6 +24,9 @@ public class FactionsJoinCommand {
             case BANNED:
                 ChatColors.sendMessage(player, messages.getText("factions.join.banned"));
                 break;
+            case COOLDOWN:
+                player.sendMessage(messages.getText("features.rejoin.cooldown"));
+                break;
             case FACTION_FULL:
                 player.sendMessage(MineClans.getInstance().getMessages(player).getText("features.upgrades.member-cap"));
                 break;
