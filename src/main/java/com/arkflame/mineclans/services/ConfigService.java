@@ -5,9 +5,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.logging.Level;
@@ -83,7 +87,9 @@ public final class ConfigService {
     private final Logger logger;
     private final Map<String, YamlConfiguration> configs = new LinkedHashMap<>();
     private final Map<String, YamlConfiguration> defaults = new LinkedHashMap<>();
+    private final Map<String, String> defaultTexts = new LinkedHashMap<>();
     private final List<ConfigValidator.Issue> issues = new ArrayList<>();
+    private final List<String> restartRequired = new ArrayList<>();
     private YamlConfiguration compatibility = new YamlConfiguration();
 
     public ConfigService(JavaPlugin plugin) throws IOException, InvalidConfigurationException {
@@ -113,6 +119,7 @@ public final class ConfigService {
             String filename = name + ".yml";
             File file = new File(directory, filename);
             ensureFile(filename, file);
+            mergeMissingDefaults(filename, file);
 
             YamlConfiguration config = load(file);
             boolean changed = false;
@@ -155,12 +162,88 @@ public final class ConfigService {
     }
 
     /**
+     * Example collections the bundled file ships as content. A server may have removed them on
+     * purpose, so the upgrade merge never adds or re-creates their entries.
+     */
+    private static final Map<String, Set<String>> OPAQUE_PATHS = new LinkedHashMap<>();
+
+    static {
+        OPAQUE_PATHS.put("buffs.yml", Collections.singleton("custom-buffs"));
+        OPAQUE_PATHS.put("events.yml", Collections.singleton("custom-events"));
+    }
+
+    /**
+     * Adds keys that the bundled default has but the server file lacks, keeping every
+     * existing value and comment. Failures are logged and leave the file untouched.
+     */
+    private void mergeMissingDefaults(String filename, File file) throws IOException {
+        String bundled = defaultText(filename);
+        if (bundled == null) {
+            return;
+        }
+        String current = new String(Files.readAllBytes(file.toPath()), java.nio.charset.StandardCharsets.UTF_8);
+        ConfigMerger.Result result = ConfigMerger.merge(current, bundled,
+                OPAQUE_PATHS.getOrDefault(filename, Collections.<String>emptySet()));
+        if (result.error != null) {
+            warn(filename + " was not upgraded with new keys: " + result.error);
+            return;
+        }
+        if (result.changed()) {
+            Files.write(file.toPath(), result.text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            info(filename + ": added " + result.added.size() + " new key(s): " + String.join(", ", result.added));
+        }
+        if (!result.skipped.isEmpty()) {
+            warn(filename + " has no block-style parent for new key(s), add them by hand: "
+                    + String.join(", ", result.skipped));
+        }
+    }
+
+    private String defaultText(String filename) {
+        String cached = defaultTexts.get(filename);
+        if (cached != null) {
+            return cached;
+        }
+        try (InputStream resource = resources.apply(filename)) {
+            if (resource == null) {
+                return null;
+            }
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = resource.read(buffer)) != -1) {
+                bytes.write(buffer, 0, read);
+            }
+            String text = new String(bytes.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+            defaultTexts.put(filename, text);
+            return text;
+        } catch (IOException exception) {
+            warn("Could not read bundled defaults for " + filename + ": " + exception.getMessage());
+            return null;
+        }
+    }
+
+    private void info(String message) {
+        if (logger != null) {
+            logger.info("MineClans config: " + message);
+        }
+    }
+
+    private void warn(String message) {
+        if (logger != null) {
+            logger.warning("MineClans config: " + message);
+        }
+    }
+
+    /**
      * Reloads every per-feature file from disk and re-validates it. Invalid
      * values are reported through {@link #getIssues()} and replaced with the
-     * bundled defaults in memory; loading never throws.
+     * bundled defaults in memory; loading never throws. Keys that are only read
+     * at startup (see {@link #restartRequired()}) keep their running value until
+     * the next restart.
      */
     public synchronized List<ConfigValidator.Issue> reload() {
         issues.clear();
+        Map<String, Object> before = snapshot(RESTART_REQUIRED);
         for (Map.Entry<String, Map<String, String>> feature : PATHS.entrySet()) {
             String name = feature.getKey();
             String filename = name + ".yml";
@@ -168,6 +251,7 @@ public final class ConfigService {
             YamlConfiguration config;
             try {
                 ensureFile(filename, file);
+                mergeMissingDefaults(filename, file);
                 config = load(file);
             } catch (IOException | InvalidConfigurationException exception) {
                 if (logger != null) {
@@ -180,7 +264,59 @@ public final class ConfigService {
             configs.put(name, config);
         }
         rebuildCompatibility();
+        restartRequired.clear();
+        Map<String, Object> after = snapshot(RESTART_REQUIRED);
+        for (String key : RESTART_REQUIRED) {
+            if (!Objects.equals(before.get(key), after.get(key))) {
+                restartRequired.add(key);
+            }
+        }
         return new ArrayList<>(issues);
+    }
+
+    /** Dotted "feature:path" keys whose change only takes effect after a restart. */
+    public static final List<String> RESTART_REQUIRED = Collections.unmodifiableList(Arrays.asList(
+            "database:type", "database:table-prefix", "database:sqlite.file",
+            "database:mysql.host", "database:mysql.port", "database:mysql.database",
+            "database:mysql.username", "database:mysql.password", "database:mysql.use-ssl",
+            "database:mysql.pool-size", "database:mysql.url",
+            "redis:enabled", "redis:host", "redis:port", "redis:ssl", "redis:channel",
+            "redis:auth.enabled", "redis:auth.username", "redis:auth.password"));
+
+    /** Restart-only keys whose value changed in the last {@link #reload()}. */
+    public synchronized List<String> restartRequired() {
+        return new ArrayList<>(restartRequired);
+    }
+
+    private Map<String, Object> snapshot(List<String> keys) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        for (String key : keys) {
+            int split = key.indexOf(':');
+            YamlConfiguration config = configs.get(key.substring(0, split));
+            values.put(key, config == null ? null : config.get(key.substring(split + 1)));
+        }
+        return values;
+    }
+
+    /**
+     * Startup self-check: one info line per enabled feature. Invalid values were already
+     * logged as warnings while loading, so this only adds the summary.
+     */
+    public void logStartupSummary() {
+        if (logger == null) {
+            return;
+        }
+        List<String> enabled = new ArrayList<>();
+        for (String feature : PATHS.keySet()) {
+            if (configs.containsKey(feature) && isEnabled(feature)) {
+                enabled.add(feature);
+            }
+        }
+        for (String feature : enabled) {
+            logger.info("MineClans feature enabled: " + feature);
+        }
+        logger.info("MineClans self-check: " + enabled.size() + " feature(s) enabled, "
+                + issues.size() + " config warning(s)" + (issues.isEmpty() ? "" : " (see above)"));
     }
 
     private void validate(String name, YamlConfiguration config, YamlConfiguration defaults) {

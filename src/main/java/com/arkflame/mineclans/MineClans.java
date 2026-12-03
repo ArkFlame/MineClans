@@ -593,6 +593,7 @@ public class MineClans extends JavaPlugin {
             server.getPluginManager().disablePlugin(this);
             return;
         }
+        configService.logStartupSummary();
         config = new ConfigWrapper(this, getConfig());
         cacheHotConfig();
         messages = new ConfigWrapper(this, "messages.yml").saveDefault().load();
@@ -847,12 +848,23 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
             clanEventScheduler.reload(config.getInt("events.interval", 25),
                     config.getInt("events.time-limit", 5));
         }
+        if (chunkProtectionListener != null) {
+            chunkProtectionListener.reloadSettings();
+        }
         syncFeatureRuntime();
+        List<String> restart = configService.restartRequired();
+        if (!restart.isEmpty()) {
+            getLogger().warning("MineClans config: these keys changed and need a restart to apply: "
+                    + String.join(", ", restart));
+        }
         if (sender != null) {
             int issues = configService.getIssues().size();
             String warnings = issues == 0 ? ""
                     : messages.getText("features.reload.warnings", "%count%", Integer.toString(issues));
             sender.sendMessage(messages.getText("features.reload.success", "%warnings%", warnings));
+            if (!restart.isEmpty()) {
+                sender.sendMessage("Restart needed for: " + String.join(", ", restart));
+            }
         }
     }
 
