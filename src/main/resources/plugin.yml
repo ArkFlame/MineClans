@@ -41,6 +41,12 @@ permissions:
   mineclans.extras:
     description: Use the extra clan commands such as motd and ban
     default: true
+  mineclans.audit:
+    description: View the clan audit log of joins, leaves, kicks and rank changes with /f audit
+    default: true
+  mineclans.mute:
+    description: Mute and unmute clan members in clan chat with /f mute and /f unmute
+    default: true
   mineclans.color:
     description: Store colour codes, hex and gradients in clan MOTD and description (without it they are stripped)
     default: true

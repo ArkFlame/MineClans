@@ -820,6 +820,26 @@ features:
     motd-cleared: "&aMOTD del clan eliminado."
     motd-invalid: "&cEl MOTD debe tener entre 1 y %max% caracteres visibles (los códigos de color no cuentan)."
     motd-join: "&eMOTD del clan: &f%motd%"
+  audit:
+    usage: "&eUso: /f audit [página]"
+    no-permission: "&cNo tienes permiso para ver el registro de acciones del clan."
+    empty: "&7Tu clan todavía no tiene acciones registradas."
+    header: "&6Registro del clan &7(página %page%/%pages%)"
+    line: "&8%time% &7%actor% &f%action% &7%detail%"
+  mute:
+    usage: "&eUso: /f mute <jugador> <minutos>"
+    unmute-usage: "&eUso: /f unmute <jugador>"
+    no-permission: "&cNo tienes permiso para silenciar a miembros del clan."
+    invalid-duration: "&cEl silencio debe durar entre 1 y %max% minutos."
+    player-missing: "&cNo se encontró a ningún jugador llamado %player%."
+    not-member: "&c%player% no está en tu clan."
+    self: "&cNo puedes silenciarte a ti mismo ni al líder del clan."
+    superior: "&cNo puedes silenciar a un miembro de tu rango o superior."
+    done: "&a%player% queda silenciado en el chat del clan durante %minutes% minuto(s)."
+    undone: "&a%player% ya puede volver a hablar en el chat del clan."
+    muted: "&cEstás silenciado y no puedes escribir en el chat del clan o de alianza."
+  rejoin:
+    cooldown: "&cSaliste de este clan hace poco y debes esperar antes de volver a unirte."
   borders:
     usage: "&eUsage: /f borders"
     no-permission: "&cNo tienes permiso para usar los bordes de terreno."
