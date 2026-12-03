@@ -181,6 +181,11 @@ public class DatabaseProvider {
         memberDAO.createTable();
         factionDAO.createTable();
         invitedDAO.createTable();
+        try {
+            runner.migrateInviteExpiry();
+        } catch (SQLException e) {
+            throw new DatabaseException("Invite expiry migration", e.getMessage(), e);
+        }
         relationsDAO.createTable();
         ranksDAO.createTable();
         factionPlayerDAO.createTable();

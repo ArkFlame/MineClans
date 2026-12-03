@@ -250,9 +250,13 @@ public class FactionManager {
 
     // Add an invitation to join a faction
     public void invitePlayerToFaction(UUID factionId, UUID playerId) {
+        invitePlayerToFaction(factionId, playerId, 0);
+    }
+
+    public void invitePlayerToFaction(UUID factionId, UUID playerId, long deadline) {
         Faction faction = getFaction(factionId);
         if (faction != null) {
-            faction.invitePlayer(playerId);
+            faction.invitePlayer(playerId, deadline);
         }
     }
 

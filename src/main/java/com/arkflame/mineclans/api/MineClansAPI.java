@@ -154,13 +154,14 @@ public class MineClansAPI {
             return new InviteResult(InviteResult.InviteResultState.MEMBER_EXISTS, targetPlayer, faction);
         }
 
-        if (faction.getInvited().contains(targetPlayerId)) {
+        if (provider.getInvitedDAO().isMemberInvited(faction.getId(), targetPlayerId)) {
             return new InviteResult(InviteResult.InviteResultState.ALREADY_INVITED, targetPlayer, faction);
         }
 
-        factionManager.invitePlayerToFaction(faction.getId(), targetPlayerId);
-        provider.getInvitedDAO().addInvitedMember(faction.getId(), targetPlayerId);
-        redisProvider.invite(faction.getId(), targetPlayerId);
+        long deadline = com.arkflame.mineclans.services.InviteExpiry.newDeadline();
+        provider.getInvitedDAO().addInvitedMember(faction.getId(), targetPlayerId, deadline);
+        factionManager.invitePlayerToFaction(faction.getId(), targetPlayerId, deadline);
+        redisProvider.invite(faction.getId(), targetPlayerId, deadline);
         return new InviteResult(InviteResult.InviteResultState.SUCCESS, targetPlayer, faction);
     }
 
@@ -188,13 +189,13 @@ public class MineClansAPI {
 
         UUID targetPlayerId = targetPlayer.getPlayerId();
 
-        if (!faction.getInvited().contains(targetPlayerId)) {
+        if (!provider.getInvitedDAO().isMemberInvited(faction.getId(), targetPlayerId)) {
             return new UninviteResult(UninviteResult.UninviteResultState.NOT_INVITED);
         }
 
         factionManager.uninvitePlayerFromFaction(faction.getId(), targetPlayerId);
         provider.getInvitedDAO().removeInvitedMember(faction.getId(), targetPlayerId);
-        redisProvider.uninvite(faction.getId(), player.getUniqueId());
+        redisProvider.uninvite(faction.getId(), targetPlayerId);
         return new UninviteResult(UninviteResult.UninviteResultState.SUCCESS);
     }
 
@@ -674,7 +675,7 @@ public class MineClansAPI {
 
         if (faction != null) {
             UUID factionId = faction.getId();
-            if (faction.isOpen() || faction.isInvited(player)) {
+            if (faction.isOpen() || provider.getInvitedDAO().isMemberInvited(factionId, playerId)) {
                 if (!provider.getMemberDAO().addMemberBelowCap(factionId, playerId, faction.getMemberCap())) {
                     return new JoinResult(JoinResultState.FACTION_FULL, faction, factionPlayer);
                 }
@@ -686,6 +687,7 @@ public class MineClansAPI {
                 // Update Player
                 factionManager.addPlayer(factionId, playerId);
                 factionManager.uninvitePlayerFromFaction(factionId, playerId);
+                provider.getInvitedDAO().removeInvitedMember(factionId, playerId);
                 factionManager.saveFactionToDatabase(faction);
 
                 // Update Rank/Members

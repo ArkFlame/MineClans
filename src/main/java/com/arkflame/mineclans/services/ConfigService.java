@@ -36,6 +36,11 @@ public final class ConfigService {
         route("events", "events.enabled", "enabled", "events.interval", "interval",
                 "events.time-limit", "time-limit", "events.custom-events", "custom-events");
         route("buffs", "buffs.enabled", "enabled", "buffs.custom-buffs", "custom-buffs");
+        route("warps");
+        route("description");
+        route("claim-flags");
+        route("leaderboard");
+        route("invite-expiry");
     }
 
     private static void route(String feature, String... paths) {

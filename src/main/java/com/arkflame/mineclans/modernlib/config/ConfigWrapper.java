@@ -182,7 +182,8 @@ public class ConfigWrapper {
     public String getString(String key, String def) {
         if (!isLoaded())
             return "undefined";
-        return config.getString(key, def);
+        String value = config.getString(key);
+        return value == null ? def : value;
     }
 
     public int getInt(String key, int def) {

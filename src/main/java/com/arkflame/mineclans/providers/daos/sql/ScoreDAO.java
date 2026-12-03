@@ -5,6 +5,8 @@ import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 public class ScoreDAO {
@@ -55,6 +57,22 @@ public class ScoreDAO {
                     }
                 }, factionId.toString());
         return score[0];
+    }
+
+    public List<String[]> getTop(int limit, int offset) {
+        List<String[]> entries = new ArrayList<>();
+        provider.executeSelectQuery("SELECT f.name, s.score, COALESCE(f.kills, 0) FROM mineclans_score s JOIN "
+                + FactionDAO.TABLE_NAME + " f ON s.faction_id = f.faction_id"
+                + " ORDER BY s.score DESC, s.faction_id ASC LIMIT ? OFFSET ?", new ResultSetProcessor() {
+                    @Override
+                    public void run(ResultSet rows) throws SQLException {
+                        while (rows.next()) {
+                            entries.add(new String[]{rows.getString(1), Double.toString(rows.getDouble(2)),
+                                    Integer.toString(rows.getInt(3))});
+                        }
+                    }
+                }, limit, offset);
+        return entries;
     }
 
     public void updateFactionScore(UUID factionId, double score) {

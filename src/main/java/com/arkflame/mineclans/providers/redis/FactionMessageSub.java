@@ -82,6 +82,10 @@ public class FactionMessageSub extends JedisPubSub {
             factionManager.updateChunk(factionId, x, z, worldName, serverId, remove);
             return;
         }
+        if (parts[0].equalsIgnoreCase("refreshClaimFlags")) {
+            MineClans.getInstance().getClaimFlags().refresh(factionId);
+            return;
+        }
         Faction faction = factionManager.getFaction(factionId);
         if (faction == null)
             return;
@@ -99,7 +103,8 @@ public class FactionMessageSub extends JedisPubSub {
                 factionManager.updateFriendlyFire(factionId, Boolean.parseBoolean(parts[2]));
                 break;
             case "invite":
-                factionManager.invitePlayerToFaction(factionId, parseUUID(parts[2]));
+                factionManager.invitePlayerToFaction(factionId, parseUUID(parts[2]),
+                        parts.length > 3 ? Long.parseLong(parts[3]) : 0);
                 break;
             case "uninvite":
                 factionManager.uninvitePlayerFromFaction(factionId, parseUUID(parts[2]));

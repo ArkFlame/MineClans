@@ -34,6 +34,11 @@ public class DatabaseMigrationRunner {
             provider.getUpgradeDAO().createTable();
             migrationDao.markMigrationApplied(upgradeMigration, "faction upgrade levels table created");
         }
+        String featuresMigration = "2026_12_03_faction_features_v1";
+        if (!migrationDao.isMigrationApplied(featuresMigration)) {
+            provider.getFactionDAO().createFeatureTable();
+            migrationDao.markMigrationApplied(featuresMigration, "faction feature settings table created");
+        }
     }
 
     private void migratePlayersUuidKeyV2() {
@@ -249,6 +254,17 @@ public class DatabaseMigrationRunner {
                 return rs.next();
             }
         }
+    }
+
+    void migrateInviteExpiry() throws SQLException {
+        String migrationId = "2026_12_03_invite_expiry_v1";
+        if (migrationDao.isMigrationApplied(migrationId)) {
+            return;
+        }
+        if (!columnExists("mineclans_invited", "expires_at")) {
+            provider.executeUpdateQuery("ALTER TABLE mineclans_invited ADD COLUMN expires_at BIGINT NOT NULL DEFAULT 0");
+        }
+        migrationDao.markMigrationApplied(migrationId, "invite expiry timestamps added");
     }
 
     private boolean hasTextBlobPrimaryKey(String tableName) throws SQLException {

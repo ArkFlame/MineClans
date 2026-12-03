@@ -167,7 +167,11 @@ public class RedisProvider {
     }
 
     public void invite(UUID factionId, UUID playerId) {
-        publishUpdate("faction", factionId, "invite", playerId.toString());
+        invite(factionId, playerId, 0);
+    }
+
+    public void invite(UUID factionId, UUID playerId, long deadline) {
+        publishUpdate("faction", factionId, "invite", playerId.toString(), Long.toString(deadline));
     }
 
     public void uninvite(UUID factionId, UUID playerId) {

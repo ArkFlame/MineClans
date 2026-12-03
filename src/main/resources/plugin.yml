@@ -9,10 +9,10 @@ api: 1.13
 folia-supported: true
 softdepend: [ PlaceholderAPI, Vault, Dynmap, WorldGuard, packetevents, DecentHolograms, FancyHolograms ]
 commands:
-  factions:
+  mineclans:
     description: MineClans commands
     usage: /<command> help
-    aliases: [f, c, clans, clan, guilds, guild, mineclans]
+    aliases: [f, c, clans, clan, guilds, guild, factions]
 permissions:
   mineclans.upgrades:
     description: View MineClans faction upgrades and purchase them as faction leader
