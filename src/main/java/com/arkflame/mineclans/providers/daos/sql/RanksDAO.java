@@ -7,31 +7,41 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
+import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.providers.DatabaseProvider;
 import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 
 public class RanksDAO {
-    protected final String CREATE_TABLE_QUERY = "CREATE TABLE IF NOT EXISTS mineclans_ranks (" +
-            "player_id VARCHAR(36) PRIMARY KEY," +
-            "player_rank VARCHAR(255) NOT NULL)";
+    protected final String CREATE_TABLE_QUERY;
 
     protected final String INSERT_OR_UPDATE_RANK_QUERY;
 
-    protected final String SELECT_RANK_BY_PLAYER_ID_QUERY = "SELECT player_rank FROM mineclans_ranks WHERE player_id = ?";
+    protected final String SELECT_RANK_BY_PLAYER_ID_QUERY;
 
-    protected final String SELECT_ALL_RANKS_QUERY = "SELECT player_id, player_rank FROM mineclans_ranks";
+    protected final String SELECT_ALL_RANKS_QUERY;
 
-    protected final String DELETE_RANK_BY_PLAYER_ID_QUERY = "DELETE FROM mineclans_ranks WHERE player_id = ?";
+    protected final String DELETE_RANK_BY_PLAYER_ID_QUERY;
 
-    protected final String DELETE_RANKS_BY_FACTION_QUERY = "DELETE FROM mineclans_ranks WHERE player_id IN (SELECT member_id FROM mineclans_members WHERE faction_id = ?)";
+    protected final String DELETE_RANKS_BY_FACTION_QUERY;
 
     private final DatabaseProvider provider;
 
     public RanksDAO(DatabaseProvider provider) {
         this.provider = provider;
-        this.INSERT_OR_UPDATE_RANK_QUERY = "INSERT INTO mineclans_ranks (player_id, player_rank) VALUES (?, ?) " +
+        MineClans.SqlTableNames names = MineClans.getSqlTableNames();
+        String ranks = names.getRanks();
+        String members = names.getMembers();
+
+        this.CREATE_TABLE_QUERY = "CREATE TABLE IF NOT EXISTS " + ranks + " (" +
+                "player_id VARCHAR(36) PRIMARY KEY," +
+                "player_rank VARCHAR(255) NOT NULL)";
+        this.INSERT_OR_UPDATE_RANK_QUERY = "INSERT INTO " + ranks + " (player_id, player_rank) VALUES (?, ?) " +
                 provider.getDialect().upsertClause("player_id", "player_rank");
+        this.SELECT_RANK_BY_PLAYER_ID_QUERY = "SELECT player_rank FROM " + ranks + " WHERE player_id = ?";
+        this.SELECT_ALL_RANKS_QUERY = "SELECT player_id, player_rank FROM " + ranks;
+        this.DELETE_RANK_BY_PLAYER_ID_QUERY = "DELETE FROM " + ranks + " WHERE player_id = ?";
+        this.DELETE_RANKS_BY_FACTION_QUERY = "DELETE FROM " + ranks + " WHERE player_id IN (SELECT member_id FROM " + members + " WHERE faction_id = ?)";
     }
 
     public void createTable() {

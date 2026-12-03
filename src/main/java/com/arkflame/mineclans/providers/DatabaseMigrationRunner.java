@@ -9,6 +9,7 @@ import java.sql.Statement;
 import java.util.logging.Logger;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.providers.daos.sql.FactionPlayerDAO;
 import com.arkflame.mineclans.providers.daos.sql.SchemaMigrationDAO;
 
 public class DatabaseMigrationRunner {
@@ -292,6 +293,33 @@ public class DatabaseMigrationRunner {
     }
 
     /**
+     * Adds the stored lowercase player name column used for case-insensitive lookups, backfills it from
+     * {@code name}, and creates its index. Idempotent: the column and index are only created when missing,
+     * the backfill only touches rows where {@code name_lower} is still NULL, and the marker stops later runs.
+     * Runs after the players table exists, so it also covers databases created before the column existed.
+     */
+    void migratePlayerNameLowerV1() throws SQLException {
+        String migrationId = "2026_12_03_player_name_lower_v1";
+        if (migrationDao.isMigrationApplied(migrationId)) {
+            return;
+        }
+        String playersTable = MineClans.getSqlTableNames().getPlayers();
+        if (!tableExists(playersTable)) {
+            return;
+        }
+        if (!columnExists(playersTable, FactionPlayerDAO.NAME_LOWER_COLUMN)) {
+            provider.executeUpdateQuery("ALTER TABLE " + playersTable + " ADD COLUMN "
+                    + FactionPlayerDAO.NAME_LOWER_COLUMN + " VARCHAR(16) NULL");
+            logger.info("Added " + FactionPlayerDAO.NAME_LOWER_COLUMN + " column to " + playersTable);
+        }
+        ensureIndex(playersTable, FactionPlayerDAO.NAME_LOWER_INDEX, FactionPlayerDAO.NAME_LOWER_COLUMN);
+        int backfilled = provider.executeUpdateQuery("UPDATE " + playersTable + " SET "
+                + FactionPlayerDAO.NAME_LOWER_COLUMN + " = LOWER(name) WHERE name IS NOT NULL AND "
+                + FactionPlayerDAO.NAME_LOWER_COLUMN + " IS NULL");
+        migrationDao.markMigrationApplied(migrationId, "players name_lower column backfilled: " + backfilled);
+    }
+
+    /**
      * Adds the non-key lookup indexes used by hot paths. Runs after the DAO tables exist, and is idempotent on both
      * MySQL (no CREATE INDEX IF NOT EXISTS there) and SQLite: each index is created only when it is missing.
      */
@@ -304,7 +332,7 @@ public class DatabaseMigrationRunner {
             MineClans.SqlTableNames names = MineClans.getSqlTableNames();
             ensureIndex(names.getMembers(), "idx_members_member_id", "member_id");
             ensureIndex(names.getRelations(), "idx_relations_target_faction", "target_faction_id");
-            ensureIndex("mineclans_relation_requests", "idx_relation_requests_target", "target_id");
+            ensureIndex(names.getRelationRequests(), "idx_relation_requests_target", "target_id");
             ensureIndex(names.getChunks(), "idx_chunks_location", "chunk_x, chunk_z, server_name, world_name");
             ensureIndex(names.getBankLog(), "idx_bank_log_created_at", "created_at");
             ensureIndex(names.getFactions() + "_features", "idx_faction_features_feature", "feature");

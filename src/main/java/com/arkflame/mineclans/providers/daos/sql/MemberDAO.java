@@ -6,27 +6,42 @@ import java.util.Collection;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.providers.DatabaseProvider;
 import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 
 public class MemberDAO {
-    protected final String CREATE_MEMBERS_TABLE_QUERY = "CREATE TABLE IF NOT EXISTS mineclans_members (" +
-            "faction_id CHAR(36) NOT NULL," +
-            "member_id CHAR(36) NOT NULL," +
-            "PRIMARY KEY (faction_id, member_id))";
+    protected final String CREATE_MEMBERS_TABLE_QUERY;
 
     protected final String ADD_MEMBER_QUERY;
-    protected final String REMOVE_MEMBER_QUERY = "DELETE FROM mineclans_members WHERE faction_id = ? AND member_id = ?";
-    protected final String REMOVE_MEMBERS_BY_FACTION_QUERY = "DELETE FROM mineclans_members WHERE faction_id = ?";
-    protected final String SELECT_MEMBERS_BY_FACTION_QUERY = "SELECT member_id FROM mineclans_members WHERE faction_id = ?";
-    protected final String GET_FACTION_BY_MEMBER_QUERY = "SELECT faction_id FROM mineclans_members WHERE member_id = ?";
+    protected final String REMOVE_MEMBER_QUERY;
+    protected final String REMOVE_MEMBERS_BY_FACTION_QUERY;
+    protected final String SELECT_MEMBERS_BY_FACTION_QUERY;
+    protected final String GET_FACTION_BY_MEMBER_QUERY;
+    protected final String CHECK_MEMBERSHIP_QUERY;
+    protected final String COUNT_MEMBERS_QUERY;
+    protected final String SELECT_ALL_MEMBERS_QUERY;
 
     private final DatabaseProvider provider;
+    private final String table;
 
     public MemberDAO(DatabaseProvider provider) {
         this.provider = provider;
-        this.ADD_MEMBER_QUERY = "INSERT INTO mineclans_members (faction_id, member_id) VALUES (?, ?) "
+        this.table = MineClans.getSqlTableNames().getMembers();
+
+        this.CREATE_MEMBERS_TABLE_QUERY = "CREATE TABLE IF NOT EXISTS " + table + " (" +
+                "faction_id CHAR(36) NOT NULL," +
+                "member_id CHAR(36) NOT NULL," +
+                "PRIMARY KEY (faction_id, member_id))";
+        this.ADD_MEMBER_QUERY = "INSERT INTO " + table + " (faction_id, member_id) VALUES (?, ?) "
                 + provider.getDialect().upsertClause("faction_id, member_id", "member_id");
+        this.REMOVE_MEMBER_QUERY = "DELETE FROM " + table + " WHERE faction_id = ? AND member_id = ?";
+        this.REMOVE_MEMBERS_BY_FACTION_QUERY = "DELETE FROM " + table + " WHERE faction_id = ?";
+        this.SELECT_MEMBERS_BY_FACTION_QUERY = "SELECT member_id FROM " + table + " WHERE faction_id = ?";
+        this.GET_FACTION_BY_MEMBER_QUERY = "SELECT faction_id FROM " + table + " WHERE member_id = ?";
+        this.CHECK_MEMBERSHIP_QUERY = "SELECT member_id FROM " + table + " WHERE faction_id = ? AND member_id = ?";
+        this.COUNT_MEMBERS_QUERY = "SELECT COUNT(*) FROM " + table + " WHERE faction_id = ?";
+        this.SELECT_ALL_MEMBERS_QUERY = "SELECT faction_id, member_id FROM " + table;
     }
 
     public void createTable() {
@@ -41,11 +56,10 @@ public class MemberDAO {
         return provider.withTransaction(connection -> {
             if (provider.getFactionDAO().lockOwner(connection, factionId) == null) return false;
             boolean alreadyMember = provider.executeQuery(connection, "check faction membership",
-                    "SELECT member_id FROM mineclans_members WHERE faction_id = ? AND member_id = ?",
-                    ResultSet::next, factionId, memberId);
+                    CHECK_MEMBERSHIP_QUERY, ResultSet::next, factionId, memberId);
             if (alreadyMember) return false;
             int count = provider.executeQuery(connection, "count faction members",
-                    "SELECT COUNT(*) FROM mineclans_members WHERE faction_id = ?", rows -> {
+                    COUNT_MEMBERS_QUERY, rows -> {
                         rows.next();
                         return rows.getInt(1);
                     }, factionId);
@@ -69,7 +83,7 @@ public class MemberDAO {
     /** Every clan's members in one query, keyed by faction id. Used by the inactivity sweep. */
     public java.util.Map<UUID, Collection<UUID>> membersByFaction() {
         final java.util.Map<UUID, Collection<UUID>> byFaction = new java.util.HashMap<>();
-        provider.executeSelectQuery("SELECT faction_id, member_id FROM mineclans_members", new ResultSetProcessor() {
+        provider.executeSelectQuery(SELECT_ALL_MEMBERS_QUERY, new ResultSetProcessor() {
             @Override
             public void run(ResultSet resultSet) throws SQLException {
                 while (resultSet.next()) {

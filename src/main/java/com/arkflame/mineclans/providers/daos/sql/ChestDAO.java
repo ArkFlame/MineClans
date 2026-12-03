@@ -14,17 +14,21 @@ import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 import com.arkflame.mineclans.utils.InventoryUtil;
 
 public class ChestDAO {
-    private static final String TABLE_NAME = "mineclans_chests";
-    private final String pagesTable = MineClans.getSqlTableNames().getChests() + "_pages";
+    private final String TABLE_NAME;
+    private final String pagesTable;
 
     protected final String CREATE_TABLE_QUERY;
     protected final String INSERT_CHEST_QUERY;
-    protected final String SELECT_BY_FACTION_ID_QUERY = "SELECT chest_contents FROM " + TABLE_NAME + " WHERE faction_id = ?";
-    protected final String DELECT_CHEST_QUERY = "DELETE FROM " + TABLE_NAME + " WHERE faction_id = ?";
+    protected final String SELECT_BY_FACTION_ID_QUERY;
+    protected final String DELECT_CHEST_QUERY;
     private final DatabaseProvider provider;
 
     public ChestDAO(DatabaseProvider provider) {
         this.provider = provider;
+        this.TABLE_NAME = MineClans.getSqlTableNames().getChests();
+        this.pagesTable = TABLE_NAME + "_pages";
+        this.SELECT_BY_FACTION_ID_QUERY = "SELECT chest_contents FROM " + TABLE_NAME + " WHERE faction_id = ?";
+        this.DELECT_CHEST_QUERY = "DELETE FROM " + TABLE_NAME + " WHERE faction_id = ?";
         this.CREATE_TABLE_QUERY = "CREATE TABLE IF NOT EXISTS " + TABLE_NAME + " ("
                 + "faction_id CHAR(36) NOT NULL PRIMARY KEY, "
                 + "chest_contents TEXT"
