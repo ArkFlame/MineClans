@@ -106,6 +106,12 @@ menus:
     requirement:
       passed: "&a✔ %requirement%"
       failed: "&c✘ %requirement%"
+    label:
+      money: "Dinero: %value%"
+      money_unavailable: "Dinero: %value% (Vault no disponible)"
+      members: "Miembros: %value%"
+      kills: "Bajas: %value%"
+      item: "%value%"
     click: "&eHaz clic para comprar esta mejora"
     leader_only: "&7Solo el líder del clan puede comprar mejoras"
     icon:
@@ -750,6 +756,8 @@ features:
     member-cap: "&cMineClans: Ese clan alcanzó su límite de miembros."
     refunded: "&eMineClans: Una mejora fallida fue reembolsada: %money% de dinero y %items% pilas de objetos."
     refunded-bank: "&eMineClans: Una mejora fallida fue reembolsada al banco del clan: %money%."
+    unmet: "&cMineClans: Requisitos de la mejora sin cumplir: %missing%."
+    max-level: "&eMineClans: Esta mejora ya está en su nivel máximo."
   homes:
     no-permission: "&cTu rol en el clan no permite gestionar hogares."
     invalid: "&cLos nombres deben tener 1–16 letras, números, guiones o guiones bajos."

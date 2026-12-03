@@ -106,6 +106,12 @@ menus:
     requirement:
       passed: "&a✔ %requirement%"
       failed: "&c✘ %requirement%"
+    label:
+      money: "Money: %value%"
+      money_unavailable: "Money: %value% (Vault unavailable)"
+      members: "Members: %value%"
+      kills: "Kills: %value%"
+      item: "%value%"
     click: "&eClick to purchase this upgrade"
     leader_only: "&7Only the clan leader can purchase upgrades"
     icon:
@@ -750,6 +756,8 @@ features:
     member-cap: "&cMineClans: That clan has reached its member cap."
     refunded: "&eMineClans: A failed upgrade was refunded: %money% money and %items% item stacks."
     refunded-bank: "&eMineClans: A failed upgrade was refunded to the clan bank: %money%."
+    unmet: "&cMineClans: Upgrade requirements not met: %missing%."
+    max-level: "&eMineClans: This upgrade is already at its maximum level."
   homes:
     no-permission: "&cYour clan role does not allow managing homes."
     invalid: "&cHome names must be 1–16 letters, numbers, underscores or hyphens."

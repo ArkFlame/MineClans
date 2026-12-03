@@ -36,7 +36,7 @@ Deeper guides live in `docs/`:
 | Clan summary | `/f stats [clan]` shows members, kills and deaths, level, bank, claims and power (`stats.yml`, with `show-bank` to hide the balance). |
 | Last seen | `/f seen [clan]` shows each member's last login from Bukkit offline-player data (`seen.yml`). |
 | Claim info | `/f claiminfo` names the clan that owns the chunk you stand in and its relation to you (`claiminfo.yml`). |
-| Chat spy | Staff with `mineclans.chatspy` get a read-only copy of faction and alliance chat from clans they are not in (`chatspy.yml`). |
+| Chat spy | Staff with `mineclans.chatspy` get a read-only copy of clan and alliance chat from clans they are not in (`chatspy.yml`). |
 | Roles | Per-role clan permissions that leaders can override with `/f roles`. |
 | Events | Recurring clan competitions; the winning clan earns rewards. |
 | Audit log | `/f audit [page]` records joins, leaves, kicks, rank changes, claims, home and relation changes, large bank withdrawals, upgrades, renames, mutes and disbands. Each kind can be switched off in `audit.yml`. |
@@ -109,7 +109,7 @@ default; `false` means nobody has it until a permissions plugin grants it.
 | `mineclans.playtime` | true | View member online time with `/f playtime [player]`. |
 | `mineclans.stats` | true | View a clan summary with `/f stats [clan]`. |
 | `mineclans.color` | true | Store colour codes, hex and gradients in clan MOTD and description. Without it they are stripped. |
-| `mineclans.chatspy` | op | Use `/f chatspy` to read faction and alliance chat from other clans. |
+| `mineclans.chatspy` | op | Use `/f chatspy` to read clan and alliance chat from other clans. |
 | `mineclans.fly` | op | Use `/f fly` inside owned claims. |
 | `mineclans.god` | op | Use `/f god` inside owned claims. |
 | `mineclans.vanish` | op | Players with this node are left out of `/f nearby` results. |
@@ -180,7 +180,7 @@ server to apply them:
 | `border-effects.yml` | Client-side claim borders drawn for each player individually. | `enabled: true` |
 | `buffs.yml` | Buff shop: potion effects, prices, slots and icons. | `enabled: true` |
 | `chat.yml` | Clan and alliance chat switching and the `clan-tag` chat format. | `enabled: true` |
-| `chatspy.yml` | Staff read-only copy of faction and alliance chat (`/f chatspy`). | `enabled: true` |
+| `chatspy.yml` | Staff read-only copy of clan and alliance chat (`/f chatspy`). | `enabled: true` |
 | `chest.yml` | Shared clan chest. | `enabled: true` |
 | `claim-flags.yml` | Claim flags changed with `/f claimflags`, and the `protections` toggles. | `enabled: true` |
 | `claiminfo.yml` | `/f claiminfo`: which clan owns the chunk you stand in. | `enabled: true` |

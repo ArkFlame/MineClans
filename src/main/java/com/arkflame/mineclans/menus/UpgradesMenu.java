@@ -19,7 +19,6 @@ import com.arkflame.mineclans.utils.InventoryUtil;
 
 public final class UpgradesMenu extends Menu {
     private static final String BASE_PATH = "menus.upgrades.";
-    private static final int[] ICON_SLOTS = {19, 21, 23, 25};
 
     private final UpgradesService service;
     private final Faction faction;
@@ -58,7 +57,7 @@ public final class UpgradesMenu extends Menu {
     }
 
     private int closeSlot() {
-        return config.number("close-slot", getSize() - 5);
+        return config.number("close-slot", UpgradesMenuLayout.closeSlot(getSize()));
     }
 
     private MenuItem closeButton(Player viewer) {
@@ -77,8 +76,9 @@ public final class UpgradesMenu extends Menu {
         boolean leader = service.canPurchase(faction, viewer);
         UpgradeType[] types = {UpgradeType.MEMBER_CAP, UpgradeType.POWER_CAP, UpgradeType.CHEST_PAGES,
                 UpgradeType.HOME_SLOTS};
+        int[] slots = UpgradesMenuLayout.iconSlots(getSize(), types.length);
         for (int i = 0; i < types.length; i++) {
-            setItem(ICON_SLOTS[i], icon(types[i], viewer, leader));
+            setItem(slots[i], icon(types[i], viewer, leader));
         }
     }
 
@@ -99,7 +99,8 @@ public final class UpgradesMenu extends Menu {
             lore.add(messages.getText(BASE_PATH + "next_effect_line").replace("%effect%", effect));
             for (Requirement requirement : service.canUpgrade(faction, viewer, tier)) {
                 String key = requirement.passed ? BASE_PATH + "requirement.passed" : BASE_PATH + "requirement.failed";
-                lore.add(messages.getText(key).replace("%requirement%", requirement.label));
+                lore.add(messages.getText(key).replace("%requirement%",
+                        requirement.localize(catalog -> messages.getText(catalog))));
             }
             lore.add(leader ? messages.getText(BASE_PATH + "click") : messages.getText(BASE_PATH + "leader_only"));
         }
@@ -115,6 +116,8 @@ public final class UpgradesMenu extends Menu {
                     return;
                 }
                 if (tier == null) {
+                    // Maximum level: say so, instead of a silent click.
+                    player.sendMessage(plugin.getMessages(player).getText("features.upgrades.max-level"));
                     plugin.getSounds().playUpgradeFail(player);
                     return;
                 }
