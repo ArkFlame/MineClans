@@ -37,9 +37,9 @@ import net.milkbowl.vault.economy.Economy;
 public class UpgradesService implements Listener {
     public static final String PERMISSION = "mineclans.upgrades";
     private final MineClans plugin;
-    private boolean enabled;
-    private int baseMembers;
-    private final Map<UpgradeType, List<Tier>> tiers = new EnumMap<>(UpgradeType.class);
+    private volatile boolean enabled;
+    private volatile int baseMembers;
+    private volatile Map<UpgradeType, List<Tier>> tiers = new EnumMap<>(UpgradeType.class);
     private final Map<UUID, Consumer<Player>> refunds = new ConcurrentHashMap<>();
     private final Function<Player, Wallet> wallets;
 
@@ -60,10 +60,10 @@ public class UpgradesService implements Listener {
         }
         Definitions definitions = parse(YamlConfiguration.loadConfiguration(file),
                 message -> plugin.getLogger().warning(message));
-        enabled = definitions.enabled;
+        // Publish the whole table at once so readers on other threads never see a half-built track.
         baseMembers = definitions.baseMembers;
-        tiers.clear();
-        tiers.putAll(definitions.tiers);
+        tiers = definitions.tiers;
+        enabled = definitions.enabled;
     }
 
     /**
@@ -200,21 +200,36 @@ public class UpgradesService implements Listener {
 
     public int effect(Faction faction, UpgradeType type) {
         if (!enabled) return 0;
-        List<Tier> levels = tiers.get(type);
-        int level = Math.min(faction.getUpgradeLevel(type), levels.size());
+        return levelEffect(tiers.get(type), faction.getUpgradeLevel(type));
+    }
+
+    /** Effect of the given purchased level; levels past the end of the track clamp to the last tier. */
+    static int levelEffect(List<Tier> levels, int purchased) {
+        int level = Math.min(Math.max(0, purchased), levels.size());
         return level > 0 ? levels.get(level - 1).value : 0;
     }
 
+    /**
+     * Member cap is the configured base plus the purchased member tier. The base applies on
+     * its own even when no member_cap levels are configured, so a missing track never removes the cap.
+     */
     public int memberCap(Faction faction) {
-        return enabled && !tiers.get(UpgradeType.MEMBER_CAP).isEmpty()
-                ? (int) Math.min(Integer.MAX_VALUE, (long) baseMembers + effect(faction, UpgradeType.MEMBER_CAP))
-                : Integer.MAX_VALUE;
+        if (!enabled) return Integer.MAX_VALUE;
+        return memberCap(baseMembers, effect(faction, UpgradeType.MEMBER_CAP));
+    }
+
+    static int memberCap(int base, int effect) {
+        return (int) Math.min(Integer.MAX_VALUE, (long) Math.max(0, base) + Math.max(0, effect));
     }
 
     public Tier nextTier(Faction faction, UpgradeType type) {
-        int level = faction.getUpgradeLevel(type);
-        List<Tier> levels = tiers.get(type);
-        return enabled && level < levels.size() ? levels.get(level) : null;
+        if (!enabled) return null;
+        return nextTier(tiers.get(type), faction.getUpgradeLevel(type));
+    }
+
+    static Tier nextTier(List<Tier> levels, int purchased) {
+        int level = Math.max(0, purchased);
+        return level < levels.size() ? levels.get(level) : null;
     }
 
     public List<Requirement> canUpgrade(Faction faction, Player leader, Tier tier) {
@@ -226,13 +241,18 @@ public class UpgradesService implements Listener {
     static List<Requirement> canUpgrade(Tier tier, int members, int kills, Double balance,
             Map<Material, Integer> items) {
         List<Requirement> results = new ArrayList<>();
-        results.add(new Requirement("Money: " + tier.money + (tier.money > 0 && balance == null ? " (Vault unavailable)" : ""),
+        results.add(new Requirement("Money: " + formatMoney(tier.money) + (tier.money > 0 && balance == null ? " (Vault unavailable)" : ""),
                 tier.money == 0 || balance != null && balance >= tier.money));
         results.add(new Requirement("Members: " + tier.members, members >= tier.members));
         results.add(new Requirement("Kills: " + tier.kills, kills >= tier.kills));
         tier.items.forEach((material, amount) -> results.add(new Requirement(amount + " " + material.name(),
                 items.getOrDefault(material, 0) >= amount)));
         return results;
+    }
+
+    /** Shows whole amounts without a trailing ".0" (1000.0 becomes 1000, 1000.5 stays). */
+    static String formatMoney(double amount) {
+        return amount == Math.rint(amount) ? String.valueOf((long) amount) : String.valueOf(amount);
     }
 
     private static ItemStack[] storage(Player player) {
@@ -334,13 +354,21 @@ public class UpgradesService implements Listener {
             write = plugin.getDatabaseExecutor().supply(() -> {
                 // Charge the point only once the tier row actually advanced, so
                 // a lost race never consumes a point for nothing.
-                boolean spentPoint = paidWithPoint;
                 boolean applied = plugin.getDatabaseProvider().getUpgradeDAO().advance(factionId, playerId, type, expected);
-                if (applied && spentPoint) {
-                    levels.spendPoints(faction, 1);
+                if (applied) {
+                    // The row has committed, so the purchase must stand even if the point bookkeeping
+                    // fails afterwards; a failure there must not report the purchase as unsaved and refund it.
+                    faction.setUpgradeLevel(type, expected + 1);
+                    if (paidWithPoint) {
+                        try {
+                            levels.spendPoints(faction, 1);
+                        } catch (RuntimeException error) {
+                            plugin.getLogger().log(Level.WARNING, "MineClans could not spend a clan level point", error);
+                        }
+                    }
+                } else {
+                    faction.mergeUpgradeLevels(plugin.getDatabaseProvider().getUpgradeDAO().load(factionId));
                 }
-                if (applied) faction.setUpgradeLevel(type, expected + 1);
-                else faction.mergeUpgradeLevels(plugin.getDatabaseProvider().getUpgradeDAO().load(factionId));
                 return applied;
             });
         } catch (RejectedExecutionException error) {

@@ -39,7 +39,7 @@ public class InventoryClickListener implements Listener {
         if (top && raw >= FactionChestPage.STORAGE) {
             int target = raw == FactionChestPage.PREVIOUS ? view.getPage() - 1
                     : raw == FactionChestPage.NEXT ? view.getPage() + 1 : -1;
-            if (target >= 0 && target < faction.getChestPageCount()) {
+            if (FactionChestPage.isValidPage(target, faction.getChestPageCount())) {
                 MineClans.runForEntityLater(player, () -> {
                     if (canEdit(player, api, view)) FactionChestPage.open(player, faction, target);
                 }, 1);

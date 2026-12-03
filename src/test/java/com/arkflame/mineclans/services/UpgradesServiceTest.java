@@ -2,6 +2,7 @@ package com.arkflame.mineclans.services;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -157,6 +158,43 @@ public class UpgradesServiceTest {
             level.put("value", 0);
             assertThrows(IllegalArgumentException.class, () -> UpgradesService.parseTier(level));
         }
+    }
+
+    @Test
+    public void effectClampsToTheLastTierAndIgnoresNegativeLevels() {
+        List<Tier> levels = Arrays.asList(new Tier(5, 0, 0, 0, Collections.emptyMap()),
+                new Tier(10, 0, 0, 0, Collections.emptyMap()));
+        assertEquals(0, UpgradesService.levelEffect(levels, 0));
+        assertEquals(5, UpgradesService.levelEffect(levels, 1));
+        assertEquals(10, UpgradesService.levelEffect(levels, 2));
+        assertEquals(10, UpgradesService.levelEffect(levels, 99));
+        assertEquals(0, UpgradesService.levelEffect(levels, -3));
+        assertEquals(0, UpgradesService.levelEffect(Collections.emptyList(), 4));
+    }
+
+    @Test
+    public void nextTierIsNullPastTheMaximumLevel() {
+        List<Tier> levels = Arrays.asList(new Tier(5, 0, 0, 0, Collections.emptyMap()),
+                new Tier(10, 0, 0, 0, Collections.emptyMap()));
+        assertEquals(10, UpgradesService.nextTier(levels, 1).value);
+        assertNull(UpgradesService.nextTier(levels, 2));
+        assertNull(UpgradesService.nextTier(levels, 50));
+        assertNull(UpgradesService.nextTier(Collections.emptyList(), 0));
+    }
+
+    @Test
+    public void memberCapKeepsTheBaseWhenThereAreNoMemberTiers() {
+        assertEquals(5, UpgradesService.memberCap(5, 0));
+        assertEquals(10, UpgradesService.memberCap(5, 5));
+        assertEquals(Integer.MAX_VALUE, UpgradesService.memberCap(Integer.MAX_VALUE, 10));
+        assertEquals(0, UpgradesService.memberCap(-4, -2));
+    }
+
+    @Test
+    public void formatsWholeMoneyWithoutTrailingZero() {
+        assertEquals("1000", UpgradesService.formatMoney(1000.0));
+        assertEquals("1000.5", UpgradesService.formatMoney(1000.5));
+        assertEquals("0", UpgradesService.formatMoney(0.0));
     }
 
     private List<Boolean> passes(Tier tier, int members, int kills, Double balance, Map<Material, Integer> items) {

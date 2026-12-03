@@ -33,9 +33,14 @@ public final class FactionChestPage implements InventoryHolder {
         if (page + 1 < pageCount) inventory.setItem(NEXT, new MenuItem(Material.ARROW, "&eNext page"));
     }
 
+    /** True when {@code page} is a real page of a chest that has {@code pageCount} pages. */
+    public static boolean isValidPage(int page, int pageCount) {
+        return page >= 0 && page < pageCount;
+    }
+
     public static void open(Player player, Faction faction, int page) {
         int count = faction.getChestPageCount();
-        if (page < 0 || page >= count) return;
+        if (!isValidPage(page, count)) return;
         FactionChestPage view = new FactionChestPage(faction, page, count);
         view.load(faction.getChestPage(page));
         player.openInventory(view.inventory);

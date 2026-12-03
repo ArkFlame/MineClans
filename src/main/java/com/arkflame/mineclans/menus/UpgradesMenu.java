@@ -108,6 +108,12 @@ public final class UpgradesMenu extends Menu {
             @Override
             public void onClick(Player player, int slot) {
                 MineClans plugin = MineClans.getInstance();
+                if (!service.isLeader(faction, player)) {
+                    // Disbanded clan or lost role: the menu is stale, so close it instead of offering a purchase.
+                    player.sendMessage(plugin.getMessages(player).getText("features.upgrades.leader-only"));
+                    player.closeInventory();
+                    return;
+                }
                 if (tier == null) {
                     plugin.getSounds().playUpgradeFail(player);
                     return;
