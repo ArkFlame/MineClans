@@ -635,6 +635,15 @@ features:
     ago: "&7%time% ago"
     never: "&cnever"
     invalid-faction: "&cNo clan found with that name."
+  stats:
+    header: "&6Stats of &e%faction%&6:"
+    members: "&7Members: &f%members% &8(&a%online% online&8)"
+    combat: "&7Kills: &a%kills%&7, deaths: &c%deaths%&7, K/D: &f%ratio%"
+    level: "&7Level: &e%level%"
+    bank: "&7Bank: &e%bank%"
+    land: "&7Claims: &f%claims%&7, power: &a%power%&7/&a%max_power%"
+    invalid-faction: "&cNo clan found with that name."
+    no-permission: "&cYou do not have permission to view clan stats."
   claiminfo:
     unclaimed: "&7Chunk &e(%x%, %z%)&7 is &aunclaimed&7."
     owned: "&7Chunk &e(%x%, %z%)&7 is owned by &e%faction%&7 (&f%relation%&7). Power &a%power%&7/&a%max_power%&7, &f%members%&7 members."
