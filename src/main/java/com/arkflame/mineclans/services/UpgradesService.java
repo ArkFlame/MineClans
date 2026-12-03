@@ -93,7 +93,8 @@ public class UpgradesService implements Listener {
 
     /** Pure rule for {@link PaymentSource}: picks the account that pays {@code money} for this buyer. */
     static Funds chooseFunds(PaymentSource source, boolean leader, boolean bankPermitted, double bankBalance, double money) {
-        if (money <= 0) return Funds.NONE;
+        // NaN and infinite prices never reach a wallet or the bank: NaN fails every comparison below.
+        if (!Double.isFinite(money) || money <= 0) return Funds.NONE;
         boolean bankCovers = bankPermitted && bankBalance >= money;
         switch (source) {
             case BANK:

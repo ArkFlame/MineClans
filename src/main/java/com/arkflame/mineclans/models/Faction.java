@@ -192,6 +192,9 @@ public class Faction {
     }
 
     public void setDisplayName(String displayName) {
+        if (displayName == null) {
+            throw new IllegalArgumentException("Invalid clan name");
+        }
         String strippedName = ColorUtil.strip(displayName).toLowerCase(Locale.ROOT).trim();
         if (!strippedName.equals(name)) {
             throw new IllegalArgumentException(
@@ -233,12 +236,16 @@ public class Faction {
     }
 
     public void setRelation(UUID factionId, Relation relation) {
+        // A clan is never its own ally or enemy; a stored self row would override SAME_FACTION.
+        if (factionId == null || factionId.equals(id)) {
+            return;
+        }
         this.relations.put(factionId, relation);
     }
 
     public void setRelations(Collection<Relation> relationsByFactionId) {
         for (Relation relation : relationsByFactionId) {
-            this.relations.put(relation.getTargetFactionId(), relation);
+            setRelation(relation.getTargetFactionId(), relation);
         }
     }
 
