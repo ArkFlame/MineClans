@@ -761,6 +761,7 @@ features:
     deleted: "&aHogar %home% eliminado."
     unavailable: "&cEl hogar %home% no está disponible en este servidor."
     warmup: "&eTeletransportando en %seconds% segundos. No te muevas."
+    cooldown: "&cPodrás volver a teletransportarte al hogar en %seconds% segundos."
     arrived: "&aBienvenido al hogar %home%."
   quests:
     usage: "&eUso: /f quests"

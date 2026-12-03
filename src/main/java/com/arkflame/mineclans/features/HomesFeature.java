@@ -45,6 +45,8 @@ public final class HomesFeature extends FeatureCommand {
 
     /** Last click type per viewer, filled before MenuListener runs so items can tell left from right. */
     private static final Map<UUID, ClickType> LAST_CLICK = new ConcurrentHashMap<>();
+    /** Per-player home teleport cooldown expiry (epoch millis), set on successful arrival. */
+    private static final Map<UUID, Long> COOLDOWN_UNTIL = new ConcurrentHashMap<>();
 
     public HomesFeature(MineClans plugin) {
         super(plugin, "home", "homes");
@@ -245,6 +247,15 @@ public final class HomesFeature extends FeatureCommand {
             send(player, "homes.unavailable", "%home%", key);
             return;
         }
+        int cooldown = plugin.getConfigService().getInt("homes", "teleport-cooldown", 0);
+        long now = System.currentTimeMillis();
+        if (cooldown > 0) {
+            long remainingMillis = cooldownRemainingMillis(player.getUniqueId(), now);
+            if (remainingMillis > 0) {
+                send(player, "homes.cooldown", "%seconds%", Long.toString((remainingMillis + 999L) / 1000L));
+                return;
+            }
+        }
         int warmup = plugin.getCfg().getInt("home.warmup", 10);
         send(player, "homes.warmup", "%seconds%", Integer.toString(warmup));
         plugin.getTeleportScheduler().scheduleAction(player, warmup,
@@ -254,11 +265,28 @@ public final class HomesFeature extends FeatureCommand {
                         return;
                     }
                     Location destination = data.getLocation();
-                    MineClans.teleport(player, destination).whenComplete((arrived, error) ->
-                            MineClans.runForEntity(player, () -> send(player,
-                                    error == null && Boolean.TRUE.equals(arrived) ? "homes.arrived"
-                                            : "homes.unavailable", "%home%", key)));
+                    MineClans.teleport(player, destination).whenComplete((arrived, error) -> {
+                        boolean ok = error == null && Boolean.TRUE.equals(arrived);
+                        if (ok && cooldown > 0) {
+                            startCooldown(player.getUniqueId(), cooldown);
+                        }
+                        MineClans.runForEntity(player, () -> send(player,
+                                ok ? "homes.arrived" : "homes.unavailable", "%home%", key));
+                    });
                 }));
+    }
+
+    /** Milliseconds left on the player's home teleport cooldown at {@code now}; 0 when none. */
+    static long cooldownRemainingMillis(UUID player, long now) {
+        Long until = COOLDOWN_UNTIL.get(player);
+        return until == null ? 0L : Math.max(0L, until - now);
+    }
+
+    /** Starts the home teleport cooldown and drops expired entries so the map stays small. */
+    static void startCooldown(UUID player, int seconds) {
+        long now = System.currentTimeMillis();
+        COOLDOWN_UNTIL.values().removeIf(expiry -> expiry <= now);
+        COOLDOWN_UNTIL.put(player, now + seconds * 1000L);
     }
 
     /** Records the click type of the viewer before MenuListener dispatches to the item. */

@@ -5,3 +5,5 @@ enabled: true
 base-slots: 1
 # Hard cap on slots (the dashboard shows at most 7).
 max-slots: 7
+# Seconds a player must wait after arriving at a clan home before teleporting again (0 disables).
+teleport-cooldown: 30

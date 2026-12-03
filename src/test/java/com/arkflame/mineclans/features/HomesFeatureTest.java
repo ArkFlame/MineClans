@@ -2,8 +2,10 @@ package com.arkflame.mineclans.features;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
+import java.util.UUID;
 
 import org.junit.Test;
 
@@ -22,5 +24,17 @@ public class HomesFeatureTest {
         assertNull(HomesFeature.normalize("bad name"));
         assertNull(HomesFeature.normalize(null));
         assertEquals("home2", HomesFeature.nextName(Arrays.asList("home1", "x")));
+    }
+
+    @Test
+    public void teleportCooldownCountsDownPerPlayer() {
+        UUID player = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        assertEquals(0L, HomesFeature.cooldownRemainingMillis(player, 1_000L));
+        HomesFeature.startCooldown(player, 30);
+        long remaining = HomesFeature.cooldownRemainingMillis(player, System.currentTimeMillis());
+        assertTrue(remaining > 29_000L && remaining <= 30_000L);
+        assertEquals(0L, HomesFeature.cooldownRemainingMillis(other, System.currentTimeMillis()));
+        assertEquals(0L, HomesFeature.cooldownRemainingMillis(player, Long.MAX_VALUE / 2));
     }
 }

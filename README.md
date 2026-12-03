@@ -18,7 +18,7 @@ Deeper guides live in `docs/`:
 | Split configuration | One YAML file per feature instead of one large `config.yml`. Every toggleable feature file starts with a top-level `enabled:` switch. |
 | Clan upgrades | `/f upgrades` opens a menu where leaders buy permanent `member_cap`, `power_cap`, `chest_pages` and `home_slots` upgrades with money, members, kills and items. |
 | Paginated clan chest | `/f chest` shares one chest across the clan; `chest_pages` upgrades add pages, each page holds 27 slots. |
-| Clan homes | `/f home` opens a dashboard of named homes inside the clan's own claims. `home_slots` upgrades add slots. |
+| Clan homes | `/f home` opens a dashboard of named homes inside the clan's own claims. `home_slots` upgrades add slots. `homes.yml` `teleport-cooldown` (seconds, default 30) limits how often a player can teleport home after arriving. |
 | Named warps | Named warps per clan inside owned claims, with the normal home warmup (`/f warp`). |
 | Quests | `/f quests` lists daily and weekly clan quests with shared rewards. |
 | Perks | `/f perks [buy <perk>]` sells temporary potion perks paid from the clan bank. |
