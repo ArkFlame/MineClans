@@ -11,6 +11,19 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Fixed: `EventObjective.increaseScore` read the score, added the points and wrote it back, so concurrent scoring
+  lost points (8 threads x 50,000 increments kept 135,504 of 400,000). It now uses an atomic `ConcurrentHashMap.merge`.
+  `EventObjectiveConcurrencyTest` failed before the fix (both tests) and passes after.
+- Changed: `FactionBenefitsManager` takes its claim index and profile lookup through a constructor
+  (`FactionBenefitsManager(Supplier<ClaimedChunks>, Function<Player, FactionPlayer>)`). The no-arg and
+  `MineClansAPI` constructors are unchanged for existing call sites. Rank-benefit eligibility is a package-private
+  method over a `Faction`. `FactionBenefitsManagerTest` (10 tests) covers claim ownership, member/non-member
+  blocking in the same and adjacent chunks, and the chunk index.
+- Changed: `PerkService` purchase settlement moved into `settlePurchase`, behind a small `PurchaseStore` interface,
+  and the in-flight guard became `PurchaseGate`. Behaviour is unchanged. `PerkServicePurchaseTest` (6 tests) covers
+  charge order, insufficient funds, no second charge, refund and un-owned perk when either save fails, and the gate
+  admitting one of 16 concurrent clicks. These are characterization tests written with the extraction; they pass
+  on the extracted code and are not failing-first.
 - Fixed: a clan event timer with a long interval or time limit (about 35,791 minutes or more) overflowed the
   `int` minutes-to-milliseconds product and scheduled the next event in the past. Timing math moved to
   `EventTiming`, which widens to `long` first. `EventTimingTest` failed before the fix.

@@ -6,6 +6,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -39,13 +41,26 @@ public class FactionBenefitsManager {
         }
     }
 
-    private final MineClansAPI api;
+    /** Resolves the live claim index. A supplier, because the plugin builds it after this manager. */
+    private final Supplier<ClaimedChunks> claims;
+    /** Resolves the faction profile of an online player. */
+    private final Function<Player, FactionPlayer> profiles;
 
     private final Map<String, Map<Long, Set<UUID>>> playersInChunks = new ConcurrentHashMap<>();
     private final Map<UUID, ChunkRef> playerChunks = new ConcurrentHashMap<>();
 
     public FactionBenefitsManager() {
-        this.api = MineClans.getInstance().getAPI();
+        this(MineClans.getInstance().getAPI());
+    }
+
+    public FactionBenefitsManager(MineClansAPI api) {
+        this(api::getClaimedChunks, player -> api.getFactionPlayer(player));
+    }
+
+    /** Testable seam: the claim index and profile lookup are injected instead of read from the plugin singleton. */
+    public FactionBenefitsManager(Supplier<ClaimedChunks> claims, Function<Player, FactionPlayer> profiles) {
+        this.claims = claims;
+        this.profiles = profiles;
     }
 
     /**
@@ -151,33 +166,36 @@ public class FactionBenefitsManager {
     }
 
     private boolean isChunkClaimedBySameFaction(int chunkX, int chunkZ, String worldName, UUID factionId) {
-        ClaimedChunks claims = api.getClaimedChunks();
-        ChunkCoordinate claim = claims.getChunkAt(chunkX, chunkZ, worldName);
+        ChunkCoordinate claim = claims.get().getChunkAt(chunkX, chunkZ, worldName);
         return claim != null && factionId.equals(claim.getFactionId());
     }
 
     public boolean canUseRankBenefits(FactionPlayer factionPlayer, Player player) {
-        // Check if player is in a faction
-        Faction faction = factionPlayer.getFaction();
+        Location location = player.getLocation();
+        Faction faction = factionPlayer == null ? null : factionPlayer.getFaction();
+        return canUseRankBenefits(faction, player.getUniqueId(), location.getWorld().getName(),
+                location.getBlockX() >> 4, location.getBlockZ() >> 4);
+    }
+
+    /**
+     * Rank benefits (fly, god mode) apply only inside the member's own clan claim, and only when no
+     * non-member is standing in the same or an adjacent chunk.
+     */
+    boolean canUseRankBenefits(Faction faction, UUID playerId, String worldName, int chunkX, int chunkZ) {
+        // Player must be in a faction
         if (faction == null) {
             return false;
         }
-
-        Location location = player.getLocation();
-        int chunkX = location.getBlockX() >> 4;
-        int chunkZ = location.getBlockZ() >> 4;
-        String worldName = location.getWorld().getName();
 
         // Check if current chunk is claimed by same faction
         if (!isChunkClaimedBySameFaction(chunkX, chunkZ, worldName, faction.getId())) {
             return false;
         }
 
-        Collection<UUID> playersInChunk = getNearbyPlayers(player, 1);
+        Collection<UUID> playersInChunk = getNearbyPlayers(worldName, chunkX, chunkZ, 1);
         if (playersInChunk.isEmpty()) {
             return true;
         }
-        UUID playerId = player.getUniqueId();
         for (UUID playerInChunkId : playersInChunk) {
             if (playerInChunkId != null && !playerInChunkId.equals(playerId)) {
                 if (!faction.isMember(playerInChunkId)) {
@@ -190,7 +208,7 @@ public class FactionBenefitsManager {
     }
 
     public void updateBenefits(Player player) {
-        FactionPlayer factionPlayer = api.getFactionPlayer(player);
+        FactionPlayer factionPlayer = profiles.apply(player);
         if (factionPlayer == null) {
             return;
         }

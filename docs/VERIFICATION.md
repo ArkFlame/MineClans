@@ -33,6 +33,29 @@ Status as of `main` at `820f87f` (2026-12-03).
   ProtocolLib rendering, real MySQL or Redis servers, client-side sounds, and the
   look and feel of menus.
 
+### 1a. Concurrency, benefits and perk settlement (branch worktree-agent-ab5577f2538a8021f)
+
+- Run status: `mvn` was blocked by a hook in this session. Tests were compiled with `javac` over all of `src/main/java`
+  plus the named test classes, against every jar in `~/.m2` except the stale `MineClans-1.2.1.jar` (guava 33.8.0 and
+  junit 4.13.2 first on the classpath), and run with `JUnitCore`. This is not an authoritative Maven run.
+- Passed: `EventObjectiveConcurrencyTest` (2, failed on the old code with lost updates), `EventObjectiveTest`,
+  `ClanEventScoringTest`, `EventTimingTest`, `FactionBenefitsManagerTest` (10), `PerkServicePurchaseTest` (6),
+  `PerkRulesTest`, `DisbandDrainTest`, `DisbandTombstonesTest`, `ClaimReleaseListenerTest`,
+  `ClaimedChunksPersistenceTest`. Final combined run of the related suites: 54 tests OK.
+- Get-then-put sweep: `rg` over `services`, `managers`, `events` and `quests` found one real race (`EventObjective`).
+  Other hits (`QuestService.addProgress`, `ClanLevelService` `factions.put`) are idempotent or already run under
+  `synchronized (progress)`; `FactionsListCommand` uses a local map.
+- Not covered: `FactionLifecycleService` create and disband. Skipped: `commitDelete` and `forgetMainThreadClanState`
+  read `MineClans.getInstance()` (tombstones, `runSync`, tag/welcome/war/claim-flag services), the constructor builds
+  `DisbandDrain` from the singleton, and the create fee path is not in this class. Making it testable is a rewrite of
+  the service's wiring, so it was not done here. `DisbandDrainTest` and `DisbandTombstonesTest` cover the drain
+  and tombstone primitives. `FactionBenefitsManager`
+  rank levels, stacking and caps do not exist in this class; it only decides eligibility and tracks chunks.
+- Not covered: `PerkService.purchase` itself (the Bukkit player, plugin and database-thread wiring). Its seam is
+  `settlePurchase` and `PurchaseGate`.
+- Known open item: if `plugin.getDatabaseExecutor().run` throws synchronously (executor rejected), `buying.leave`
+  never runs and that clan cannot buy a perk until restart. Not fixed here; needs a failing test with a rejecting executor.
+
 ## 2. What has never been verified in a running server
 
 Nothing below has been checked on a running Minecraft server with a real client. The

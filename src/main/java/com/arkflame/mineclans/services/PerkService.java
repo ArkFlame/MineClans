@@ -196,7 +196,61 @@ public class PerkService {
         return PerkRules.remainingMinutes(expires, System.currentTimeMillis());
     }
 
-    private final java.util.Set<UUID> buying = ConcurrentHashMap.newKeySet();
+    /** Money and persistence touchpoints of one purchase, so the charge-then-grant order can be tested. */
+    interface PurchaseStore {
+        boolean withdraw(UUID factionId, double amount);
+
+        void deposit(UUID factionId, double amount);
+
+        void saveFaction(Faction faction);
+
+        void savePerk(UUID factionId, String perkKey, long expiresAt);
+    }
+
+    enum PurchaseOutcome { GRANTED, NO_MONEY }
+
+    /**
+     * Charges the clan and records the perk. Order: check balance, withdraw, save the clan, save the perk, then
+     * publish in memory. If either save throws, the money is deposited back and the clan saved again before the
+     * failure propagates, so a failed purchase leaves the balance unchanged and the perk unowned.
+     */
+    static PurchaseOutcome settlePurchase(PurchaseStore store, Map<UUID, Map<String, Long>> active,
+            Faction faction, Perk perk, long now) {
+        UUID id = faction.getId();
+        if (!PerkRules.canAfford(faction.getBalance(), perk.price)) {
+            return PurchaseOutcome.NO_MONEY;
+        }
+        if (!store.withdraw(id, perk.price)) {
+            return PurchaseOutcome.NO_MONEY;
+        }
+        Long current = active.getOrDefault(id, Collections.emptyMap()).get(perk.key);
+        long expires = PerkRules.expiryAfterPurchase(now, current, perk.durationMillis);
+        try {
+            store.saveFaction(faction);
+            store.savePerk(id, perk.key, expires);
+        } catch (RuntimeException failure) {
+            store.deposit(id, perk.price);
+            store.saveFaction(faction);
+            throw failure;
+        }
+        active.computeIfAbsent(id, ignored -> new ConcurrentHashMap<>()).put(perk.key, expires);
+        return PurchaseOutcome.GRANTED;
+    }
+
+    /** Per-clan in-flight guard: a second purchase for the same clan is dropped until the first settles. */
+    static final class PurchaseGate {
+        private final java.util.Set<UUID> inFlight = ConcurrentHashMap.newKeySet();
+
+        boolean tryEnter(UUID factionId) {
+            return inFlight.add(factionId);
+        }
+
+        void leave(UUID factionId) {
+            inFlight.remove(factionId);
+        }
+    }
+
+    private final PurchaseGate buying = new PurchaseGate();
 
     public void purchase(Faction faction, Player player, Perk perk, Runnable refresh) {
         if (!enabled || faction == null || player == null || perk == null) {
@@ -209,11 +263,11 @@ public class PerkService {
             return;
         }
         UUID id = faction.getId();
-        if (!buying.add(id)) {
+        if (!buying.tryEnter(id)) {
             return;
         }
         if (!active.containsKey(id)) {
-            buying.remove(id);
+            buying.leave(id);
             loadThen(faction, loaded -> {
                 if (PerkRules.retryPurchaseAfterLoad(loaded)) {
                     MineClans.runForEntity(player, () -> purchase(faction, player, perk, refresh));
@@ -221,33 +275,35 @@ public class PerkService {
             });
             return;
         }
+        PurchaseStore store = new PurchaseStore() {
+            @Override
+            public boolean withdraw(UUID factionId, double amount) {
+                return plugin.getFactionManager().withdraw(factionId, amount);
+            }
+
+            @Override
+            public void deposit(UUID factionId, double amount) {
+                plugin.getFactionManager().deposit(factionId, amount);
+            }
+
+            @Override
+            public void saveFaction(Faction clan) {
+                plugin.getFactionManager().saveFactionToDatabase(clan);
+            }
+
+            @Override
+            public void savePerk(UUID factionId, String perkKey, long expiresAt) {
+                plugin.getDatabaseProvider().getPerkDAO().save(factionId, perkKey, expiresAt);
+            }
+        };
         plugin.getDatabaseExecutor().run(() -> {
-            if (!PerkRules.canAfford(faction.getBalance(), perk.price)) {
+            if (settlePurchase(store, active, faction, perk, System.currentTimeMillis()) == PurchaseOutcome.NO_MONEY) {
                 if (player.isOnline()) {
                     MineClans.runForEntity(player, () -> player.sendMessage(
                             plugin.getMessages(player).getText("features.perks.no-money")));
                 }
                 return;
             }
-            if (!plugin.getFactionManager().withdraw(id, perk.price)) {
-                if (player.isOnline()) {
-                    MineClans.runForEntity(player, () -> player.sendMessage(
-                            plugin.getMessages(player).getText("features.perks.no-money")));
-                }
-                return;
-            }
-            long now = System.currentTimeMillis();
-            Long current = active.getOrDefault(id, java.util.Collections.emptyMap()).get(perk.key);
-            long expires = PerkRules.expiryAfterPurchase(now, current, perk.durationMillis);
-            try {
-                plugin.getFactionManager().saveFactionToDatabase(faction);
-                plugin.getDatabaseProvider().getPerkDAO().save(id, perk.key, expires);
-            } catch (RuntimeException failure) {
-                plugin.getFactionManager().deposit(id, perk.price);
-                plugin.getFactionManager().saveFactionToDatabase(faction);
-                throw failure;
-            }
-            active.computeIfAbsent(id, ignored -> new ConcurrentHashMap<>()).put(perk.key, expires);
             if (player.isOnline()) {
                 MineClans.runForEntity(player, () -> {
                     player.sendMessage(plugin.getMessages(player).getText("features.perks.purchased",
@@ -257,7 +313,7 @@ public class PerkService {
                     }
                 });
             }
-        }).whenComplete((ignored, error) -> buying.remove(id)).exceptionally(error -> {
+        }).whenComplete((ignored, error) -> buying.leave(id)).exceptionally(error -> {
             plugin.getLogger().log(Level.WARNING, "Could not purchase perk " + perk.key + " for " + id, error);
             return null;
         });

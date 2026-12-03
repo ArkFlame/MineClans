@@ -35,7 +35,8 @@ public class EventObjective {
     }
 
     public void increaseScore(Faction faction, int points) {
-        scores.put(faction.getId(), getScore(faction) + points);
+        // Atomic read-modify-write: a get-then-put here loses points when two regions score the same clan.
+        scores.merge(faction.getId(), points, Integer::sum);
     }
 
     public int getScore(Faction faction) {
