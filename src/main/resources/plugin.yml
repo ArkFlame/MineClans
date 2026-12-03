@@ -29,6 +29,9 @@ permissions:
   mineclans.map:
     description: Show the ASCII claim map
     default: true
+  mineclans.chatspy:
+    description: Toggle read-only spying on faction and alliance chat
+    default: op
   mineclans.extras:
     description: Use the extra clan commands such as motd and ban
     default: true

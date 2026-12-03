@@ -610,6 +610,23 @@ factions:
     changed: "&aIdioma cambiado a %code%."
 
 features:
+  chatspy:
+    no-permission: "&cNo tienes permiso para usar el espía de chat."
+    enabled: "&aEl espía de chat está &l&2ACTIVADO&a. Verás el chat de clan y de alianza de otros clanes."
+    disabled: "&aEl espía de chat está &l&cDESACTIVADO&a."
+    format: "&8[Espía &7%type%&8] &7[%faction%] &f%player%&7: &f%message%"
+  seen:
+    header: "&6Miembros de &e%faction%&6:"
+    line: "&7- &f%player% &8» %status%"
+    online: "&aconectado ahora"
+    ago: "&7hace %time%"
+    never: "&cnunca"
+    invalid-faction: "&cNo se encontró ningún clan con ese nombre."
+  claiminfo:
+    unclaimed: "&7El chunk &e(%x%, %z%)&7 está &asin reclamar&7."
+    owned: "&7El chunk &e(%x%, %z%)&7 pertenece a &e%faction%&7 (&f%relation%&7). Poder &a%power%&7/&a%max_power%&7, &f%members%&7 miembros."
+    relation-own: "tu clan"
+    relation-none: "ningún clan"
   disabled: "&cThis MineClans feature is disabled."
   no-clan: "&cYou must be in a clan."
   no-permission: "&cYou must be a clan moderator or leader."

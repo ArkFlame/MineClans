@@ -609,6 +609,23 @@ factions:
     usage: "&cUsage: /f lang <code>. Available: %codes%"
     changed: "&aLanguage set to %code%."
 features:
+  chatspy:
+    no-permission: "&cYou do not have permission to use chat spy."
+    enabled: "&aChat spy is now &l&2ON&a. You will see faction and alliance chat from other factions."
+    disabled: "&aChat spy is now &l&cOFF&a."
+    format: "&8[Spy &7%type%&8] &7[%faction%] &f%player%&7: &f%message%"
+  seen:
+    header: "&6Members of &e%faction%&6:"
+    line: "&7- &f%player% &8» %status%"
+    online: "&aonline now"
+    ago: "&7%time% ago"
+    never: "&cnever"
+    invalid-faction: "&cNo clan found with that name."
+  claiminfo:
+    unclaimed: "&7Chunk &e(%x%, %z%)&7 is &aunclaimed&7."
+    owned: "&7Chunk &e(%x%, %z%)&7 is owned by &e%faction%&7 (&f%relation%&7). Power &a%power%&7/&a%max_power%&7, &f%members%&7 members."
+    relation-own: "your clan"
+    relation-none: "no clan"
   disabled: "&cThis MineClans feature is disabled."
   no-clan: "&cYou must be in a clan."
   no-permission: "&cYou must be a clan moderator or leader."

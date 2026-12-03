@@ -1,0 +1,3 @@
+# Lets clan members run /f seen [clan] to see each member's last login.
+# Uses Bukkit offline-player data, so no extra database table is needed.
+enabled: true
