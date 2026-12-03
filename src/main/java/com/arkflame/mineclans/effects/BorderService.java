@@ -65,6 +65,8 @@ public final class BorderService {
             if (renderer != null) {
                 return renderer;
             }
+            // Present and enabled, but the renderer did not load (for example an incompatible PacketEvents API).
+            plugin.getLogger().warning("PacketEvents border renderer could not be loaded; using Bukkit particles.");
         }
         return new BukkitBorderRenderer(particle);
     }

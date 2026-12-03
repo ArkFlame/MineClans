@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import com.arkflame.mineclans.utils.LifecycleSequence;
 import com.arkflame.mineclans.utils.ShutdownSequence;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -110,6 +111,8 @@ public class MineClans extends JavaPlugin {
     private double[] powerMultipliers;
     private String[] powerMultiplierPermissions;
     private static volatile boolean fullyEnabled = false;
+    /** Optional startup stages that threw; reported by the self-check stage. */
+    private final List<String> startupStageFailures = new ArrayList<>();
     private volatile boolean disabling = false;
     private static String serverId;
 
@@ -693,20 +696,43 @@ public class MineClans extends JavaPlugin {
         return protocolLibHook;
     }
 
+    /**
+     * Startup runs as ordered, named stages (see docs/ARCHITECTURE.md, "Startup order"). A required stage that
+     * throws aborts enable and disables the plugin, which runs onDisable and the shutdown stages that apply to
+     * whatever was started. An optional stage that throws is logged and startup continues without it.
+     */
     @Override
     public void onEnable() {
-        Logger logger = getLogger();
-        Server server = getServer();
-        this.schedulerProvider = new SchedulerProviderFactory(this, server).create();
+        LifecycleSequence.Outcome outcome = new LifecycleSequence()
+                .required("config", this::enableConfigStage)
+                .optional("services-core", this::enableCoreServicesStage)
+                .required("database", this::enableDatabaseStage)
+                .optional("hooks", this::enableHooksStage)
+                .optional("services", this::enableServicesStage)
+                .optional("tasks", this::enableTasksStage)
+                .optional("listeners", this::enableListenersStage)
+                .optional("commands", this::enableCommandsStage)
+                .optional("hooks-placeholders", this::enablePlaceholderHook)
+                .optional("feature-sync", this::syncFeatureRuntime)
+                .optional("hooks-economy", this::enableEconomyHook)
+                .optional("self-check", this::enableSelfCheckStage)
+                .run(this::onStartupStageFailed);
+        if (outcome.aborted()) {
+            // Re-enters onDisable, which stops whatever the earlier stages started.
+            getServer().getPluginManager().disablePlugin(this);
+        }
+    }
+
+    /** Loads configuration and messages. Required: nothing else can start without it. */
+    private void enableConfigStage() {
+        this.schedulerProvider = new SchedulerProviderFactory(this, getServer()).create();
         setInstance(this);
         ChatColors.configureServerVersion();
 
         try {
             configService = new ConfigService(this);
         } catch (IOException | InvalidConfigurationException e) {
-            logger.log(Level.SEVERE, "Could not load or migrate MineClans configuration", e);
-            server.getPluginManager().disablePlugin(this);
-            return;
+            throw new IllegalStateException("Could not load or migrate MineClans configuration", e);
         }
         configService.logStartupSummary();
         config = new ConfigWrapper(this, getConfig());
@@ -718,8 +744,12 @@ public class MineClans extends JavaPlugin {
                         new java.io.InputStreamReader(defaults, java.nio.charset.StandardCharsets.UTF_8)));
             }
         } catch (IOException e) {
-            logger.log(Level.WARNING, "Could not close bundled messages", e);
+            getLogger().log(Level.WARNING, "Could not close bundled messages", e);
         }
+    }
+
+    /** Cosmetic and display services that do not need the database. */
+    private void enableCoreServicesStage() {
         holograms = new HologramService(this, schedulerProvider);
         sounds = new SoundUtil(this);
         borders = new BorderService(this);
@@ -727,6 +757,14 @@ public class MineClans extends JavaPlugin {
         borders.start();
         glow.start();
         languages = new LanguageService(this, messages);
+    }
+
+    /**
+     * Table names, executor and the database connection with its migrations. Required: without it the plugin
+     * has no storage.
+     */
+    private void enableDatabaseStage() {
+        Logger logger = getLogger();
         serverId = config.getString("serverId");
 
         String tablePrefix = config.getString("database.table-prefix",
@@ -735,11 +773,6 @@ public class MineClans extends JavaPlugin {
         logger.info("Using table prefix: " + tablePrefix);
 
         databaseExecutor = new DatabaseExecutor();
-
-        protocolLibHook = new ProtocolLibHook(this);
-
-        dynmapIntegration = new DynmapIntegration(this);
-        worldGuardReflectionUil = new WorldGuardReflectionUtil();
 
         DatabaseSettings settings = null;
         try {
@@ -756,15 +789,26 @@ public class MineClans extends JavaPlugin {
             }
             logger.severe("Check database.yml.");
             logger.severe("=============== DATABASE CONNECTION ERROR ================");
-            server.getPluginManager().disablePlugin(this);
-            return;
+            throw new StartupAbort("database connection failed");
         }
 
         if (databaseProvider == null || !databaseProvider.isConnected()) {
-            server.getPluginManager().disablePlugin(this);
-            return;
+            throw new StartupAbort("database is not connected");
         }
+    }
 
+    /**
+     * Soft-dependency integrations that are created without touching their plugin classes. Each one checks its
+     * own plugin state before it uses any hook class.
+     */
+    private void enableHooksStage() {
+        protocolLibHook = new ProtocolLibHook(this);
+        dynmapIntegration = new DynmapIntegration(this);
+        worldGuardReflectionUil = new WorldGuardReflectionUtil();
+    }
+
+    /** Domain services and their stores, built on the database executor. */
+    private void enableServicesStage() {
         factionManager = new FactionManager(databaseExecutor);
         factionPlayerManager = new FactionPlayerManager(databaseExecutor);
         claimFlags = new com.arkflame.mineclans.features.ClaimFlagsFeature(this);
@@ -781,7 +825,7 @@ public class MineClans extends JavaPlugin {
         welcomeService = new com.arkflame.mineclans.services.WelcomeService(this);
         welcomeService.load();
         playtimeTracker = new com.arkflame.mineclans.tasks.PlaytimeTracker(this);
-        redisProvider = new RedisProvider(factionManager, factionPlayerManager, config, logger);
+        redisProvider = new RedisProvider(factionManager, factionPlayerManager, config, getLogger());
 
         api = new MineClansAPI(factionManager, factionPlayerManager, databaseProvider, redisProvider);
         upgradesService = new UpgradesService(this);
@@ -809,7 +853,10 @@ public class MineClans extends JavaPlugin {
         }
         factionLifecycleService = new FactionLifecycleService(databaseExecutor, databaseProvider, factionManager,
                 factionPlayerManager, redisProvider, claimedChunks, leaderboardManager);
+    }
 
+    /** Recurring and startup tasks. The claim load runs off the main thread. */
+    private void enableTasksStage() {
         // Load every claim, then warm the faction cache for each claim owner so
         // tick-thread claim lookups stay in memory, then refresh dynmap markers.
         databaseExecutor.run(() -> {
@@ -828,12 +875,15 @@ public class MineClans extends JavaPlugin {
 
         warService = new WarService(this);
         warService.register();
+    }
 
-        PluginManager pluginManager = server.getPluginManager();
+    /** Event listeners. Dynmap's listener is registered only once Dynmap is enabled. */
+    private void enableListenersStage() {
+        PluginManager pluginManager = getServer().getPluginManager();
         chunkProtectionListener = new ChunkProtectionListener(this);
         if (autoClaim.enabled()) {
             pluginManager.registerEvents(autoClaim, this);
-pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.ClickTracker(), this);
+            pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.ClickTracker(), this);
         }
         if (extras.enabled()) {
             pluginManager.registerEvents(extras, this);
@@ -851,7 +901,7 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
         playtimeTracker.register();
         pluginManager.registerEvents(new PlayerTeleportListener(), this);
         pluginManager.registerEvents(new MenuListener(), this);
-        if (getServer().getPluginManager().getPlugin("dynmap") != null) {
+        if (dynmapIntegration != null && pluginManager.isPluginEnabled("dynmap")) {
             pluginManager.registerEvents(dynmapIntegration, this);
         }
         pluginManager.registerEvents(new FactionBenefitsListener(), this);
@@ -859,7 +909,10 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
         webhookListener = new WebhookListener();
         pluginManager.registerEvents(questListener, this);
         pluginManager.registerEvents(webhookListener, this);
+    }
 
+    /** Claim menu listener and the /f command tree. */
+    private void enableCommandsStage() {
         claimsMenuListener = new FactionsClaimsMenuListener(this);
 
         factionsCommand = new FactionsCommand() {
@@ -882,8 +935,11 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
             }
         };
         factionsCommand.register(this);
+    }
 
-        if (pluginManager.getPlugin("PlaceholderAPI") != null) {
+    /** PlaceholderAPI expansions. Touched only when PlaceholderAPI is enabled. */
+    private void enablePlaceholderHook() {
+        if (getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             runSync(() -> {
                 FactionsPlaceholder factionsPlaceholder = new FactionsPlaceholder(this);
                 MineClansPlaceholder mineClansPlaceholder = new MineClansPlaceholder(this);
@@ -900,17 +956,69 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
                 };
             });
         }
+    }
 
-        syncFeatureRuntime();
-
-        if (server.getPluginManager().getPlugin("Vault") != null) {
+    /** Vault economy. Touched only when Vault is enabled; a failed setup keeps the fallback economy. */
+    private void enableEconomyHook() {
+        if (getServer().getPluginManager().isPluginEnabled("Vault")) {
             if (!setupEconomy()) {
-                logger.severe("Vault economy setup failed, using fallback.");
+                getLogger().severe("Vault economy setup failed, using fallback.");
             }
         } else {
-            logger.info("Vault not found, using fallback economy.");
+            getLogger().info("Vault not found, using fallback economy.");
+        }
+    }
+
+    /**
+     * Last stage. Reports which optional stages failed and which core components are missing, then marks the
+     * plugin as fully enabled. Reaching this stage means no required stage aborted.
+     */
+    private void enableSelfCheckStage() {
+        List<String> missing = new ArrayList<>();
+        if (databaseProvider == null) {
+            missing.add("database");
+        }
+        if (factionManager == null) {
+            missing.add("factions");
+        }
+        if (claimedChunks == null) {
+            missing.add("claims");
+        }
+        if (factionsCommand == null) {
+            missing.add("commands");
+        }
+        if (!missing.isEmpty()) {
+            getLogger().warning("MineClans enabled without: " + String.join(", ", missing));
+        }
+        if (!startupStageFailures.isEmpty()) {
+            getLogger().warning("MineClans enabled with failed optional stage(s): "
+                    + String.join(", ", startupStageFailures) + ". Those features are off until restart.");
         }
         fullyEnabled = true;
+    }
+
+    /** Logs a stage failure. Required failures abort; optional failures are recorded for the self-check. */
+    private void onStartupStageFailed(String stage, LifecycleSequence.Criticality criticality, Throwable error) {
+        Logger logger = getLogger();
+        if (criticality == LifecycleSequence.Criticality.REQUIRED) {
+            if (error instanceof StartupAbort) {
+                logger.severe("MineClans startup stopped at stage '" + stage + "': " + error.getMessage());
+            } else {
+                logger.log(Level.SEVERE, "MineClans startup stage '" + stage + "' failed; disabling plugin", error);
+            }
+            return;
+        }
+        startupStageFailures.add(stage);
+        logger.log(Level.SEVERE, "MineClans startup stage '" + stage + "' failed; continuing without it", error);
+    }
+
+    /** Thrown by a required startup stage that has already logged the reason. */
+    private static final class StartupAbort extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        StartupAbort(String message) {
+            super(message, null, false, false);
+        }
     }
 
     /**

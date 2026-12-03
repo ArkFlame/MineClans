@@ -9,10 +9,6 @@ import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.utils.LocationData;
 import com.arkflame.mineclans.utils.LocationUtil;
 
-import redis.clients.jedis.Jedis;
-import redis.clients.jedis.JedisPool;
-import redis.clients.jedis.JedisPoolConfig;
-import java.net.URI;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
@@ -32,9 +28,8 @@ public class RedisProvider {
     private final String instanceId;
     private final ExecutorService subscriber;
     private final ExecutorService publisher;
-    private volatile boolean stopping;
-    private volatile JedisPool jedisPool;
-    private Jedis subscription;
+    /** Null when Redis is disabled, so the Jedis client is not loaded on that path. */
+    private final RedisJedis redis;
 
     public RedisProvider(FactionManager factionManager, FactionPlayerManager factionPlayerManager, ConfigWrapper config,
             Logger logger) {
@@ -46,6 +41,7 @@ public class RedisProvider {
         this.instanceId = UUID.randomUUID().toString();
 
         if (!config.getBoolean("redis.enabled")) {
+            redis = null;
             subscriber = null;
             publisher = null;
             logger.info("Redis is disabled in the configuration file. Buffs and locations wont synchronize.");
@@ -53,78 +49,16 @@ public class RedisProvider {
         }
 
         validateInputs(factionManager, config);
+        redis = new RedisJedis(factionManager, factionPlayerManager, config, logger, channelName, instanceId);
         publisher = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(1024),
                 task -> new Thread(task, "MineClans-RedisPublisher"));
         subscriber = Executors.newSingleThreadExecutor(task -> new Thread(task, "MineClans-RedisSubscriber"));
-        subscriber.execute(this::subscribeToFactionUpdates);
+        subscriber.execute(redis::runSubscriptionLoop);
     }
 
     private void validateInputs(FactionManager factionManager, ConfigWrapper config) {
         if (factionManager == null || config == null) {
             throw new IllegalArgumentException("FactionManager and Configuration cannot be null");
-        }
-    }
-
-    private void initializeRedis() {
-        if (jedisPool == null) {
-            JedisPoolConfig poolConfig = new JedisPoolConfig();
-            poolConfig.setMaxTotal(2);
-            poolConfig.setMaxIdle(2);
-
-            String host = config.getString("redis.host");
-            int port = config.getInt("redis.port");
-            boolean ssl = config.getBoolean("redis.ssl", false);
-            String scheme = ssl ? "rediss" : "redis";
-
-            String user = "";
-            String password = "";
-            if (config.getBoolean("redis.auth.enabled")) {
-                user = config.getString("redis.auth.username", "");
-                password = config.getString("redis.auth.password", "");
-            }
-
-            String uriStr;
-            if (user.isEmpty()) {
-                uriStr = scheme + "://" + host + ":" + port;
-            } else {
-                uriStr = scheme + "://" + user + ":" + password + "@" + host + ":" + port;
-            }
-            URI uri = URI.create(uriStr);
-
-            jedisPool = new JedisPool(poolConfig, uri, 2000, 2000);
-        }
-    }
-
-    private void subscribeToFactionUpdates() {
-        while (!stopping) {
-            try {
-                initializeRedis();
-                try (Jedis sub = jedisPool.getResource()) {
-                    synchronized (this) {
-                        if (stopping) {
-                            return;
-                        }
-                        subscription = sub;
-                    }
-                    try {
-                        sub.subscribe(new FactionMessageSub(factionManager, factionPlayerManager, channelName, instanceId, logger), channelName);
-                    } finally {
-                        synchronized (this) {
-                            subscription = null;
-                        }
-                    }
-                }
-            } catch (Exception e) {
-                if (!stopping) {
-                    logger.log(Level.SEVERE, "Cannot connect to Redis. Please check your configuration files.", e);
-                }
-            }
-            try {
-                Thread.sleep(1000L);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return;
-            }
         }
     }
 
@@ -134,42 +68,25 @@ public class RedisProvider {
         }
         try {
             publisher.execute(() -> {
-                JedisPool pool = jedisPool;
-                if (pool == null) {
-                    return;
+                StringBuilder message = new StringBuilder(instanceId).append(":").append(actionType).append(":")
+                        .append(action).append(":").append(id);
+                for (String param : params) {
+                    message.append(":").append(param);
                 }
-                try (Jedis pub = pool.getResource()) {
-                    StringBuilder message = new StringBuilder(instanceId).append(":").append(actionType).append(":")
-                            .append(action).append(":").append(id);
-                    for (String param : params) {
-                        message.append(":").append(param);
-                    }
-                    pub.publish(channelName, message.toString());
-                } catch (Exception ex) {
-                    logger.log(Level.WARNING, "Could not publish a MineClans Redis update.", ex);
-                }
+                redis.publish(message.toString());
             });
         } catch (RejectedExecutionException ex) {
-            if (!stopping) {
+            if (!redis.isStopping()) {
                 logger.warning("MineClans Redis publisher queue is full; an update was skipped.");
             }
         }
     }
 
     public void stopReceiving() {
-        if (subscriber == null || stopping) {
+        if (subscriber == null || redis.isStopping()) {
             return;
         }
-        synchronized (this) {
-            stopping = true;
-            if (subscription != null) {
-                try {
-                    subscription.getClient().disconnect();
-                } catch (RuntimeException ex) {
-                    logger.log(Level.WARNING, "Could not close the MineClans Redis subscription.", ex);
-                }
-            }
-        }
+        redis.stop();
         subscriber.shutdownNow();
         awaitTermination(subscriber);
     }
@@ -180,8 +97,8 @@ public class RedisProvider {
             publisher.shutdown();
             awaitTermination(publisher);
         }
-        if (jedisPool != null) {
-            jedisPool.close();
+        if (redis != null) {
+            redis.close();
         }
     }
 

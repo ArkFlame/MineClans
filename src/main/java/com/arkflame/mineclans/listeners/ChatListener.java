@@ -151,7 +151,7 @@ public class ChatListener implements Listener {
 
         String tag = null;
         String template = settings.globalClanTag();
-        if (Bukkit.getPluginManager().getPlugin(PLACEHOLDER_API) != null && template != null) {
+        if (template != null && Bukkit.getPluginManager().isPluginEnabled(PLACEHOLDER_API)) {
             String resolved = me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(player, template);
             // An unresolved placeholder comes back unchanged, so fall through to the fallback.
             if (resolved != null && !resolved.equals(template)) {

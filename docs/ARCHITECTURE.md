@@ -101,6 +101,62 @@ and `BukkitSchedulerProvider` otherwise. Code that needs "the thread that owns t
 player" must use `runForEntity`, because on Folia a player's region can differ from
 the global thread.
 
+### Startup order
+
+`MineClans.onEnable` runs twelve named stages through `utils/LifecycleSequence`. The
+order is part of the contract, and each stage is a contiguous block of the old
+`onEnable` body:
+
+1. `config` (required): scheduler, `ConfigService`, hot config, messages.
+2. `services-core` (optional): holograms, sounds, borders, glow, languages.
+3. `database` (required): server id, SQL table prefix, `DatabaseExecutor`, and the
+   `DatabaseProvider` connection with its migrations.
+4. `hooks` (optional): ProtocolLib, Dynmap and WorldGuard integrations. These are
+   created after the database connects, so a database abort never touches hook classes.
+5. `services` (optional): faction, claim, role, tag, welcome, playtime, Redis, API and
+   economy-feature services.
+6. `tasks` (optional): the claim warm-up load on the database executor, benefits, bank
+   interest and war tasks.
+7. `listeners` (optional): event listeners. Dynmap's listener registers only when Dynmap
+   is enabled.
+8. `commands` (optional): claim menu listener and `/f`.
+9. `hooks-placeholders` (optional): PlaceholderAPI expansions, only when PlaceholderAPI
+   is enabled.
+10. `feature-sync` (optional): feature-gated listeners and tasks.
+11. `hooks-economy` (optional): Vault economy, only when Vault is enabled.
+12. `self-check` (optional): warns about missing core components and about failed
+    optional stages, then sets `fullyEnabled`.
+
+Failure rules:
+
+- A **required** stage that throws is logged, the later stages are skipped, and
+  `onEnable` calls `disablePlugin(this)`. That runs `onDisable`, which stops whatever
+  the earlier stages started. Every shutdown stage is null-safe for a stage that never
+  ran.
+- An **optional** stage that throws is logged with its name, startup continues, and the
+  self-check lists it. Features from that stage stay off until restart.
+
+`LifecycleSequenceTest` covers the order, optional continuation, required abort and
+teardown of started resources. `ShutdownSequence` is a thin wrapper over the same class
+with every stage optional.
+
+### Soft dependencies
+
+PlaceholderAPI, Vault, Dynmap, WorldGuard, PacketEvents, DecentHolograms, FancyHolograms,
+ProtocolLib and Redis (Jedis) are optional. The rules are:
+
+- Check `PluginManager.isPluginEnabled(name)` before any code that touches that plugin's
+  classes. A plugin that is present but disabled counts as missing.
+- Code that names a soft-dependency type lives in its own class, and that class is
+  created or loaded only after the check. Examples: `hooks/*`,
+  `effects/PacketBorderRenderer`, `holograms/*Backend` (reflection), and
+  `providers/redis/RedisJedis`, which `RedisProvider` creates only when `redis.enabled`.
+- A missing or incompatible hook logs one warning and disables only that integration.
+  A hook that is absent in the normal case (for example Vault) is logged at info.
+- `SoftDependencyIsolationTest` loads the startup-path classes through a classloader that
+  hides each soft-dependency package, and fails on any `NoClassDefFoundError` in the init
+  chain.
+
 ### Shutdown order
 
 `MineClans.onDisable` runs in a fixed order, and the order is part of the contract:
