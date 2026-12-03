@@ -10,6 +10,6 @@ folia-supported: true
 softdepend: [ PlaceholderAPI, Vault, Dynmap, WorldGuard, PacketEvents ]
 commands:
   factions:
-    description: Faction commands
-    usage: /<command> [args]
-    aliases: [f, c, clans, clan, guilds, guild]
+    description: MineClans commands
+    usage: /<command> help
+    aliases: [f, c, clans, clan, guilds, guild, mineclans]

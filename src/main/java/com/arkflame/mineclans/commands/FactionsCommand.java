@@ -10,7 +10,7 @@ import com.arkflame.mineclans.modernlib.commands.ModernCommand;
 
 public class FactionsCommand extends ModernCommand {
     public FactionsCommand() {
-        super("factions", "f", "clans", "clan", "guilds", "guild");
+        super("factions", "f", "c", "clans", "clan", "guilds", "guild", "mineclans");
     }
 
     @Override
