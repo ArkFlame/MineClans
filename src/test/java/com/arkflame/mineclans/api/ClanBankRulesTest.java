@@ -80,4 +80,39 @@ public class ClanBankRulesTest {
         assertFalse(ClanBankRules.hasFundsFor(99.99, 100.0));
         assertFalse(ClanBankRules.hasFundsFor(0.0, 0.01));
     }
+
+    /** Regression: 1e-10 added to 1e12 is absorbed by floating point, so the old code charged then refunded. */
+    @Test
+    public void tinyDepositAbsorbedByBalanceIsRefusedBeforeAnyCharge() {
+        assertEquals(DepositResultType.INVALID_AMOUNT,
+                ClanBankRules.checkDepositMovesBalance(1e12, 1e-10));
+        assertEquals(WithdrawResultType.INVALID_AMOUNT,
+                ClanBankRules.checkWithdrawMovesBalance(1e12, 1e-10));
+    }
+
+    @Test
+    public void amountsThatChangeTheBalanceAreAllowed() {
+        assertNull(ClanBankRules.checkDepositMovesBalance(100.0, 0.01));
+        assertNull(ClanBankRules.checkWithdrawMovesBalance(100.0, 100.0));
+    }
+
+    @Test
+    public void depositThatOverflowsToInfinityIsRefused() {
+        assertEquals(DepositResultType.INVALID_AMOUNT,
+                ClanBankRules.checkDepositMovesBalance(Double.MAX_VALUE, Double.MAX_VALUE));
+    }
+
+    @Test
+    public void withdrawLeavingNegativeBalanceIsRefused() {
+        assertEquals(WithdrawResultType.INVALID_AMOUNT,
+                ClanBankRules.checkWithdrawMovesBalance(0.0, 0.01));
+    }
+
+    @Test
+    public void failedRefundMessageNamesPlayerAmountAndClan() {
+        String message = ClanBankRules.failedRefundMessage("Steve", 12.5, "Diamond");
+        assertTrue(message, message.contains("player=Steve"));
+        assertTrue(message, message.contains("amount=12.5"));
+        assertTrue(message, message.contains("clan=Diamond"));
+    }
 }

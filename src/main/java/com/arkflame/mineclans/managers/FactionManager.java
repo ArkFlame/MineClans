@@ -484,21 +484,30 @@ public class FactionManager {
         return changeBalance(factionId, amount, false);
     }
 
-    private boolean changeBalance(UUID factionId, double amount, boolean deposit) {
-        if (!Double.isFinite(amount) || amount <= 0) {
+    /**
+     * True when moving {@code amount} into or out of a balance of {@code currentBalance} produces a different,
+     * finite, non-negative balance. A tiny amount that floating point absorbs (1e-10 added to 1e12) does not
+     * count: callers must refuse it before taking money from anyone.
+     */
+    public static boolean wouldChangeBalance(double currentBalance, double amount, boolean deposit) {
+        if (!Double.isFinite(amount) || amount <= 0 || !Double.isFinite(currentBalance)) {
             return false;
         }
+        double newBalance = currentBalance + (deposit ? amount : -amount);
+        return Double.isFinite(newBalance) && newBalance >= 0 && newBalance != currentBalance;
+    }
+
+    private boolean changeBalance(UUID factionId, double amount, boolean deposit) {
         Faction faction = getFaction(factionId);
         if (faction == null) {
             return false;
         }
         synchronized (faction) {
             double currentBalance = faction.getBalance();
-            double newBalance = currentBalance + (deposit ? amount : -amount);
-            if (!Double.isFinite(newBalance) || newBalance < 0 || newBalance == currentBalance) {
+            if (!wouldChangeBalance(currentBalance, amount, deposit)) {
                 return false;
             }
-            faction.setBalance(newBalance);
+            faction.setBalance(currentBalance + (deposit ? amount : -amount));
             return true;
         }
     }

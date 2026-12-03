@@ -52,6 +52,30 @@ final class ClanBankRules {
     }
 
     /**
+     * Refuses an amount that would leave the clan balance unchanged (absorbed by floating point) before any
+     * player money moves. Runs after the gates and before the player's funds are charged.
+     *
+     * @return {@link WithdrawResultType#INVALID_AMOUNT} when the balance would not change, else null
+     */
+    static WithdrawResultType checkWithdrawMovesBalance(double balance, double amount) {
+        return com.arkflame.mineclans.managers.FactionManager.wouldChangeBalance(balance, amount, false)
+                ? null : WithdrawResultType.INVALID_AMOUNT;
+    }
+
+    /** Deposit counterpart of {@link #checkWithdrawMovesBalance}. */
+    static DepositResultType checkDepositMovesBalance(double balance, double amount) {
+        return com.arkflame.mineclans.managers.FactionManager.wouldChangeBalance(balance, amount, true)
+                ? null : DepositResultType.INVALID_AMOUNT;
+    }
+
+    /** SEVERE log line for a player who was charged for a clan deposit that failed and was not refunded. */
+    static String failedRefundMessage(String playerName, double amount, String clanName) {
+        return "MineClans clan deposit failed after the player was charged, and the refund also failed: player="
+                + playerName + " amount=" + amount + " clan=" + clanName
+                + ". Refund this player manually.";
+    }
+
+    /**
      * @return the failing result type, or null when the deposit may proceed to the player's funds check
      */
     static DepositResultType checkDeposit(double amount, boolean vaultHooked, boolean inFaction,

@@ -50,6 +50,10 @@ final class ClanBankOps {
         if (!ClanBankRules.hasFundsFor(factionBalance, amount)) {
             return new WithdrawResult(WithdrawResultType.INSUFFICIENT_FUNDS, factionBalance); // Not enough balance
         }
+        WithdrawResultType unchanged = ClanBankRules.checkWithdrawMovesBalance(factionBalance, amount);
+        if (unchanged != null) {
+            return new WithdrawResult(unchanged, 0);
+        }
 
         if (EventDispatcher.fireCancellable(
                 new BankTransactionEvent(player, faction, BankTransactionEvent.Action.WITHDRAW, amount))) {
@@ -111,6 +115,12 @@ final class ClanBankOps {
             return new DepositResult(blocked, 0);
         }
 
+        // Refuse before any money moves: an amount the clan balance cannot absorb would charge and refund.
+        DepositResultType unchanged = ClanBankRules.checkDepositMovesBalance(faction.getBalance(), amount);
+        if (unchanged != null) {
+            return new DepositResult(unchanged, 0);
+        }
+
         Economy economy = MineClans.getInstance().getVaultEconomy();
 
         if (!economy.has(player, amount)) {
@@ -128,7 +138,11 @@ final class ClanBankOps {
             return new DepositResult(DepositResultType.ERROR, 0);
         boolean deposited = ctx.factionManager.deposit(faction.getId(), amount);
         if (!deposited) {
-            economy.depositPlayer(player, amount);
+            EconomyResponse refund = economy.depositPlayer(player, amount);
+            if (refund == null || refund.type != EconomyResponse.ResponseType.SUCCESS) {
+                MineClans.getInstance().getLogger().log(Level.SEVERE,
+                        ClanBankRules.failedRefundMessage(player.getName(), amount, faction.getName()));
+            }
             return new DepositResult(DepositResultType.ERROR, 0);
         }
         // Save to database
