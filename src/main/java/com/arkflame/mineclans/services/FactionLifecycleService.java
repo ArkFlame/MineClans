@@ -118,6 +118,7 @@ public class FactionLifecycleService {
         }
 
         provider.getFactionDAO().removeFaction(factionId);
+        provider.getUpgradeDAO().delete(factionId);
     }
 
     public CompletableFuture<Void> joinFaction(UUID playerId, UUID factionId) {
@@ -126,12 +127,9 @@ public class FactionLifecycleService {
                 FactionPlayerDAO playerDAO = provider.getFactionPlayerDAO();
                 MemberDAO memberDAO = provider.getMemberDAO();
                 FactionJoinHistoryDAO joinHistoryDAO = provider.getFactionJoinHistoryDAO();
-
-                provider.withTransaction(conn -> {
-                    playerDAO.updateFactionId(playerId, Optional.of(factionId));
-                    memberDAO.addMember(factionId, playerId);
-                    return null;
-                });
+                Faction faction = factionManager.getFaction(factionId);
+                if (faction == null || !memberDAO.addMemberBelowCap(factionId, playerId, faction.getMemberCap())) return;
+                playerDAO.updateFactionId(playerId, Optional.of(factionId));
 
                 FactionPlayer factionPlayer = factionPlayerManager.getOrLoad(playerId);
                 String playerName = factionPlayer != null ? factionPlayer.getName() : "unknown";
@@ -139,8 +137,7 @@ public class FactionLifecycleService {
                 joinHistoryDAO.recordJoin(UUID.randomUUID(), factionId, playerId, playerName, serverName);
 
                 MineClans.runSync(() -> {
-                    Faction faction = factionManager.getFaction(factionId);
-                    if (faction != null) {
+                    if (factionManager.getFaction(factionId) == faction) {
                         faction.addMember(playerId);
                         if (redisProvider != null) {
                             redisProvider.addPlayer(factionId, playerId);

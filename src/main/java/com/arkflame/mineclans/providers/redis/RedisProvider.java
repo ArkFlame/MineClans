@@ -190,6 +190,10 @@ public class RedisProvider {
         publishUpdate("faction", faction.getId(), "endChestUpdate", String.valueOf(updateChestContent));
     }
 
+    public void endChestUpdate(Faction faction, int page) {
+        publishUpdate("faction", faction.getId(), "endChestUpdate", "true", String.valueOf(page));
+    }
+
     public void updateRelation(UUID factionId, UUID otherFactionId, RelationType relationType) {
         publishUpdate("faction", factionId, "updateRelation", String.valueOf(otherFactionId), relationType.name());
     }

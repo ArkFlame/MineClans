@@ -1,0 +1,58 @@
+enabled: true
+# Member and power values are bonuses at each purchased level. Chest values are total pages.
+base_member_cap: 5
+upgrades:
+  member_cap:
+    levels:
+      - value: 5
+        requirements:
+          money: 1000
+          min_members: 2
+          min_kills: 10
+          items:
+            - material: IRON_INGOT
+              amount: 16
+      - value: 10
+        requirements:
+          money: 2500
+          min_members: 4
+          min_kills: 25
+          items:
+            - material: GOLD_INGOT
+              amount: 16
+  power_cap:
+    levels:
+      - value: 25
+        requirements:
+          money: 1000
+          min_members: 2
+          min_kills: 10
+          items:
+            - material: REDSTONE
+              amount: 32
+      - value: 50
+        requirements:
+          money: 2500
+          min_members: 4
+          min_kills: 25
+          items:
+            - material: DIAMOND
+              amount: 8
+  chest_pages:
+    levels:
+      - value: 2
+        requirements:
+          money: 1000
+          min_members: 2
+          min_kills: 10
+          items:
+            - material: CHEST
+              amount: 8
+      - value: 3
+        requirements:
+          money: 2500
+          min_members: 4
+          min_kills: 25
+          items:
+            - material: CHEST
+              amount: 16

@@ -8,20 +8,20 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
-import org.bukkit.inventory.ItemStack;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.buff.ActiveBuff;
 import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
+import com.arkflame.mineclans.services.UpgradeType;
+import com.arkflame.mineclans.services.UpgradesService;
 import com.arkflame.mineclans.utils.Titles;
 import com.arkflame.mineclans.utils.FactionNamingUtil;
 import com.arkflame.mineclans.utils.LocationData;
@@ -31,7 +31,7 @@ import com.arkflame.mineclans.utils.MelodyUtil.Melody;
 
 import net.md_5.bungee.api.ChatColor;
 
-public class Faction implements InventoryHolder {
+public class Faction {
     // The ID
     private UUID id;
 
@@ -69,7 +69,9 @@ public class Faction implements InventoryHolder {
     private Map<UUID, Rank> ranks = new ConcurrentHashMap<>(); // UUID -> rank
 
     // Chest Inventory
-    private Inventory chestInventory;
+    private final Map<Integer, String> chestPages = new ConcurrentHashMap<>();
+    private final Map<UpgradeType, Integer> upgradeLevels = new ConcurrentHashMap<>();
+    private final AtomicBoolean upgrading = new AtomicBoolean();
 
     // Focused Faction
     private UUID focusedFaction = null;
@@ -87,8 +89,8 @@ public class Faction implements InventoryHolder {
     // Power
     private int power = 0;
 
-    private boolean receivedSubDuringUpdate = false;
-    private boolean editingChest = false;
+    private volatile boolean receivedSubDuringUpdate = false;
+    private volatile boolean editingChest = false;
 
     // Active Buffs
     private Collection<ActiveBuff> activeBuffs = ConcurrentHashMap.newKeySet();
@@ -327,24 +329,52 @@ public class Faction implements InventoryHolder {
         this.ranks = ranks;
     }
 
-    public Inventory getChest() {
-        if (chestInventory == null) {
-            chestInventory = Bukkit.createInventory(this, 27, "Faction Chest");
-        }
-
-        return chestInventory;
+    public String getChestPage(int page) {
+        return chestPages.get(page);
     }
 
-    public void setChest(Inventory chestInventory) {
-        if (this.chestInventory != null) {
-            this.chestInventory.clear();
-            ItemStack[] items = chestInventory.getContents();
-            for (int i = 0; i < items.length; i++) {
-                this.chestInventory.setItem(i, items[i]);
-            }
-        } else {
-            this.chestInventory = chestInventory;
-        }
+    public void setChestPage(int page, String data) {
+        if (data == null) chestPages.remove(page);
+        else chestPages.put(page, data);
+    }
+
+    public int getUpgradeLevel(UpgradeType type) {
+        return upgradeLevels.getOrDefault(type, 0);
+    }
+
+    public void setUpgradeLevel(UpgradeType type, int level) {
+        upgradeLevels.merge(type, Math.max(0, level), Math::max);
+    }
+
+    public void mergeUpgradeLevels(Map<UpgradeType, Integer> levels) {
+        levels.forEach(this::setUpgradeLevel);
+    }
+
+    public boolean beginUpgrade() {
+        return upgrading.compareAndSet(false, true);
+    }
+
+    public void endUpgrade() {
+        upgrading.set(false);
+    }
+
+    private UpgradesService upgrades() {
+        MineClans plugin = MineClans.getInstance();
+        return plugin == null ? null : plugin.getUpgradesService();
+    }
+
+    private int upgradeEffect(UpgradeType type) {
+        UpgradesService service = upgrades();
+        return service == null ? 0 : service.effect(this, type);
+    }
+
+    public int getChestPageCount() {
+        return Math.max(1, upgradeEffect(UpgradeType.CHEST_PAGES));
+    }
+
+    public int getMemberCap() {
+        UpgradesService service = upgrades();
+        return service == null ? Integer.MAX_VALUE : service.memberCap(this);
     }
 
     public UUID getFocusedFaction() {
@@ -403,11 +433,6 @@ public class Faction implements InventoryHolder {
 
         double score = killsScore + moneyScore + memberCountScore + eventsWonScore;
         return score;
-    }
-
-    @Override
-    public Inventory getInventory() {
-        return chestInventory;
     }
 
     public double getScore() {
@@ -580,7 +605,7 @@ public class Faction implements InventoryHolder {
     }
 
     public int getClaimLimit() {
-        return Math.min(40, power);
+        return (int) Math.min(40L + upgradeEffect(UpgradeType.POWER_CAP), power);
     }
 
     public void updatePower() {
@@ -601,7 +626,7 @@ public class Faction implements InventoryHolder {
                 maxPower += player.getMaxPower();
             }
         }
-        return maxPower;
+        return (int) Math.min(Integer.MAX_VALUE, (long) maxPower + upgradeEffect(UpgradeType.POWER_CAP));
     }
 
     public boolean canBeRaided() {

@@ -25,6 +25,7 @@ import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.models.Relation;
 import com.arkflame.mineclans.providers.dialect.MySqlDialect;
 import com.arkflame.mineclans.providers.dialect.SqliteDialect;
+import com.arkflame.mineclans.services.UpgradeType;
 
 public class SqliteStorageTest {
     private File tempDir;
@@ -88,6 +89,47 @@ public class SqliteStorageTest {
         assertTrue(provider.getFactionDAO().getFactionById(id, loaded));
         assertEquals("beta", loaded.getName());
         assertEquals(250.5, loaded.getBalance(), 0.0001);
+    }
+
+    @Test
+    public void upgradeLevelsPersistAndRejectStalePurchases() {
+        Faction faction = newFaction("upgrades");
+        provider.getFactionDAO().insertOrUpdateFaction(faction);
+        UUID id = faction.getId();
+        UpgradeType type = UpgradeType.CHEST_PAGES;
+        assertFalse(provider.getUpgradeDAO().advance(id, UUID.randomUUID(), type, 0));
+        assertTrue(provider.getUpgradeDAO().advance(id, faction.getOwner(), type, 0));
+        assertFalse(provider.getUpgradeDAO().advance(id, faction.getOwner(), type, 0));
+        assertTrue(provider.getUpgradeDAO().advance(id, faction.getOwner(), type, 1));
+        Faction loaded = new Faction(id);
+        assertTrue(provider.getFactionDAO().getFactionById(id, loaded));
+        assertEquals(2, loaded.getUpgradeLevel(type));
+        assertEquals(0, loaded.getUpgradeLevel(UpgradeType.POWER_CAP));
+    }
+
+    @Test
+    public void chestPagesPreserveLegacyPageAndKeepExtraPagesSeparate() {
+        UUID id = UUID.randomUUID();
+        provider.getChestDAO().saveFactionChest(id, "legacy");
+        provider.getChestDAO().savePage(id, 1, "second");
+        provider.getChestDAO().savePage(id, 2, "third");
+        provider.getChestDAO().savePage(id, 1, "second update");
+        assertEquals("legacy", provider.getChestDAO().loadPages(id).get(0));
+        assertEquals("second update", provider.getChestDAO().loadPages(id).get(1));
+        assertEquals("third", provider.getChestDAO().loadPages(id).get(2));
+        provider.getChestDAO().deleteFactionChest(id);
+        assertTrue(provider.getChestDAO().loadPages(id).isEmpty());
+    }
+
+    @Test
+    public void memberInsertRespectsCap() {
+        Faction faction = newFaction("membercap");
+        provider.getFactionDAO().insertOrUpdateFaction(faction);
+        UUID id = faction.getId();
+        assertTrue(provider.getMemberDAO().addMemberBelowCap(id, faction.getOwner(), 1));
+        assertFalse(provider.getMemberDAO().addMemberBelowCap(id, UUID.randomUUID(), 1));
+        assertTrue(provider.getMemberDAO().addMemberBelowCap(id, UUID.randomUUID(), 2));
+        assertEquals(2, provider.getMemberDAO().getMembers(id).size());
     }
 
     @Test

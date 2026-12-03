@@ -21,7 +21,8 @@ public class MenuListener implements Listener {
             Menu menu = (Menu) holder;
             event.setCancelled(true);
 
-            int slot = event.getSlot();
+            int slot = event.getRawSlot();
+            if (slot < 0 || slot >= inventory.getSize()) return;
             MenuItem menuItem = menu.getItem(slot);
             HumanEntity humanEntity = event.getWhoClicked();
 

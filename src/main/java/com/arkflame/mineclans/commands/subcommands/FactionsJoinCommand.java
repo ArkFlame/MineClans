@@ -20,6 +20,9 @@ public class FactionsJoinCommand {
         String basePath = "factions.join.";
 
         switch (joinResult.getState()) {
+            case FACTION_FULL:
+                player.sendMessage("§cMineClans: That faction has reached its member cap.");
+                break;
             case ALREADY_HAVE_FACTION:
                 player.sendMessage(messages.getText(basePath + "already_in_faction"));
                 break;
