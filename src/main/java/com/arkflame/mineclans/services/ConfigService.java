@@ -61,6 +61,7 @@ public final class ConfigService {
         route("menus");
         route("border-effects");
         route("glow");
+        route("language");
     }
 
     private static void route(String feature, String... paths) {

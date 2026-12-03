@@ -102,6 +102,9 @@ public final class ConfigValidator {
                 positiveNumber(config, defaults, file, "xp.block-mine", 1, issues);
                 positiveNumber(config, defaults, file, "xp.quest", 25, issues);
                 break;
+            case "language":
+                validateBoolean(config, defaults, file, "auto-detect", issues);
+                break;
             case "webhook":
                 nonNegativeNumber(config, defaults, file, "rate-limit-seconds", 2, issues);
                 positiveNumber(config, defaults, file, "queue-limit", 64, issues);

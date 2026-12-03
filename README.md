@@ -9,18 +9,31 @@ their members, chat privately, and compete for score. The main command is
 
 | Feature | What it does |
 | --- | --- |
-| Split configuration | One YAML file per feature instead of one large `config.yml`. Every toggleable feature file starts with `enabled: true`. |
-| Clan upgrades | `/f upgrades` opens a menu where leaders buy permanent member-cap, power-cap and chest-page upgrades with money, members, kills and items. |
-| Paginated clan chest | `/f chest` shares one chest across the clan; upgrades add pages, each page holds 27 slots. |
+| Split configuration | One YAML file per feature instead of one large `config.yml`. Every toggleable feature file starts with a top-level `enabled:` switch. |
+| Clan upgrades | `/f upgrades` opens a menu where leaders buy permanent `member_cap`, `power_cap`, `chest_pages` and `home_slots` upgrades with money, members, kills and items. |
+| Paginated clan chest | `/f chest` shares one chest across the clan; `chest_pages` upgrades add pages, each page holds 27 slots. |
+| Clan homes | `/f home` opens a dashboard of named homes inside the clan's own claims. `home_slots` upgrades add slots. |
+| Quests | `/f quests` lists daily and weekly clan quests with shared rewards. |
+| Perks | `/f perks [buy <perk>]` sells temporary potion perks paid from the clan bank. |
+| Levels | Clans earn experience and levels (`/f level`) that feed the upgrade system. |
+| Relations | Ally, truce, enemy and neutral relations with requests, limits and colors (`/f relations`). |
+| Roles | Per-role clan permissions that leaders can override with `/f roles`. |
+| Events | Recurring clan competitions; the winning clan earns rewards. |
+| Claim borders | `/f borders` toggles client-side claim borders drawn for each player. |
+| Auto-claim | `/f autoclaim` and `/f autounclaim` claim or unclaim chunks as players walk. |
 | Claim holograms | A short hologram shows clan name, members, power and claims when a player enters a claim, if `show-on-claim-enter` is enabled. DecentHolograms, FancyHolograms and PacketEvents backends are supported. |
+| Glow | Member glow through PacketEvents; without it no glow is shown at all. |
 | Sounds | Configurable Bukkit sound cues for informational messages and claim entry. |
 | Languages | Bundled English and Spanish catalogs with `/f lang <code>`, optional player-locale detection and a configurable default. |
 | Colors | Message catalogs and clan display names accept `&`-style color codes. |
-| Named warps | Up to 16 named warps per clan inside owned claims, with the normal home warmup. |
+| Named warps | Named warps per clan inside owned claims, with the normal home warmup. |
 | Claim flags | Per-clan PvP, explosion and mob-spawn overrides managed with `/f claimflags`. |
-| Score leaderboard | `/f top [page]` ranks clans by the weighted score and shows kills. |
+| Map | `/f map` shows an ASCII claim map around the player. |
+| Score leaderboard | `/f top [power\|kills\|balance\|score] [page]` ranks clans by the weighted score and shows kills. |
 | Public descriptions | `/f description` stores up to 120 plain-text characters that any player can look up. |
+| Extras | Clan MOTD, clan bans, `/f near` and `/f delhome`. |
 | Expiring invitations | New invitations carry a deadline, so stale invites stop granting access. |
+| Webhook | Optional Discord-compatible webhook that receives clan activity. Off by default. |
 | Cross-server support | Optional Redis updates and homes that remember the server they were set on. |
 | Claim protection | Chunk claims, WorldGuard overlap checks, enter/leave messages and PvP protection. |
 
@@ -31,31 +44,40 @@ All subcommands work with `/mineclans` or any alias.
 | Area | Commands |
 | --- | --- |
 | Membership and roles | `/f create <name>`, `disband`, `open`, `invite`, `uninvite`, `invites`, `join`, `leave`, `kick`, `promote`, `demote`, `transfer` |
-| Identity and relations | `/f who [clan]`, `list`, `rename`, `displayname`, `discord`, `announcement`, `ally`, `enemy`, `neutral`, `focus`, `unfocus` |
-| Territory | `/f claim`, `unclaim [all]`, `claims`, `map`, `tpclaim [number]`, `power`, `fly`, `god` |
-| Coordination | `/f chat`, `tl`/`telllocation`, `ff`/`friendlyfire`, `home`, `sethome`, `rally`, `nearby` |
-| Economy and progression | `/f bank`, `deposit`, `withdraw`, `carry`, `chest`, `upgrades`, `buff`, `events` |
-| Feature commands | `/f warp [list\|go <name>\|set <name>\|delete <name>]`, `description [show [clan]\|set <text>\|clear]`, `claimflags [<pvp\|explosions\|mobs> <allow\|deny>]`, `top [page]`, `inviteexpiry` |
-| Presentation and administration | `/f melody <melody>`, `lang <code>`, `help [page]`, `delete <clan>` |
+| Identity and relations | `/f who [clan]`, `list`, `rename`, `displayname`, `discord`, `announcement`, `ally`, `enemy`, `neutral`, `truce`, `focus`, `unfocus` |
+| Territory | `/f claim`, `unclaim [all]`, `claims`, `map`, `tpclaim [number]`, `autoclaim`, `autounclaim`, `borders`, `mapmode`, `power`, `fly`, `god` |
+| Coordination | `/f chat`, `tl`/`telllocation`, `ff`/`friendlyfire`, `sethome`, `rally`, `nearby`/`near`, `motd [text]`, `ban <player>`, `unban <player>`, `delhome` |
+| Economy and progression | `/f bank`, `deposit <amount>`, `withdraw <amount>`, `carry`, `chest`, `upgrades`, `level`, `quests`, `perks [buy <perk>]`, `buff`, `events [start\|end]` |
+| Homes and warps | `/f home [menu\|go <name>\|set [name]\|delete <name>]`, `/f warp [list\|go <name>\|set <name>\|delete <name>]` |
+| Relations and roles | `/f relations [list\|ally\|truce\|enemy\|neutral\|accept\|deny <clan>]`, `relationaccept <clan>`, `relationdeny <clan>`, `/f roles [set <role> <permission> <allow\|deny>\|reset]` |
+| Feature commands | `description [show [clan]\|set <text>\|clear]`, `claimflags [<pvp\|explosions\|mobs> <allow\|deny>]`, `top [power\|kills\|balance\|score] [page]`, `inviteexpiry` |
+| Presentation and administration | `/f melody <melody>`, `lang <code>`, `help [page]`, `reload`, `delete <clan>` |
 
-Command aliases: `/c` and `/clans` are short forms, and `/clan`, `/guild`,
-`/guilds` and `/factions` are compatibility names for servers migrating from
-other clans plugins.
+`/f home` accepts `list` and `tp` as aliases for `menu` and `go`, and `del` for
+`delete`. `/f chat` is also `/f c`. Command aliases: `/c` and `/clans` are short forms,
+and `/clan`, `/guild`, `/guilds` and `/factions` are compatibility names for servers
+migrating from other clans plugins.
 
 ## Permissions
 
 | Permission | Default | Grants |
 | --- | --- | --- |
+| `mineclans.admin` | op | Reload the configuration and use admin-only clan actions such as forced unclaim. |
+| `mineclans.admin.delete` | op | Delete any clan with `/f delete <clan>`. |
 | `mineclans.upgrades` | true | View the upgrades menu and buy upgrades as clan leader. |
+| `mineclans.autoclaim` | true | Toggle automatic claiming and unclaiming of chunks. |
+| `mineclans.relations` | true | Manage clan relations. |
+| `mineclans.roles` | true | View and edit per-role clan permissions. |
+| `mineclans.map` | true | Show the ASCII claim map. |
+| `mineclans.extras` | true | Use the extra clan commands such as MOTD and bans. |
+| `mineclans.borders` | true | Toggle the client-side claim border view. |
 | `mineclans.fly` | op | Use `/f fly` inside owned claims. |
 | `mineclans.god` | op | Use `/f god` inside owned claims. |
 | `mineclans.vanish` | op | Stay hidden from `/f nearby` while vanished. |
-| `mineclans.power.<tier>` | op | Raise the player's maximum power to the configured tier, e.g. `mineclans.power.30`. |
-| `mineclans.power-multiplier.<multiplier>` | op | Apply a power recovery multiplier, e.g. `mineclans.power-multiplier.3`. |
+| `mineclans.power.<tier>` | false | Raise the player's maximum power to the configured tier, e.g. `mineclans.power.30`. Tiers come from `max_power_permissions` in `power.yml`. |
+| `mineclans.power-multiplier.<multiplier>` | false | Apply a power recovery multiplier, e.g. `mineclans.power-multiplier.3`. Multipliers come from `power_multipliers` in `power.yml`. |
 | `mineclans.events.start` | op | Start a clan competition. |
 | `mineclans.events.end` | op | End a running clan competition. |
-| `mineclans.admin` | op | Administrative claim actions such as forced unclaim. |
-| `mineclans.admin.delete` | op | Delete any clan with `/f delete <clan>`. |
 
 ## Soft dependencies
 
@@ -68,36 +90,54 @@ integration when the plugin is present.
 | Vault | Economy for deposits, withdrawals, buffs and money-based upgrade costs. |
 | Dynmap | Live claim areas and clan marker descriptions on the web map. |
 | WorldGuard | Prevents claims that overlap protected regions. |
-| PacketEvents | Fallback backend for claim holograms. |
+| PacketEvents | Member glow, and fallback backend for claim holograms. |
 | DecentHolograms | Preferred claim hologram backend. |
 | FancyHolograms | Claim hologram backend when DecentHolograms is absent. |
 
 ## Configuration files
 
-| File | Controls |
-| --- | --- |
-| `general.yml` | Server identity, cross-server homes, home warmup and score weights. |
-| `database.yml` | Storage backend, table prefix, SQLite file and MySQL connection settings. |
-| `redis.yml` | Cross-server updates: enable switch, host, port, TLS, channel and auth. |
-| `chat.yml` | Clan and alliance chat toggle. |
-| `chest.yml` | Shared clan chest toggle. |
-| `claims.yml` | Claiming toggle and claim teleport warmup. |
-| `power.yml` | Power recovery toggle, permission-based power tiers and multipliers. |
-| `bank.yml` | Clan bank toggle and personal bank/deposit menu titles. |
-| `events.yml` | Competition toggle, interval, time limit and the custom event definitions. |
-| `buffs.yml` | Buff shop toggle, buff effects, prices, slots and icons. |
-| `warps.yml` | Named warps toggle. |
-| `description.yml` | Public clan description toggle. |
-| `claim-flags.yml` | Claim flag toggle. |
-| `leaderboard.yml` | Score leaderboard toggle. |
-| `invite-expiry.yml` | Invitation expiry toggle and lifetime in minutes. |
-| `upgrades.yml` | Upgrades toggle, base member cap and upgrade tier costs and effects. |
-| `holograms.yml` | Hologram toggle, duration, distance, claim-entry behavior and lines. |
-| `sounds.yml` | Sound toggle and the sound, volume and pitch of each cue. |
-| `language.yml` | Language toggle, default language and locale auto-detection. |
-| `messages.yml` | Legacy English message catalog; also the fallback key set. |
-| `lang/en.yml`, `lang/es.yml` | Bundled English and Spanish catalogs, key-identical to `messages.yml`. |
-| `plugin.yml` | Plugin metadata, command alias list and permission declarations. |
+Each feature lives in its own file in `plugins/MineClans/`. A feature file starts
+with a top-level `enabled:` switch with a comment above it. Set it to `false` to
+switch the feature off without deleting its settings. Feature files are routed
+through `ConfigService` and checked by `ConfigValidator` on load and on reload.
+
+| File | Controls | `enabled` toggle |
+| --- | --- | --- |
+| `autoclaim.yml` | Automatic claiming and unclaiming as players walk. | `enabled: true` |
+| `bank.yml` | Clan bank, deposits and withdrawals, and the personal bank and deposit menu titles. | `enabled: true` |
+| `border-effects.yml` | Client-side claim borders drawn for each player individually. | `enabled: true` |
+| `buffs.yml` | Buff shop: potion effects, prices, slots and icons. | `enabled: true` |
+| `chat.yml` | Clan and alliance chat switching. | `enabled: true` |
+| `chest.yml` | Shared clan chest. | `enabled: true` |
+| `claim-flags.yml` | Claim flags changed with `/f claimflags`. | `enabled: true` |
+| `claims.yml` | Claiming, unclaiming, claim list and claim teleport warmup. | `enabled: true` |
+| `database.yml` | Storage backend (`SQLITE` or `MYSQL`), table prefix, SQLite file and MySQL connection. | none (core setting) |
+| `description.yml` | Public clan description. | `enabled: true` |
+| `events.yml` | Competition interval, time limit and custom event definitions. | `enabled: true` |
+| `extras.yml` | Clan MOTD, bans, `/f near` and `/f delhome`. | `enabled: true` |
+| `general.yml` | Server identity, cross-server homes, home warmup and score weights. | none (core setting) |
+| `glow.yml` | Member glow (requires PacketEvents). | `enabled: true` |
+| `holograms.yml` | Hologram duration, distance, claim-entry behavior and lines. | `enabled: true` |
+| `homes.yml` | Clan homes dashboard, base slots and maximum slots. | `enabled: true` |
+| `invite-expiry.yml` | Invitation expiry and lifetime in minutes. | `enabled: true` |
+| `language.yml` | Language choice, default language and locale auto-detection. | `enabled: true` |
+| `leaderboard.yml` | Score leaderboard (`/f top`). | `enabled: true` |
+| `levels.yml` | Clan experience sources and levels. | `enabled: true` |
+| `map.yml` | ASCII claim map (`/f map`) size. | `enabled: true` |
+| `menus.yml` | Each menu can be disabled independently of its command. | `enabled: true` |
+| `perks.yml` | Temporary potion perks bought with clan bank money. | `enabled: true` |
+| `power.yml` | Power recovery, permission-based power tiers and multipliers. | `enabled: true` |
+| `quests.yml` | Daily and weekly clan quests and their rewards. | `enabled: true` |
+| `redis.yml` | Cross-server updates: host, port, TLS, channel and auth. | `enabled: true` |
+| `relations.yml` | Ally, truce, enemy and neutral relation requests and limits. | `enabled: true` |
+| `roles.yml` | Per-role clan permissions and leader overrides. | `enabled: true` |
+| `sounds.yml` | Sound, volume and pitch of each feedback cue. | `enabled: true` |
+| `upgrades.yml` | Upgrade tracks, base member cap, tier costs and effects. | `enabled: true` |
+| `warps.yml` | Named clan warps (`/f warp`). | `enabled: true` |
+| `webhook.yml` | Discord-compatible webhook URL, rate limit, queue and timeout. | `enabled: false` (off by default) |
+| `messages.yml` | Legacy English message catalog; also the fallback key set. | none (text catalog) |
+| `lang/en.yml`, `lang/es.yml` | Bundled English and Spanish catalogs, key-identical to `messages.yml`. | none (text catalogs) |
+| `plugin.yml` | Plugin metadata, command aliases and permission declarations. | none (plugin descriptor) |
 
 ## Placeholders
 
@@ -111,9 +151,19 @@ PlaceholderAPI expansions are registered under `mineclans` and `factions`.
 | `%factions_displayname%` | Clan display name. |
 | `%factions_prefix%` | Rank stars, clan display name and a trailing space. |
 | `%factions_online%` | Number of online clan members. |
+| `%factions_members%` | Total clan member count. |
 | `%factions_owner%` | Clan owner name. |
 | `%factions_balance%` | Clan bank balance. |
-| `%factions_members%` | Total clan member count. |
+| `%factions_power%` | Clan power. |
+| `%factions_max_power%` | Clan maximum power (`%factions_power_max%` is the same value). |
+| `%factions_upgrades%` | Total purchased upgrade levels across all tracks. |
+| `%factions_warps%` | Number of clan warps. |
+| `%factions_level%` | Current clan level. |
+| `%factions_level_xp%` | Current clan experience. |
+| `%factions_level_next%` | Experience needed for the next level. |
+| `%factions_upgrade_points%` | Upgrade points available to spend. |
+| `%factions_perks_active%` | Number of active clan perks. |
+| `%factions_quests_completed%` | Number of quests the clan has completed. |
 | `%factions_focus_name%` | Display name of the focused clan. |
 | `%factions_focus_online%` | Online members of the focused clan. |
 | `%factions_event_name%` | Current or next competition name. |
@@ -121,5 +171,3 @@ PlaceholderAPI expansions are registered under `mineclans` and `factions`.
 | `%factions_leaderboard_<n>%` | Clan name at leaderboard position `n`. |
 | `%rel_factions_prefix%` | Relational prefix colored by the viewer's relation to the target. |
 | `%rel_factions_color%` | Relational color code for the target. |
-
-The same placeholders are available through the `mineclans` identifier.

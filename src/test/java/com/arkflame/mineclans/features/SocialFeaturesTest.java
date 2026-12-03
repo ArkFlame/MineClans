@@ -62,6 +62,22 @@ public class SocialFeaturesTest {
         }
     }
 
+    @Test
+    public void catalogsShareOneKeySetAndCommandMessagesExist() throws Exception {
+        YamlConfiguration messages = load("messages.yml");
+        YamlConfiguration english = load("lang/en.yml");
+        YamlConfiguration spanish = load("lang/es.yml");
+        assertEquals(messages.getKeys(true), english.getKeys(true));
+        assertEquals(english.getKeys(true), spanish.getKeys(true));
+        String[] keys = {"factions.delete.usage", "factions.delete.no_permission",
+                "factions.delete.success", "factions.delete.error", "factions.open.no_permission"};
+        for (String key : keys) {
+            assertTrue(key, messages.contains(key));
+            assertTrue(key, english.contains(key));
+            assertTrue(key, spanish.contains(key));
+        }
+    }
+
     private YamlConfiguration load(String path) throws Exception {
         try (InputStreamReader reader = new InputStreamReader(
                 getClass().getResourceAsStream("/" + path), StandardCharsets.UTF_8)) {
