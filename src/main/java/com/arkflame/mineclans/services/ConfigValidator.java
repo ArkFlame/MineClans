@@ -296,96 +296,105 @@ public final class ConfigValidator {
             List<Issue> issues) {
         positiveNumber(config, defaults, file, "base_member_cap", 5, issues);
         for (UpgradeType type : UpgradeType.values()) {
-            String path = "upgrades." + type.key() + ".levels";
-            Object raw = config.get(path);
-            if (!(raw instanceof List) || ((List<?>) raw).isEmpty()) {
-                issue(config, defaults, file, path, "missing upgrade levels", null, issues);
-                copySection(config, defaults, "upgrades." + type.key());
-                continue;
-            }
-            int previous = type == UpgradeType.CHEST_PAGES ? 1 : 0;
-            boolean valid = true;
-            int index = 0;
-            for (Object level : (List<?>) raw) {
-                String levelPath = path + "." + index;
-                if (!(level instanceof Map)) {
-                    issue(config, defaults, file, levelPath, "expected a mapping", null, issues);
-                    valid = false;
-                    break;
-                }
-                Map<?, ?> entry = (Map<?, ?>) level;
-                int value = integer(entry.get("value"), -1);
-                if (value <= previous) {
-                    issue(config, defaults, file, levelPath + ".value",
-                            "must be greater than " + previous + ", got " + entry.get("value"), null, issues);
-                    valid = false;
-                    break;
-                }
-                previous = value;
-                Map<?, ?> requirements = map(entry.get("requirements"));
-                Object money = requirements.get("money");
-                if (money != null && (!(money instanceof Number) || number(money, -1) < 0)) {
-                    issue(config, defaults, file, levelPath + ".requirements.money",
-                            "expected a non-negative number, got " + money, null, issues);
-                    valid = false;
-                    break;
-                }
-                Object minimumMembers = requirements.get("min_members");
-                Object minimumKills = requirements.get("min_kills");
-                if (minimumMembers != null && (!(minimumMembers instanceof Number)
-                        || integer(minimumMembers, -1) < 0)
-                        || minimumKills != null && (!(minimumKills instanceof Number)
-                                || integer(minimumKills, -1) < 0)) {
-                    issue(config, defaults, file, levelPath + ".requirements",
-                            "member and kill requirements must be non-negative integers", null, issues);
-                    valid = false;
-                    break;
-                }
-                Object items = requirements.get("items");
-                if (items != null && !(items instanceof List)) {
-                    issue(config, defaults, file, levelPath + ".requirements.items", "expected a list", null, issues);
-                    valid = false;
-                    break;
-                }
-                if (items instanceof List) {
-                    int itemIndex = 0;
-                    for (Object item : (List<?>) items) {
-                        Map<?, ?> requirement = map(item);
-                        String materialPath = levelPath + ".requirements.items." + itemIndex + ".material";
-                        Object material = requirement.get("material");
-                        int amount = integer(requirement.get("amount"), -1);
-                        if (material == null || Material.matchMaterial(String.valueOf(material)) == null
-                                || Material.matchMaterial(String.valueOf(material)) == Material.AIR || amount <= 0) {
-                            issue(config, defaults, file, materialPath,
-                                    "unknown material or non-positive amount '" + material + "'", null, issues);
-                            valid = false;
-                            break;
-                        }
-                        Object customModelData = requirement.get("custom-model-data");
-                        Object name = requirement.get("name");
-                        Object lore = requirement.get("lore-contains");
-                        if (customModelData != null && (!(customModelData instanceof Number)
-                                || integer(customModelData, -1) < 0)
-                                || name != null && !(name instanceof String)
-                                || lore != null && !(lore instanceof String)) {
-                            issue(config, defaults, file, levelPath + ".requirements.items." + itemIndex,
-                                    "name and lore-contains must be text, custom-model-data a non-negative integer",
-                                    null, issues);
-                            valid = false;
-                            break;
-                        }
-                        itemIndex++;
-                    }
-                }
-                if (!valid) {
-                    break;
-                }
-                index++;
-            }
-            if (!valid) {
-                copySection(config, defaults, "upgrades." + type.key());
-            }
+            validateUpgradeLevels(config, defaults, file, type, issues);
         }
+    }
+
+    /** Checks one upgrade's level list. A broken upgrade is reset to its bundled section as a whole. */
+    private static void validateUpgradeLevels(YamlConfiguration config, ConfigurationSection defaults, String file,
+            UpgradeType type, List<Issue> issues) {
+        String path = "upgrades." + type.key() + ".levels";
+        Object raw = config.get(path);
+        if (!(raw instanceof List) || ((List<?>) raw).isEmpty()) {
+            issue(config, defaults, file, path, "missing upgrade levels", null, issues);
+            copySection(config, defaults, "upgrades." + type.key());
+            return;
+        }
+        int previous = type == UpgradeType.CHEST_PAGES ? 1 : 0;
+        int index = 0;
+        for (Object level : (List<?>) raw) {
+            int value = validateLevel(config, defaults, file, path + "." + index, level, previous, issues);
+            if (value < 0) {
+                copySection(config, defaults, "upgrades." + type.key());
+                return;
+            }
+            previous = value;
+            index++;
+        }
+    }
+
+    /** Returns the level's value when it is valid, or -1 after reporting the first problem found. */
+    private static int validateLevel(YamlConfiguration config, ConfigurationSection defaults, String file,
+            String levelPath, Object level, int previous, List<Issue> issues) {
+        if (!(level instanceof Map)) {
+            issue(config, defaults, file, levelPath, "expected a mapping", null, issues);
+            return -1;
+        }
+        Map<?, ?> entry = (Map<?, ?>) level;
+        int value = integer(entry.get("value"), -1);
+        if (value <= previous) {
+            issue(config, defaults, file, levelPath + ".value",
+                    "must be greater than " + previous + ", got " + entry.get("value"), null, issues);
+            return -1;
+        }
+        Map<?, ?> requirements = map(entry.get("requirements"));
+        Object money = requirements.get("money");
+        if (money != null && (!(money instanceof Number) || number(money, -1) < 0)) {
+            issue(config, defaults, file, levelPath + ".requirements.money",
+                    "expected a non-negative number, got " + money, null, issues);
+            return -1;
+        }
+        Object minimumMembers = requirements.get("min_members");
+        Object minimumKills = requirements.get("min_kills");
+        if (minimumMembers != null && (!(minimumMembers instanceof Number)
+                || integer(minimumMembers, -1) < 0)
+                || minimumKills != null && (!(minimumKills instanceof Number)
+                        || integer(minimumKills, -1) < 0)) {
+            issue(config, defaults, file, levelPath + ".requirements",
+                    "member and kill requirements must be non-negative integers", null, issues);
+            return -1;
+        }
+        Object items = requirements.get("items");
+        if (items != null && !(items instanceof List)) {
+            issue(config, defaults, file, levelPath + ".requirements.items", "expected a list", null, issues);
+            return -1;
+        }
+        if (items instanceof List && !validateItems(config, defaults, file, levelPath, (List<?>) items, issues)) {
+            return -1;
+        }
+        return value;
+    }
+
+    /** Checks each item requirement of one level. Returns false after reporting the first problem. */
+    private static boolean validateItems(YamlConfiguration config, ConfigurationSection defaults, String file,
+            String levelPath, List<?> items, List<Issue> issues) {
+        int itemIndex = 0;
+        for (Object item : items) {
+            Map<?, ?> requirement = map(item);
+            String materialPath = levelPath + ".requirements.items." + itemIndex + ".material";
+            Object material = requirement.get("material");
+            int amount = integer(requirement.get("amount"), -1);
+            if (material == null || Material.matchMaterial(String.valueOf(material)) == null
+                    || Material.matchMaterial(String.valueOf(material)) == Material.AIR || amount <= 0) {
+                issue(config, defaults, file, materialPath,
+                        "unknown material or non-positive amount '" + material + "'", null, issues);
+                return false;
+            }
+            Object customModelData = requirement.get("custom-model-data");
+            Object name = requirement.get("name");
+            Object lore = requirement.get("lore-contains");
+            if (customModelData != null && (!(customModelData instanceof Number)
+                    || integer(customModelData, -1) < 0)
+                    || name != null && !(name instanceof String)
+                    || lore != null && !(lore instanceof String)) {
+                issue(config, defaults, file, levelPath + ".requirements.items." + itemIndex,
+                        "name and lore-contains must be text, custom-model-data a non-negative integer",
+                        null, issues);
+                return false;
+            }
+            itemIndex++;
+        }
+        return true;
     }
 
     private static void validateBoolean(YamlConfiguration config, ConfigurationSection defaults, String file,
