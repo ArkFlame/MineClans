@@ -191,7 +191,7 @@ server to apply them:
 | `extras.yml` | Clan MOTD, bans, `/f near` and `/f delhome`. | `enabled: true` |
 | `general.yml` | Server identity (`server-id`), cross-server homes, home warmup and score weights. | none (core setting) |
 | `glow.yml` | Member glow (requires PacketEvents). | `enabled: true` |
-| `holograms.yml` | Hologram duration, distance, claim-entry behavior and lines. | `enabled: true` |
+| `holograms.yml` | Hologram duration, placement (`height-offset`, `max-vertical-distance`, `max-horizontal-distance`), claim-entry behavior and lines. The hologram sits at the centre of the player's chunk and is removed when that claim is unclaimed or the clan disbands. | `enabled: true` |
 | `homes.yml` | Clan homes dashboard, base slots and maximum slots. | `enabled: true` |
 | `inactive.yml` | Daily removal of members offline longer than `days` (0 disables the check). | `enabled: false` (off by default) |
 | `invite-expiry.yml` | Invitation expiry and lifetime in minutes. | `enabled: true` |

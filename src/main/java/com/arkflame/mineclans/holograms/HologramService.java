@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import java.util.logging.Level;
 import org.bukkit.ChatColor;
@@ -17,6 +18,8 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.claims.ClaimReleaseListener;
+import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.scheduler.SchedulerProvider;
@@ -25,15 +28,17 @@ import com.arkflame.mineclans.services.UpgradeType;
 import com.arkflame.mineclans.utils.NumberUtil;
 
 /** Selects the first supported soft-linked hologram provider. */
-public final class HologramService {
+public final class HologramService implements ClaimReleaseListener {
+    /** The one live hologram per viewer, with what it describes so claim releases can find it. */
+    private final Map<UUID, Shown> active = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> lastShown = new ConcurrentHashMap<>();
     private final Plugin plugin;
     private final SchedulerProvider scheduler;
-    private final Map<UUID, Runnable> active = new ConcurrentHashMap<>();
-    private final Map<UUID, Long> lastShown = new ConcurrentHashMap<>();
     private HologramBackend backend;
     private boolean showOnClaimEnter;
-    private double distance;
-    private double offset;
+    private double heightOffset;
+    private double maxVerticalDistance;
+    private double maxHorizontalDistance;
     private long durationTicks;
     private long throttleMillis;
     /** Lines set by the server owner in holograms.yml; null when the file has no {@code lines} key. */
@@ -53,8 +58,9 @@ public final class HologramService {
         Display display = parse(config, Collections.<String>emptyList());
         backend = display.enabled ? selectBackend() : null;
         showOnClaimEnter = backend != null && display.showOnClaimEnter;
-        distance = display.distance;
-        offset = display.offset;
+        heightOffset = display.heightOffset;
+        maxVerticalDistance = display.maxVerticalDistance;
+        maxHorizontalDistance = display.maxHorizontalDistance;
         durationTicks = display.durationTicks;
         throttleMillis = display.throttleTicks * 50L;
         customLines = display.enabled && config.contains("lines") ? display.templates : null;
@@ -76,7 +82,6 @@ public final class HologramService {
      */
     static Display parse(ConfigurationSection config, List<String> defaultLines) {
         boolean enabled = config.getBoolean("enabled", true);
-        double configuredDistance = config.getDouble("distance", 2.5);
         List<String> templates;
         if (!enabled) {
             templates = Collections.emptyList();
@@ -85,32 +90,78 @@ public final class HologramService {
         } else {
             templates = defaultLines;
         }
-        double configuredOffset = config.getDouble("offset", 0.0);
         return new Display(enabled, enabled && config.getBoolean("show-on-claim-enter", false),
-                Double.isFinite(configuredDistance) && configuredDistance >= 0 ? configuredDistance : 2.0,
-                Double.isFinite(configuredOffset) ? configuredOffset : 0.0,
+                finiteOr(config.getDouble("height-offset", 1.0), 1.0),
+                nonNegativeOr(config.getDouble("max-vertical-distance", 6.0), 6.0),
+                nonNegativeOr(config.getDouble("max-horizontal-distance", 12.0), 12.0),
                 Math.max(1, config.getLong("duration-ticks", 100)),
                 Math.max(0, config.getLong("throttle-seconds", 5)), templates);
+    }
+
+    private static double finiteOr(double value, double fallback) {
+        return Double.isFinite(value) ? value : fallback;
+    }
+
+    private static double nonNegativeOr(double value, double fallback) {
+        return Double.isFinite(value) && value >= 0 ? value : fallback;
     }
 
     public static final class Display {
         public final boolean enabled;
         public final boolean showOnClaimEnter;
-        public final double distance;
-        public final double offset;
+        /** Blocks above the viewer's eye level where the hologram is centred. */
+        public final double heightOffset;
+        /** Largest allowed distance between the hologram and the viewer's eye, vertically. */
+        public final double maxVerticalDistance;
+        /** Largest allowed distance from the viewer to the hologram, horizontally. */
+        public final double maxHorizontalDistance;
         public final long durationTicks;
         public final long throttleTicks;
         public final List<String> templates;
 
-        Display(boolean enabled, boolean showOnClaimEnter, double distance, double offset, long durationTicks,
-                long throttleTicks, List<String> templates) {
+        Display(boolean enabled, boolean showOnClaimEnter, double heightOffset, double maxVerticalDistance,
+                double maxHorizontalDistance, long durationTicks, long throttleTicks, List<String> templates) {
             this.enabled = enabled;
             this.showOnClaimEnter = showOnClaimEnter;
-            this.distance = distance;
-            this.offset = offset;
+            this.heightOffset = heightOffset;
+            this.maxVerticalDistance = maxVerticalDistance;
+            this.maxHorizontalDistance = maxHorizontalDistance;
             this.durationTicks = durationTicks;
             this.throttleTicks = throttleTicks;
             this.templates = templates;
+        }
+    }
+
+    /** The claim a shown hologram describes: the viewer's chunk and the clan that owned it when shown. */
+    static final class Claim {
+        final UUID factionId;
+        final String world;
+        final int chunkX;
+        final int chunkZ;
+
+        Claim(UUID factionId, String world, int chunkX, int chunkZ) {
+            this.factionId = factionId;
+            this.world = world;
+            this.chunkX = chunkX;
+            this.chunkZ = chunkZ;
+        }
+
+        boolean isChunk(ChunkCoordinate chunk) {
+            return factionId.equals(chunk.getFactionId()) && world.equals(chunk.getWorldName())
+                    && chunkX == chunk.getX() && chunkZ == chunk.getZ();
+        }
+    }
+
+    /** A hologram currently displayed for one viewer. */
+    private static final class Shown {
+        final Player viewer;
+        final Claim claim;
+        final Runnable cleanup;
+
+        Shown(Player viewer, Claim claim, Runnable cleanup) {
+            this.viewer = viewer;
+            this.claim = claim;
+            this.cleanup = cleanup;
         }
     }
 
@@ -153,9 +204,11 @@ public final class HologramService {
         if (!claimThrottle(player)) {
             return;
         }
-        Location eye = player.getEyeLocation();
-        Location target = placement(player, eye);
+        Location target = placement(player);
         List<String> lines = format(templates, faction, labels(viewer));
+        Location feet = player.getLocation();
+        Claim claim = new Claim(faction.getId(), player.getWorld().getName(), feet.getBlockX() >> 4,
+                feet.getBlockZ() >> 4);
         Runnable checkLocation = () -> {
             World world = target.getWorld();
             if (!player.isOnline() || world == null
@@ -166,11 +219,11 @@ public final class HologramService {
             if (backend.followsViewer() && !scheduler.isOwnedByCurrentRegion(player)) {
                 scheduler.runTaskForEntity(player, () -> {
                     if (player.getWorld().equals(world)) {
-                        spawn(player, target, lines);
+                        spawn(player, target, lines, claim);
                     }
                 });
             } else {
-                spawn(player, target, lines);
+                spawn(player, target, lines, claim);
             }
         };
         if (scheduler.isOwnedByCurrentRegion(target)) {
@@ -193,32 +246,16 @@ public final class HologramService {
         return true;
     }
 
-    /** Places the hologram at eye height in front of the player, toward the chunk center. */
-    private Location placement(Player player, Location eye) {
-        Location feet = player.getLocation();
-        double[] xz = frontOfEye(eye.getX(), eye.getZ(), eye.getYaw(), feet.getBlockX(), feet.getBlockZ(), distance);
-        return new Location(eye.getWorld(), xz[0], eye.getY() + offset, xz[1]);
-    }
-
     /**
-     * Horizontal point {@code distance} blocks from the eye toward the centre of
-     * the player's chunk. Standing exactly on that centre, the yaw decides the
-     * direction. Pitch is ignored so looking up or down never shortens the offset.
+     * Centre of the player's chunk at eye level plus the configured height offset, pulled toward the viewer when the
+     * centre is too far away. Runs on the viewer's thread, so it reads only the viewer's own location.
      */
-    static double[] frontOfEye(double eyeX, double eyeZ, float yawDegrees, int blockX, int blockZ,
-            double distance) {
-        double centerX = Math.floorDiv(blockX, 16) * 16 + 8.0;
-        double centerZ = Math.floorDiv(blockZ, 16) * 16 + 8.0;
-        double dx = centerX - eyeX;
-        double dz = centerZ - eyeZ;
-        double length = Math.sqrt(dx * dx + dz * dz);
-        if (length < 0.0001) {
-            double yaw = Math.toRadians(yawDegrees);
-            dx = -Math.sin(yaw);
-            dz = Math.cos(yaw);
-            length = 1.0;
-        }
-        return new double[] {eyeX + dx / length * distance, eyeZ + dz / length * distance};
+    private Location placement(Player player) {
+        Location feet = player.getLocation();
+        double eyeY = player.getEyeLocation().getY();
+        HologramPlacement.Point point = HologramPlacement.compute(feet.getX(), eyeY, feet.getZ(),
+                feet.getBlockX(), feet.getBlockZ(), heightOffset, maxVerticalDistance, maxHorizontalDistance);
+        return new Location(feet.getWorld(), point.x, point.y, point.z);
     }
 
     /** The catalog the viewer reads, resolved by LanguageService (stored preference, detection, then default). */
@@ -297,13 +334,13 @@ public final class HologramService {
         return "AIR".equals(material) || "CAVE_AIR".equals(material) || "VOID_AIR".equals(material);
     }
 
-    private void spawn(Player player, Location target, List<String> lines) {
+    private void spawn(Player player, Location target, List<String> lines, Claim claim) {
         UUID playerId = player.getUniqueId();
         try {
             HologramBackend.Removal removal = backend.show(player, target, lines);
-            Runnable[] holder = new Runnable[1];
+            Shown[] holder = new Shown[1];
             // Removal can be requested by the timer, the viewer's retirement (quit on Folia), a
-            // world change, a replacement or reload. Only the first request runs the removal.
+            // world change, a replacement, a claim release or reload. Only the first request runs the removal.
             Runnable cleanup = once(() -> {
                 active.remove(playerId, holder[0]);
                 try {
@@ -312,10 +349,11 @@ public final class HologramService {
                     plugin.getLogger().log(Level.WARNING, "Could not remove clan hologram", error);
                 }
             });
-            holder[0] = cleanup;
-            Runnable previous = active.put(playerId, cleanup);
-            if (previous != null && previous != cleanup) {
-                previous.run();
+            Shown shown = new Shown(player, claim, cleanup);
+            holder[0] = shown;
+            Shown previous = active.put(playerId, shown);
+            if (previous != null && previous != shown) {
+                previous.cleanup.run();
             }
             ScheduledTaskHandle handle;
             if (backend.followsViewer()) {
@@ -338,10 +376,10 @@ public final class HologramService {
         if (player == null) {
             return;
         }
-        Runnable removal = active.remove(player.getUniqueId());
-        if (removal != null) {
+        Shown shown = active.remove(player.getUniqueId());
+        if (shown != null) {
             try {
-                removal.run();
+                shown.cleanup.run();
             } catch (RuntimeException | LinkageError error) {
                 plugin.getLogger().log(Level.WARNING, "Could not remove clan hologram", error);
             }
@@ -378,12 +416,49 @@ public final class HologramService {
     }
 
     private void removeActive() {
-        for (Map.Entry<UUID, Runnable> entry : new ArrayList<>(active.entrySet())) {
+        for (Map.Entry<UUID, Shown> entry : new ArrayList<>(active.entrySet())) {
             active.remove(entry.getKey(), entry.getValue());
             try {
-                entry.getValue().run();
+                entry.getValue().cleanup.run();
             } catch (RuntimeException | LinkageError error) {
                 plugin.getLogger().log(Level.WARNING, "Could not remove faction hologram", error);
+            }
+        }
+    }
+
+    /** A chunk was unclaimed: every hologram describing that chunk, for any viewer, is removed. */
+    @Override
+    public void chunkReleased(ChunkCoordinate chunk) {
+        removeWhere(shown -> shown.claim.isChunk(chunk));
+    }
+
+    /** A clan lost its land or was disbanded: every hologram for that clan, for any viewer, is removed. */
+    @Override
+    public void clanReleased(UUID factionId) {
+        removeWhere(shown -> shown.claim.factionId.equals(factionId));
+    }
+
+    /**
+     * Event-driven, not per tick: only holograms currently on screen are looked at, and each one is removed on its
+     * viewer's own thread (entity scheduler on Folia). The viewer's cleanup is once-guarded, so overlapping releases
+     * or a timer firing at the same moment remove it only once.
+     */
+    private void removeWhere(Predicate<Shown> matches) {
+        for (Shown shown : active.values()) {
+            if (!matches.test(shown)) {
+                continue;
+            }
+            Runnable cleanup = shown.cleanup;
+            Runnable onViewer = () -> {
+                try {
+                    cleanup.run();
+                } catch (RuntimeException | LinkageError error) {
+                    plugin.getLogger().log(Level.WARNING, "Could not remove clan hologram", error);
+                }
+            };
+            if (scheduler.runTaskForEntity(shown.viewer, onViewer, onViewer, 0L) == null) {
+                // The viewer's entity is gone, so the hologram is already retired; remove it here.
+                onViewer.run();
             }
         }
     }

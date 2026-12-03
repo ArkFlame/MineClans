@@ -790,6 +790,9 @@ public class MineClans extends JavaPlugin {
         teleportScheduler = new TeleportScheduler();
         // The load is deferred so the initial SELECT never runs on the main thread.
         claimedChunks = new ClaimedChunks(databaseProvider.getClaimedChunksDAO(), false);
+        if (holograms != null) {
+            claimedChunks.addReleaseListener(holograms);
+        }
         factionLifecycleService = new FactionLifecycleService(databaseExecutor, databaseProvider, factionManager,
                 factionPlayerManager, redisProvider, claimedChunks, leaderboardManager);
 

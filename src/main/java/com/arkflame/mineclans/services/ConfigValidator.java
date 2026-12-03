@@ -205,8 +205,9 @@ public final class ConfigValidator {
             List<Issue> issues) {
         positiveNumber(config, defaults, file, "duration-ticks", 100, issues);
         nonNegativeNumber(config, defaults, file, "throttle-seconds", 5, issues);
-        nonNegativeNumber(config, defaults, file, "distance", 2.5, issues);
-        nonNegativeNumber(config, defaults, file, "offset", 0.0, issues);
+        finiteNumber(config, defaults, file, "height-offset", 1.0, issues);
+        nonNegativeNumber(config, defaults, file, "max-vertical-distance", 6.0, issues);
+        nonNegativeNumber(config, defaults, file, "max-horizontal-distance", 12.0, issues);
         Object lines = config.get("lines");
         if (lines != null && !(lines instanceof List)) {
             issue(config, defaults, file, "lines", "expected a list of strings", null, issues);
@@ -404,6 +405,17 @@ public final class ConfigValidator {
         if (!(value instanceof Number) || !Double.isFinite(((Number) value).doubleValue())
                 || ((Number) value).doubleValue() <= 0) {
             issue(config, defaults, file, path, "expected a positive number, got " + value, fallback, issues);
+        }
+    }
+
+    private static void finiteNumber(YamlConfiguration config, ConfigurationSection defaults, String file,
+            String path, Object fallback, List<Issue> issues) {
+        Object value = config.get(path);
+        if (value == null) {
+            return;
+        }
+        if (!(value instanceof Number) || !Double.isFinite(((Number) value).doubleValue())) {
+            issue(config, defaults, file, path, "expected a finite number, got " + value, fallback, issues);
         }
     }
 

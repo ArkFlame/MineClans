@@ -313,6 +313,11 @@ public class FactionManager {
         Faction faction = getFaction(factionId);
         if (faction != null) {
             faction.disbandFaction();
+            MineClans releaseHost = MineClans.getInstance();
+            if (releaseHost != null && releaseHost.getClaimedChunks() != null) {
+                // Holograms shown for this clan's land are removed for every viewer.
+                releaseHost.getClaimedChunks().notifyClanReleased(faction.getId());
+            }
             if (faction.getNameIfKnown() != null) {
                 factionCacheByName.remove(faction.getNameIfKnown(), faction);
             }

@@ -1,12 +1,14 @@
 package com.arkflame.mineclans.claims;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 
@@ -76,6 +78,7 @@ public class ClaimedChunks {
     private final Store store;
     private final Host host;
     private final OrderedLanes<String> chunkLanes = new OrderedLanes<>();
+    private final List<ClaimReleaseListener> releaseListeners = new CopyOnWriteArrayList<>();
     /** Queued chunk writes that have not finished. Each completes normally; failures are handled in place. */
     private final Set<CompletableFuture<?>> pendingWrites = ConcurrentHashMap.newKeySet();
 
@@ -123,6 +126,40 @@ public class ClaimedChunks {
         if (isLocal(chunk)) {
             worldChunkMap.addChunk(chunk);
             host.dynmapClaimed(chunk, factionId);
+        }
+    }
+
+    /** Registers a listener for claim releases (holograms use it to drop stale displays). Safe to call at any time. */
+    public void addReleaseListener(ClaimReleaseListener listener) {
+        if (listener != null) {
+            releaseListeners.add(listener);
+        }
+    }
+
+    /** Tells listeners a clan lost its land or was disbanded, so anything shown for that clan is removed. */
+    public void notifyClanReleased(UUID factionId) {
+        if (factionId == null) {
+            return;
+        }
+        for (ClaimReleaseListener listener : releaseListeners) {
+            try {
+                listener.clanReleased(factionId);
+            } catch (RuntimeException error) {
+                host.warn("Claim release listener failed", error);
+            }
+        }
+    }
+
+    private void notifyChunkReleased(ChunkCoordinate chunk) {
+        if (!isLocal(chunk)) {
+            return;
+        }
+        for (ClaimReleaseListener listener : releaseListeners) {
+            try {
+                listener.chunkReleased(chunk);
+            } catch (RuntimeException error) {
+                host.warn("Claim release listener failed", error);
+            }
         }
     }
 
@@ -219,6 +256,7 @@ public class ClaimedChunks {
 
         UUID factionId = chunk.getFactionId();
         removeFromMemory(chunk);
+        notifyChunkReleased(chunk);
 
         if (publishUpdate) {
             // Broadcast once, straight after the in-memory change; the row delete does not publish.
@@ -248,6 +286,7 @@ public class ClaimedChunks {
     public synchronized void unclaimAllChunks(UUID factionId) {
         for (ChunkCoordinate chunk : new HashSet<>(factionChunkMap.getChunks(factionId))) {
             removeFromMemory(chunk);
+            notifyChunkReleased(chunk);
             queueWrite(chunkKey(chunk.getX(), chunk.getZ(), chunk.getWorldName(), chunk.getServerName()), factionId,
                     () -> store.unclaimChunk(chunk.getX(), chunk.getZ(), chunk.getWorldName(), chunk.getServerName()),
                     () -> {
@@ -257,6 +296,7 @@ public class ClaimedChunks {
                     },
                     null);
         }
+        notifyClanReleased(factionId);
     }
 
     /**

@@ -9,10 +9,15 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.Test;
+import com.arkflame.mineclans.models.ChunkCoordinate;
 
 public class HologramServiceTest {
+    private static final UUID CLAN = new UUID(1L, 1L);
+    private static final UUID OTHER = new UUID(2L, 2L);
+
     @Test
     public void formatsEveryLineAndReplacesAllStats() {
         assertEquals(Arrays.asList("§6Knights", "§eMembers: 5 Power: -2", "Claims: 7"),
@@ -86,14 +91,19 @@ public class HologramServiceTest {
     @Test
     public void enabledToggleKeepsConfiguredLinesAndClampsBadNumbers() throws Exception {
         YamlConfiguration config = defaults("holograms.yml");
-        config.set("distance", -4.0);
+        config.set("max-horizontal-distance", -4.0);
+        config.set("max-vertical-distance", Double.NaN);
+        config.set("height-offset", Double.POSITIVE_INFINITY);
         config.set("duration-ticks", 0);
         config.set("lines", Arrays.asList("&6{faction}", "a", "b", "c"));
 
         HologramService.Display display = HologramService.parse(config, Collections.<String>emptyList());
 
         assertTrue(display.enabled);
-        assertEquals(2.0, display.distance, 0);
+        // Negative or non-finite numbers fall back to the bundled defaults instead of breaking placement.
+        assertEquals(12.0, display.maxHorizontalDistance, 0);
+        assertEquals(6.0, display.maxVerticalDistance, 0);
+        assertEquals(1.0, display.heightOffset, 0);
         assertEquals(1, display.durationTicks);
         assertEquals(4, display.templates.size());
     }
@@ -141,35 +151,15 @@ public class HologramServiceTest {
     }
 
     @Test
-    public void placesHologramAtDistanceTowardChunkCentre() {
-        // Player at block (5, 5) in chunk (0, 0); centre is (8, 8), so the offset is diagonal.
-        double[] target = HologramService.frontOfEye(5.0, 5.0, 0f, 5, 5, 2.5);
-        double step = 2.5 / Math.sqrt(2.0);
-        assertEquals(5.0 + step, target[0], 1e-9);
-        assertEquals(5.0 + step, target[1], 1e-9);
-    }
+    public void claimMatchesOnlyTheSameOwnerWorldAndChunk() {
+        HologramService.Claim claim = new HologramService.Claim(CLAN, "world", 0, -1);
 
-    @Test
-    public void placementKeepsExactDistanceForNegativeChunks() {
-        // Block -1 lives in chunk -1, whose centre is x = -8.
-        double eyeX = -1.5;
-        double eyeZ = -1.5;
-        double[] target = HologramService.frontOfEye(eyeX, eyeZ, 0f, -1, -1, 2.5);
-        double dx = target[0] - eyeX;
-        double dz = target[1] - eyeZ;
-        assertEquals(2.5, Math.sqrt(dx * dx + dz * dz), 1e-9);
-        assertTrue(dx < 0 && dz < 0);
-    }
-
-    @Test
-    public void standingOnChunkCentreUsesYawNotPitch() {
-        // Yaw 0 faces +Z, yaw 90 faces -X (Bukkit convention).
-        double[] south = HologramService.frontOfEye(8.0, 8.0, 0f, 8, 8, 2.5);
-        assertEquals(8.0, south[0], 1e-9);
-        assertEquals(10.5, south[1], 1e-9);
-        double[] west = HologramService.frontOfEye(8.0, 8.0, 90f, 8, 8, 2.5);
-        assertEquals(5.5, west[0], 1e-9);
-        assertEquals(8.0, west[1], 1e-9);
+        assertTrue(claim.isChunk(new ChunkCoordinate(CLAN, 0, -1, "world", "local", null)));
+        assertFalse("another clan's claim on the same chunk", claim.isChunk(
+                new ChunkCoordinate(OTHER, 0, -1, "world", "local", null)));
+        assertFalse("same chunk numbers in another world", claim.isChunk(
+                new ChunkCoordinate(CLAN, 0, -1, "nether", "local", null)));
+        assertFalse("neighbouring chunk", claim.isChunk(new ChunkCoordinate(CLAN, 1, -1, "world", "local", null)));
     }
 
     private static YamlConfiguration defaults(String name) throws Exception {

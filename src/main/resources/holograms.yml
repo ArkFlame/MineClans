@@ -4,10 +4,15 @@ enabled: true
 duration-ticks: 100
 # Minimum number of seconds between two holograms for the same player.
 throttle-seconds: 5
-# Distance in blocks in front of the player's eyes, toward the chunk center.
-distance: 2.5
-# Vertical offset in blocks relative to the player's eyes.
-offset: 0.0
+# Where the hologram sits: the centre of the chunk the player stands in, this many blocks above the player's eyes.
+# Negative values put it below eye level.
+height-offset: 1.0
+# Highest allowed distance, in blocks, between the hologram and the player's eyes. The height offset is clamped to
+# this, so the hologram never lands in the ground or the sky, whatever the offset says.
+max-vertical-distance: 6.0
+# Farthest allowed distance, in blocks, from the player to the hologram. When the chunk centre is farther than this,
+# the hologram is placed on the line toward the centre at this distance.
+max-horizontal-distance: 12.0
 # Show the hologram when a player enters a claim (false disables the automatic display).
 show-on-claim-enter: false
 # Lines shown by the hologram. Leave this key out to use the translated defaults: each viewer
