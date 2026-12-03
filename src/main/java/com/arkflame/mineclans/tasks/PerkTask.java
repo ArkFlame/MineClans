@@ -26,7 +26,8 @@ public final class PerkTask implements Runnable {
         for (Player player : Bukkit.getOnlinePlayers()) {
             UUID id = player.getUniqueId();
             FactionPlayer profile = plugin.getFactionPlayerManager().getIfCached(id);
-            if (profile != null) {
+            // Skip members whose clan owns no perks: scheduling a region task for them is wasted work.
+            if (profile != null && plugin.getPerkService().mayApply(profile)) {
                 MineClans.runForEntity(player, () -> {
                     if (player.isOnline()) {
                         plugin.getPerkService().apply(profile, player);

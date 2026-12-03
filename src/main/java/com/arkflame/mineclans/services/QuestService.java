@@ -92,7 +92,8 @@ public class QuestService {
     }
 
     private final MineClans plugin;
-    private final Map<String, Quest> quests = new LinkedHashMap<>();
+    /** Replaced wholesale by reload(); read from the database thread, so never mutated in place. */
+    private volatile Map<String, Quest> quests = Collections.emptyMap();
     private final Map<UUID, Progress> cache = new ConcurrentHashMap<>();
     private final Map<UUID, Faction> factions = new ConcurrentHashMap<>();
     private volatile boolean enabled;
@@ -105,7 +106,7 @@ public class QuestService {
     public synchronized void reload() {
         ConfigService configs = plugin.getConfigService();
         enabled = configs == null || configs.isEnabled(FEATURE);
-        quests.clear();
+        Map<String, Quest> loaded = new LinkedHashMap<>();
         for (Period period : Period.values()) {
             ConfigurationSection section = configs == null ? null : configs.getSection(FEATURE, period.section);
             if (section == null) {
@@ -114,10 +115,11 @@ public class QuestService {
             for (String id : section.getKeys(false)) {
                 Quest quest = parse(period, id, section.getConfigurationSection(id));
                 if (quest != null) {
-                    quests.put(period.name().toLowerCase(Locale.ROOT) + ":" + id, quest);
+                    loaded.put(period.name().toLowerCase(Locale.ROOT) + ":" + id, quest);
                 }
             }
         }
+        quests = Collections.unmodifiableMap(loaded);
     }
 
     private Quest parse(Period period, String id, ConfigurationSection section) {
@@ -227,7 +229,10 @@ public class QuestService {
             return;
         }
         UUID id = faction.getId();
-        factions.put(id, faction);
+        // Mining fires this per block: skip the map write when the faction is already tracked.
+        if (factions.get(id) != faction) {
+            factions.put(id, faction);
+        }
         Progress progress = cache.computeIfAbsent(id, ignored -> new Progress());
         synchronized (progress) {
             progress.pending.merge(type, amount, Integer::sum);
@@ -278,9 +283,10 @@ public class QuestService {
         QuestDAO dao = plugin.getDatabaseProvider().getQuestDAO();
         List<Quest> earned = new ArrayList<>();
         synchronized (progress) {
+        Map<String, Quest> current = quests;
         for (Map.Entry<String, Integer> entry : pending.entrySet()) {
             int amount = entry.getValue();
-            for (Quest quest : quests.values()) {
+            for (Quest quest : current.values()) {
                 if (!quest.type.equals(entry.getKey())) {
                     continue;
                 }
@@ -353,11 +359,15 @@ public class QuestService {
         }
         final List<ItemStack> loot = new ArrayList<>();
         quest.items.forEach((material, count) -> loot.add(new ItemStack(material, Math.min(count, 64))));
-        faction.forEachOnlinePlayer(player -> {
+        // Player, inventory and world calls must run on the player's own region thread (Folia).
+        faction.forEachOnlinePlayer(player -> MineClans.runForEntity(player, () -> {
+            if (!player.isOnline()) {
+                return;
+            }
             player.sendMessage(plugin.getMessages(player).getText("features.quests.completed",
                     "%quest%", quest.name, "%reward%", describe(quest)));
             give(player, loot);
-        });
+        }));
     }
 
     private String describe(Quest quest) {

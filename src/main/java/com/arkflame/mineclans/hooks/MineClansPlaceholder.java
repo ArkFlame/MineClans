@@ -23,6 +23,7 @@ import me.clip.placeholderapi.expansion.Relational;
 public class MineClansPlaceholder extends PlaceholderExpansion implements Relational {
     private static final String NONE = "";
     /** Warp counts are cached per faction so the placeholder never blocks on SQL. */
+    private static final int WARP_CACHE_LIMIT = 4096;
     private final Map<UUID, Integer> warpCounts = new ConcurrentHashMap<>();
     private MineClans plugin;
 
@@ -236,6 +237,10 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
     private void preloadWarps(UUID factionId) {
         if (factionId == null || warpCounts.containsKey(factionId)) {
             return;
+        }
+        // Disbanded clans never leave this map on their own; cap it and refill on demand.
+        if (warpCounts.size() >= WARP_CACHE_LIMIT) {
+            warpCounts.clear();
         }
         warpCounts.put(factionId, -1);
         plugin.getDatabaseExecutor().supply(() -> plugin.getDatabaseProvider().getFactionDAO()
