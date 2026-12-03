@@ -43,6 +43,13 @@ public class PlayerMoveListener implements Listener {
             }
         }
 
+        if (event.getFrom().getBlockX() == event.getTo().getBlockX()
+                && event.getFrom().getBlockY() == event.getTo().getBlockY()
+                && event.getFrom().getBlockZ() == event.getTo().getBlockZ()
+                && event.getFrom().getWorld() == event.getTo().getWorld()) {
+            return;
+        }
+
         int fromX = event.getFrom().getBlockX() >> 4;
         int fromZ = event.getFrom().getBlockZ() >> 4;
         int toX = event.getTo().getBlockX() >> 4;

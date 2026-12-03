@@ -136,9 +136,6 @@ public class ClaimedChunks {
     }
 
     public ChunkCoordinate getChunkAt(int x, int z, String worldName, String serverName) {
-        if (!isChunkClaimed(x, z, worldName, serverName)) {
-            return null;
-        }
         return worldChunkMap.getChunk(x, z, worldName, serverName);
     }
 
