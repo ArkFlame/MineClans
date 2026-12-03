@@ -3,6 +3,7 @@ package com.arkflame.mineclans.features;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -124,7 +125,30 @@ public final class MuteFeature extends FeatureCommand implements Listener {
             return true;
         }, ignored -> {
             ACTIVE.put(targetId, new Mute(factionId, expiresAt));
+            AuditLogFeature.record(own, player.getName(), "mute", args[0] + " for " + minutes + " min");
             send(player, "mute.done", "%player%", args[0], "%minutes%", String.valueOf(minutes));
+        });
+    }
+
+    /**
+     * Lifts any mute a kicked member carried in {@code faction}, so a rejoin does not inherit it.
+     * The database write runs on the database executor, so the caller may be on any thread.
+     */
+    public static void clearOnKick(Faction faction, UUID playerId) {
+        MineClans plugin = MineClans.getInstance();
+        if (plugin == null || faction == null || playerId == null) {
+            return;
+        }
+        UUID factionId = faction.getId();
+        Mute cached = ACTIVE.get(playerId);
+        if (cached != null && cached.factionId.equals(factionId)) {
+            ACTIVE.remove(playerId, cached);
+        }
+        plugin.getDatabaseExecutor().run(() -> {
+            plugin.getDatabaseProvider().getFactionDAO().setFeature(factionId, MUTES, playerId.toString(), null);
+        }).exceptionally(error -> {
+            plugin.getLogger().log(Level.WARNING, "MineClans could not clear a mute on kick", error);
+            return null;
         });
     }
 
@@ -148,6 +172,7 @@ public final class MuteFeature extends FeatureCommand implements Listener {
             return true;
         }, ignored -> {
             ACTIVE.remove(targetId);
+            AuditLogFeature.record(own, player.getName(), "unmute", args[0]);
             send(player, "mute.undone", "%player%", args[0]);
         });
     }

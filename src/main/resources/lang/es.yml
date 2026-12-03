@@ -842,6 +842,12 @@ features:
     muted: "&cEstás silenciado y no puedes escribir en el chat del clan o de alianza."
   rejoin:
     cooldown: "&cSaliste de este clan hace poco y debes esperar antes de volver a unirte."
+  cooldown:
+    usage: "&eUso: /f cooldown clear <jugador>"
+    player-missing: "&cNo se encontró ningún jugador llamado %player%."
+    cleared: "&aSe quitó el tiempo de espera para volver al clan de %player%."
+    none: "&e%player% no tiene tiempo de espera para volver a un clan."
+    failed: "&cNo se pudo quitar el tiempo de espera. Revisa el registro del servidor."
   borders:
     usage: "&eUsage: /f borders"
     no-permission: "&cNo tienes permiso para usar los bordes de terreno."

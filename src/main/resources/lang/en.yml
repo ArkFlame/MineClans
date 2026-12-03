@@ -842,6 +842,12 @@ features:
     muted: "&cYou are muted and cannot speak in clan or alliance chat."
   rejoin:
     cooldown: "&cYou left this clan recently and must wait before you can rejoin it."
+  cooldown:
+    usage: "&eUsage: /f cooldown clear <player>"
+    player-missing: "&cNo player named %player% was found."
+    cleared: "&aCleared the clan rejoin cooldown for %player%."
+    none: "&e%player% has no clan rejoin cooldown."
+    failed: "&cCould not clear the clan rejoin cooldown. Check the server log."
   borders:
     usage: "&eUsage: /f borders"
     no-permission: "&cYou do not have permission to use claim borders."

@@ -3,9 +3,14 @@ package com.arkflame.mineclans.features;
 import java.util.UUID;
 import java.util.logging.Level;
 
+import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.command.CommandSender;
+
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.providers.daos.sql.FactionDAO;
+import com.arkflame.mineclans.scheduler.SchedulerProvider;
 
 /**
  * Rejoin cooldown: a player who leaves or is kicked from a clan cannot join that same
@@ -52,6 +57,50 @@ public final class RejoinCooldownFeature {
         }
         String stored = dao().getFeatures(faction.getId(), REJOIN).get(playerId.toString());
         return stored != null && isBlocked(parseExpiry(stored), now);
+    }
+
+    /**
+     * {@code /f cooldown clear <player>}: lifts the rejoin cooldown for a player in every clan.
+     * The delete runs on the database executor; the reply is sent back on the primary thread.
+     */
+    public static void handleCooldown(CommandSender sender, String[] args) {
+        MineClans plugin = MineClans.getInstance();
+        if (plugin == null) {
+            return;
+        }
+        if (args.length != 2 || !"clear".equalsIgnoreCase(args[0])) {
+            reply(sender, "cooldown.usage");
+            return;
+        }
+        String name = args[1];
+        OfflinePlayer target = Bukkit.getOfflinePlayer(name);
+        if (target == null || !(target.hasPlayedBefore() || target.isOnline())) {
+            reply(sender, "cooldown.player-missing", "%player%", name);
+            return;
+        }
+        String key = target.getUniqueId().toString();
+        plugin.getDatabaseExecutor().supply(() -> dao().clearFeatureKeyEverywhere(REJOIN, key))
+                .whenComplete((cleared, error) -> {
+                    if (error != null) {
+                        plugin.getLogger().log(Level.WARNING, "MineClans could not clear a rejoin cooldown", error);
+                    }
+                    String result = error != null ? "cooldown.failed"
+                            : Boolean.TRUE.equals(cleared) ? "cooldown.cleared" : "cooldown.none";
+                    runOnPrimary(() -> reply(sender, result, "%player%", name));
+                });
+    }
+
+    private static void reply(CommandSender sender, String key, String... replacements) {
+        sender.sendMessage(MineClans.getInstance().getMessages().getText("features." + key, replacements));
+    }
+
+    private static void runOnPrimary(Runnable task) {
+        SchedulerProvider scheduler = MineClans.scheduler();
+        if (scheduler == null) {
+            task.run();
+        } else {
+            scheduler.runTask(task);
+        }
     }
 
     static long expiresAt(long now, int minutes) {

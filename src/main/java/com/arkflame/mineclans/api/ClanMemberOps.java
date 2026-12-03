@@ -17,6 +17,7 @@ import com.arkflame.mineclans.api.results.RankChangeResult.RankChangeResultType;
 import com.arkflame.mineclans.api.results.UninviteResult;
 import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.features.AuditLogFeature;
+import com.arkflame.mineclans.features.MuteFeature;
 import com.arkflame.mineclans.features.RejoinCooldownFeature;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
@@ -333,6 +334,8 @@ final class ClanMemberOps {
             long now = System.currentTimeMillis();
             RejoinCooldownFeature.markLeft(faction, kickedPlayer.getPlayerId(), now);
             if (kickerPlayer != null) {
+                // A kicked member does not keep a clan mute into a later rejoin.
+                MuteFeature.clearOnKick(faction, kickedPlayer.getPlayerId());
                 AuditLogFeature.record(faction, kicker.getName(), "kick", playerName);
             } else {
                 AuditLogFeature.record(faction, playerName, "leave", "");

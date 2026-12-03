@@ -128,6 +128,12 @@ public class FactionDAO {
                 feature, key, value, faction) > 0;
     }
 
+    /** Removes one key of {@code feature} from every clan; true when at least one row was removed. */
+    public boolean clearFeatureKeyEverywhere(String feature, String key) {
+        return provider.executeUpdateQuery("DELETE FROM " + featureTable +
+                " WHERE feature = ? AND setting_key = ?", feature, key) > 0;
+    }
+
     public void clearFeature(UUID faction, String feature) {
         provider.executeUpdateQuery("DELETE FROM " + featureTable +
                 " WHERE faction_id = ? AND feature = ?", faction, feature);

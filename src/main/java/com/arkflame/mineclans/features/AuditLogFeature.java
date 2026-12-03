@@ -30,6 +30,7 @@ public final class AuditLogFeature extends FeatureCommand {
     private static final String FEATURE = "audit";
     private static final int DEFAULT_MAX_ENTRIES = 200;
     private static final int DEFAULT_PAGE_SIZE = 8;
+    private static final double DEFAULT_BANK_WITHDRAW_THRESHOLD = 1000.0;
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm");
     private static final AtomicLong SEQUENCE = new AtomicLong();
 
@@ -100,7 +101,8 @@ public final class AuditLogFeature extends FeatureCommand {
      */
     public static void record(Faction faction, String actor, String action, String detail) {
         MineClans plugin = MineClans.getInstance();
-        if (plugin == null || faction == null || !FeatureCommand.enabled(plugin.getConfigService(), FEATURE)) {
+        if (plugin == null || faction == null || !FeatureCommand.enabled(plugin.getConfigService(), FEATURE)
+                || !eventEnabled(plugin, action)) {
             return;
         }
         UUID factionId = faction.getId();
@@ -117,6 +119,20 @@ public final class AuditLogFeature extends FeatureCommand {
             plugin.getLogger().log(Level.WARNING, "MineClans could not write the clan audit log", error);
             return null;
         });
+    }
+
+    /** Per-event toggle under {@code events:} in audit.yml. Unknown or missing toggles default to on. */
+    static boolean eventEnabled(MineClans plugin, String action) {
+        return plugin.getConfigService().getBoolean(FEATURE, "events." + action, true);
+    }
+
+    /** Smallest bank withdrawal worth recording; {@code bank-withdraw-threshold} in audit.yml. */
+    public static double bankWithdrawThreshold() {
+        MineClans plugin = MineClans.getInstance();
+        if (plugin == null) {
+            return DEFAULT_BANK_WITHDRAW_THRESHOLD;
+        }
+        return plugin.getConfigService().getDouble(FEATURE, "bank-withdraw-threshold", DEFAULT_BANK_WITHDRAW_THRESHOLD);
     }
 
     private static int maxEntries(MineClans plugin) {

@@ -4,3 +4,23 @@ enabled: true
 max-entries: 200
 # Entries shown per /f audit page.
 page-size: 8
+# Per-event toggles: set an event to false to keep it out of the audit log.
+events:
+  join: true
+  leave: true
+  kick: true
+  promote: true
+  demote: true
+  claim: true
+  unclaim: true
+  home-set: true
+  home-delete: true
+  relation: true
+  bank-withdraw: true
+  upgrade: true
+  rename: true
+  disband: true
+  mute: true
+  unmute: true
+# Bank withdrawals at or above this amount are recorded; smaller ones are not.
+bank-withdraw-threshold: 1000

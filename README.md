@@ -47,7 +47,7 @@ All subcommands work with `/mineclans` or any alias.
 | Identity and relations | `/f who [clan]`, `list`, `rename`, `displayname`, `discord`, `announcement`, `ally`, `enemy`, `neutral`, `truce`, `focus`, `unfocus` |
 | Territory | `/f claim`, `unclaim [all]`, `claims`, `map`, `tpclaim [number]`, `autoclaim`, `autounclaim`, `borders`, `mapmode`, `power`, `fly`, `god` |
 | Coordination | `/f chat`, `tl`/`telllocation`, `ff`/`friendlyfire`, `sethome`, `rally`, `nearby`/`near`, `motd [text]`, `ban <player>`, `unban <player>`, `delhome`, `mute <player> <minutes>`, `unmute <player>` |
-| Oversight | `/f audit [page]` lists the newest joins, leaves, kicks and rank changes (moderators and above). A player who left or was kicked waits 60 minutes before rejoining the same clan (see `rejoin-cooldown.yml`). |
+| Oversight | `/f audit [page]` lists the newest joins, leaves, kicks, rank changes, claims, home changes, relation changes, large bank withdrawals, upgrade purchases, renames, disband attempts and mutes (moderators and above; each kind can be switched off under `events:` in `audit.yml`). A player who left or was kicked waits 60 minutes before rejoining the same clan (see `rejoin-cooldown.yml`); an admin can clear that wait with `/f cooldown clear <player>`. A kick also lifts any clan mute the player had. |
 | Economy and progression | `/f bank`, `deposit <amount>`, `withdraw <amount>`, `carry`, `chest`, `upgrades`, `level`, `quests`, `perks [buy <perk>]`, `buff`, `events [start\|end]` |
 | Homes and warps | `/f home [menu\|go <name>\|set [name]\|delete <name>]`, `/f warp [list\|go <name>\|set <name>\|delete <name>]` |
 | Relations and roles | `/f relations [list\|ally\|truce\|enemy\|neutral\|accept\|deny <clan>]`, `relationaccept <clan>`, `relationdeny <clan>`, `/f roles [set <role> <permission> <allow\|deny>\|reset]` |
@@ -65,6 +65,7 @@ migrating from other clans plugins.
 | --- | --- | --- |
 | `mineclans.admin` | op | Reload the configuration and use admin-only clan actions such as forced unclaim. |
 | `mineclans.admin.delete` | op | Delete any clan with `/f delete <clan>`. |
+| `mineclans.admin.cooldown` | op | Clear a player's clan rejoin cooldown in every clan with `/f cooldown clear <player>`. |
 | `mineclans.upgrades` | true | View the upgrades menu and buy upgrades as clan leader. |
 | `mineclans.autoclaim` | true | Toggle automatic claiming and unclaiming of chunks. |
 | `mineclans.relations` | true | Manage clan relations. |
@@ -146,7 +147,7 @@ server to apply them:
 | `database.yml` | Storage backend (`SQLITE` or `MYSQL`), table prefix, SQLite file and MySQL connection. | none (core setting) |
 | `description.yml` | Public clan description. | `enabled: true` |
 | `events.yml` | Competition interval, time limit and custom event definitions. | `enabled: true` |
-| `audit.yml` | Clan audit log: `max-entries` kept per clan (default 200) and `page-size` (default 8) for `/f audit`. | `enabled: true` |
+| `audit.yml` | Clan audit log: `max-entries` kept per clan (default 200) and `page-size` (default 8) for `/f audit`. `events:` toggles each recorded action (join, leave, kick, promote, demote, claim, unclaim, home-set, home-delete, relation, bank-withdraw, upgrade, rename, disband, mute, unmute). `bank-withdraw-threshold` (default 1000) sets the smallest withdrawal that is logged. | `enabled: true` |
 | `extras.yml` | Clan MOTD, bans, `/f near` and `/f delhome`. | `enabled: true` |
 | `mute.yml` | Clan chat mutes: `max-minutes` a moderator may set (default 1440). | `enabled: true` |
 | `rejoin-cooldown.yml` | `cooldown-minutes` before a player who left or was kicked can rejoin that clan (default 60). Turning it off removes the wait. | `enabled: true` |

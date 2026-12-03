@@ -90,6 +90,8 @@ public class FactionsCommand extends ModernCommand {
         addPlayer("audit", "[page]", (p, a) -> AuditLogFeature.handle(p, a.getArgs(1)));
         addPlayer("mute", "<player> <minutes>", (p, a) -> MuteFeature.handle(p, "mute", a.getArgs(1)));
         addPlayer("unmute", "<player>", (p, a) -> MuteFeature.handle(p, "unmute", a.getArgs(1)));
+        add("cooldown", "clear <player>", (s, a) -> RejoinCooldownFeature.handleCooldown(s, a.getArgs(1)),
+                "mineclans.admin.cooldown", "rejoin-cooldown");
         add("delete", "<faction>", (s, a) -> FactionsDeleteCommand.onCommand((Player) s, a), "mineclans.admin.delete", null);
         addPlayer("lang", "[code]", FactionsLangCommand::onCommand);
     }

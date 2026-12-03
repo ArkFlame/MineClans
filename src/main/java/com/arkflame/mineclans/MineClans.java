@@ -725,6 +725,7 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
         }
         // Registered unconditionally: the listener checks its own toggle on join, so a reload can enable it.
         pluginManager.registerEvents(new com.arkflame.mineclans.features.MuteFeature(this), this);
+        pluginManager.registerEvents(new com.arkflame.mineclans.features.AuditEventListener(), this);
         pluginManager.registerEvents(new FactionFriendlyFireListener(), this);
         pluginManager.registerEvents(new InventoryClickListener(), this);
         pluginManager.registerEvents(new PlayerJoinListener(factionPlayerManager), this);
