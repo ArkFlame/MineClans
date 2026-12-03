@@ -6,6 +6,8 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -100,5 +102,64 @@ public class DatabaseExecutorTest {
         } finally {
             executor.shutdown();
         }
+    }
+
+    @Test
+    public void drainWithinTheWaitReportsNothingDropped() throws Exception {
+        DatabaseExecutor executor = new DatabaseExecutor();
+        AtomicInteger completed = new AtomicInteger();
+        CompletableFuture<?>[] writes = new CompletableFuture<?>[5];
+        for (int i = 0; i < writes.length; i++) {
+            writes[i] = executor.run(completed::incrementAndGet);
+        }
+
+        assertEquals(0, executor.shutdown(5_000));
+        CompletableFuture.allOf(writes).get(5, TimeUnit.SECONDS);
+        assertEquals(writes.length, completed.get());
+    }
+
+    @Test
+    public void expiredDrainDropsQueuedAndRunningTasksAndFailsTheirFutures() throws Exception {
+        DatabaseExecutor executor = new DatabaseExecutor();
+        // Pool has two threads: block both so the next jobs stay queued.
+        CountDownLatch bothStarted = new CountDownLatch(2);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger ran = new AtomicInteger();
+        CompletableFuture<?>[] blocked = new CompletableFuture<?>[2];
+        for (int i = 0; i < blocked.length; i++) {
+            blocked[i] = executor.run(() -> {
+                bothStarted.countDown();
+                release.await();
+                ran.incrementAndGet();
+            });
+        }
+        assertTrue(bothStarted.await(5, TimeUnit.SECONDS));
+        CompletableFuture<?>[] queued = new CompletableFuture<?>[3];
+        for (int i = 0; i < queued.length; i++) {
+            queued[i] = executor.run(ran::incrementAndGet);
+        }
+
+        try {
+            assertEquals("two running plus three queued", 5, executor.shutdown(20));
+            for (CompletableFuture<?> future : queued) {
+                assertTrue("a dropped queued task must fail its future", future.isCompletedExceptionally());
+            }
+        } finally {
+            release.countDown();
+        }
+        // Interrupted running tasks finish without doing their work; queued ones never start.
+        for (CompletableFuture<?> future : blocked) {
+            future.handle((ok, error) -> null).get(5, TimeUnit.SECONDS);
+        }
+        assertEquals("no task ran its body after the drain expired", 0, ran.get());
+    }
+
+    @Test
+    public void refusedWritesAfterDrainRunInlineOnCaller() throws Exception {
+        DatabaseExecutor executor = new DatabaseExecutor();
+        assertEquals(0, executor.shutdown(1_000));
+        CompletableFuture<Void> late = executor.runOrInlineWhenRefused(() -> { });
+        assertFalse(late.isCompletedExceptionally());
+        assertTrue(late.isDone());
     }
 }

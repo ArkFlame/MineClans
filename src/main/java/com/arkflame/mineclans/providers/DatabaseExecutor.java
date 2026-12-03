@@ -8,7 +8,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class DatabaseExecutor {
-    private static final long SHUTDOWN_GRACE_SECONDS = 30L;
+    /** Default bound on the shutdown drain when no configured value is given (database.shutdown-wait-seconds). */
+    public static final long DEFAULT_SHUTDOWN_WAIT_MILLIS = 10_000L;
+    /** Upper bound on how long shutdown waits for interrupted threads after the drain expired. */
+    private static final long TERMINATION_AFTER_INTERRUPT_MILLIS = 1_000L;
     private final ExecutorService executor;
     private final AtomicBoolean shutdown = new AtomicBoolean(false);
     /** Accepted tasks that have not finished yet; guarded by {@code idleLock}. */
@@ -23,19 +26,45 @@ public class DatabaseExecutor {
         });
     }
 
+    /**
+     * One accepted unit of work. A job that is still queued when the drain expires is removed from the queue by
+     * {@code shutdownNow} and never runs, so {@link #drop()} is what fails its future and releases its slot.
+     */
+    private final class Job implements Runnable {
+        private final Runnable body;
+        private final CompletableFuture<?> result;
+
+        Job(Runnable body, CompletableFuture<?> result) {
+            this.body = body;
+            this.result = result;
+        }
+
+        @Override
+        public void run() {
+            try {
+                body.run();
+            } finally {
+                track(-1);
+            }
+        }
+
+        void drop() {
+            result.completeExceptionally(new RejectedExecutionException("MineClans database task dropped at shutdown"));
+            track(-1);
+        }
+    }
+
     public <T> CompletableFuture<T> supply(java.util.concurrent.Callable<T> callable) {
         CompletableFuture<T> result = new CompletableFuture<>();
         track(1);
         try {
-            executor.execute(() -> {
+            executor.execute(new Job(() -> {
                 try {
                     result.complete(callable.call());
                 } catch (Throwable error) {
                     result.completeExceptionally(error);
-                } finally {
-                    track(-1);
                 }
-            });
+            }, result));
         } catch (RejectedExecutionException error) {
             track(-1);
             result.completeExceptionally(error);
@@ -90,16 +119,14 @@ public class DatabaseExecutor {
             CompletableFuture<Void> result = new CompletableFuture<>();
             track(1);
             try {
-                executor.execute(() -> {
+                executor.execute(new Job(() -> {
                     try {
                         task.run();
                         result.complete(null);
                     } catch (Throwable error) {
                         result.completeExceptionally(error);
-                    } finally {
-                        track(-1);
                     }
-                });
+                }, result));
                 return result;
             } catch (RejectedExecutionException refused) {
                 track(-1);
@@ -159,25 +186,51 @@ public class DatabaseExecutor {
     }
 
     /**
-     * Stops accepting work and lets queued writes (such as chest saves) finish. The wait is bounded so a
-     * stuck database cannot hang server shutdown forever; after the grace period remaining tasks are interrupted.
+     * Stops accepting work, then drains the accepted work for up to {@code waitMillis}. Calls made after this
+     * point are refused (their futures fail; inline writes run on the caller). Once the wait expires, queued
+     * jobs are dropped (their futures fail) and running ones are interrupted.
+     *
+     * <p>Callers must close the database connection pool only after this returns.
+     *
+     * @return the number of accepted tasks that had not finished when the wait expired (0 when drained in time)
      */
-    public void shutdown() {
-        if (shutdown.compareAndSet(false, true)) {
-            executor.shutdown();
-            boolean interrupted = false;
-            try {
-                if (!executor.awaitTermination(SHUTDOWN_GRACE_SECONDS, TimeUnit.SECONDS)) {
-                    executor.shutdownNow();
-                    executor.awaitTermination(SHUTDOWN_GRACE_SECONDS, TimeUnit.SECONDS);
-                }
-            } catch (InterruptedException e) {
-                executor.shutdownNow();
-                interrupted = true;
+    public int shutdown(long waitMillis) {
+        if (!shutdown.compareAndSet(false, true)) {
+            return 0;
+        }
+        executor.shutdown();
+        if (awaitIdle(Math.max(0L, waitMillis))) {
+            awaitTerminationQuietly(TERMINATION_AFTER_INTERRUPT_MILLIS);
+            return 0;
+        }
+        int dropped;
+        synchronized (idleLock) {
+            dropped = inFlight;
+        }
+        for (Runnable queued : executor.shutdownNow()) {
+            if (queued instanceof Job) {
+                ((Job) queued).drop();
             }
-            if (interrupted) {
-                Thread.currentThread().interrupt();
-            }
+        }
+        awaitTerminationQuietly(TERMINATION_AFTER_INTERRUPT_MILLIS);
+        return dropped;
+    }
+
+    /** Drains with {@link #DEFAULT_SHUTDOWN_WAIT_MILLIS}. */
+    public int shutdown() {
+        return shutdown(DEFAULT_SHUTDOWN_WAIT_MILLIS);
+    }
+
+    private void awaitTerminationQuietly(long millis) {
+        boolean interrupted = false;
+        try {
+            executor.awaitTermination(millis, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            executor.shutdownNow();
+            interrupted = true;
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 

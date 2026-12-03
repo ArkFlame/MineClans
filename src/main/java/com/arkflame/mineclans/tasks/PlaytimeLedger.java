@@ -104,6 +104,22 @@ public final class PlaytimeLedger {
         }
     }
 
+    /**
+     * Called after a player quits and their remaining time was handed to a write (or there was none). When
+     * nothing is in flight, the cached total of the offline player is dropped and any sub-second leftover is
+     * forgotten, so a player who quit with no whole second to write does not keep an entry for the whole uptime.
+     */
+    public synchronized void forgetOffline(UUID id) {
+        if (inFlight.containsKey(id)) {
+            return;
+        }
+        if (DurationFormat.wholeSeconds(pendingMillis.getOrDefault(id, 0L)) > 0L) {
+            return;
+        }
+        pendingMillis.remove(id);
+        stored.remove(id);
+    }
+
     /** A write failed: the seconds go back to pending so the next flush retries them. */
     public synchronized void restore(UUID id, long seconds) {
         releaseInFlight(id, seconds);

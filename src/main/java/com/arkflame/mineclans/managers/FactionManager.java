@@ -321,6 +321,12 @@ public class FactionManager {
             if (plugin != null && plugin.getWarService() != null) {
                 plugin.getWarService().forgetFaction(faction.getId());
             }
+            if (plugin != null && plugin.getClaimFlags() != null) {
+                plugin.getClaimFlags().forgetFaction(faction.getId());
+            }
+            if (plugin != null && plugin.getRolesService() != null) {
+                plugin.getRolesService().forgetFaction(faction.getId());
+            }
         }
     }
 

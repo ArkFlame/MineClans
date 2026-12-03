@@ -95,6 +95,10 @@ folder from the same moment avoids mismatches between files and rows.
   database and TLS fields. The database user needs rights to create, rename and alter
   tables and to read and write rows in them.
 
+`shutdown-wait-seconds` (default 10) bounds how long a stop waits for queued database
+writes. Playtime, bank and progress state is flushed before that wait starts. If writes are
+still queued when it expires, the server logs how many were dropped and then closes the pool.
+
 Notes:
 
 - Changing `type`, `table-prefix`, `sqlite.file` or any `mysql.*` value needs a

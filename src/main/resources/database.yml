@@ -1,5 +1,8 @@
 # Storage backend: SQLITE for a single server or MYSQL for shared network storage.
 type: SQLITE
+# Seconds the server waits at shutdown for queued database writes to finish before dropping what is left.
+# Playtime, bank and progress state is flushed first; only writes still queued after this wait are lost.
+shutdown-wait-seconds: 10
 # Prefix for MineClans SQL table names.
 table-prefix: mineclans
 # Local storage options (used when type is SQLITE).

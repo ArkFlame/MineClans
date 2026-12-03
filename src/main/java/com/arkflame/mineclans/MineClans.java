@@ -1228,7 +1228,12 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
         }
 
         if (databaseExecutor != null) {
-            databaseExecutor.shutdown();
+            // Drain queued writes within database.shutdown-wait-seconds, then the pool is closed below.
+            int dropped = databaseExecutor.shutdown(shutdownWaitMillis());
+            if (dropped > 0) {
+                getLogger().severe("MineClans shutdown: " + dropped + " database task(s) did not finish within "
+                        + (shutdownWaitMillis() / 1000L) + " s and were dropped.");
+            }
         }
 
         if (redisProvider != null) {
@@ -1248,8 +1253,15 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
         }
     }
 
-    /** Stage timeout while waiting for queued database writes during shutdown. */
-    private static final long SHUTDOWN_STAGE_MILLIS = 10_000L;
+    /**
+     * Bound for each shutdown wait on queued database work (database.shutdown-wait-seconds, default 10).
+     * Falls back to the default when the config is missing or not yet loaded.
+     */
+    private long shutdownWaitMillis() {
+        long seconds = configService == null ? 10L
+                : configService.getLong("database", "shutdown-wait-seconds", 10L);
+        return Math.max(0L, seconds) * 1000L;
+    }
 
     /**
      * Closes faction chests and upgrade menus for online players so no edit starts during shutdown. An edit that
@@ -1335,8 +1347,9 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
     }
 
     private void awaitStage(DatabaseExecutor executor, String stage) {
-        if (!executor.awaitIdle(SHUTDOWN_STAGE_MILLIS)) {
-            getLogger().warning("MineClans shutdown: " + stage + " still running after " + SHUTDOWN_STAGE_MILLIS + " ms");
+        long waitMillis = shutdownWaitMillis();
+        if (!executor.awaitIdle(waitMillis)) {
+            getLogger().warning("MineClans shutdown: " + stage + " still running after " + waitMillis + " ms");
         }
     }
 

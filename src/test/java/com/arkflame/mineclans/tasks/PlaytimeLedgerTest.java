@@ -95,4 +95,37 @@ public class PlaytimeLedgerTest {
         ledger.completeWrite(PLAYER, ledger.takeWholeSeconds(PLAYER), false);
         assertNull(ledger.storedSeconds(PLAYER));
     }
+
+    @Test
+    public void quitWithNothingToWriteForgetsTheCachedTotal() {
+        // Session under one second: no write is ever started, so nothing else would drop the entry.
+        PlaytimeLedger ledger = new PlaytimeLedger();
+        ledger.loaded(PLAYER, 10L);
+        ledger.credit(PLAYER, 400L);
+        ledger.forgetOffline(PLAYER);
+        assertNull(ledger.storedSeconds(PLAYER));
+        assertTrue(ledger.pendingPlayers().isEmpty());
+    }
+
+    @Test
+    public void forgetOfflineWaitsForTheInFlightWrite() {
+        PlaytimeLedger ledger = new PlaytimeLedger();
+        ledger.loaded(PLAYER, 10L);
+        ledger.credit(PLAYER, 2_000L);
+        assertEquals(2L, ledger.takeWholeSeconds(PLAYER));
+        ledger.forgetOffline(PLAYER);
+        assertEquals("the write still owes its seconds", Long.valueOf(10L), ledger.storedSeconds(PLAYER));
+        ledger.completeWrite(PLAYER, 2L, false);
+        assertNull(ledger.storedSeconds(PLAYER));
+    }
+
+    @Test
+    public void forgetOfflineKeepsWholeSecondsStillPending() {
+        PlaytimeLedger ledger = new PlaytimeLedger();
+        ledger.loaded(PLAYER, 10L);
+        ledger.credit(PLAYER, 3_000L);
+        ledger.forgetOffline(PLAYER);
+        assertEquals(Long.valueOf(10L), ledger.storedSeconds(PLAYER));
+        assertTrue(ledger.pendingPlayers().contains(PLAYER));
+    }
 }

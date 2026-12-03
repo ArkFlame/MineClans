@@ -60,6 +60,13 @@ public final class ClaimFlagsFeature extends FeatureCommand implements Listener 
         }
     }
 
+    /** Drops the cached flags of a disbanded faction; its claims are gone, so nothing else would remove them. */
+    public void forgetFaction(UUID factionId) {
+        if (factionId != null) {
+            denied.remove(factionId);
+        }
+    }
+
     private void reload(UUID id) {
         Set<Flag> flags = EnumSet.noneOf(Flag.class);
         dao().getFeatures(id, feature).keySet().forEach(key -> flags.add(Flag.valueOf(key)));

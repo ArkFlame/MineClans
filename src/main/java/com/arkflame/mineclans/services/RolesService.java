@@ -114,19 +114,39 @@ public final class RolesService {
             return false;
         }
         String key = key(role, permission);
-        plugin.getDatabaseProvider().getFactionDAO().setFeature(faction.getId(), FEATURE, key,
-                Boolean.toString(allow));
+        // The cache updates at once; the write runs on the database executor so the command thread never blocks.
         overrides.computeIfAbsent(faction.getId(), ignored -> new ConcurrentHashMap<>())
                 .put(key.toLowerCase(Locale.ROOT), allow);
+        UUID factionId = faction.getId();
+        String stored = Boolean.toString(allow);
+        plugin.getDatabaseExecutor().run(() -> plugin.getDatabaseProvider().getFactionDAO()
+                .setFeature(factionId, FEATURE, key, stored))
+                .exceptionally(error -> {
+                    plugin.getLogger().log(Level.SEVERE, "MineClans could not save a role permission", error);
+                    return null;
+                });
         return true;
+    }
+
+    /** Drops the cached role overrides of a disbanded faction. The stored rows go with the faction. */
+    public void forgetFaction(UUID factionId) {
+        if (factionId != null) {
+            overrides.remove(factionId);
+        }
     }
 
     public void clear(Faction faction) {
         if (faction == null) {
             return;
         }
-        plugin.getDatabaseProvider().getFactionDAO().clearFeature(faction.getId(), FEATURE);
-        overrides.remove(faction.getId());
+        UUID factionId = faction.getId();
+        overrides.remove(factionId);
+        plugin.getDatabaseExecutor().run(() -> plugin.getDatabaseProvider().getFactionDAO()
+                .clearFeature(factionId, FEATURE))
+                .exceptionally(error -> {
+                    plugin.getLogger().log(Level.SEVERE, "MineClans could not clear role permissions", error);
+                    return null;
+                });
     }
 
     public boolean can(FactionPlayer member, String permission) {

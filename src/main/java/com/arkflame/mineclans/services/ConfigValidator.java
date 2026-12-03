@@ -198,6 +198,7 @@ public final class ConfigValidator {
         }
         port(config, defaults, file, "mysql.port", 3306, issues);
         positiveNumber(config, defaults, file, "mysql.pool-size", 10, issues);
+        nonNegativeNumber(config, defaults, file, "shutdown-wait-seconds", 10, issues);
     }
 
     private static void validateHolograms(YamlConfiguration config, ConfigurationSection defaults, String file,

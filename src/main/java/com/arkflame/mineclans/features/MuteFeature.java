@@ -33,7 +33,7 @@ public final class MuteFeature extends FeatureCommand implements Listener {
     private static final int DEFAULT_MAX_MINUTES = 1440;
     static final Map<UUID, Mute> ACTIVE = new ConcurrentHashMap<>();
     /** Live session token per online player; guards {@link #cacheIfCurrent} against a quit that raced a load. */
-    private static final Map<UUID, Object> SESSIONS = new java.util.HashMap<>();
+    private static final Map<UUID, Object> SESSIONS = new java.util.concurrent.ConcurrentHashMap<>();
     private static final Object SESSION_LOCK = new Object();
 
     public MuteFeature(MineClans plugin) {

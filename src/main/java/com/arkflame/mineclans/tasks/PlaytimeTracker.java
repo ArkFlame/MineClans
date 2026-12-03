@@ -85,6 +85,8 @@ public final class PlaytimeTracker implements Listener {
             sessionStart.remove(id);
         }
         writePending(id, false);
+        // Time handed to the write is in flight and keeps the entry until it completes; anything else is dropped now.
+        ledger.forgetOffline(id);
     }
 
     /** Writes every open session and pending total; used on plugin disable. */
