@@ -13,6 +13,7 @@ import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.events.ClanEvent;
 import com.arkflame.mineclans.events.ClanEventScheduler;
+import com.arkflame.mineclans.features.HomesFeature;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.services.UpgradeType;
@@ -184,6 +185,9 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
                     return cachedCount("homes", faction.getId(),
                             () -> plugin.getDatabaseProvider().getFactionDAO()
                                     .getFeatures(faction.getId(), "homes").size());
+                case "homes_slots":
+                    return cachedCount("homes_slots", faction.getId(),
+                            () -> HomesFeature.slotsFor(plugin, faction));
                 case "banklog_entries":
                     return cachedCount("banklog", faction.getId(),
                             () -> plugin.getDatabaseProvider().getBankLogDAO().count(faction.getId()));

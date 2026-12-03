@@ -72,12 +72,17 @@ public final class HomesFeature extends FeatureCommand {
         return "home";
     }
 
-    private int slots(Faction faction) {
+    /** Usable home slots for a clan: homes.yml base plus the HOME_SLOTS upgrade, capped. */
+    public static int slotsFor(MineClans plugin, Faction faction) {
         int base = plugin.getConfigService().getInt("homes", "base-slots", 1);
         int max = plugin.getConfigService().getInt("homes", "max-slots", MAX_SLOTS);
         int bonus = plugin.getUpgradesService() == null ? 0
                 : plugin.getUpgradesService().effect(faction, UpgradeType.HOME_SLOTS);
         return totalSlots(base, bonus, max);
+    }
+
+    private int slots(Faction faction) {
+        return slotsFor(plugin, faction);
     }
 
     private boolean owns(UUID faction, LocationData location) {
