@@ -16,7 +16,6 @@ import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.events.EventDispatcher;
 import com.arkflame.mineclans.api.events.FactionDisbandEvent;
-import com.arkflame.mineclans.api.events.MemberJoinEvent;
 import com.arkflame.mineclans.api.events.MemberLeaveEvent;
 import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.enums.Rank;
@@ -25,7 +24,6 @@ import com.arkflame.mineclans.managers.FactionManager;
 import com.arkflame.mineclans.managers.FactionPlayerManager;
 import com.arkflame.mineclans.managers.LeaderboardManager;
 import com.arkflame.mineclans.models.Faction;
-import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.providers.DatabaseExecutor;
 import com.arkflame.mineclans.providers.DatabaseTransaction;
 import com.arkflame.mineclans.providers.DatabaseProvider;
@@ -135,38 +133,6 @@ public class FactionLifecycleService {
         provider.getQuestDAO().delete(factionId);
         provider.getPerkDAO().delete(factionId);
         provider.getClanProgressDAO().delete(factionId);
-    }
-
-    public CompletableFuture<Void> joinFaction(UUID playerId, UUID factionId) {
-        return CompletableFuture.runAsync(() -> {
-            try {
-                FactionPlayerDAO playerDAO = provider.getFactionPlayerDAO();
-                MemberDAO memberDAO = provider.getMemberDAO();
-                FactionJoinHistoryDAO joinHistoryDAO = provider.getFactionJoinHistoryDAO();
-                Faction faction = factionManager.getFaction(factionId);
-                if (faction == null) return;
-                Player joining = Bukkit.getPlayer(playerId);
-                if (EventDispatcher.fireCancellable(new MemberJoinEvent(joining, faction))) return;
-                if (!memberDAO.addMemberBelowCap(factionId, playerId, faction.getMemberCap())) return;
-                playerDAO.updateFactionId(playerId, Optional.of(factionId));
-
-                FactionPlayer factionPlayer = factionPlayerManager.getOrLoad(playerId);
-                String playerName = factionPlayer != null ? factionPlayer.getName() : "unknown";
-                String serverName = MineClans.getServerId();
-                joinHistoryDAO.recordJoin(UUID.randomUUID(), factionId, playerId, playerName, serverName);
-
-                MineClans.runSync(() -> {
-                    if (factionManager.getFaction(factionId) == faction) {
-                        faction.addMember(playerId);
-                        if (redisProvider != null) {
-                            redisProvider.addPlayer(factionId, playerId);
-                        }
-                    }
-                });
-            } catch (Exception e) {
-                MineClans.getInstance().getLogger().severe("Join faction failed: " + e.getMessage());
-            }
-        }, databaseExecutor.getExecutor());
     }
 
     public CompletableFuture<Void> leaveFaction(UUID playerId, UUID factionId) {

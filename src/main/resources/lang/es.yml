@@ -476,6 +476,7 @@ factions:
     no_permission: "&cDebes ser MODERADOR para hacer esto."
     member_exists: "&cEl jugador ya es miembro."
     already_invited: "&cEl jugador ya está invitado."
+    already_in_clan: "&cEl jugador ya está en otro clan."
     success: "&aJugador invitado."
     invite_message: "&aTe han invitado a unirte a &b%faction%&a."
     player_not_found: "&cJugador no encontrado."

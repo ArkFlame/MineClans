@@ -128,7 +128,7 @@ public class FactionPlayer {
     }
 
     /** Raw stored clan id, without any faction lookup or cleanup. */
-    UUID getFactionIdRaw() {
+    public UUID getFactionIdRaw() {
         return factionId;
     }
 

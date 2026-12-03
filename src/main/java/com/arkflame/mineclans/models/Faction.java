@@ -213,6 +213,11 @@ public class Faction {
         return name;
     }
 
+    /** Lowercase lookup name, or null while the faction is not loaded yet. */
+    public String getNameIfKnown() {
+        return name;
+    }
+
     public void setName(String name) {
         FactionNamingUtil.checkName(name);
         this.displayName = name;

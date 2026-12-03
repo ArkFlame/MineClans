@@ -41,6 +41,7 @@ public class InviteResult {
         NO_FACTION,
         NO_PERMISSION,
         ALREADY_INVITED,
+        ALREADY_IN_CLAN,
         MEMBER_EXISTS,
         PLAYER_NOT_FOUND,
     }

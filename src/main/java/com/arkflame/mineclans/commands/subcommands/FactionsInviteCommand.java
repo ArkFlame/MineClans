@@ -39,6 +39,9 @@ public class FactionsInviteCommand {
             case MEMBER_EXISTS:
                 ChatColors.sendMessage(player, messages.getText(basePath + "member_exists"));
                 break;
+            case ALREADY_IN_CLAN:
+                ChatColors.sendMessage(player, messages.getText(basePath + "already_in_clan"));
+                break;
             case ALREADY_INVITED:
                 ChatColors.sendMessage(player, messages.getText(basePath + "already_invited"));
                 break;

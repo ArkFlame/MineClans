@@ -476,6 +476,7 @@ factions:
     no_permission: "&cYou require rank MODERATOR to do this."
     member_exists: "&cPlayer is already a member."
     already_invited: "&cPlayer is already invited."
+    already_in_clan: "&cPlayer is already in another clan."
     success: "&aPlayer invited successfully."
     invite_message: "&aYou have been invited to join a &b%faction%&a."
     player_not_found: "&cPlayer not found."

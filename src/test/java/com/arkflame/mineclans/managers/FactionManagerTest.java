@@ -3,6 +3,7 @@ package com.arkflame.mineclans.managers;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -37,6 +38,48 @@ public class FactionManagerTest {
         manager.updateFactionName(other.getId(), "SILVER");
         assertEquals(original, manager.getFactionIfCached("silver"));
         assertEquals(other, manager.getFactionIfCached("gold"));
+    }
+
+    @Test
+    public void unloadedFactionIsIndexedByIdOnlyUntilItsNameIsKnown() {
+        FactionManager manager = new FactionManager(null, () -> true);
+        UUID id = UUID.randomUUID();
+        Faction unloaded = new Faction(id);
+        manager.cache(unloaded);
+
+        assertSame(unloaded, manager.getFactionIfCached(id));
+        assertNull(manager.getFactionIfCached("Loading"));
+        assertNull(manager.getFactionIfCached("loading"));
+
+        unloaded.setName("Silver");
+        manager.cache(unloaded);
+        assertSame(unloaded, manager.getFactionIfCached("silver"));
+        assertNull(manager.getFactionIfCached("loading"));
+    }
+
+    @Test
+    public void renamingAnUnloadedFactionDoesNotRemoveAnyLoadingEntry() {
+        FactionManager manager = new FactionManager(null, () -> true);
+        Faction other = manager.createFaction(UUID.randomUUID(), "Gold");
+        Faction unloaded = new Faction(UUID.randomUUID());
+        manager.cache(unloaded);
+
+        assertTrue(manager.updateFactionName(unloaded.getId(), "Silver"));
+        assertSame(unloaded, manager.getFactionIfCached("silver"));
+        assertSame(other, manager.getFactionIfCached("gold"));
+        assertNull(manager.getFactionIfCached("loading"));
+    }
+
+    @Test
+    public void disbandingAnUnloadedFactionLeavesNamedEntriesAlone() {
+        FactionManager manager = new FactionManager(null, () -> true);
+        Faction named = manager.createFaction(UUID.randomUUID(), "Silver");
+        Faction unloaded = new Faction(UUID.randomUUID());
+        manager.cache(unloaded);
+
+        manager.disbandFaction(unloaded.getId());
+        assertNull(manager.getFactionIfCached(unloaded.getId()));
+        assertSame(named, manager.getFactionIfCached("silver"));
     }
 
     @Test

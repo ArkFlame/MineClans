@@ -62,8 +62,10 @@ public class FactionManager {
 
     public synchronized Faction cache(Faction faction) {
         if (faction != null) {
-            if (faction.getName() != null) {
-                String key = faction.getName();
+            // An unloaded faction has no name yet; indexing it would file it under "Loading".
+            // It is indexed by name on the cache() call that supplies the name.
+            String key = faction.getNameIfKnown();
+            if (key != null) {
                 pendingNames.remove(key);
                 factionCacheByName.put(key, faction);
             }
@@ -100,8 +102,8 @@ public class FactionManager {
                 continue;
             }
             iterator.remove();
-            if (cached.getName() != null) {
-                factionCacheByName.remove(cached.getName(), cached);
+            if (cached.getNameIfKnown() != null) {
+                factionCacheByName.remove(cached.getNameIfKnown(), cached);
             }
             savedScores.remove(cached.getId());
             excess--;
@@ -239,9 +241,11 @@ public class FactionManager {
     public void removeFactionFromCache(Faction faction) {
         Objects.requireNonNull(faction, "faction");
         UUID factionId = Objects.requireNonNull(faction.getId(), "faction.id");
-        String factionName = Objects.requireNonNull(faction.getName(), "faction.name");
+        String factionName = faction.getNameIfKnown();
         faction.disbandFaction();
-        factionCacheByName.remove(factionName, faction);
+        if (factionName != null) {
+            factionCacheByName.remove(factionName, faction);
+        }
         factionCacheByID.remove(factionId, faction);
         savedScores.remove(factionId);
         MineClans plugin = MineClans.getInstance();
@@ -302,7 +306,9 @@ public class FactionManager {
         Faction faction = getFaction(factionId);
         if (faction != null) {
             faction.disbandFaction();
-            factionCacheByName.remove(faction.getName());
+            if (faction.getNameIfKnown() != null) {
+                factionCacheByName.remove(faction.getNameIfKnown(), faction);
+            }
             factionCacheByID.remove(faction.getId());
         }
     }
@@ -370,10 +376,12 @@ public class FactionManager {
         if (faction == null || getFactionIfCached(newName) != null) {
             return false;
         }
-        String oldName = faction.getName();
+        String oldName = faction.getNameIfKnown();
         faction.setName(newName);
         faction.setRenameCooldown();
-        factionCacheByName.remove(oldName, faction);
+        if (oldName != null) {
+            factionCacheByName.remove(oldName, faction);
+        }
         cache(faction);
         return true;
     }

@@ -19,6 +19,7 @@ import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.features.AuditLogFeature;
 import com.arkflame.mineclans.features.MuteFeature;
 import com.arkflame.mineclans.features.RejoinCooldownFeature;
+import com.arkflame.mineclans.managers.FactionManager;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 
@@ -59,6 +60,11 @@ final class ClanMemberOps {
 
         if (ctx.provider.getInvitedDAO().isMemberInvited(faction.getId(), targetPlayerId)) {
             return new InviteResult(InviteResult.InviteResultState.ALREADY_INVITED, targetPlayer, faction);
+        }
+
+        // Cache-only: a target whose clan is unknown is allowed here, and the join validates it.
+        if (isInOtherClan(ctx.factionManager, targetPlayer, faction)) {
+            return new InviteResult(InviteResult.InviteResultState.ALREADY_IN_CLAN, targetPlayer, faction);
         }
 
         long deadline = com.arkflame.mineclans.services.InviteExpiry.newDeadline();
@@ -346,6 +352,19 @@ final class ClanMemberOps {
             MineClans.getInstance().getLogger().log(Level.SEVERE, "Error processing kick command", e);
             return new KickResult(KickResultType.ERROR, null, null);
         }
+    }
+
+    /**
+     * True when the target is recorded in a different clan that is loaded and still lists
+     * them as a member. Uses only cached state, so it never touches the database.
+     */
+    static boolean isInOtherClan(FactionManager factionManager, FactionPlayer target, Faction inviting) {
+        UUID clanId = target.getFactionIdRaw();
+        if (clanId == null || clanId.equals(inviting.getId())) {
+            return false;
+        }
+        Faction clan = factionManager.getFactionIfCached(clanId);
+        return clan != null && clan.isMember(target.getPlayerId());
     }
 
 }
