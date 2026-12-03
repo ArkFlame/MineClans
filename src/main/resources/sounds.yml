@@ -1,14 +1,73 @@
 # Play feedback sounds for clan actions.
 enabled: true
 # Sound cues; each cue needs a Bukkit sound name, volume and pitch.
+# Set enabled: false on a cue to silence it without editing code.
+# Legacy names such as CLICK, NOTE_PLING or LEVEL_UP are resolved to their
+# modern equivalent automatically.
 sounds:
   # Played for general informational messages.
   info:
+    enabled: true
     sound: BLOCK_NOTE_BLOCK_PLING
     volume: 1.0
     pitch: 1.0
   # Played when a player enters a claimed chunk.
   claim-enter:
+    enabled: true
     sound: BLOCK_NOTE_BLOCK_PLING
     volume: 1.0
+    pitch: 1.2
+  # Played when a menu button is clicked.
+  menu-click:
+    enabled: true
+    sound: UI_BUTTON_CLICK
+    volume: 0.6
     pitch: 1.0
+  # Played when a menu is opened.
+  menu-open:
+    enabled: true
+    sound: BLOCK_NOTE_BLOCK_PLING
+    volume: 0.5
+    pitch: 1.6
+  # Played when a chunk is claimed.
+  claim:
+    enabled: true
+    sound: ENTITY_PLAYER_LEVELUP
+    volume: 0.8
+    pitch: 1.2
+  # Played when a chunk is unclaimed.
+  unclaim:
+    enabled: true
+    sound: ENTITY_EXPERIENCE_ORB_PICKUP
+    volume: 0.7
+    pitch: 0.9
+  # Played when a player is invited.
+  invite:
+    enabled: true
+    sound: BLOCK_NOTE_BLOCK_PLING
+    volume: 0.9
+    pitch: 1.4
+  # Played when an upgrade purchase succeeds.
+  upgrade-success:
+    enabled: true
+    sound: ENTITY_PLAYER_LEVELUP
+    volume: 1.0
+    pitch: 1.0
+  # Played when an upgrade purchase fails.
+  upgrade-fail:
+    enabled: true
+    sound: ENTITY_VILLAGER_NO
+    volume: 0.8
+    pitch: 1.0
+  # Played on every teleport countdown tick.
+  teleport-countdown:
+    enabled: true
+    sound: BLOCK_NOTE_BLOCK_PLING
+    volume: 0.5
+    pitch: 1.8
+  # Played when a member is kicked.
+  kick:
+    enabled: true
+    sound: ENTITY_VILLAGER_NO
+    volume: 0.8
+    pitch: 0.8

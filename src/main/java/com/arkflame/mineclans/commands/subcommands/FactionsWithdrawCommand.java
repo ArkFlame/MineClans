@@ -18,6 +18,11 @@ public class FactionsWithdrawCommand {
 
     public static void onCommand(Player player, double amount) {
         String basePath = "factions.withdraw.";
+        if (!com.arkflame.mineclans.services.RoleGate.allowed(player, "withdraw")) {
+            ChatColors.sendMessage(player, ChatColor.RED + MineClans.getInstance().getMessages(player)
+                    .getText(basePath + "no_permission"));
+            return;
+        }
         WithdrawResult withdrawResult = MineClans.getInstance().getAPI().withdraw(player, amount);
 
         switch (withdrawResult.getResultType()) {

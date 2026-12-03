@@ -11,6 +11,11 @@ public class FactionsChestCommand {
         MineClans mineClans = MineClans.getInstance();
         String basePath = "factions.chest.";
 
+        if (!com.arkflame.mineclans.services.RoleGate.allowed(player, "chest")) {
+            ChatColors.sendMessage(player, mineClans.getMessages(player).getText(basePath + "no_permission"));
+            return;
+        }
+
         MineClans.runForEntity(player, () -> {
             OpenChestResult result = mineClans.getAPI().openChest(player);
 

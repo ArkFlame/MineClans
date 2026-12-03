@@ -58,6 +58,8 @@ import com.arkflame.mineclans.services.FactionLifecycleService;
 import com.arkflame.mineclans.services.ConfigService;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
 import com.arkflame.mineclans.services.LanguageService;
+import com.arkflame.mineclans.services.RelationsService;
+import com.arkflame.mineclans.services.RolesService;
 import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.managers.FactionManager;
 import com.arkflame.mineclans.managers.FactionPlayerManager;
@@ -376,6 +378,23 @@ public class MineClans extends JavaPlugin {
         return claimFlags;
     }
 
+    private RelationsService relationsService;
+    private RolesService rolesService;
+    private com.arkflame.mineclans.features.AutoClaimFeature autoClaim;
+    private com.arkflame.mineclans.features.ExtrasFeature extras;
+
+    public RelationsService getRelationsService() {
+        return relationsService;
+    }
+
+    public RolesService getRolesService() {
+        return rolesService;
+    }
+
+    public com.arkflame.mineclans.features.AutoClaimFeature getAutoClaim() {
+        return autoClaim;
+    }
+
     private Economy economy;
 
     private ClanEventManager clanEventManager;
@@ -626,7 +645,13 @@ public class MineClans extends JavaPlugin {
         factionManager = new FactionManager(databaseExecutor);
         factionPlayerManager = new FactionPlayerManager(databaseExecutor);
         claimFlags = new com.arkflame.mineclans.features.ClaimFlagsFeature(this);
-
+        relationsService = new RelationsService(this);
+        rolesService = new RolesService(this);
+        autoClaim = new com.arkflame.mineclans.features.AutoClaimFeature(this);
+        extras = new com.arkflame.mineclans.features.ExtrasFeature(this);
+        if (rolesService.enabled()) {
+            rolesService.load();
+        }
         redisProvider = new RedisProvider(factionManager, factionPlayerManager, config, logger);
 
         api = new MineClansAPI(factionManager, factionPlayerManager, databaseProvider, redisProvider);
@@ -665,6 +690,13 @@ public class MineClans extends JavaPlugin {
 
         PluginManager pluginManager = server.getPluginManager();
         chunkProtectionListener = new ChunkProtectionListener(this);
+        if (autoClaim.enabled()) {
+            pluginManager.registerEvents(autoClaim, this);
+pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.ClickTracker(), this);
+        }
+        if (extras.enabled()) {
+            pluginManager.registerEvents(extras, this);
+        }
         pluginManager.registerEvents(new FactionFriendlyFireListener(), this);
         pluginManager.registerEvents(new InventoryClickListener(), this);
         pluginManager.registerEvents(new PlayerJoinListener(factionPlayerManager), this);

@@ -101,6 +101,21 @@ public class FactionDAO {
                 }, feature);
     }
 
+    public void loadFeatureValues(String feature,
+            java.util.function.BiConsumer<UUID, Map.Entry<String, String>> consumer) {
+        provider.executeSelectQuery("SELECT faction_id, setting_key, setting_value FROM " + featureTable +
+                " WHERE feature = ?", new ResultSetProcessor() {
+                    @Override
+                    public void run(ResultSet rows) throws SQLException {
+                        while (rows.next()) {
+                            consumer.accept(UUID.fromString(rows.getString(1)),
+                                    new java.util.AbstractMap.SimpleImmutableEntry<>(
+                                            rows.getString(2), rows.getString(3)));
+                        }
+                    }
+                }, feature);
+    }
+
     public boolean setFeature(UUID faction, String feature, String key, String value) {
         if (value == null) {
             return provider.executeUpdateQuery("DELETE FROM " + featureTable +
@@ -111,6 +126,11 @@ public class FactionDAO {
                 " WHERE faction_id = ? " +
                 provider.getDialect().upsertClause("faction_id, feature, setting_key", "setting_value"),
                 feature, key, value, faction) > 0;
+    }
+
+    public void clearFeature(UUID faction, String feature) {
+        provider.executeUpdateQuery("DELETE FROM " + featureTable +
+                " WHERE faction_id = ? AND feature = ?", faction, feature);
     }
 
     public void removeFactionByName(String name) {
@@ -137,6 +157,11 @@ public class FactionDAO {
     public void removeFaction(UUID factionId) {
         provider.executeUpdateQuery(DELETE_FACTION_BY_ID_QUERY, factionId);
         provider.executeUpdateQuery("DELETE FROM " + featureTable + " WHERE faction_id = ?", factionId);
+    }
+
+    public void clearHome(UUID factionId) {
+        provider.executeUpdateQuery("UPDATE " + TABLE_NAME + " SET home = NULL WHERE faction_id = ?",
+                factionId.toString());
     }
 
     public void updateOwner(UUID factionId, UUID newOwnerId) {

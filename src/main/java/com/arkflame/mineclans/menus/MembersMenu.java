@@ -1,0 +1,235 @@
+package com.arkflame.mineclans.menus;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.UUID;
+
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.SkullMeta;
+
+import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.enums.Rank;
+import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.models.FactionPlayer;
+import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
+import com.arkflame.mineclans.modernlib.menus.Menu;
+import com.arkflame.mineclans.modernlib.menus.items.MenuItem;
+import com.arkflame.mineclans.utils.NumberUtil;
+
+/**
+ * Paged, symmetric member list for one clan. Rows and slots are configured in
+ * menus.yml; names, lore and status text come from the language catalogs.
+ */
+public final class MembersMenu extends Menu {
+    private static final String BASE_PATH = "menus.members.";
+
+    private final Player viewer;
+    private final Faction faction;
+    private final MenuConfig config;
+    private final int entriesPerPage;
+    private final int[] entrySlots;
+    private final int previousSlot;
+    private final int nextSlot;
+    private final int pageSlot;
+    private final int closeSlot;
+    private final List<UUID> members;
+    private int page;
+
+    public MembersMenu(Player viewer, Faction faction) {
+        super(title(viewer, faction), MenuConfig.load(MineClans.getInstance(), "members").rows(6));
+        this.viewer = viewer;
+        this.faction = faction;
+        this.config = MenuConfig.load(MineClans.getInstance(), "members");
+        this.entriesPerPage = Math.max(1, config.number("entries-per-page", 28));
+        this.entrySlots = innerSlots(getSize() / 9, entriesPerPage);
+        this.previousSlot = config.number("previous-page-slot", (getSize() / 9 - 1) * 9 + 3);
+        this.nextSlot = config.number("next-page-slot", (getSize() / 9 - 1) * 9 + 5);
+        this.pageSlot = config.number("page-slot", (getSize() / 9 - 1) * 9 + 4);
+        this.closeSlot = config.number("close-slot", getSize() - 1);
+        this.members = new ArrayList<>(faction.getMembers());
+        this.page = 1;
+        render();
+        MineClans.getInstance().getSounds().playMenuOpen(viewer);
+    }
+
+    private static String title(Player viewer, Faction faction) {
+        return MineClans.getInstance().getMessages(viewer).getText(BASE_PATH + "title",
+                "%faction%", faction.getDisplayName());
+    }
+
+    private static int[] innerSlots(int rows, int count) {
+        List<Integer> slots = new ArrayList<>();
+        for (int row = 1; row < rows - 1 && slots.size() < count; row++) {
+            for (int column = 1; column < 8 && slots.size() < count; column++) {
+                slots.add(row * 9 + column);
+            }
+        }
+        int[] result = new int[slots.size()];
+        for (int i = 0; i < result.length; i++) {
+            result[i] = slots.get(i);
+        }
+        return result;
+    }
+
+    private int totalPages() {
+        return Math.max(1, (int) Math.ceil((double) members.size() / entriesPerPage));
+    }
+
+    private void render() {
+        border();
+        ConfigWrapper messages = MineClans.getInstance().getMessages(viewer);
+
+        int start = (page - 1) * entriesPerPage;
+        int end = Math.min(start + entriesPerPage, members.size());
+        for (int i = start; i < end; i++) {
+            int slotIndex = i - start;
+            if (slotIndex >= entrySlots.length) {
+                break;
+            }
+            setItem(entrySlots[slotIndex], entry(members.get(i), messages));
+        }
+
+        int pages = totalPages();
+        if (page > 1) {
+            setItem(previousSlot, navigation(config.material("previous-material", "ARROW"),
+                    messages.getText(BASE_PATH + "previous_page"), -1));
+        }
+        if (page < pages) {
+            setItem(nextSlot, navigation(config.material("next-material", "ARROW"),
+                    messages.getText(BASE_PATH + "next_page"), 1));
+        }
+        if (pageSlot >= 0 && pageSlot < getSize()) {
+            setItem(pageSlot, navigation(config.material("page-material", "PAPER"),
+                    messages.getText(BASE_PATH + "page_info")
+                            .replace("%page%", String.valueOf(page))
+                            .replace("%max_page%", String.valueOf(pages)), 0));
+        }
+        setItem(closeSlot, new MenuItem(config.material("close-material", "BARRIER"), 1, (short) 0,
+                messages.getText(BASE_PATH + "close")) {
+            @Override
+            public void onClick(Player player, int slot) {
+                player.closeInventory();
+            }
+        });
+    }
+
+    private void border() {
+        Material pane = config.material("border-material", "CYAN_STAINED_GLASS_PANE", "STAINED_GLASS_PANE");
+        short data = config.data("border-data", (short) 3);
+        MenuItem filler = new MenuItem(pane, 1, data, " ");
+        int rows = getSize() / 9;
+        for (int slot = 0; slot < getSize(); slot++) {
+            int row = slot / 9;
+            int column = slot % 9;
+            if (row == 0 || row == rows - 1 || column == 0 || column == 8) {
+                setItem(slot, filler);
+            }
+        }
+    }
+
+    private MenuItem entry(UUID memberId, ConfigWrapper messages) {
+        Player online = Bukkit.getPlayer(memberId);
+        String name = nameOf(memberId, online);
+        Rank rank = faction.getRank(memberId);
+        FactionPlayer profile = MineClans.getInstance().getFactionPlayerManager().getIfCached(memberId);
+        String status = messages.getText(BASE_PATH + "status."
+                + (online != null && online.isOnline() ? "online" : "offline"));
+
+        List<String> lore = new ArrayList<>();
+        for (String line : messages.getStringList(BASE_PATH + "entry.lore")) {
+            lore.add(line.replace("%rank%", rank == null ? "" : rank.name())
+                    .replace("%status%", status)
+                    .replace("%power%", profile == null ? "0" : NumberUtil.formatPower((int) profile.getPower()))
+                    .replace("%kills%", profile == null ? "0" : String.valueOf(profile.getKills()))
+                    .replace("%deaths%", profile == null ? "0" : String.valueOf(profile.getDeaths())));
+        }
+
+        Material material = config.material("member-material", "PLAYER_HEAD", "SKULL_ITEM");
+        MenuItem item = new MenuItem(material, 1, config.data("member-data", (short) 0),
+                messages.getText(BASE_PATH + "entry.name").replace("%player%", name), lore);
+        applyOwner(item, online != null ? online : Bukkit.getOfflinePlayer(memberId), name);
+        return item;
+    }
+
+    private static String nameOf(UUID id, Player online) {
+        if (online != null) {
+            return online.getName();
+        }
+        FactionPlayer profile = MineClans.getInstance().getFactionPlayerManager().getIfCached(id);
+        if (profile != null && profile.getName() != null) {
+            return profile.getName();
+        }
+        OfflinePlayer offline = Bukkit.getOfflinePlayer(id);
+        return offline.getName() == null ? id.toString().substring(0, 8) : offline.getName();
+    }
+
+    /** Sets the skull owner across 1.8 to modern Bukkit without hard linking. */
+    private static void applyOwner(ItemStack item, OfflinePlayer owner, String name) {
+        ItemMeta meta = item.getItemMeta();
+        if (!(meta instanceof SkullMeta)) {
+            return;
+        }
+        SkullMeta skull = (SkullMeta) meta;
+        try {
+            SkullMeta.class.getMethod("setOwningPlayer", OfflinePlayer.class).invoke(skull, owner);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+            try {
+                SkullMeta.class.getMethod("setOwner", String.class).invoke(skull, name);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError ignoredAgain) {
+                return;
+            }
+        }
+        item.setItemMeta(skull);
+    }
+
+    private MenuItem navigation(Material material, String name, int step) {
+        return new MenuItem(material, 1, (short) 0, name) {
+            @Override
+            public void onClick(Player player, int slot) {
+                page = Math.max(1, Math.min(totalPages(), page + step));
+                refresh();
+            }
+        };
+    }
+
+    private void refresh() {
+        for (int slot : entrySlots) {
+            getInventory().setItem(slot, null);
+        }
+        render();
+        viewer.openInventory(getInventory());
+    }
+
+    public int getPage() {
+        return page;
+    }
+
+    public int getTotalPages() {
+        return totalPages();
+    }
+
+    /** Returns true when the click was consumed by page navigation. */
+    public boolean handleClick(int slot) {
+        if (slot == previousSlot && page > 1) {
+            page--;
+            refresh();
+            return true;
+        }
+        if (slot == nextSlot && page < totalPages()) {
+            page++;
+            refresh();
+            return true;
+        }
+        return false;
+    }
+
+    public Collection<UUID> getMembers() {
+        return members;
+    }
+}

@@ -280,7 +280,8 @@ public class UpgradesService implements Listener {
 
     private void purchase(Faction faction, Player player, UpgradeType type, Tier requested, Runnable refresh) {
         if (!enabled || !player.hasPermission(PERMISSION) || !isLeader(faction, player)) {
-            player.sendMessage("§cMineClans: Only the clan leader with permission can buy upgrades.");
+            player.sendMessage(plugin.getMessages(player).getText("features.upgrades.leader-only"));
+            plugin.getSounds().playUpgradeFail(player);
             return;
         }
         if (!faction.beginUpgrade()) return;
@@ -288,6 +289,7 @@ public class UpgradesService implements Listener {
         Tier tier = nextTier(faction, type);
         if (tier == null || tier != requested || faction.getUpgradeLevel(type) != expected) {
             faction.endUpgrade();
+            plugin.getSounds().playUpgradeFail(player);
             refresh.run();
             return;
         }
@@ -313,7 +315,8 @@ public class UpgradesService implements Listener {
                     countItems(contents)).stream().anyMatch(r -> !r.passed)
                     || tier.money > 0 && !paidWithPoint && !(charged = wallet.withdraw(tier.money))) {
                 faction.endUpgrade();
-                player.sendMessage("§cMineClans: Upgrade requirements are not met or payment was declined.");
+                player.sendMessage(plugin.getMessages(player).getText("features.upgrades.declined"));
+                plugin.getSounds().playUpgradeFail(player);
                 refresh.run();
                 return;
             }
@@ -350,7 +353,8 @@ public class UpgradesService implements Listener {
             if (Boolean.TRUE.equals(applied)) {
                 plugin.getRedisProvider().publishUpdate("faction", factionId, "upgradeLevels");
                 MineClans.runForEntity(player, () -> {
-                    player.sendMessage("§aMineClans: Purchased " + type.title + " level " + (expected + 1) + ".");
+                    player.sendMessage(plugin.getMessages(player).getText("features.upgrades.purchased", "%upgrade%", type.title, "%level%", String.valueOf(expected + 1)));
+                    plugin.getSounds().playUpgradeSuccess(player);
                     refresh.run();
                 });
                 return;
@@ -361,7 +365,8 @@ public class UpgradesService implements Listener {
             plugin.getSchedulerProvider().runTaskForEntity(player, () -> {
                 if (!player.isOnline()) return;
                 applyRefund(player);
-                player.sendMessage("§cMineClans: Upgrade could not be saved.");
+                player.sendMessage(plugin.getMessages(player).getText("features.upgrades.not-saved"));
+                plugin.getSounds().playUpgradeFail(player);
                 refresh.run();
             }, null, 1);
         });

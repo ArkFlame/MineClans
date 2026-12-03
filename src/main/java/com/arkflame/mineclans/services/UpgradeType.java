@@ -5,7 +5,8 @@ import java.util.Locale;
 public enum UpgradeType {
     MEMBER_CAP("Member Cap", "NAME_TAG"),
     POWER_CAP("Power Cap", "BLAZE_POWDER"),
-    CHEST_PAGES("Chest Pages", "CHEST");
+    CHEST_PAGES("Chest Pages", "CHEST"),
+    HOME_SLOTS("Home Slots", "RED_BED");
 
     public final String title;
     public final String icon;

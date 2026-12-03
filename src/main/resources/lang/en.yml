@@ -19,6 +19,13 @@ menus:
     close:
       name: "&cClose"
       lore: "&7Click to close the menu"
+    balance:
+      name: "&6Clan Balance"
+      lore: "&7View the clan bank balance"
+      value: "&6Balance: &f$%balance%"
+    back:
+      name: "&eBack"
+      lore: "&7Return to the bank menu"
   deposit_withdraw:
     deposit:
       title: "&aDeposit Money"
@@ -51,6 +58,61 @@ menus:
         name: "&eSpecific Amount"
         lore: "&7Enter specific amount to withdraw"
 
+  # Shared menu strings, used by the polished inventory menus.
+  common:
+    close:
+      name: "&cClose"
+      lore: "&7Click to close this menu"
+    back:
+      name: "&eBack"
+      lore: "&7Return to the previous menu"
+    previous:
+      name: "&ePrevious Page"
+    next:
+      name: "&eNext Page"
+    page:
+      name: "&7Page %page%&8/&7%max_page%"
+    no_permission: "&cYou do not have permission to use this menu"
+  upgrades:
+    title: "&8MineClans Upgrades"
+    level: "&7Level: &f%level%"
+    max_level: "&aMaximum level reached"
+    next_effect:
+      member_cap: "+%value% member capacity"
+      power_cap: "+%value% maximum power"
+      chest_pages: "%value% total chest pages"
+      home_slots: "+%value% clan home slots"
+    next_effect_line: "&7Next effect: &f%effect%"
+    requirement:
+      passed: "&a✔ %requirement%"
+      failed: "&c✘ %requirement%"
+    click: "&eClick to purchase this upgrade"
+    leader_only: "&7Only the clan leader can purchase upgrades"
+    icon:
+      member_cap: "&6Member Capacity"
+      power_cap: "&6Power Capacity"
+      chest_pages: "&6Chest Pages"
+      home_slots: "&6Home Slots"
+    close:
+      name: "&cClose"
+      lore: "&7Click to close this menu"
+  members:
+    title: "&8%faction% Members"
+    entry:
+      name: "&e%player%"
+      lore:
+        - "&7Rank: &f%rank%"
+        - "&7Status: %status%"
+        - "&7Power: &f%power%"
+        - "&7Kills: &f%kills% &7Deaths: &f%deaths%"
+    status:
+      online: "&aOnline"
+      offline: "&7Offline"
+    empty: "&7This clan has no members"
+    previous_page: "&e← Previous Page"
+    next_page: "&eNext Page →"
+    page_info: "&7Page %page%&8/&7%max_page%"
+    close: "&cClose"
 prefix: "&a&lMineClans&8 » "
 factions:
   last_member: "&cThe last member cannot leave or be kicked. Disband the clan instead."
@@ -109,6 +171,8 @@ factions:
         - "&7Server: &f%server%"
         - "&7Coordinates: &f%x%, %z%"
       click_to_teleport: "&eClick to teleport to this claim"
+      page_info: "&7Page %page%&8/&7%max_page%"
+      close: "&cClose"
     entered:
       message-team: "&7Entering claim %x%, %z% owned by &a%owner%."
       message-enemy: "&7Entering claim %x%, %z% owned by &c%owner%."
@@ -233,6 +297,7 @@ factions:
       transfer: "Transfer leadership of the clan to another player"
       help: "List available clan commands"
       tpclaim: "Teleport to a clan claim"
+      members: "Browse the clan member list"
       map: "Show the claim map"
       bank: "Open the clan bank"
       discord: "Change your clan Discord"
@@ -242,6 +307,19 @@ factions:
       rally: "Rally clan members"
       nearby: "Find nearby players"
       delete: "Delete a clan as an administrator"
+      relations: "Show and manage clan relations"
+      truce: "Request a truce with another clan"
+      relationaccept: "Accept a pending relation request"
+      relationdeny: "Deny a pending relation request"
+      roles: "Show or edit per-role clan permissions"
+      autoclaim: "Toggle automatic claiming"
+      autounclaim: "Toggle automatic unclaiming"
+      delhome: "Delete your clan home"
+      near: "Find nearby players"
+      ban: "Ban a player from your clan"
+      unban: "Lift a clan ban"
+      motd: "Show or set the clan MOTD"
+      mapmode: "Toggle the claim border particles"
       borders: "Toggle the client-side claim borders"
   buffs:
     no_money: "&cYou do not have $%price% to purchase %buff%&c."
@@ -387,6 +465,7 @@ factions:
     usage: "&cUsage: /mineclans join <clan>"
     success: "&aYou have joined the clan %faction%."
     faction_joined: "&7%player%&a has joined the clan."
+    banned: "&cYou are banned from this clan."
     cancelled: "&cJoining the clan was cancelled by another plugin."
   kick:
     success: "&cPlayer %player% has been kicked from the clan."
@@ -521,6 +600,11 @@ factions:
     unknown_result: "&cUnknown result."
   usage: "&cUsage: /mineclans <create|disband> <clanName>"
   no-console: "&cYou cannot use this command from console."
+  members:
+    usage: "&eUsage: /f members [clan]"
+    invalid_faction: "&cThat clan does not exist"
+    not_in_faction: "&cYou must be in a clan to view its members"
+
   lang:
     usage: "&cUsage: /f lang <code>. Available: %codes%"
     changed: "&aLanguage set to %code%."
@@ -543,8 +627,41 @@ features:
     invalid: "&cEnter up to 120 plain-text characters."
     cleared: "&aClan description cleared."
     saved: "&aClan description saved."
+  upgrades:
+    no-permission: "&cMineClans: You do not have permission to view upgrades."
+    no-clan: "&cMineClans: You are not in a clan."
+    leader-only: "&cMineClans: Only the clan leader with permission can buy upgrades."
+    declined: "&cMineClans: Upgrade requirements are not met or payment was declined."
+    purchased: "&aMineClans: Purchased %upgrade% level %level%."
+    not-saved: "&cMineClans: Upgrade could not be saved."
+    member-cap: "&cMineClans: That clan has reached its member cap."
+  homes:
+    no-permission: "&cYour clan role does not allow managing homes."
+    invalid: "&cHome names must be 1–16 letters, numbers, underscores or hyphens."
+    usage: "&eUsage: /f home [menu|go <name>|set [name]|delete <name>]"
+    own-land: "&cYou can only set a home inside your clan's claimed land."
+    limit: "&cAll %slots% home slots are used. Buy the Home Slots upgrade with /f upgrades."
+    saved: "&aClan home %home% saved."
+    missing: "&cClan home %home% does not exist."
+    deleted: "&aClan home %home% deleted."
+    unavailable: "&cClan home %home% is unavailable on this server."
+    warmup: "&eTeleporting in %seconds% seconds. Do not move."
+    arrived: "&aWelcome to clan home %home%."
+  quests:
+    usage: "&eUsage: /f quests"
+    completed: "&aQuest complete: &f%quest% &7(reward: %reward%)"
+  perks:
+    usage: "&eUsage: /f perks [buy <perk>]"
+    missing: "&cUnknown perk: %perk%"
+    leader-only: "&cOnly the clan leader can buy perks."
+    no-money: "&cYour clan bank does not have enough money for that perk."
+    purchased: "&aPurchased perk %perk% for %minutes% minutes."
+  levels:
+    info: "&eClan level &f%level% &7(&f%xp% &7XP, next at &f%next%&7), upgrade points: &f%points%"
+    reached: "&aYour clan reached level %level%! &7(+%points% upgrade points)"
   warps:
     usage: "&eUsage: /f warp [list|go <name>|set <name>|delete <name>]"
+    no-permission: "&cYour clan role does not allow warps."
     empty: "&7Your clan has no warps."
     list: "&eClan warps: &f%names%"
     invalid: "&cWarp names must be 1–16 letters, numbers, underscores or hyphens."
@@ -561,28 +678,90 @@ features:
     allow: "&e%flag%: &aallowed in your claims."
     deny: "&e%flag%: &cdenied in your claims."
   leaderboard:
-    usage: "&eUsage: /f top [page]"
-    header: "&eMineClans leaderboard — page %page%"
+    usage: "&eUsage: /f top [power|kills|balance|score] [page]"
+    header: "&eMineClans &f%type% &eleaderboard — page %page%"
     row: "&7%rank%. &f%clan% &7— score %score%, kills %kills%"
     empty: "&7No ranked clans on this page."
   invite-expiry:
     usage: "&eUsage: /f inviteexpiry"
     duration: "&eNew clan invitations expire after %minutes% minutes."
+  relations:
+    usage: "&eUsage: /f relations [list|ally|truce|enemy|neutral|accept|deny <clan>]"
+    none: "&7Your clan has no relations yet."
+    list: "&eRelations: &f%relations%"
+    requests: "&ePending requests: &f%requests%"
+    incoming: "&e%faction% &7requested &e%relation%&7 with your clan. Use &f/f relationaccept %faction%&7 or &f/f relationdeny %faction%&7."
+    requested: "&aSent a %relation% request to %faction%."
+    accepted: "&aThe %relation% relation is now active."
+    denied: "&7The relation request was denied."
+    set: "&eYour relation with %faction% is now set."
+    already: "&7You already have that relation."
+    same: "&cYou cannot set a relation with your own clan."
+    missing: "&cThat clan does not exist."
+    no-request: "&cThere is no pending request from that clan."
+    limit-ally: "&cYour clan has reached the maximum number of allies."
+    limit-enemy: "&cYour clan has reached the maximum number of enemies."
+  roles:
+    usage: "&eUsage: /f roles [set <role> <permission> <allow|deny>|reset]"
+    no-permission: "&cOnly the clan leader can change role permissions."
+    header: "&eRole permissions for &f%faction%"
+    row: "&7%role%"
+    saved: "&a%role% can now %value% %permission%."
+    reset: "&aRole permissions reset to the server defaults."
+  map:
+    usage: "&eUsage: /f map"
+    header: "&6&lClan map &7(&e%compass%&7) &f%world% &7@ %x%, %z%"
+    legend: "&8&m-------------------------------- &7&aYou &7&eWild &bAlly &6Truce &cEnemy"
+    you: "&a+&r"
+    wilderness: "&7-&r"
+    claim: "%color%+&r"
+  autoclaim:
+    usage: "&eUsage: /f autoclaim or /f autounclaim"
+    enabled: "&a%mode% enabled."
+    disabled: "&c%mode% disabled."
+    claimed: "&aAuto-claimed chunk %x%, %z%."
+    unclaimed: "&aAuto-unclaimed chunk %x%, %z%."
+    failed: "&cCould not process chunk %x%, %z%."
+    no-permission: "&cYour clan role does not allow %permission%."
+  extras:
+    usage: "&eUsage: /f <delhome|motd [text]|ban <player>|unban <player>>"
+    delhome-no-permission: "&cYou must be a co-leader to delete the clan home."
+    delhome-done: "&aClan home deleted."
+    ban-usage: "&eUsage: /f ban <player>"
+    ban-done: "&a%player% is now banned from your clan."
+    ban-self: "&cYou cannot ban yourself or the clan leader."
+    unban-done: "&a%player% is no longer banned from your clan."
+    player-missing: "&cPlayer %player% could not be found."
+    no-permission: "&cYour clan role does not allow that."
+    motd-show: "&eClan MOTD: &f%motd%"
+    motd-empty: "&7Your clan has no MOTD."
+    motd-saved: "&aClan MOTD saved."
+    motd-cleared: "&aClan MOTD cleared."
+    motd-invalid: "&cThe MOTD must be 1-%max% plain-text characters."
+    motd-join: "&eClan MOTD: &f%motd%"
   borders:
     usage: "&eUsage: /f borders"
     no-permission: "&cYou do not have permission to use claim borders."
     disabled: "&cClaim borders are disabled on this server."
     enabled: "&aClaim borders enabled."
     turned-off: "&7Claim borders disabled."
-  quests:
-    usage: "&eUsage: /f quests"
-    completed: "&aQuest complete: &f%quest% &7(reward: %reward%)"
-  perks:
-    usage: "&eUsage: /f perks [buy <perk>]"
-    missing: "&cUnknown perk: %perk%"
-    leader-only: "&cOnly the clan leader can buy perks."
-    no-money: "&cYour clan bank does not have enough money for that perk."
-    purchased: "&aPurchased perk %perk% for %minutes% minutes."
-  levels:
-    info: "&eClan level &f%level% &7(&f%xp% &7XP, next at &f%next%&7), upgrade points: &f%points%"
-    reached: "&aYour clan reached level %level%! &7(+%points% upgrade points)"
+homes:
+  menu:
+    title: "&8Clan Homes"
+    info:
+      name: "&b%faction% &7Homes"
+      lore: "&7Homes used: &f%used%&7/&f%slots%\n&7Buy more slots with /f upgrades"
+    home:
+      name: "&a%home%"
+      location: "&7Location: &f%location%"
+      click: "&eLeft-click: teleport &8| &cRight-click: delete"
+      confirm: "&cRight-click again to delete"
+    set:
+      name: "&cSet home"
+      lore: "&7Click to set a home at your location"
+    locked:
+      name: "&8Locked slot"
+      lore: "&7Unlock it with the Home Slots upgrade"
+    close:
+      name: "&cClose"
+      lore: "&7Click to close this menu"

@@ -9,6 +9,7 @@ import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 
+import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.modernlib.menus.Menu;
 import com.arkflame.mineclans.modernlib.menus.items.MenuItem;
 
@@ -23,10 +24,14 @@ public class MenuListener implements Listener {
 
             int slot = event.getRawSlot();
             if (slot < 0 || slot >= inventory.getSize()) return;
-            MenuItem menuItem = menu.getItem(slot);
+                MenuItem menuItem = menu.getItem(slot);
             HumanEntity humanEntity = event.getWhoClicked();
 
             if (menuItem != null) {
+                MineClans plugin = MineClans.getInstance();
+                if (humanEntity instanceof Player && plugin != null && plugin.getSounds() != null) {
+                    plugin.getSounds().playMenuClick((Player) humanEntity);
+                }
                 menuItem.onClick();
                 menuItem.onClick(slot);
                 if (humanEntity instanceof Player) {

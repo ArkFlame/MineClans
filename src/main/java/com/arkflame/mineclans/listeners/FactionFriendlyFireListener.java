@@ -63,7 +63,10 @@ public class FactionFriendlyFireListener implements Listener {
             return;
         }
         RelationType relation = MineClans.getInstance().getFactionManager().getEffectiveRelation(attackerFaction, entityFaction);
-        if ((relation == RelationType.ALLY || relation == RelationType.SAME_FACTION) && !attackerFaction.isFriendlyFire()) {
+        boolean allow = relation == RelationType.SAME_FACTION ? attackerFaction.isFriendlyFire()
+                : MineClans.getInstance().getRelationsService() == null
+                        || MineClans.getInstance().getRelationsService().friendlyFireAllowed(relation);
+        if (!allow) {
             event.setCancelled(true);
             Entity attacker = damager;
             MineClans.runForEntity(attacker, () -> {

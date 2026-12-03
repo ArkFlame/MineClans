@@ -92,6 +92,8 @@ public class PlayerMoveListener implements Listener {
                             "%z%", String.valueOf(fromZ),
                             "%owner%", fromFactionName));
                 }
+                // Leaving a claim removes that player's temporary hologram.
+                plugin.getHolograms().hide(player);
             }
 
             // Handle entering message - only if we're entering a faction's territory from

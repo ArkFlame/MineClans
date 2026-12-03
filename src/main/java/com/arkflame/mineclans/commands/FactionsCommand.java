@@ -39,12 +39,14 @@ public class FactionsCommand extends ModernCommand {
         addPlayer("claims", "[page]", FactionsClaimsCommand::onCommand);
         addPlayer("tpclaim", "<number>", FactionsTPClaimCommand::onCommand, "claimtp");
         addPlayer("map", "", FactionsMapCommand::onCommand);
+        addPlayer("mapmode", "", FactionsMapModeCommand::onCommand, "claimparticles");
         addPlayer("focus", "<faction>", FactionsFocusCommand::onCommand);
         addPlayer("bank", "", FactionsBankCommand::onCommand);
         addPlayer("deposit", "<amount>", FactionsDepositCommand::onCommand, "d");
         addPlayer("withdraw", "<amount>", FactionsWithdrawCommand::onCommand, "w");
         addPlayer("who", "[player|faction]", (p, a) ->
                 FactionsWhoCommand.onCommand(p, a, "info".equalsIgnoreCase(a.getText(0))), "show", "info");
+        addPlayer("members", "[faction]", FactionsMembersCommand::onCommand);
         addPlayer("power", "[player]", FactionsPowerCommand::onCommand);
         addPlayer("invite", "<player>", FactionsInviteCommand::onCommand);
         addPlayer("uninvite", "<player>", FactionsUninviteCommand::onCommand, "deinvite");
@@ -63,9 +65,12 @@ public class FactionsCommand extends ModernCommand {
         addPlayer("friendlyfire", "", FactionsFriendlyFireCommand::onCommand, "ff");
         addPlayer("chest", "", (p, a) -> FactionsChestCommand.onCommand(p));
         add("upgrades", "", (s, a) -> FactionsUpgradesCommand.onCommand((Player) s), UpgradesService.PERMISSION, "upgrades");
-        addPlayer("enemy", "<faction>", FactionsRelationSetCommand::onCommand);
-        addPlayer("neutral", "<faction>", FactionsRelationSetCommand::onCommand);
-        addPlayer("ally", "<faction>", FactionsRelationSetCommand::onCommand);
+        addPlayer("enemy", "<faction>", (p, a) -> RelationsFeature.handle(p, "enemy", a.getText(1)));
+        addPlayer("neutral", "<faction>", (p, a) -> RelationsFeature.handle(p, "neutral", a.getText(1)));
+        addPlayer("ally", "<faction>", (p, a) -> RelationsFeature.handle(p, "ally", a.getText(1)));
+        addPlayer("truce", "<faction>", (p, a) -> RelationsFeature.handle(p, "truce", a.getText(1)));
+        addPlayer("relationaccept", "<faction>", (p, a) -> RelationsFeature.handle(p, "accept", a.getText(1)), "acceptrelation");
+        addPlayer("relationdeny", "<faction>", (p, a) -> RelationsFeature.handle(p, "deny", a.getText(1)), "denyrelation");
         addPlayer("melody", "<melody>", FactionsMelodyCommand::onCommand);
         addPlayer("buff", "", FactionsBuffCommand::onCommand);
         addPlayer("events", "[start|end]", FactionsEventCommand::onCommand, "event");
@@ -75,6 +80,13 @@ public class FactionsCommand extends ModernCommand {
         add("fly", "", (s, a) -> FactionsFlyCommand.onCommand((Player) s, a), "mineclans.fly", null);
         addPlayer("rally", "", FactionsRallyCommand::onCommand);
         addPlayer("nearby", "[radius]", FactionsNearbyCommand::onCommand);
+        addPlayer("near", "[radius]", FactionsNearbyCommand::onCommand);
+        addPlayer("autoclaim", "", (p, a) -> AutoClaimFeature.toggle(p, false));
+        addPlayer("autounclaim", "", (p, a) -> AutoClaimFeature.toggle(p, true));
+        addPlayer("delhome", "", (p, a) -> ExtrasFeature.handle(p, "delhome", new String[0]));
+        addPlayer("motd", "[text]", (p, a) -> ExtrasFeature.handle(p, "motd", a.getArgs(1)));
+        addPlayer("ban", "<player>", (p, a) -> ExtrasFeature.handle(p, "ban", a.getArgs(1)));
+        addPlayer("unban", "<player>", (p, a) -> ExtrasFeature.handle(p, "unban", a.getArgs(1)));
         add("delete", "<faction>", (s, a) -> FactionsDeleteCommand.onCommand((Player) s, a), "mineclans.admin.delete", null);
         addPlayer("lang", "[code]", FactionsLangCommand::onCommand);
     }
@@ -90,10 +102,11 @@ public class FactionsCommand extends ModernCommand {
             return Collections.emptyList();
         }
         List<FeatureCommand> commands = new ArrayList<>();
-        for (FeatureCommand feature : Arrays.asList(new WarpsFeature(plugin), new DescriptionFeature(plugin),
+        for (FeatureCommand feature : Arrays.asList(new WarpsFeature(plugin), new com.arkflame.mineclans.features.HomesFeature(plugin), new DescriptionFeature(plugin),
                 plugin.getClaimFlags(), new LeaderboardFeature(plugin), new InviteExpiryFeature(plugin),
-                new com.arkflame.mineclans.features.BordersFeature(plugin), new QuestsFeature(plugin),
-                new PerksFeature(plugin), new LevelFeature(plugin))) {
+                new com.arkflame.mineclans.features.BordersFeature(plugin),
+                new RelationsFeature(plugin), new RolesFeature(plugin), plugin.getAutoClaim(),
+                new QuestsFeature(plugin), new PerksFeature(plugin), new LevelFeature(plugin))) {
             if (feature != null) {
                 commands.add(feature);
             }
@@ -112,6 +125,18 @@ public class FactionsCommand extends ModernCommand {
             case "buff": feature = "buffs"; break;
             case "chest":
             case "power": feature = name; break;
+            case "delhome":
+            case "motd":
+            case "ban":
+            case "unban": feature = "extras"; break;
+            case "ally":
+            case "enemy":
+            case "truce":
+            case "neutral":
+            case "relationaccept":
+            case "relationdeny": feature = "relations"; break;
+            case "autoclaim":
+            case "autounclaim": feature = "autoclaim"; break;
             default: feature = null;
         }
         add(name, arguments, (sender, args) -> run.accept((Player) sender, args), null, feature, aliases);
@@ -191,6 +216,8 @@ public class FactionsCommand extends ModernCommand {
                     case "promote":
                     case "demote":
                     case "transfer":
+                    case "ban":
+                    case "unban":
                         if (sender instanceof Player) {
                             Player viewer = (Player) sender;
                             for (Player target : sender.getServer().getOnlinePlayers()) {
@@ -211,7 +238,8 @@ public class FactionsCommand extends ModernCommand {
             }
             MineClans plugin = MineClans.getInstance();
             if (plugin != null && command != null
-                    && (command.arguments.equals("<faction>") || command.name.equals("who"))) {
+                    && (command.arguments.equals("<faction>") || command.name.equals("who")
+                            || command.name.equals("members"))) {
                 suggestions.addAll(plugin.getFactionManager().getCachedNames());
             }
         } else {
@@ -252,9 +280,15 @@ public class FactionsCommand extends ModernCommand {
                 if (feature.enabled()) {
                     feature.execute(player, args.getArgs(1));
                 } else {
-                    feature.disabled(player);
+                    if (!COMMANDS.containsKey(name)) {
+                        feature.disabled(player);
+                        return;
+                    }
                 }
-                return;
+                if (feature.enabled()) {
+                    return;
+                }
+                break;
             }
         }
         Subcommand command = COMMANDS.get(name);

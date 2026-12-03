@@ -49,7 +49,8 @@ public class FactionsUnclaimCommand {
 
         // Check player permissions
         FactionPlayer factionPlayer = api.getFactionPlayer(player);
-        if (factionPlayer == null || !factionPlayer.getRank().isEqualOrHigherThan(Rank.COLEADER)) {
+        if (factionPlayer == null || !factionPlayer.getRank().isEqualOrHigherThan(Rank.COLEADER)
+                || !com.arkflame.mineclans.services.RoleGate.allowed(player, "unclaim")) {
             ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "no_permission")));
             return;
         }
@@ -62,7 +63,10 @@ public class FactionsUnclaimCommand {
                         api.getClaimedChunks().unclaimAllChunks(factionId);
                         return null;
                     },
-                    ignored -> ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "unclaimed_all"))));
+                    ignored -> {
+                        ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "unclaimed_all")));
+                        mineClans.getSounds().playUnclaim(player);
+                    });
             return;
         }
 
@@ -89,10 +93,17 @@ public class FactionsUnclaimCommand {
         // Attempt to unclaim the chunk
         MineClans.runDatabaseThenForEntity(player,
                 () -> api.unclaimChunk(player, faction.getId(), chunkX, chunkZ, worldName),
-                success -> ChatColors.sendMessage(player, ChatColors.color(success
-                        ? messages.getText(BASE_PATH + "success")
-                                .replace("%x%", String.valueOf(chunkX))
-                                .replace("%z%", String.valueOf(chunkZ))
-                        : messages.getText(BASE_PATH + "error"))));
+                success -> {
+                    ChatColors.sendMessage(player, ChatColors.color(success
+                            ? messages.getText(BASE_PATH + "success")
+                                    .replace("%x%", String.valueOf(chunkX))
+                                    .replace("%z%", String.valueOf(chunkZ))
+                            : messages.getText(BASE_PATH + "error")));
+                    if (success) {
+                        mineClans.getSounds().playUnclaim(player);
+                    } else {
+                        mineClans.getSounds().playUpgradeFail(player);
+                    }
+                });
     }
 }

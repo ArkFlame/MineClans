@@ -1,0 +1,98 @@
+# Shared look and feel for the MineClans inventory menus.
+# Every menu can be disabled here independently of its command.
+enabled: true
+menus:
+  # /f upgrades
+  upgrades:
+    enabled: true
+    rows: 5
+    border-material:
+      - GRAY_STAINED_GLASS_PANE
+      - STAINED_GLASS_PANE
+    border-data: 7
+    close-slot: 40
+    close-material:
+      - BARRIER
+    icons:
+      member_cap:
+        - NAME_TAG
+      power_cap:
+        - BLAZE_POWDER
+      chest_pages:
+        - CHEST
+      home_slots:
+        - RED_BED
+        - BED
+  # /f claims
+  claims:
+    enabled: true
+    rows: 5
+    claims-per-page: 21
+    border-material:
+      - BLACK_STAINED_GLASS_PANE
+      - STAINED_GLASS_PANE
+    border-data: 7
+    claim-material:
+      - GRASS_BLOCK
+      - GRASS
+    current-claim-material:
+      - EMERALD_BLOCK
+    previous-material:
+      - ARROW
+    next-material:
+      - ARROW
+    page-material:
+      - PAPER
+    close-material:
+      - BARRIER
+    previous-page-slot: 39
+    next-page-slot: 41
+    page-slot: 40
+    close-slot: 44
+  # /f members
+  members:
+    enabled: true
+    rows: 6
+    entries-per-page: 28
+    border-material:
+      - CYAN_STAINED_GLASS_PANE
+      - STAINED_GLASS_PANE
+    border-data: 3
+    previous-material:
+      - ARROW
+    next-material:
+      - ARROW
+    page-material:
+      - PAPER
+    close-material:
+      - BARRIER
+    previous-page-slot: 48
+    next-page-slot: 50
+    page-slot: 49
+    close-slot: 53
+    member-material:
+      - PLAYER_HEAD
+      - SKULL_ITEM
+    member-data: 3
+  # /f bank
+  bank:
+    enabled: true
+    rows: 4
+    border-material:
+      - GRAY_STAINED_GLASS_PANE
+      - STAINED_GLASS_PANE
+    border-data: 7
+    deposit-slot: 11
+    balance-slot: 13
+    withdraw-slot: 15
+    close-slot: 31
+    deposit-material:
+      - CHEST
+    balance-material:
+      - GOLD_INGOT
+    withdraw-material:
+      - HOPPER
+    close-material:
+      - BARRIER
+    back-material:
+      - ARROW

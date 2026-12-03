@@ -62,3 +62,22 @@ upgrades:
           items:
             - material: CHEST
               amount: 16
+  # Extra clan homes unlocked on top of base-slots in homes.yml (/f home dashboard).
+  home_slots:
+    levels:
+      - value: 1
+        requirements:
+          money: 1500
+          min_members: 2
+          min_kills: 5
+          items:
+            - material: RED_BED
+              amount: 2
+      - value: 3
+        requirements:
+          money: 4000
+          min_members: 5
+          min_kills: 20
+          items:
+            - material: ENDER_PEARL
+              amount: 16
