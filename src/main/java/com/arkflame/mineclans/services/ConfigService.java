@@ -64,6 +64,7 @@ public final class ConfigService {
         route("chatspy");
         route("seen");
         route("claiminfo");
+        route("language");
     }
 
     private static void route(String feature, String... paths) {

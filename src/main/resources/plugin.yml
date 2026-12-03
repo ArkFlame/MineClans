@@ -39,5 +39,53 @@ permissions:
     description: Toggle the client-side claim border view
     default: true
   mineclans.admin:
-    description: Reload MineClans configuration
+    description: Reload MineClans configuration and use admin-only clan commands
     default: op
+  mineclans.admin.delete:
+    description: Delete any clan as an administrator with /f delete
+    default: op
+  mineclans.events.start:
+    description: Start a clan competition with /f event start
+    default: op
+  mineclans.events.end:
+    description: End the running clan competition early with /f event end
+    default: op
+  mineclans.fly:
+    description: Use clan fly mode
+    default: op
+  mineclans.god:
+    description: Use clan god mode
+    default: op
+  mineclans.vanish:
+    description: Stay hidden from other players in /f nearby
+    default: op
+  mineclans.power.15:
+    description: Raise the personal power cap to 15
+    default: false
+  mineclans.power.20:
+    description: Raise the personal power cap to 20
+    default: false
+  mineclans.power.25:
+    description: Raise the personal power cap to 25
+    default: false
+  mineclans.power.30:
+    description: Raise the personal power cap to 30
+    default: false
+  mineclans.power.40:
+    description: Raise the personal power cap to 40
+    default: false
+  mineclans.power-multiplier.2:
+    description: Earn power at a 2x multiplier
+    default: false
+  mineclans.power-multiplier.3:
+    description: Earn power at a 3x multiplier
+    default: false
+  mineclans.power-multiplier.4:
+    description: Earn power at a 4x multiplier
+    default: false
+  mineclans.power-multiplier.5:
+    description: Earn power at a 5x multiplier
+    default: false
+  mineclans.power-multiplier.6:
+    description: Earn power at a 6x multiplier
+    default: false

@@ -214,9 +214,14 @@ factions:
   
   open:
     no_faction: "&cYou are not in a clan"
-    o_permission: "&cYou have no permission to open/close your clan"
+    no_permission: "&cYou have no permission to open/close your clan"
     faction_opened: "&b%player%&7 has set the clan status to &a&lOPEN"
     faction_closed: "&b%player%&7 has set the clan status to &c&lCLOSED"
+  delete:
+    usage: "&cUsage: /f delete <clan>"
+    no_permission: "&cYou need the mineclans.admin.delete permission to delete a clan"
+    success: "&aClan %faction% was deleted."
+    error: "&c%message%"
   invites:
     # Message shown when there are no invites received by the player
     received:
