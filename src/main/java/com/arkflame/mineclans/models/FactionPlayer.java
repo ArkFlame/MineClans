@@ -334,7 +334,7 @@ public class FactionPlayer {
         if (perms != null) {
             Collections.sort(perms, Collections.reverseOrder());
             for (int value : perms) {
-                String permission = "mineclans.power." + value;
+                String permission = com.arkflame.mineclans.utils.PermissionNodes.power(value);
                 if (player.hasPermission(permission)) {
                     if (this.maxPower != value) {
                         this.maxPower = value;

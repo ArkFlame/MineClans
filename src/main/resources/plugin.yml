@@ -74,6 +74,10 @@ permissions:
   mineclans.admin:
     description: Reload MineClans configuration and use admin-only clan commands
     default: op
+    children:
+      mineclans.admin.audit: true
+      mineclans.admin.cooldown: true
+      mineclans.admin.delete: true
   mineclans.admin.delete:
     description: Delete any clan as an administrator with /f delete
     default: op
@@ -122,3 +126,50 @@ permissions:
   mineclans.power-multiplier.6:
     description: Earn power at a 6x multiplier
     default: false
+  mineclans.admin.*:
+    description: Every admin-only MineClans node (audit ledger, rejoin cooldown, delete)
+    default: op
+    children:
+      mineclans.admin.audit: true
+      mineclans.admin.cooldown: true
+      mineclans.admin.delete: true
+  mineclans.*:
+    description: Every MineClans node, including the admin and tiered power nodes
+    default: op
+    children:
+      mineclans.upgrades: true
+      mineclans.autoclaim: true
+      mineclans.relations: true
+      mineclans.roles: true
+      mineclans.map: true
+      mineclans.chatspy: true
+      mineclans.banklog: true
+      mineclans.war: true
+      mineclans.tag: true
+      mineclans.welcome: true
+      mineclans.playtime: true
+      mineclans.stats: true
+      mineclans.extras: true
+      mineclans.audit: true
+      mineclans.admin.audit: true
+      mineclans.mute: true
+      mineclans.admin.cooldown: true
+      mineclans.color: true
+      mineclans.borders: true
+      mineclans.admin: true
+      mineclans.admin.delete: true
+      mineclans.events.start: true
+      mineclans.events.end: true
+      mineclans.fly: true
+      mineclans.god: true
+      mineclans.vanish: true
+      mineclans.power.15: true
+      mineclans.power.20: true
+      mineclans.power.25: true
+      mineclans.power.30: true
+      mineclans.power.40: true
+      mineclans.power-multiplier.2: true
+      mineclans.power-multiplier.3: true
+      mineclans.power-multiplier.4: true
+      mineclans.power-multiplier.5: true
+      mineclans.power-multiplier.6: true

@@ -156,6 +156,10 @@ public final class ConfigService {
                 config.save(file);
             }
             validate(name, config, defaults(filename));
+            String deprecated = DeprecatedConfigKeys.warning(filename, config);
+            if (deprecated != null) {
+                warn(deprecated);
+            }
             configs.put(name, config);
         }
         if (legacy != null) {

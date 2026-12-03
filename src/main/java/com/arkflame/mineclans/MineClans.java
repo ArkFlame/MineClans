@@ -10,6 +10,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import com.arkflame.mineclans.utils.LifecycleSequence;
+import com.arkflame.mineclans.utils.PermissionNodes;
 import com.arkflame.mineclans.utils.ShutdownSequence;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -1114,7 +1115,7 @@ public class MineClans extends JavaPlugin {
         powerMultiplierPermissions = new String[multipliers.size()];
         for (int i = 0; i < multipliers.size(); i++) {
             powerMultipliers[i] = multipliers.get(i);
-            powerMultiplierPermissions[i] = "mineclans.power-multiplier." + powerMultipliers[i];
+            powerMultiplierPermissions[i] = PermissionNodes.powerMultiplier(powerMultipliers[i]);
         }
     }
 

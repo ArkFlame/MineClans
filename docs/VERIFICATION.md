@@ -8,7 +8,13 @@ Status as of `main` at `820f87f` (2026-12-03).
 ## 1. What automated tests verify
 
 - Test inventory: **740** tests in 108 classes under `src/test/java`.
-- Test run status: `mvn -o clean install` on 2026-12-03 ran **740 tests with 0 failures, 0 errors, 0 skipped** and ended in BUILD SUCCESS.
+- Test run status: `mvn -o clean install` on 2026-12-03 ran **740 tests with 0 failures, 0 errors, 0 skipped** and ended in BUILD SUCCESS. That run predates the permission and config-registry changes below.
+- Permission and config hygiene (this change set, branch `worktree-agent-a6a88c37c6fcbbced`):
+  - `PermissionDeclarationTest` (4 tests plus a parser test) scans `src/main/java` for `"mineclans.` literals and parses `plugin.yml` by line. It checks that every literal is declared, every declared node is referenced (or a wildcard whose children are checked), and that `mineclans.*`, `mineclans.admin.*` and `mineclans.admin` grant exactly the nodes they should.
+  - `PermissionNodesTest` covers the multiplier bug fix (`2.0` must build `mineclans.power-multiplier.2`).
+  - `DeprecatedConfigKeysTest` uses temp YAML files: it reports only retired keys still present, produces one warning message per file, returns nothing for a clean file, and never writes the file.
+  - Run status: **`mvn` was blocked by a hook in this session**, so the tests were compiled with `javac` against jars in `~/.m2` (spigot-api 1.21.11, snakeyaml 2.7, guava 33.8.0, junit 4.13.2) and run with `JUnitCore`. Result: **25 of 25 passed** for `PermissionDeclarationTest`, `DeprecatedConfigKeysTest`, `PermissionNodesTest` and `ConfigMergerTest`. This is not an authoritative Maven run. The full suite and `mvn -o clean install` still need to run on the owner's machine.
+  - Main sources changed: `MineClans.java`, `models/FactionPlayer.java`, `services/ConfigService.java` and two new classes. `javac` on those files reported no error in them, but it stopped at missing optional soft-dependency packages (Vault, PacketEvents, Dynmap, Jedis and others), so full compilation was not proven.
 - What the unit tests cover (by name and by commit message; read the test code before
   relying on any single item):
   - Startup ordering and failure handling: `LifecycleSequenceTest`,

@@ -44,8 +44,19 @@ Keys you removed by hand may come back with their defaults; re-check each file.
   checked; they may stay in your file and be ignored.
 - Hologram placement moved to the centre of the player's chunk (`2a883d2`). Claim
   holograms are removed when the claim is released or the clan disbands.
-- `show-on-claim-enter` in `holograms.yml` defaults to `false` in the shipped file.
-  The previous default was not verified from history; check your file.
+- `show-on-claim-enter` in `holograms.yml`: old default `false`, new default `false`.
+  Checked with `git log -p` on `holograms.yml`: the key was introduced as `false` in
+  `d7a17b1` and stayed `false` through `2226ae8`, `66c485c` and `2a883d2`. The code
+  fallback (`HologramService`, `config.getBoolean("show-on-claim-enter", false)`) agrees.
+  No change to the value, so an existing file needs no action.
+- `holograms.yml` old-to-new key values, for anyone who edited the old keys:
+  `distance` was `2.0` (`d7a17b1`), then `2.5` (`2226ae8`); `offset` was `0.0`.
+  New: `height-offset` `1.0`, `max-vertical-distance` `6.0`, `max-horizontal-distance` `12.0`.
+  `distance` is not a rename of `max-horizontal-distance` (its meaning changed), and
+  `offset` to `height-offset` changes the default from `0.0` to `1.0`, so no value is copied.
+- Retired keys are listed in `services/DeprecatedConfigKeys.java`. On startup each
+  config file that still has one logs a single warning naming the ignored keys. Nothing
+  is deleted or rewritten; set the new keys by hand and remove the old lines yourself.
 - Hologram and Dynmap text is per language. Set `lines` in `holograms.yml` to use
   your own text for every language.
 
@@ -115,7 +126,24 @@ initial commit adds nodes including `mineclans.upgrades`, `mineclans.autoclaim`,
 `mineclans.playtime`, `mineclans.stats`, `mineclans.extras`, `mineclans.audit`,
 `mineclans.mute`, `mineclans.color`, `mineclans.borders`, `mineclans.admin`,
 `mineclans.fly`, `mineclans.god` and `mineclans.vanish`. Check the list in
-`plugin.yml` before granting. Not every node was reviewed against its command.
+`plugin.yml` before granting.
+
+Audit (`PermissionDeclarationTest`): every `"mineclans.` literal in `src/main/java`
+is declared in `plugin.yml`, except three non-permission strings (Dynmap marker id
+`mineclans.claims`, SQLite file `mineclans.db`, system property
+`mineclans.force_console_output`). Every declared node is referenced in code, either
+directly or through a runtime prefix (`mineclans.power.` and `mineclans.power-multiplier.`).
+Changes from the audit:
+
+- `mineclans.admin` now has children `mineclans.admin.audit`, `mineclans.admin.cooldown`
+  and `mineclans.admin.delete`. Before, a holder of `mineclans.admin` alone could not
+  delete clans or clear cooldowns. Operators are unaffected (they have every node by default).
+- New wildcards `mineclans.admin.*` (the three admin children, default `op`) and
+  `mineclans.*` (every concrete node, default `op`). `mineclans.*` also grants the
+  tiered `mineclans.power.*` and `mineclans.power-multiplier.*` nodes, so grant it only
+  when that is intended.
+- The README permission table already listed every node; it was checked against
+  `plugin.yml` and needed no change.
 
 ### Behaviour defaults that changed
 
@@ -174,6 +202,10 @@ initial commit adds nodes including `mineclans.upgrades`, `mineclans.autoclaim`,
 - Fixed `/c` usage display; `/c` alias registered in the command executor (`a4da4af`).
 - Fixed `CREATE TABLE players` stray comma (`11a13fa`).
 - Fixed `setting_key` too short for UUIDs on MySQL (migration in Upgrade notes).
+- Power multipliers and tiers now match their permission nodes. Multipliers were read as
+  `2.0` from `power.yml`, so the node built was `mineclans.power-multiplier.2.0`, which
+  `plugin.yml` does not declare; holders of `mineclans.power-multiplier.2` never earned it.
+  Whole numbers now build `mineclans.power-multiplier.2` (`utils/PermissionNodes`).
 
 ## Performance
 

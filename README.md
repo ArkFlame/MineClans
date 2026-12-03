@@ -94,7 +94,9 @@ default; `false` means nobody has it until a permissions plugin grants it.
 
 | Permission | Default | Grants |
 | --- | --- | --- |
-| `mineclans.admin` | op | Reload the configuration with `/f reload` and use admin-only clan actions. |
+| `mineclans.*` | op | Every node in this table, including the tiered power nodes. Grant only when that is intended. |
+| `mineclans.admin.*` | op | The three admin nodes below. |
+| `mineclans.admin` | op | Reload the configuration with `/f reload` and use admin-only clan actions. Also grants the three admin nodes below. |
 | `mineclans.admin.delete` | op | Delete any clan with `/f delete <clan>`. |
 | `mineclans.admin.audit` | op | View the disband ledger of deleted clans with `/f audit disbanded [page]`. |
 | `mineclans.admin.cooldown` | op | Clear a player's clan rejoin cooldown in every clan with `/f cooldown clear <player>`. |
