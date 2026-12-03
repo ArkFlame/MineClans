@@ -8,6 +8,26 @@ event:
     default_winner: "Sin ganador"
 
 menus:
+  buffs:
+    title: "Potenciadores"
+  chest:
+    title: "Cofre del clan"
+    page: "&ePágina %page%/%pages%"
+    previous: "&ePágina anterior"
+    next: "&ePágina siguiente"
+  quests:
+    title: "&8Misiones del clan"
+    page: "&6Página %page%/%pages%"
+    previous: "&eAnterior"
+    next: "&eSiguiente"
+    progress: "&7Progreso: &f%progress%&7/&f%target%"
+    claimed: "&aRecompensa reclamada"
+    completed: "&aCompletada"
+    period_daily: "&eDiaria"
+    period_weekly: "&eSemanal"
+    reward_money: "&6Recompensa: &f%amount% dinero"
+    reward_points: "&bRecompensa: &f%amount% puntos de mejora"
+    reward_xp: "&dRecompensa: &f%amount% XP de clan"
   personal_bank:
     title: "&aBanco personal"
     deposit:
@@ -115,6 +135,16 @@ menus:
     close: "&cCerrar"
 prefix: "&a&lMineClans&8 » "
 factions:
+  unknown_clan: "Clan desconocido"
+  protection_denied: "&cNo puedes %action% en el territorio de &e%faction%&c."
+  action:
+    break_blocks: "romper bloques"
+    place_blocks: "colocar bloques"
+    use_buckets: "usar cubos"
+    interact_blocks: "interactuar con bloques"
+    interact_entities: "interactuar con entidades"
+    damage_entities: "dañar entidades"
+    move_blocks: "mover bloques"
   last_member: "&cEl último miembro no puede salir ni ser expulsado. Disuelve el clan."
   map:
     enabled: "&aMapa de clanes activado."

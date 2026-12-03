@@ -36,7 +36,7 @@ import com.arkflame.mineclans.utils.LocationUtil;
 import com.arkflame.mineclans.utils.MelodyUtil;
 import com.arkflame.mineclans.utils.MelodyUtil.Melody;
 
-import net.md_5.bungee.api.ChatColor;
+import com.arkflame.mineclans.utils.ColorUtil;
 
 public class Faction {
     // The ID
@@ -192,7 +192,7 @@ public class Faction {
     }
 
     public void setDisplayName(String displayName) {
-        String strippedName = ChatColor.stripColor(displayName).toLowerCase(Locale.ROOT).trim();
+        String strippedName = ColorUtil.strip(displayName).toLowerCase(Locale.ROOT).trim();
         if (!strippedName.equals(name)) {
             throw new IllegalArgumentException(
                     "Invalid clan displayname: " + strippedName + " - " + name);

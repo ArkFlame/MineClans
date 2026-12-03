@@ -11,7 +11,9 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 
+import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.modernlib.menus.items.MenuItem;
 import com.arkflame.mineclans.utils.InventoryUtil;
 
@@ -27,10 +29,17 @@ public final class FactionChestPage implements InventoryHolder {
     private FactionChestPage(Faction faction, int page, int pageCount) {
         this.faction = faction;
         this.page = page;
-        inventory = Bukkit.createInventory(this, STORAGE + 9, "MineClans Chest");
-        inventory.setItem(STORAGE + 4, new MenuItem(Material.PAPER, "&ePage " + (page + 1) + "/" + pageCount));
-        if (page > 0) inventory.setItem(PREVIOUS, new MenuItem(Material.ARROW, "&ePrevious page"));
-        if (page + 1 < pageCount) inventory.setItem(NEXT, new MenuItem(Material.ARROW, "&eNext page"));
+        inventory = Bukkit.createInventory(this, STORAGE + 9, text("menus.chest.title"));
+        inventory.setItem(STORAGE + 4, new MenuItem(Material.PAPER, text("menus.chest.page",
+                "%page%", String.valueOf(page + 1), "%pages%", String.valueOf(pageCount))));
+        if (page > 0) inventory.setItem(PREVIOUS, new MenuItem(Material.ARROW, text("menus.chest.previous")));
+        if (page + 1 < pageCount) inventory.setItem(NEXT, new MenuItem(Material.ARROW, text("menus.chest.next")));
+    }
+
+    /** Chest pages have no viewer, so they use the default language catalog. */
+    private static String text(String key, String... placeholders) {
+        ConfigWrapper messages = MineClans.getInstance().getMessages();
+        return placeholders.length == 0 ? messages.getText(key) : messages.getText(key, placeholders);
     }
 
     /** True when {@code page} is a real page of a chest that has {@code pageCount} pages. */

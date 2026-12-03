@@ -16,6 +16,7 @@ import java.util.logging.Level;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.utils.ColorUtil;
 
 /**
  * Optional Discord-compatible webhook notifier. Requests are queued and sent by
@@ -118,7 +119,7 @@ public class WebhookService {
         if (queue.size() >= queueLimit) {
             return;
         }
-        String text = description + (actor == null ? "" : " by " + actor);
+        String text = ColorUtil.strip(description) + (actor == null ? "" : " by " + ColorUtil.strip(actor));
         if (text.length() > 2000) {
             text = text.substring(0, 2000);
         }

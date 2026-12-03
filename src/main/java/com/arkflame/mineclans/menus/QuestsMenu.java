@@ -2,12 +2,13 @@ package com.arkflame.mineclans.menus;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 
+import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.modernlib.menus.Menu;
 import com.arkflame.mineclans.modernlib.menus.items.MenuItem;
 import com.arkflame.mineclans.services.QuestService;
@@ -28,8 +29,13 @@ public final class QuestsMenu extends Menu {
         this(service, faction, null, page);
     }
 
+    private static String msg(Player viewer, String key, String... placeholders) {
+        ConfigWrapper messages = MineClans.getInstance().getMessages(viewer);
+        return placeholders.length == 0 ? messages.getText(key) : messages.getText(key, placeholders);
+    }
+
     public QuestsMenu(QuestService service, Faction faction, Player viewer, int page) {
-        super("&8MineClans Quests", 6);
+        super(msg(viewer, "menus.quests.title"), 6);
         this.service = service;
         this.faction = faction;
         this.viewer = viewer;
@@ -58,9 +64,10 @@ public final class QuestsMenu extends Menu {
         for (int i = 0; i < PAGE_SIZE && start + i < quests.size(); i++) {
             setItem(9 + i, icon(quests.get(start + i)));
         }
-        setItem(48, nav(Material.getMaterial("ARROW"), "&ePrevious", page > 1, page - 1));
-        setItem(50, nav(Material.getMaterial("ARROW"), "&eNext", page < pages, page + 1));
-        setItem(49, new MenuItem(Material.getMaterial("BOOK"), 1, (short) 0, "&6Page " + page + "/" + pages));
+        setItem(48, nav(Material.getMaterial("ARROW"), msg(viewer, "menus.quests.previous"), page > 1, page - 1));
+        setItem(50, nav(Material.getMaterial("ARROW"), msg(viewer, "menus.quests.next"), page < pages, page + 1));
+        setItem(49, new MenuItem(Material.getMaterial("BOOK"), 1, (short) 0,
+                msg(viewer, "menus.quests.page", "%page%", String.valueOf(page), "%pages%", String.valueOf(pages))));
     }
 
     private MenuItem nav(Material material, String name, boolean active, int target) {
@@ -79,13 +86,15 @@ public final class QuestsMenu extends Menu {
         List<String> lore = new ArrayList<>();
         lore.add("&7" + quest.description);
         int progress = service.progress(faction, quest);
-        lore.add("&7Progress: &f" + progress + "&7/&f" + quest.target);
+        lore.add(msg(viewer, "menus.quests.progress", "%progress%", String.valueOf(progress),
+                "%target%", String.valueOf(quest.target)));
         lore.add(service.completed(faction, quest)
-                ? (service.rewarded(faction, quest) ? "&aReward claimed" : "&aCompleted")
-                : "&e" + quest.period.name().toLowerCase(Locale.ROOT));
-        if (quest.money > 0) lore.add("&6Reward: &f" + quest.money + " money");
-        if (quest.points > 0) lore.add("&bReward: &f" + quest.points + " upgrade points");
-        if (quest.xp > 0) lore.add("&dReward: &f" + quest.xp + " clan XP");
+                ? msg(viewer, service.rewarded(faction, quest) ? "menus.quests.claimed" : "menus.quests.completed")
+                : msg(viewer, quest.period == QuestService.Period.DAILY
+                        ? "menus.quests.period_daily" : "menus.quests.period_weekly"));
+        if (quest.money > 0) lore.add(msg(viewer, "menus.quests.reward_money", "%amount%", String.valueOf(quest.money)));
+        if (quest.points > 0) lore.add(msg(viewer, "menus.quests.reward_points", "%amount%", String.valueOf(quest.points)));
+        if (quest.xp > 0) lore.add(msg(viewer, "menus.quests.reward_xp", "%amount%", String.valueOf(quest.xp)));
         Material material = Material.getMaterial(quest.period == QuestService.Period.DAILY
                 ? "PAPER" : "BOOK");
         return new MenuItem(material == null ? Material.PAPER : material, 1, (short) 0, "&6" + quest.name, lore);
