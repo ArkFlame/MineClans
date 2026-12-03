@@ -2,7 +2,6 @@ package com.arkflame.mineclans.services;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
@@ -53,34 +52,33 @@ public class UpgradeRefundQueueTest {
     }
 
     @Test
-    public void storedRefundIsPaidOnceAndThenRemoved() {
+    public void rowIsRemovedBeforeThePayoutAndDeliveredRefundIsNotPaidAgain() {
         FakeStore store = new FakeStore();
         UpgradeRefundQueue queue = new UpgradeRefundQueue(store);
         UpgradeRefund refund = refundFor(alice, 500);
-
         assertTrue(queue.add(refund));
-        assertEquals(1, store.rows.size());
 
-        List<UpgradeRefund> claimed = queue.claim(alice);
-        assertEquals(1, claimed.size());
-        assertEquals(refund.id, claimed.get(0).id);
-        queue.settle(claimed.get(0), true);
+        List<UpgradeRefund> taken = queue.claimForDelivery(alice);
 
-        assertTrue(store.rows.isEmpty());
-        assertTrue(queue.claim(alice).isEmpty());
+        assertEquals(1, taken.size());
+        assertEquals(refund.id, taken.get(0).id);
+        assertTrue("the row is gone before money moves", store.rows.isEmpty());
+        queue.settle(taken.get(0), true);
+        assertTrue(queue.claimForDelivery(alice).isEmpty());
     }
 
     @Test
-    public void undeliveredRefundStaysStoredAndIsReleasedForTheNextJoin() {
+    public void undeliveredRefundIsWrittenBackAndPaidAtTheNextJoin() {
         FakeStore store = new FakeStore();
         UpgradeRefundQueue queue = new UpgradeRefundQueue(store);
         queue.add(refundFor(alice, 500));
 
-        UpgradeRefund first = queue.claim(alice).get(0);
+        UpgradeRefund first = queue.claimForDelivery(alice).get(0);
+        assertTrue(store.rows.isEmpty());
         queue.settle(first, false);
 
         assertEquals(1, store.rows.size());
-        assertEquals(first.id, queue.claim(alice).get(0).id);
+        assertEquals(first.id, queue.claimForDelivery(alice).get(0).id);
     }
 
     @Test
@@ -89,8 +87,9 @@ public class UpgradeRefundQueueTest {
         UpgradeRefundQueue queue = new UpgradeRefundQueue(store);
         queue.add(refundFor(alice, 500));
 
-        assertEquals(1, queue.claim(alice).size());
-        assertTrue("a refund held by one delivery is not handed out again", queue.claim(alice).isEmpty());
+        assertEquals(1, queue.claimForDelivery(alice).size());
+        assertTrue("a refund held by one delivery is not handed out again",
+                queue.claimForDelivery(alice).isEmpty());
     }
 
     @Test
@@ -100,10 +99,10 @@ public class UpgradeRefundQueueTest {
         queue.add(refundFor(alice, 100));
         queue.add(refundFor(bob, 200));
 
-        List<UpgradeRefund> forAlice = queue.claim(alice);
+        List<UpgradeRefund> forAlice = queue.claimForDelivery(alice);
         assertEquals(1, forAlice.size());
         assertEquals(alice, forAlice.get(0).playerId);
-        assertEquals(1, queue.claim(bob).size());
+        assertEquals(1, queue.claimForDelivery(bob).size());
     }
 
     @Test
@@ -115,26 +114,74 @@ public class UpgradeRefundQueueTest {
         assertFalse(queue.add(refundFor(alice, 75)));
         assertTrue(store.rows.isEmpty());
 
-        UpgradeRefund claimed = queue.claim(alice).get(0);
-        queue.settle(claimed, false);
-        List<UpgradeRefund> again = queue.claim(alice);
+        UpgradeRefund taken = queue.claimForDelivery(alice).get(0);
+        queue.settle(taken, false);
+        List<UpgradeRefund> again = queue.claimForDelivery(alice);
         assertEquals("an undelivered memory refund is still owed", 1, again.size());
 
         queue.settle(again.get(0), true);
-        assertTrue("delivered memory refunds are forgotten", queue.claim(alice).isEmpty());
+        assertTrue("delivered memory refunds are forgotten", queue.claimForDelivery(alice).isEmpty());
     }
 
     @Test
-    public void failedRowDeletionKeepsTheRefundClaimedForThisSession() {
+    public void failedRowRemovalPaysNothingAndKeepsTheRefundForALaterJoin() {
         FakeStore store = new FakeStore();
         store.failDelete = true;
         UpgradeRefundQueue queue = new UpgradeRefundQueue(store);
         queue.add(refundFor(alice, 300));
-        UpgradeRefund claimed = queue.claim(alice).get(0);
 
-        assertThrows(IllegalStateException.class, () -> queue.settle(claimed, true));
+        assertTrue("no payout when the row cannot be removed", queue.claimForDelivery(alice).isEmpty());
+        assertEquals(1, store.rows.size());
 
-        assertTrue("paid refunds whose row survived must not be paid again this session",
-                queue.claim(alice).isEmpty());
+        store.failDelete = false;
+        assertEquals(1, queue.claimForDelivery(alice).size());
+    }
+
+    @Test
+    public void restartAfterDeliveryDoesNotPayTheRefundAgain() {
+        FakeStore store = new FakeStore();
+        UpgradeRefundQueue beforeRestart = new UpgradeRefundQueue(store);
+        beforeRestart.add(refundFor(alice, 900));
+        UpgradeRefund paid = beforeRestart.claimForDelivery(alice).get(0);
+        beforeRestart.settle(paid, true);
+
+        UpgradeRefundQueue afterRestart = new UpgradeRefundQueue(store);
+        assertTrue(afterRestart.claimForDelivery(alice).isEmpty());
+    }
+
+    @Test
+    public void failedWriteBackOfAnUndeliveredRefundStillPaysItThisSession() {
+        FakeStore store = new FakeStore();
+        UpgradeRefundQueue queue = new UpgradeRefundQueue(store);
+        queue.add(refundFor(alice, 40));
+        UpgradeRefund taken = queue.claimForDelivery(alice).get(0);
+
+        store.failInsert = true;
+        assertThrows(() -> queue.settle(taken, false));
+
+        assertEquals(taken.id, queue.claimForDelivery(alice).get(0).id);
+    }
+
+    @Test
+    public void persistUnsavedRetriesMemoryOnlyRefunds() {
+        FakeStore store = new FakeStore();
+        store.failInsert = true;
+        UpgradeRefundQueue queue = new UpgradeRefundQueue(store);
+        queue.add(refundFor(alice, 10));
+
+        assertEquals(1, queue.persistUnsaved());
+
+        store.failInsert = false;
+        assertEquals(0, queue.persistUnsaved());
+        assertEquals(1, store.rows.size());
+    }
+
+    private static void assertThrows(Runnable action) {
+        try {
+            action.run();
+        } catch (IllegalStateException expected) {
+            return;
+        }
+        throw new AssertionError("expected IllegalStateException");
     }
 }

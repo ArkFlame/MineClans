@@ -162,6 +162,59 @@ public class UpgradeItemRequirementTest {
         assertNull(UpgradeItemRequirement.customModelData(withoutModel));
     }
 
+    @Test
+    public void overlappingRequirementsGetAnOptimalAssignmentWhereGreedyFails() {
+        // Greedy gives stack 0 to the first lore requirement, which leaves the second one with nothing.
+        // The optimal split is stack 1 for "x" and stack 0 for "y".
+        List<UpgradeItemRequirement> requirements = Arrays.asList(
+                new UpgradeItemRequirement(Material.IRON_INGOT, 4, null, "x", null),
+                new UpgradeItemRequirement(Material.IRON_INGOT, 4, null, "y", null));
+        List<Facts> stacks = Arrays.asList(
+                new Facts(Material.IRON_INGOT, 4, null, Arrays.asList("x", "y"), null),
+                new Facts(Material.IRON_INGOT, 4, null, Arrays.asList("x"), null));
+
+        UpgradeItemRequirement.Allocation allocation = UpgradeItemRequirement.allocate(requirements, stacks);
+
+        assertTrue(allocation.complete());
+        assertEquals(4, allocation.removed(0));
+        assertEquals(4, allocation.removed(1));
+    }
+
+    @Test
+    public void overlappingRequirementsReuseRoutedUnitsAcrossThreeStacks() {
+        // Each requirement can use two of three 3-item stacks. A full assignment exists (A-s0, B-s2, C-s1), and
+        // all three requirements must be met, so every requirement's share is checked.
+        List<UpgradeItemRequirement> requirements = Arrays.asList(
+                new UpgradeItemRequirement(Material.GOLD_INGOT, 3, null, "a", null),
+                new UpgradeItemRequirement(Material.GOLD_INGOT, 3, null, "b", null),
+                new UpgradeItemRequirement(Material.GOLD_INGOT, 3, null, "c", null));
+        List<Facts> stacks = Arrays.asList(
+                new Facts(Material.GOLD_INGOT, 3, null, Arrays.asList("a", "b"), null),
+                new Facts(Material.GOLD_INGOT, 3, null, Arrays.asList("a", "c"), null),
+                new Facts(Material.GOLD_INGOT, 3, null, Arrays.asList("b", "c"), null));
+
+        UpgradeItemRequirement.Allocation allocation = UpgradeItemRequirement.allocate(requirements, stacks);
+
+        assertTrue(allocation.complete());
+        assertEquals(9, allocation.removed(0) + allocation.removed(1) + allocation.removed(2));
+    }
+
+    @Test
+    public void whenNotAllRequirementsCanBeMetTheMostAreMetAndTheRestTakeNothing() {
+        // Both requirements need the only two diamonds' worth of stacks; only one of them can be paid.
+        List<UpgradeItemRequirement> requirements = Arrays.asList(
+                new UpgradeItemRequirement(Material.DIAMOND, 2, null, "x", null),
+                new UpgradeItemRequirement(Material.DIAMOND, 2, null, "y", null));
+        List<Facts> stacks = Collections.singletonList(
+                new Facts(Material.DIAMOND, 2, null, Arrays.asList("x", "y"), null));
+
+        UpgradeItemRequirement.Allocation allocation = UpgradeItemRequirement.allocate(requirements, stacks);
+
+        assertFalse(allocation.complete());
+        assertTrue(allocation.satisfied(0) ^ allocation.satisfied(1));
+        assertEquals(2, allocation.removed(0));
+    }
+
     private static ItemMeta metaWithModel(boolean present, int value) {
         return (ItemMeta) Proxy.newProxyInstance(ItemMeta.class.getClassLoader(), new Class<?>[] {ItemMeta.class},
                 (proxy, method, args) -> {
