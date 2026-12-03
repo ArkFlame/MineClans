@@ -17,15 +17,14 @@ import com.arkflame.mineclans.models.ChunkCoordinate;
  * Claim lookup used by block, piston and move checks. A 32 x 32 claimed block is loaded and 100k lookups are
  * timed, half hits and half misses.
  *
- * <p>Measured residual cost: the inner {@code Map<Long, ChunkCoordinate>} boxes the packed key, and a steady-state
- * run allocates about 50 bytes per lookup. The ceiling of 96 bytes per lookup is loose on purpose: it does not
- * pin the boxing, but it fails on anything that adds a string, array or collection per lookup. Removing the boxing
- * needs a primitive-keyed concurrent index and is tracked in docs/PERFORMANCE.md.
+ * <p>The innermost index is a primitive-keyed {@link LongObjectMap}, so a steady-state lookup allocates nothing. The
+ * ceiling is 4 bytes per lookup: the counter is exact per thread, so this only leaves room for JIT noise. Before the
+ * primitive index the inner {@code Map<Long, ChunkCoordinate>} boxed the key and cost about 51 bytes per lookup.
  */
 public class ClaimLookupMicroBenchTest {
     private static final String WORLD = "world";
     private static final String SERVER = "server";
-    private static final long MAX_BYTES_PER_LOOKUP = 96L;
+    private static final long MAX_BYTES_PER_LOOKUP = 4L;
 
     @Test
     public void claimLookupIsConstantTimeAndAllocatesAtMostTheBoxedKey() {

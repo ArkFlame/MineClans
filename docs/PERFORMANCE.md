@@ -47,9 +47,9 @@ After: the innermost level is keyed by a `long` packed as `(x << 32) | (z & 0xFF
 Lookups do three map hops. The public API is unchanged. Distinct coordinate pairs always
 produce distinct keys, which is covered by a unit test.
 
-Correction (section 7): the innermost map is still `Map<Long, ...>`, so each lookup boxes
-the packed key. Measured steady state is about 50 bytes allocated per `getChunk`, not zero.
-Removing the boxing needs a primitive-keyed concurrent index. It is an open unit.
+Correction, resolved (section 7): the innermost map was still `Map<Long, ...>`, which boxed
+the packed key (about 51 bytes per `getChunk`). It is now a primitive-keyed `LongObjectMap`
+behind a read/write lock, and a steady-state lookup allocates 0 bytes.
 
 ### 3. `ChunkCoordinate.hashCode`
 
@@ -220,7 +220,7 @@ Per-operation cost measured on the javac fallback build, steady state, 1M calls 
 | Component | ns/op | Allocation per call | Notes |
 | --- | --- | --- | --- |
 | Move geometry (`MovementGeometry.changedChunk`) | 3.9 | 0 | Per move, about 20 per second per player |
-| Claim lookup (`WorldChunkMap.getChunk`) | 98.5 | about 50 B | Boxed `Long` key plus three map hops |
+| Claim lookup (`WorldChunkMap.getChunk`) | 59.0 (median of 3 rounds; before 85.2 in the same session) | 0 B, was 50.8 B | Primitive `LongObjectMap` key, read lock, two map hops |
 | Placeholder resolution (`FactionPlaceholders.resolve`) | 55.3 | string results | Includes a constant-answer `Proxy` facts source, so the proxy dominates |
 | Hologram placement (`HologramPlacement.compute`) | 15.0 | one `Point` (32 B) | Per viewer position change |
 | Power regen (`PowerTask.regenPerUpdate`) | not in the mix | 0 | Runs once per 2 minutes per cached player, negligible |
@@ -230,16 +230,17 @@ lookup, one placeholder refresh, one hologram placement):
 
 | Subsystem | ns per second | Share |
 | --- | --- | --- |
-| Claim lookup | 98.5 | 40.1% |
-| Move geometry | 77.0 | 31.3% |
-| Placeholder resolution | 55.3 | 22.5% |
-| Hologram placement | 15.0 | 6.1% |
-| Total | 245.9 | 100% |
+| Claim lookup | 59.0 | 28.6% |
+| Move geometry | 77.0 | 37.3% |
+| Placeholder resolution | 55.3 | 26.8% |
+| Hologram placement | 15.0 | 7.3% |
+| Total | 206.3 | 100% |
 
-Reading: the whole mix costs about 0.25 microseconds per player per second, against a 50 ms
-tick budget. None of these paths is a measurable share of the server. The biggest share is
-the claim lookup, and its cost is the boxing plus three hash hops. The shares depend on the
-assumed frequencies, so treat them as a ranking, not a measured server profile.
+Reading: the whole mix costs about 0.2 microseconds per player per second, against a 50 ms
+tick budget. None of these paths is a measurable share of the server. The claim lookup is no
+longer the largest share: the move geometry is, because it runs 20 times per simulated second.
+The shares depend on the assumed frequencies, so treat them as a ranking, not a measured
+server profile.
 
 Fixes in this unit:
 - `FactionPlaceholders.upgradeType` called `UpgradeType.values()` (an array clone) and
@@ -251,8 +252,25 @@ Checked and not changed: `PlayerMoveListener` already returns before any allocat
 same-chunk path. `ClaimedChunks.chunkKey` builds a string, but it is used only on the write
 path (claim and unclaim), not on lookups.
 
-Open unit: replace the `Map<Long, ChunkCoordinate>` in `WorldChunkMap` with a primitive-keyed
-index to remove the per-lookup boxing (about 24 to 50 B per lookup).
+Done (this unit): the `Map<Long, ChunkCoordinate>` in `WorldChunkMap` is replaced by
+`claims/LongObjectMap`, an open-addressing map with linear probing and backward-shift deletion,
+kept at most half full. `WorldChunkMap` guards it with one `ReentrantReadWriteLock`: readers
+(region threads) share the read lock, and writers take the write lock. This replaces the old
+`synchronized` writers. Lock order is always the `ClaimedChunks` monitor, then the map lock.
+
+Measured with the same scratch harness as the micro-bench, 100k lookups per round, 3 rounds:
+
+| Build | Allocation per lookup | ns per lookup (3 rounds) |
+| --- | --- | --- |
+| Before (`Map<Long, ...>`) | 50.8 B | 97.7, 68.3, 85.2 |
+| After (`LongObjectMap`) | 0 B | 67.3, 50.8, 59.0 |
+
+The timing is noisy on this machine; the allocation figure is exact.
+
+Tests: `claims/LongObjectMapTest` (collisions in one probe chain, cluster deletion, resize,
+conditional remove, and 200k random operations against `HashMap`) and
+`claims/WorldChunkMapConcurrencyTest` (real threads, bounded awaits: writers resize and remove
+while readers check that every hit is the requested coordinate).
 
 ## Known remaining costs (next units)
 
@@ -277,3 +295,8 @@ index to remove the per-lookup boxing (about 24 to 50 B per lookup).
   compiled against the Bukkit API in this session, so `mvn -o test` is still required.
 - The live visual check of the new borders has not been done.
   Run `mvn -o test` locally before merging.
+- Section 7 unit (primitive claim index): `mvn` was refused by the context-mode PreToolUse hook
+  again, so the check is a `javac --release 8` build and JUnitCore run, not Maven. The claims and
+  perf test set (11 classes, 60 tests) passes. Beware: `~/.m2` contains a `MineClans-1.2.1.jar`,
+  so a classpath that lists `~/.m2` first loads the old `WorldChunkMap` and silently measures the
+  wrong code. The scratch classpath used here excludes `com/arkflame` jars.

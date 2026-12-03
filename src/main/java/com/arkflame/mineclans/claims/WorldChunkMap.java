@@ -1,21 +1,28 @@
 package com.arkflame.mineclans.claims;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import com.arkflame.mineclans.models.ChunkCoordinate;
 
 /**
  * Manages a mapping between chunk coordinates and chunk data across servers and worlds.
  *
- * Lookups run on hot paths (block break, placement, piston and explosion checks), so the
- * innermost level is keyed by a primitive long that packs the chunk x and z. This avoids
- * boxing two Integers and walking two extra map levels per lookup.
+ * Lookups run on hot paths (block break, placement, piston and explosion checks), so the innermost level is a
+ * primitive-keyed {@link LongObjectMap} keyed by a long that packs the chunk x and z. A lookup therefore allocates
+ * nothing: the key is never boxed and no view or iterator is created.
+ *
+ * Readers (region threads) take the read lock; writers take the write lock. The nested maps are plain maps that
+ * only this lock protects, so a reader never sees a half-updated table.
  */
 public class WorldChunkMap {
-    // server -> world -> packed(x, z) -> chunk
-    private final Map<String, Map<String, Map<Long, ChunkCoordinate>>> chunkData = new ConcurrentHashMap<>();
+    private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
+
+    // server -> world -> packed(x, z) -> chunk. Guarded by lock.
+    private final Map<String, Map<String, LongObjectMap<ChunkCoordinate>>> chunkData = new HashMap<>();
 
     // Keep a flat set of all chunks for easy access
     private final Set<ChunkCoordinate> allChunks = ConcurrentHashMap.newKeySet();
@@ -28,9 +35,14 @@ public class WorldChunkMap {
     /**
      * Clear all data from the map
      */
-    public synchronized void clear() {
-        chunkData.clear();
-        allChunks.clear();
+    public void clear() {
+        lock.writeLock().lock();
+        try {
+            chunkData.clear();
+            allChunks.clear();
+        } finally {
+            lock.writeLock().unlock();
+        }
     }
 
     /**
@@ -38,19 +50,21 @@ public class WorldChunkMap {
      *
      * @param chunk The chunk to add
      */
-    public synchronized void addChunk(ChunkCoordinate chunk) {
+    public void addChunk(ChunkCoordinate chunk) {
         String serverName = chunk.getServerName();
         String worldName = chunk.getWorldName();
         long key = packKey(chunk.getX(), chunk.getZ());
 
-        ChunkCoordinate replaced = chunkData.computeIfAbsent(serverName, s -> new ConcurrentHashMap<>())
-                .computeIfAbsent(worldName, w -> new ConcurrentHashMap<>())
-                .put(key, chunk);
-
-        if (replaced != null) {
-            allChunks.remove(replaced);
+        lock.writeLock().lock();
+        try {
+            ChunkCoordinate replaced = worldIndexCreating(serverName, worldName).put(key, chunk);
+            if (replaced != null) {
+                allChunks.remove(replaced);
+            }
+            allChunks.add(chunk);
+        } finally {
+            lock.writeLock().unlock();
         }
-        allChunks.add(chunk);
     }
 
     /**
@@ -59,33 +73,37 @@ public class WorldChunkMap {
      * @param chunk The chunk to remove
      * @return true if the chunk was removed, false otherwise
      */
-    public synchronized boolean removeChunk(ChunkCoordinate chunk) {
+    public boolean removeChunk(ChunkCoordinate chunk) {
         String serverName = chunk.getServerName();
         String worldName = chunk.getWorldName();
         long key = packKey(chunk.getX(), chunk.getZ());
 
-        // Get the maps
-        Map<String, Map<Long, ChunkCoordinate>> worldMap = chunkData.get(serverName);
-        if (worldMap == null) return false;
+        lock.writeLock().lock();
+        try {
+            Map<String, LongObjectMap<ChunkCoordinate>> worldMap = chunkData.get(serverName);
+            if (worldMap == null) return false;
 
-        Map<Long, ChunkCoordinate> chunks = worldMap.get(worldName);
-        if (chunks == null) return false;
+            LongObjectMap<ChunkCoordinate> chunks = worldMap.get(worldName);
+            if (chunks == null) return false;
 
-        // Remove the chunk
-        if (!chunks.remove(key, chunk)) return false;
+            // Remove the chunk only if it is the one stored under this key
+            if (!chunks.remove(key, chunk)) return false;
 
-        // Clean up empty maps
-        if (chunks.isEmpty()) {
-            worldMap.remove(worldName);
-            if (worldMap.isEmpty()) {
-                chunkData.remove(serverName);
+            // Clean up empty maps
+            if (chunks.isEmpty()) {
+                worldMap.remove(worldName);
+                if (worldMap.isEmpty()) {
+                    chunkData.remove(serverName);
+                }
             }
+
+            // Remove from flat set
+            allChunks.remove(chunk);
+
+            return true;
+        } finally {
+            lock.writeLock().unlock();
         }
-
-        // Remove from flat set
-        allChunks.remove(chunk);
-
-        return true;
     }
 
     /**
@@ -98,13 +116,19 @@ public class WorldChunkMap {
      * @return The chunk, or null if not found
      */
     public ChunkCoordinate getChunk(int x, int z, String worldName, String serverName) {
-        Map<String, Map<Long, ChunkCoordinate>> worldMap = chunkData.get(serverName);
-        if (worldMap == null) return null;
+        long key = packKey(x, z);
+        lock.readLock().lock();
+        try {
+            Map<String, LongObjectMap<ChunkCoordinate>> worldMap = chunkData.get(serverName);
+            if (worldMap == null) return null;
 
-        Map<Long, ChunkCoordinate> chunks = worldMap.get(worldName);
-        if (chunks == null) return null;
+            LongObjectMap<ChunkCoordinate> chunks = worldMap.get(worldName);
+            if (chunks == null) return null;
 
-        return chunks.get(packKey(x, z));
+            return chunks.get(key);
+        } finally {
+            lock.readLock().unlock();
+        }
     }
 
     /**
@@ -117,13 +141,18 @@ public class WorldChunkMap {
     public Set<ChunkCoordinate> getChunksInWorld(String worldName, String serverName) {
         Set<ChunkCoordinate> result = ConcurrentHashMap.newKeySet();
 
-        Map<String, Map<Long, ChunkCoordinate>> worldMap = chunkData.get(serverName);
-        if (worldMap == null) return result;
+        lock.readLock().lock();
+        try {
+            Map<String, LongObjectMap<ChunkCoordinate>> worldMap = chunkData.get(serverName);
+            if (worldMap == null) return result;
 
-        Map<Long, ChunkCoordinate> chunks = worldMap.get(worldName);
-        if (chunks == null) return result;
+            LongObjectMap<ChunkCoordinate> chunks = worldMap.get(worldName);
+            if (chunks == null) return result;
 
-        result.addAll(chunks.values());
+            chunks.forEachValue(result::add);
+        } finally {
+            lock.readLock().unlock();
+        }
         return result;
     }
 
@@ -143,5 +172,12 @@ public class WorldChunkMap {
      */
     public int getTotalChunkCount() {
         return allChunks.size();
+    }
+
+    /** Returns the index for a server and world, creating it when missing. Caller must hold the write lock. */
+    private LongObjectMap<ChunkCoordinate> worldIndexCreating(String serverName, String worldName) {
+        Map<String, LongObjectMap<ChunkCoordinate>> worldMap =
+                chunkData.computeIfAbsent(serverName, s -> new HashMap<>());
+        return worldMap.computeIfAbsent(worldName, w -> new LongObjectMap<>());
     }
 }
