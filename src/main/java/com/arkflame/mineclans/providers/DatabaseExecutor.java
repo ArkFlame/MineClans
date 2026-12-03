@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class DatabaseExecutor {
+    private static final long SHUTDOWN_GRACE_SECONDS = 30L;
     private final ExecutorService executor;
     private final AtomicBoolean shutdown = new AtomicBoolean(false);
 
@@ -77,16 +78,22 @@ public class DatabaseExecutor {
         return supply(task);
     }
 
+    /**
+     * Stops accepting work and lets queued writes (such as chest saves) finish. The wait is bounded so a
+     * stuck database cannot hang server shutdown forever; after the grace period remaining tasks are interrupted.
+     */
     public void shutdown() {
         if (shutdown.compareAndSet(false, true)) {
             executor.shutdown();
             boolean interrupted = false;
-            while (!executor.isTerminated()) {
-                try {
-                    executor.awaitTermination(1, TimeUnit.SECONDS);
-                } catch (InterruptedException e) {
-                    interrupted = true;
+            try {
+                if (!executor.awaitTermination(SHUTDOWN_GRACE_SECONDS, TimeUnit.SECONDS)) {
+                    executor.shutdownNow();
+                    executor.awaitTermination(SHUTDOWN_GRACE_SECONDS, TimeUnit.SECONDS);
                 }
+            } catch (InterruptedException e) {
+                executor.shutdownNow();
+                interrupted = true;
             }
             if (interrupted) {
                 Thread.currentThread().interrupt();

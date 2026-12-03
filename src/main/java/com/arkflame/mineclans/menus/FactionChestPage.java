@@ -1,8 +1,8 @@
 package com.arkflame.mineclans.menus;
 
-import java.io.IOException;
 import java.util.Arrays;
 import java.util.Objects;
+import java.util.logging.Level;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -11,8 +11,10 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 
+import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.menus.items.MenuItem;
+import com.arkflame.mineclans.utils.ChestPageDecoding;
 import com.arkflame.mineclans.utils.InventoryUtil;
 
 public final class FactionChestPage implements InventoryHolder {
@@ -23,6 +25,7 @@ public final class FactionChestPage implements InventoryHolder {
     private final Faction faction;
     private final int page;
     private String contents;
+    private boolean corrupt;
 
     private FactionChestPage(Faction faction, int page, int pageCount) {
         this.faction = faction;
@@ -47,16 +50,24 @@ public final class FactionChestPage implements InventoryHolder {
     }
 
     private void load(String data) {
-        try {
-            ItemStack[] items = data == null || data.isEmpty() ? null
-                    : InventoryUtil.itemStackArrayFromBase64(data);
-            for (int i = 0; i < STORAGE; i++) {
-                inventory.setItem(i, items != null && i < items.length ? items[i] : null);
-            }
-            contents = data;
-        } catch (IOException error) {
-            throw new IllegalStateException("Cannot load clan chest page " + page, error);
+        ChestPageDecoding.Result<ItemStack[]> decoded = ChestPageDecoding.decodeOrEmpty(data,
+                InventoryUtil::itemStackArrayFromBase64, () -> new ItemStack[0]);
+        if (decoded.isCorrupt()) {
+            // The stored page is kept as-is; it is only replaced once a player actually moves items into it.
+            MineClans.getInstance().getLogger().log(Level.WARNING, "Clan chest page " + page
+                    + " of faction " + faction.getId() + " is unreadable; opening an empty page");
         }
+        ItemStack[] items = decoded.getValue();
+        for (int i = 0; i < STORAGE; i++) {
+            inventory.setItem(i, i < items.length ? items[i] : null);
+        }
+        contents = data;
+        corrupt = decoded.isCorrupt();
+    }
+
+    /** True when the stored data for this page could not be decoded and the view shows an empty page. */
+    public boolean isCorrupt() {
+        return corrupt;
     }
 
     public boolean refreshIfStale() {

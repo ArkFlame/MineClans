@@ -80,6 +80,7 @@ import com.arkflame.mineclans.providers.redis.RedisProvider;
 import com.arkflame.mineclans.utils.FactionNamingUtil;
 import com.arkflame.mineclans.utils.LocationData;
 import com.arkflame.mineclans.utils.NameUtil;
+import com.arkflame.mineclans.utils.RetryPolicy;
 
 import net.milkbowl.vault.economy.Economy;
 import net.milkbowl.vault.economy.EconomyResponse;
@@ -91,6 +92,11 @@ import net.milkbowl.vault.economy.EconomyResponse;
  * 
  */
 public class MineClansAPI {
+    /** Chest saves run on the database thread; retry transient SQL failures a few times with backoff. */
+    static final int CHEST_SAVE_ATTEMPTS = 4;
+    static final long CHEST_SAVE_BACKOFF_MILLIS = 200L;
+    static final long CHEST_SAVE_MAX_BACKOFF_MILLIS = 2000L;
+
     /** Compiled once; {@code String#matches} recompiles on every call. */
     private static final Pattern DISCORD_LINK_PATTERN = Pattern
             .compile("^(https?://)?(www\\.)?(discord\\.gg|discord\\.com/invite)/[a-zA-Z0-9]{1,16}$");
@@ -1351,7 +1357,11 @@ public class MineClansAPI {
                 boolean saved = false;
                 try {
                     if (data != null) {
-                        provider.getChestDAO().savePage(faction.getId(), page, data);
+                        RetryPolicy.run(CHEST_SAVE_ATTEMPTS, CHEST_SAVE_BACKOFF_MILLIS, CHEST_SAVE_MAX_BACKOFF_MILLIS,
+                                RetryPolicy::sleep, () -> {
+                                    provider.getChestDAO().savePage(faction.getId(), page, data);
+                                    return null;
+                                });
                         saved = true;
                     }
                 } finally {
