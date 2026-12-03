@@ -1,12 +1,13 @@
 package com.arkflame.mineclans.utils;
 
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 
 public class FactionNamingUtil {
     private static final int MIN_LENGTH = 3;
-    private static final int MAX_LENGTH = 12;
+    public static final int MAX_LENGTH = 8;
     private static final Set<String> BLACKLIST = new HashSet<>();
     private static final Pattern BLACKLIST_PATTERN;
 
@@ -42,12 +43,21 @@ public class FactionNamingUtil {
     }
 
     public static void checkName(String name) {
-        if (name.length() < MIN_LENGTH || name.length() > MAX_LENGTH || !name.matches("[a-zA-Z0-9]*")) {
+        if (name == null || name.length() < MIN_LENGTH || name.length() > MAX_LENGTH || !name.matches("[a-zA-Z0-9]+")) {
             throw new IllegalArgumentException("Invalid faction name");
         }
-        String lowerName = name.toLowerCase();
+        String lowerName = name.toLowerCase(Locale.ROOT);
         if (BLACKLIST_PATTERN.matcher(lowerName).matches()) {
             throw new IllegalArgumentException("Blacklisted name");
+        }
+    }
+
+    public static boolean isValidName(String name) {
+        try {
+            checkName(name);
+            return true;
+        } catch (IllegalArgumentException invalid) {
+            return false;
         }
     }
 }

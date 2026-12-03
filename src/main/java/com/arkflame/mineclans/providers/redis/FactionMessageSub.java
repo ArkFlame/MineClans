@@ -94,9 +94,10 @@ public class FactionMessageSub extends JedisPubSub {
 
         switch (parts[0]) {
             case "deposit":
+                factionManager.deposit(factionId, parseDouble(parts[2]));
+                break;
             case "withdraw":
-                double amount = parseDouble(parts[2]);
-                updateFactionBalance(faction, amount, parts[0].equals("deposit"));
+                factionManager.withdraw(factionId, parseDouble(parts[2]));
                 break;
             case "updateHome":
                 factionManager.updateHome(factionId, LocationUtil.parseLocationData(parts[2]));
@@ -197,12 +198,6 @@ public class FactionMessageSub extends JedisPubSub {
             default:
                 logger.warning("Unsupported faction action: " + parts[0]);
         }
-    }
-
-    private void updateFactionBalance(Faction faction, double amount, boolean isDeposit) {
-        factionManager.setFactionBalance(
-                faction.getId(),
-                faction.getBalance() + (isDeposit ? amount : -amount));
     }
 
     private void processPlayerUpdate(String[] parts) {

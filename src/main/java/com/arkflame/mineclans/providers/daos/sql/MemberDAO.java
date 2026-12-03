@@ -40,6 +40,10 @@ public class MemberDAO {
     public boolean addMemberBelowCap(UUID factionId, UUID memberId, int cap) {
         return provider.withTransaction(connection -> {
             if (provider.getFactionDAO().lockOwner(connection, factionId) == null) return false;
+            boolean alreadyMember = provider.executeQuery(connection, "check faction membership",
+                    "SELECT member_id FROM mineclans_members WHERE faction_id = ? AND member_id = ?",
+                    ResultSet::next, factionId, memberId);
+            if (alreadyMember) return false;
             int count = provider.executeQuery(connection, "count faction members",
                     "SELECT COUNT(*) FROM mineclans_members WHERE faction_id = ?", rows -> {
                         rows.next();

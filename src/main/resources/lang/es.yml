@@ -53,6 +53,7 @@ menus:
 
 prefix: "&a&lMineClans&8 » "
 factions:
+  last_member: "&cEl último miembro no puede salir ni ser expulsado. Disuelve la facción."
   map:
     enabled: "&aMapa de facciones activado."
     disabled: "&c¡Mapa de facciones desactivado!"
@@ -193,10 +194,8 @@ factions:
       unclaim: "Libera un terreno"
       claims: "Enumera todo el terreno que has reclamado"
       focus: "Marca una facción y consulta sus detalles"
-      unfocus: "Quita la marca de la facción"
       deposit: "Deposita dinero en el banco de la facción"
       withdraw: "Retira dinero del banco de la facción"
-      carry: "Muestra quién ha contribuido más a la facción"
       who: "Muestra información sobre una facción"
       invite: "Invita a un jugador a tu facción"
       uninvite: "Revoca una invitación"
@@ -207,7 +206,7 @@ factions:
       demote: "Degrada a un jugador al rango anterior"
       open: "Abre la facción"
       rename: "Cambia el nombre de tu facción"
-      setdiscord: "Cambia el Discord de tu facción"
+      discord: "Cambia el Discord de tu facción"
       disband: "Disuelve tu facción"
       displayname: "Personaliza el nombre visible de tu facción"
       chat: "Cambia el modo del chat de facción"
@@ -228,6 +227,16 @@ factions:
       events: "Consulta los eventos de facción o participa en ellos"
       list: "Enumera todas las facciones del servidor"
       transfer: "Transfiere el liderazgo de la facción a otro jugador"
+      help: "Enumera los comandos de facción disponibles"
+      tpclaim: "Teletranspórtate a una parcela de tu facción"
+      map: "Muestra el mapa de parcelas"
+      bank: "Abre el banco de la facción"
+      power: "Muestra el poder del jugador"
+      god: "Activa o desactiva el modo dios"
+      fly: "Activa o desactiva el vuelo"
+      rally: "Reúne a los miembros de la facción"
+      nearby: "Encuentra jugadores cercanos"
+      delete: "Elimina una facción como administrador"
   buffs:
     no_money: "&cNo tienes $%price% para comprar %buff%&c."
     activated: "&aHas activado&e %buff%&a%activated_price%&a."
@@ -297,6 +306,7 @@ factions:
   transfer:
     member_not_found: "&cEl jugador indicado no pertenece a tu facción."
     not_owner: "&cDebes liderar la facción para transferir el liderazgo."
+    same_owner: "&cYa lideras esta facción."
     no_faction: "&cNo perteneces a ninguna facción."
     null_name: "&cDebes indicar el nombre del nuevo líder."
     success: "&aSe ha transferido el liderazgo de la facción a %new_owner%."
@@ -414,6 +424,7 @@ factions:
     invalid_claim_number: "&cNúmero de parcela inválido. Tienes {max} parcelas."
     invalid_number: "&cIntroduce un número válido."
     invalid_world: "&cEl mundo de esta parcela no existe."
+    other_server: "&cEsa parcela está en otro servidor."
     enemy_claim: "&cEsa parcela está en territorio enemigo. Teletransporte denegado."
     teleporting: "&aTeletransporte a la parcela n.º {claim} en &e({x}, {z})&a dentro de {time} segundos..."
     help:

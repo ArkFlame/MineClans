@@ -10,6 +10,7 @@ import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.utils.Titles;
+import com.arkflame.mineclans.utils.FactionNamingUtil;
 import com.arkflame.mineclans.utils.MelodyUtil;
 import com.arkflame.mineclans.utils.MelodyUtil.Melody;
 
@@ -30,15 +31,12 @@ public class FactionsCreateCommand {
         String factionName = rawName.trim();
 
         // 3. Length check (Specific error message is good UX)
-        if (factionName.length() > 8) {
+        if (factionName.length() > FactionNamingUtil.MAX_LENGTH) {
             ChatColors.sendMessage(player, messages.getText(basePath + "name_too_long"));
             return;
         }
 
-        // 4. Regex check 
-        // Removed the space to prevent command issues. 
-        // Matches letters, numbers, underscores, and hyphens.
-        if (!factionName.matches("^[A-Za-z0-9_\\-]+$")) { 
+        if (!factionName.matches("[A-Za-z0-9]+")) {
             ChatColors.sendMessage(player, messages.getText(basePath + "invalid_characters"));
             return;
         }

@@ -69,6 +69,7 @@ import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.models.Relation;
 import com.arkflame.mineclans.providers.DatabaseProvider;
 import com.arkflame.mineclans.providers.redis.RedisProvider;
+import com.arkflame.mineclans.utils.FactionNamingUtil;
 import com.arkflame.mineclans.utils.LocationData;
 import com.arkflame.mineclans.utils.NameUtil;
 
@@ -206,11 +207,14 @@ public class MineClansAPI {
             return new CreateResult(CreateResultState.NULL_NAME, null);
         }
 
-        if (!NameUtil.isValidName(factionName)) {
+        if (!FactionNamingUtil.isValidName(factionName)) {
             return new CreateResult(CreateResultState.INVALID_NAME, null);
         }
 
         FactionPlayer factionPlayer = factionPlayerManager.getOrLoad(player.getUniqueId());
+        if (factionPlayer == null) {
+            return new CreateResult(CreateResultState.ERROR, null);
+        }
         Faction faction = factionPlayer.getFaction();
         if (faction != null) {
             return new CreateResult(CreateResultState.ALREADY_HAVE_FACTION, null);
@@ -223,6 +227,9 @@ public class MineClansAPI {
         try {
             // Create the faction
             faction = factionManager.createFaction(player.getUniqueId(), factionName);
+            if (faction == null) {
+                return new CreateResult(CreateResultState.FACTION_EXISTS, null);
+            }
             redisProvider.createFaction(faction.getId(), player.getUniqueId(), factionName);
 
             // Add player to faction
@@ -284,7 +291,7 @@ public class MineClansAPI {
         }
 
         FactionPlayer factionPlayer = factionPlayerManager.getOrLoad(player.getUniqueId());
-        Faction faction = factionPlayer.getFaction();
+        Faction faction = factionPlayer == null ? null : factionPlayer.getFaction();
 
         if (faction == null) {
             return new TransferResult(TransferResult.TransferResultState.NO_FACTION, null);
@@ -292,7 +299,7 @@ public class MineClansAPI {
 
         UUID oldOwnerId = factionPlayer.getPlayerId();
 
-        if (!faction.getOwner().equals(oldOwnerId)) {
+        if (!oldOwnerId.equals(faction.getOwner())) {
             return new TransferResult(TransferResult.TransferResultState.NOT_OWNER, faction);
         }
 
@@ -303,6 +310,9 @@ public class MineClansAPI {
         }
 
         UUID newOwnerId = newOwnerPlayer.getPlayerId();
+        if (oldOwnerId.equals(newOwnerId)) {
+            return new TransferResult(TransferResult.TransferResultState.SAME_OWNER, faction);
+        }
 
         factionManager.updateFactionOwner(faction.getId(), newOwnerId);
         factionManager.saveFactionToDatabase(faction);
@@ -329,13 +339,13 @@ public class MineClansAPI {
             return new RenameResult(null, RenameResultState.ALREADY_EXISTS);
         }
 
-        if (!NameUtil.isValidName(newName)) {
+        if (!FactionNamingUtil.isValidName(newName)) {
             return new RenameResult(null, RenameResultState.INVALID_NAME);
         }
 
         FactionPlayer factionPlayer = factionPlayerManager
                 .getOrLoad(player.getUniqueId());
-        Faction playerFaction = factionPlayer.getFaction();
+        Faction playerFaction = factionPlayer == null ? null : factionPlayer.getFaction();
 
         if (playerFaction == null) {
             return new RenameResult(null, RenameResultState.NOT_IN_FACTION);
@@ -350,8 +360,9 @@ public class MineClansAPI {
         }
 
         try {
-            factionManager.updateFactionName(playerFaction.getId(), newName);
-            playerFaction.setRenameCooldown();
+            if (!factionManager.updateFactionName(playerFaction.getId(), newName)) {
+                return new RenameResult(playerFaction, RenameResultState.ALREADY_EXISTS);
+            }
             factionManager.saveFactionToDatabase(playerFaction);
             redisProvider.updateName(playerFaction.getId(), newName);
         } catch (IllegalArgumentException ex) {
@@ -756,7 +767,8 @@ public class MineClansAPI {
                 return new KickResult(KickResultType.NO_FACTION, kickerFaction, kickedPlayer);
             }
 
-            if (kickedPlayer.getRank().isEqualOrHigherThan(Rank.LEADER)) {
+            if (kickedPlayer.getPlayerId().equals(faction.getOwner())
+                    || kickedPlayer.getRank().isEqualOrHigherThan(Rank.LEADER)) {
                 return new KickResult(KickResultType.FACTION_OWNER, faction, kickedPlayer);
             }
 
@@ -774,14 +786,16 @@ public class MineClansAPI {
                 }
             }
 
-            // Re-validate after synchronization
-            if (!faction.isMember(kickedPlayer.getPlayerId())) {
-                return new KickResult(KickResultType.ALREADY_KICKED, faction, kickedPlayer);
+            synchronized (faction) {
+                if (!faction.isMember(kickedPlayer.getPlayerId())) {
+                    return new KickResult(KickResultType.ALREADY_KICKED, faction, kickedPlayer);
+                }
+                if (faction.getMembers().size() <= 1) {
+                    return new KickResult(KickResultType.LAST_MEMBER, faction, kickedPlayer);
+                }
+                faction.removeMember(kickedPlayer.getPlayerId());
+                kickedPlayer.setFaction(null);
             }
-
-            // Update local cache
-            faction.removeMember(kickedPlayer.getPlayerId());
-            kickedPlayer.setFaction(null);
 
             // Update Redis
             redisProvider.updateFaction(kickedPlayer.getPlayerId(), null);
@@ -814,7 +828,7 @@ public class MineClansAPI {
 
     public OpenChestResult openChest(Player player) {
         FactionPlayer factionPlayer = getFactionPlayer(player);
-        Faction faction = factionPlayer.getFaction();
+        Faction faction = factionPlayer == null ? null : factionPlayer.getFaction();
         if (faction == null) {
             return new OpenChestResult(OpenChestResultType.NOT_IN_FACTION, faction, factionPlayer);
         }
@@ -860,7 +874,7 @@ public class MineClansAPI {
     }
 
     public WithdrawResult withdraw(Player player, double amount) {
-        if (amount <= 0) {
+        if (!Double.isFinite(amount) || amount <= 0) {
             return new WithdrawResult(WithdrawResultType.INVALID_AMOUNT, 0); // Invalid amount
         }
 
@@ -905,7 +919,7 @@ public class MineClansAPI {
     }
 
     public DepositResult deposit(Player player, double amount) {
-        if (amount <= 0) {
+        if (!Double.isFinite(amount) || amount <= 0) {
             return new DepositResult(DepositResultType.INVALID_AMOUNT, 0); // Invalid amount
         }
 
@@ -1250,21 +1264,19 @@ public class MineClansAPI {
     }
 
     public ClaimResult claimChunk(UUID claimingFaction, int x, int z, String worldName, boolean publishUpdate) {
-        ClaimResult claimResult = canBeClaimed(claimingFaction, x, z, worldName);
-
-        if (claimResult.isSuccess()) {
-            MineClans.getInstance().getClaimedChunks().claimChunk(claimingFaction, x, z, worldName, publishUpdate);
+        ClaimedChunks claims = getClaimedChunks();
+        synchronized (claims) {
+            ClaimResult claimResult = canBeClaimed(claimingFaction, x, z, worldName);
+            if (claimResult.isSuccess()) {
+                claims.claimChunk(claimingFaction, x, z, worldName, publishUpdate);
+            }
             return claimResult;
         }
-
-        return claimResult;
     }
 
     public ClaimResult canBeClaimed(UUID claimingFactionId, int x, int z, String worldName) {
-        MineClansAPI api = MineClans.getInstance().getAPI();
-
         // 1. Check if claiming faction exists
-        Faction claimingFaction = api.getFaction(claimingFactionId);
+        Faction claimingFaction = getFaction(claimingFactionId);
         if (claimingFaction == null) {
             return ClaimResult.FACTION_NOT_FOUND;
         }
@@ -1277,18 +1289,18 @@ public class MineClansAPI {
         }
 
         // 3. Check if original faction still exists
-        UUID chunkFactionId = MineClans.getInstance().getClaimedChunks().getClaimingFactionId(x, z, worldName);
-        Faction chunkFaction = api.getFaction(chunkFactionId);
+        ClaimedChunks claims = getClaimedChunks();
+        UUID chunkFactionId = claims.getClaimingFactionId(x, z, worldName);
+        if (chunkFactionId == null) {
+            return ClaimResult.SUCCESS;
+        }
+        Faction chunkFaction = getFaction(chunkFactionId);
         if (chunkFaction == null) {
             return ClaimResult.CHUNK_FACTION_GONE;
         }
 
         // 4. Check if chunk is already claimed
-        if (!MineClans.getInstance().getClaimedChunks().isChunkClaimed(x, z, worldName)) {
-            return ClaimResult.SUCCESS;
-        }
-
-        if (chunkFaction.equals(claimingFaction)) {
+        if (claimingFactionId.equals(chunkFactionId)) {
             return ClaimResult.ALREADY_CLAIMED;
         }
 
@@ -1299,8 +1311,7 @@ public class MineClansAPI {
                 if (dx == 0 && dz == 0)
                     continue;
 
-                ChunkCoordinate adjacent = MineClans.getInstance().getClaimedChunks().getChunkAt(x + dx, z + dz,
-                        worldName);
+                ChunkCoordinate adjacent = claims.getChunkAt(x + dx, z + dz, worldName);
                 if (adjacent != null && claimingFactionId.equals(adjacent.getFactionId())) {
                     hasAdjacentClaim = true; // Has adjacent claim from claiming faction
                     break;

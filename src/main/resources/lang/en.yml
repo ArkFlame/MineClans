@@ -53,6 +53,7 @@ menus:
 
 prefix: "&a&lMineClans&8 » "
 factions:
+  last_member: "&cThe last member cannot leave or be kicked. Disband the faction instead."
   map:
     enabled: "&aFaction map enabled."
     disabled: "&cFaction map has been disabled!"
@@ -193,10 +194,8 @@ factions:
       unclaim: "Unclaim a chunk"
       claims: "List all your claimed chunks"
       focus: "Focus a faction and get all their details"
-      unfocus: "Cancel the faction focus"
       deposit: "Deposit money into faction balance"
       withdraw: "Withdraw money from faction balance"
-      carry: "Show who contributed the most to the faction"
       who: "Display faction information"
       invite: "Invite a player to your faction"
       uninvite: "Revoke an invitation"
@@ -207,7 +206,7 @@ factions:
       demote: "Demote a player to the previous rank"
       open: "Open the faction"
       rename: "Rename your faction"
-      setdiscord: "Change your faction discord"
+      discord: "Change your faction Discord"
       disband: "Disband your faction"
       displayname: "Set a custom display name for your faction"
       chat: "Toggle faction chat mode"
@@ -228,6 +227,16 @@ factions:
       events: "View or participate in faction events"
       list: "List all factions on the server"
       transfer: "Transfer leadership of the faction to another player"
+      help: "List available faction commands"
+      tpclaim: "Teleport to a faction claim"
+      map: "Show the claim map"
+      bank: "Open the faction bank"
+      power: "Show player power"
+      god: "Toggle god mode"
+      fly: "Toggle flight"
+      rally: "Rally faction members"
+      nearby: "Find nearby players"
+      delete: "Delete a faction as an administrator"
   buffs:
     no_money: "&cYou do not have $%price% to purchase %buff%&c."
     activated: "&aYou activated&e %buff%&a%activated_price%&a."
@@ -297,6 +306,7 @@ factions:
   transfer:
     member_not_found: "&cThe specified player is not a member of your faction."
     not_owner: "&cYou must be the faction owner to transfer ownership."
+    same_owner: "&cYou already own this faction."
     no_faction: "&cYou are not in a faction."
     null_name: "&cYou must specify the name of the new owner."
     success: "&aOwnership of the faction has been successfully transferred to %new_owner%."
@@ -414,6 +424,7 @@ factions:
     invalid_claim_number: "&cInvalid claim number. You have {max} claim(s)."
     invalid_number: "&cPlease enter a valid number."
     invalid_world: "&cThe world for this claim does not exist."
+    other_server: "&cThat claim is on another server."
     enemy_claim: "&cThat claim is in an enemy faction's territory. Teleport denied."
     teleporting: "&aTeleporting to claim #{claim} at &e({x}, {z})&a in {time} seconds..."
     help:
