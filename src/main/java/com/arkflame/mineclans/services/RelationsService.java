@@ -102,6 +102,7 @@ public final class RelationsService {
         if (warEnded) {
             // Leaving the enemy relation ends the war, so its kill tally starts over next time.
             plugin.getDatabaseProvider().getWarKillDAO().clearPair(faction.getId(), other.getId());
+            plugin.getDatabaseProvider().getWarDAO().removePair(faction.getId(), other.getId());
         }
     }
 

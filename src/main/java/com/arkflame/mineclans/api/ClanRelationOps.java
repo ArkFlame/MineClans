@@ -76,12 +76,20 @@ final class ClanRelationOps {
 
         ctx.factionManager.updateFactionRelation(faction.getId(), otherFactionId, relationName);
         ctx.provider.getRelationsDAO().insertOrUpdateRelation(factionId, otherFactionId, relationName);
+        if (currentRelation != null && currentRelation.getRelationType() == RelationType.ENEMY
+                && relationType != RelationType.ENEMY && MineClans.getInstance().getWarService() != null) {
+            // Leaving the enemy relation forgets the running war and its kill tally.
+            MineClans.getInstance().getWarService().forget(factionId, otherFactionId);
+        }
         if (relationType == RelationType.ENEMY && MineClans.getInstance().getWebhookService() != null) {
             MineClans.getInstance().getWebhookService().clanWar(faction.getName(), otherFaction.getName(),
                     player == null ? null : player.getName());
         }
 
         if (relationType == RelationType.ENEMY) {
+            if (MineClans.getInstance().getWarService() != null) {
+                MineClans.getInstance().getWarService().declare(factionId, otherFactionId);
+            }
             EventDispatcher.fire(new WarDeclaredEvent(player, faction, otherFaction));
         }
 

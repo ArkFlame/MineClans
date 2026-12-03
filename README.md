@@ -17,7 +17,8 @@ their members, chat privately, and compete for score. The main command is
 | Perks | `/f perks [buy <perk>]` sells temporary potion perks paid from the clan bank. |
 | Levels | Clans earn experience and levels (`/f level`) that feed the upgrade system. |
 | Relations | Ally, truce, enemy and neutral relations with requests, limits and colors (`/f relations`). |
-| War scoreboard | Kills a clan scores on a clan it has declared an enemy show up in `/f war`, with who is leading. The tally resets when the enemy relation ends. Kill counts only; no winner payout. Toggle with `war.yml`. |
+| War scoreboard | Kills a clan scores on a clan it has declared an enemy show up in `/f war`, with who is leading. The tally resets when the enemy relation ends. Toggle with `war.yml`. |
+| War results | `/f war end` (mutual, both sides must agree) ends a war as a draw or with the side that has more kills. A war also ends automatically at `win-kills` kills (0 disables) or after `duration-hours` (0 disables). The winner takes money from the loser bank (`reward-mode: percent` or `fixed`) through the bank log. Finished wars are kept in the war history table and listed by `/f war history [page]`. A `WarEndedEvent` fires for other plugins. Configured in `war.yml`. |
 | Bank interest | Optional periodic interest on every clan bank balance (`bank-interest.yml`, off by default), paid from the database executor with an optional cap. |
 | Roles | Per-role clan permissions that leaders can override with `/f roles`. |
 | Events | Recurring clan competitions; the winning clan earns rewards. |
@@ -173,6 +174,7 @@ server to apply them:
 | `sounds.yml` | Sound, volume and pitch of each feedback cue. | `enabled: true` |
 | `upgrades.yml` | Upgrade tracks, base member cap, tier costs and effects. | `enabled: true` |
 | `warps.yml` | Named clan warps (`/f warp`). | `enabled: true` |
+| `war.yml` | Clan war scoreboard, `win-kills`, `duration-hours`, and the money reward (`reward-mode`, `reward-percent`, `reward-fixed`). | `enabled: true` |
 | `webhook.yml` | Discord-compatible webhook URL, rate limit, queue and timeout. | `enabled: false` (off by default) |
 | `messages.yml` | Legacy English message catalog; also the fallback key set. | none (text catalog) |
 | `lang/en.yml`, `lang/es.yml` | Bundled English and Spanish catalogs, key-identical to `messages.yml`. | none (text catalogs) |

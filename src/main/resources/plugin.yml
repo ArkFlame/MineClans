@@ -36,7 +36,7 @@ permissions:
     description: View the clan bank deposit and withdraw history with /f banklog
     default: true
   mineclans.war:
-    description: View the kill tally against enemy clans with /f war
+    description: View the kill tally, end a war with /f war end, and browse /f war history
     default: true
   mineclans.stats:
     description: View a clan summary with /f stats [clan]

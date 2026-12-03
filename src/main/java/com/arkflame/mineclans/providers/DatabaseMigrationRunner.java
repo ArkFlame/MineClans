@@ -60,6 +60,12 @@ public class DatabaseMigrationRunner {
             provider.getUpgradeRefundDAO().createTable();
             migrationDao.markMigrationApplied(refundMigration, "pending upgrade refunds table created");
         }
+        String warsMigration = "2026_12_03_war_results_v1";
+        if (!migrationDao.isMigrationApplied(warsMigration)) {
+            provider.getWarDAO().createTable();
+            provider.getWarHistoryDAO().createTable();
+            migrationDao.markMigrationApplied(warsMigration, "running wars and war history tables created");
+        }
     }
 
     private void migratePlayersUuidKeyV2() {

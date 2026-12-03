@@ -164,8 +164,13 @@ final class ClanCombatOps {
         if (plugin == null || plugin.getConfigService() == null || !plugin.getConfigService().isEnabled("war")) {
             return;
         }
-        plugin.getDatabaseExecutor().run(() -> plugin.getDatabaseProvider().getWarKillDAO()
-                .addKill(killerFaction, victimFaction)).whenComplete((ignored, error) -> {
+        plugin.getDatabaseExecutor().run(() -> {
+            plugin.getDatabaseProvider().getWarKillDAO().addKill(killerFaction, victimFaction);
+            // Same database thread: a war that reaches its kill limit settles right here.
+            if (plugin.getWarService() != null) {
+                plugin.getWarService().afterKill(killerFaction, victimFaction);
+            }
+        }).whenComplete((ignored, error) -> {
                     if (error != null) {
                         plugin.getLogger().log(Level.WARNING, "Could not record war kill", error);
                     }
