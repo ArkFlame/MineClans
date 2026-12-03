@@ -649,6 +649,7 @@ features:
     withdraw: "&cretiró"
     war-loss: "&cperdió en guerra"
     war-payout: "&aganó en guerra"
+    interest: "&aganó intereses del banco"
     upgrade: "&cgastó en una mejora del clan"
     refund: "&areembolsado por una mejora fallida del clan"
   inactive:

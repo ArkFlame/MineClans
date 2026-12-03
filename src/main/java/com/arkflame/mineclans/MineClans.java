@@ -242,6 +242,48 @@ public class MineClans extends JavaPlugin {
         return warService;
     }
 
+    /**
+     * Deletes bank history older than banklog.keep-days, on the database executor. Runs once at start and
+     * then on a six-hour timer, so a server that stays up for weeks still honours the retention setting.
+     */
+    private void schedulePruneBankLog() {
+        Runnable prune = () -> {
+            int keepDays = configService.getInt("banklog", "keep-days", 30);
+            if (keepDays <= 0) {
+                return;
+            }
+            long cutoff = System.currentTimeMillis() - keepDays * 86_400_000L;
+            databaseExecutor.run(() -> databaseProvider.getBankLogDAO().prune(cutoff)).exceptionally(error -> {
+                getLogger().log(java.util.logging.Level.WARNING, "MineClans could not prune bank log", error);
+                return null;
+            });
+        };
+        prune.run();
+        SchedulerProvider provider = scheduler();
+        if (provider != null) {
+            bankLogPruneTask = provider.runTaskTimerAsync(prune, BANK_LOG_PRUNE_TICKS, BANK_LOG_PRUNE_TICKS);
+        }
+    }
+
+    /** Removes expired rejoin cooldown rows every ten minutes, off the server thread and off the join path. */
+    private void schedulePruneRejoinCooldowns() {
+        SchedulerProvider provider = scheduler();
+        if (provider == null) {
+            return;
+        }
+        rejoinPruneTask = provider.runTaskTimerAsync(() -> {
+            if (!com.arkflame.mineclans.features.RejoinCooldownFeature.enabled()) {
+                return;
+            }
+            databaseExecutor.run(() -> com.arkflame.mineclans.features.RejoinCooldownFeature
+                    .pruneExpired(System.currentTimeMillis())).exceptionally(error -> {
+                        getLogger().log(java.util.logging.Level.WARNING, "MineClans could not prune rejoin cooldowns",
+                                error);
+                        return null;
+                    });
+        }, REJOIN_PRUNE_TICKS, REJOIN_PRUNE_TICKS);
+    }
+
     public static void runSync(Runnable runnable) {
         SchedulerProvider provider = scheduler();
         if (provider != null) {
@@ -474,6 +516,10 @@ public class MineClans extends JavaPlugin {
     private BuffExpireTask buffExpireTask;
     private ScheduledTaskHandle particleTask;
     private ScheduledTaskHandle powerTask;
+    private ScheduledTaskHandle bankLogPruneTask;
+    private ScheduledTaskHandle rejoinPruneTask;
+    private static final long BANK_LOG_PRUNE_TICKS = 6L * 60L * 60L * 20L;
+    private static final long REJOIN_PRUNE_TICKS = 10L * 60L * 20L;
     private ChatListener chatListener;
     private volatile ChatSettings chatSettings = ChatSettings.defaults();
     private ClanEventListener clanEventListener;
@@ -712,16 +758,9 @@ public class MineClans extends JavaPlugin {
         clanLevelService = new ClanLevelService(this);
         questService = new QuestService(this);
         perkService = new PerkService(this);
-        // Prune bank history older than banklog.keep-days once per start; 0 keeps everything.
-        int bankKeepDays = configService.getInt("banklog", "keep-days", 30);
-        if (bankKeepDays > 0) {
-            long bankCutoff = System.currentTimeMillis() - bankKeepDays * 86_400_000L;
-            databaseExecutor.run(() -> databaseProvider.getBankLogDAO().prune(bankCutoff))
-                    .exceptionally(error -> {
-                        getLogger().log(java.util.logging.Level.WARNING, "MineClans could not prune bank log", error);
-                        return null;
-                    });
-        }
+        // Bank history older than banklog.keep-days is pruned at start and then every six hours; 0 keeps everything.
+        schedulePruneBankLog();
+        schedulePruneRejoinCooldowns();
         webhookService = new WebhookService(this);
 
         clanEventManager = new ClanEventManager(this);
@@ -1134,6 +1173,14 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
         }
         if (bankInterestTask != null) {
             bankInterestTask.cancel();
+        }
+        if (bankLogPruneTask != null) {
+            bankLogPruneTask.cancel();
+            bankLogPruneTask = null;
+        }
+        if (rejoinPruneTask != null) {
+            rejoinPruneTask.cancel();
+            rejoinPruneTask = null;
         }
         if (playtimeTracker != null) {
             // Cancel the timer first, then write every open session so no playtime is lost on stop.

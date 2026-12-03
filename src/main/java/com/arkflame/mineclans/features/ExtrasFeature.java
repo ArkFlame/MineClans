@@ -5,7 +5,6 @@ import java.util.Locale;
 import java.util.UUID;
 
 import org.bukkit.Bukkit;
-import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -119,20 +118,22 @@ public final class ExtrasFeature extends FeatureCommand implements Listener {
             send(player, "extras.ban-usage");
             return;
         }
-        OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
-        if (target == null || target.getUniqueId() == null) {
-            send(player, "extras.player-missing", "%player%", args[0]);
-            return;
-        }
-        UUID targetId = target.getUniqueId();
-        if (targetId.equals(player.getUniqueId()) || own.getOwner().equals(targetId)) {
-            send(player, "extras.ban-self");
-            return;
-        }
-        query(player, () -> {
-            dao().setFeature(own.getId(), BANS, targetId.toString(), args[0]);
-            return true;
-        }, ignored -> send(player, "extras.ban-done", "%player%", args[0]));
+        // Name resolution can wait on a profile lookup, so it runs on the database executor first.
+        MineClans.runDatabaseThenForEntity(player, () -> Bukkit.getOfflinePlayer(args[0]), target -> {
+            if (target == null || target.getUniqueId() == null) {
+                send(player, "extras.player-missing", "%player%", args[0]);
+                return;
+            }
+            UUID targetId = target.getUniqueId();
+            if (targetId.equals(player.getUniqueId()) || own.getOwner().equals(targetId)) {
+                send(player, "extras.ban-self");
+                return;
+            }
+            query(player, () -> {
+                dao().setFeature(own.getId(), BANS, targetId.toString(), args[0]);
+                return true;
+            }, ignored -> send(player, "extras.ban-done", "%player%", args[0]));
+        });
     }
 
     private void unban(Player player, String[] args) {
@@ -144,14 +145,15 @@ public final class ExtrasFeature extends FeatureCommand implements Listener {
             send(player, "extras.ban-usage");
             return;
         }
-        OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
-        UUID targetId = target == null ? null : target.getUniqueId();
-        if (targetId == null) {
-            send(player, "extras.player-missing", "%player%", args[0]);
-            return;
-        }
-        query(player, () -> dao().setFeature(own.getId(), BANS, targetId.toString(), null),
-                ignored -> send(player, "extras.unban-done", "%player%", args[0]));
+        MineClans.runDatabaseThenForEntity(player, () -> Bukkit.getOfflinePlayer(args[0]), target -> {
+            UUID targetId = target == null ? null : target.getUniqueId();
+            if (targetId == null) {
+                send(player, "extras.player-missing", "%player%", args[0]);
+                return;
+            }
+            query(player, () -> dao().setFeature(own.getId(), BANS, targetId.toString(), null),
+                    ignored -> send(player, "extras.unban-done", "%player%", args[0]));
+        });
     }
 
     private void motd(Player player, String[] args) {

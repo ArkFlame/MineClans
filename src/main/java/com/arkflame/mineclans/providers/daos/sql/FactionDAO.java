@@ -181,6 +181,39 @@ public class FactionDAO {
         });
     }
 
+    /**
+     * Stored balance of one clan, read from the database rather than the cache. Returns 0 when the clan has
+     * no row. Use it for any money decision: the cached copy can lag a deposit or a withdrawal.
+     */
+    public double loadBalance(UUID factionId) {
+        final double[] balance = { 0.0 };
+        provider.executeSelectQuery("SELECT balance FROM " + TABLE_NAME + " WHERE faction_id = ?",
+                new ResultSetProcessor() {
+                    @Override
+                    public void run(ResultSet rows) throws SQLException {
+                        if (rows.next()) {
+                            balance[0] = rows.getDouble(1);
+                        }
+                    }
+                }, factionId.toString());
+        return balance[0];
+    }
+
+    /** One setting of one clan, or null. A keyed read, so a single player's row is fetched, not the whole feature. */
+    public String getFeatureValue(UUID faction, String feature, String key) {
+        final String[] value = { null };
+        provider.executeSelectQuery("SELECT setting_value FROM " + featureTable
+                + " WHERE faction_id = ? AND feature = ? AND setting_key = ?", new ResultSetProcessor() {
+                    @Override
+                    public void run(ResultSet rows) throws SQLException {
+                        if (rows.next()) {
+                            value[0] = rows.getString(1);
+                        }
+                    }
+                }, faction, feature, key);
+        return value[0];
+    }
+
     /** Atomic increment, so a deposit that lands between a read and this write is never overwritten. */
     public void addToBalance(UUID factionId, double delta) {
         provider.executeUpdateQuery("UPDATE " + TABLE_NAME + " SET balance = balance + ? WHERE faction_id = ?",

@@ -148,6 +148,10 @@ public final class RelationsFeature extends FeatureCommand {
                 }
                 service().apply(own, other, RelationType.ENEMY);
                 plugin.getFactionManager().saveFactionToDatabase(own);
+                // Same hook as ClanRelationOps (webhook, war timer, WarDeclaredEvent), so /f relation and the API agree.
+                if (plugin.getWarService() != null) {
+                    plugin.getWarService().declared(player, own, other);
+                }
                 return "set:" + other.getName();
             }
             if (requestType == RelationType.NEUTRAL) {
