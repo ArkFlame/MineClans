@@ -843,3 +843,24 @@ homes:
     close:
       name: "&cClose"
       lore: "&7Click to close this menu"
+holograms:
+  default-lines:
+    - "&6{faction}"
+    - "&eMembers: &f{members}"
+    - "&ePower: &f{power}"
+    - "&eClaims: &f{claims}"
+  unknown-owner: "Unknown"
+  no-upgrades: "None"
+  upgrade-line: "&f%name% &e%level%"
+  upgrade-separator: " &7| "
+  upgrade-names:
+    member_cap: "Member Cap"
+    power_cap: "Power Cap"
+    chest_pages: "Chest Pages"
+    home_slots: "Home Slots"
+dynmap:
+  marker-set: "Clan Claims"
+  line: "<div>%label%: %value%</div>"
+  clan: "Clan"
+  power: "Power"
+  owner: "Owner"

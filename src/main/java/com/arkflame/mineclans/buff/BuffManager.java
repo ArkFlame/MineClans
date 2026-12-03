@@ -14,13 +14,11 @@ import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.menus.BuffsMenu;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
-import com.arkflame.mineclans.modernlib.menus.Menu;
 
 public class BuffManager {
     private Map<String, Buff> buffs = new HashMap<>();
     private Collection<ActiveBuff> activeBuffs = ConcurrentHashMap.newKeySet();
     private ConfigWrapper config;
-    private Menu menu;
 
     public BuffManager(ConfigWrapper config) {
         this.config = config;
@@ -68,7 +66,6 @@ public class BuffManager {
                 buffs.put(buffName, buff);
             }
         }
-        menu = new BuffsMenu(buffs.values());
     }
 
     public Buff getBuff(String name) {
@@ -80,8 +77,8 @@ public class BuffManager {
     }
 
     public void openBuffMenu(Player player, Faction faction) {
-        // Open the menu for the player
-        menu.openInventory(player);
+        // Built per viewer so the title and item text follow that player's language.
+        new BuffsMenu(player, buffs.values()).openInventory(player);
     }
 
     public Collection<ActiveBuff> getActiveBuffs() {

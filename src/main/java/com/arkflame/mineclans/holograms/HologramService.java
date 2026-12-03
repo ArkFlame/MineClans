@@ -1,12 +1,13 @@
 package com.arkflame.mineclans.holograms;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import java.util.function.ToIntFunction;
 import java.util.logging.Level;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
@@ -14,6 +15,7 @@ import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
+import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.scheduler.SchedulerProvider;
@@ -46,7 +48,9 @@ public final class HologramService {
         removeActive();
         lastShown.clear();
         ConfigurationSection config = new ConfigWrapper(plugin, "holograms.yml").saveDefault().load().getConfig();
-        Display display = parse(config);
+        ConfigWrapper messages = messages();
+        Display display = parse(config, messages == null ? Collections.<String>emptyList()
+                : messages.getStringList("holograms.default-lines"));
         backend = display.enabled ? selectBackend() : null;
         showOnClaimEnter = backend != null && display.showOnClaimEnter;
         distance = display.distance;
@@ -60,7 +64,7 @@ public final class HologramService {
      * Reads the display settings without touching the server, so the
      * {@code enabled: false} toggle can be asserted by tests.
      */
-    static Display parse(ConfigurationSection config) {
+    static Display parse(ConfigurationSection config, List<String> defaultLines) {
         boolean enabled = config.getBoolean("enabled", true);
         double configuredDistance = config.getDouble("distance", 2.5);
         List<String> templates;
@@ -69,8 +73,7 @@ public final class HologramService {
         } else if (config.contains("lines")) {
             templates = config.getStringList("lines");
         } else {
-            templates = Arrays.asList("&6{faction}", "&eMembers: &f{members}",
-                    "&ePower: &f{power}", "&eClaims: &f{claims}");
+            templates = defaultLines;
         }
         double configuredOffset = config.getDouble("offset", 0.0);
         return new Display(enabled, enabled && config.getBoolean("show-on-claim-enter", false),
@@ -136,7 +139,7 @@ public final class HologramService {
         }
         Location eye = player.getEyeLocation();
         Location target = placement(player, eye);
-        List<String> lines = format(templates, faction);
+        List<String> lines = format(templates, faction, labels());
         Runnable checkLocation = () -> {
             World world = target.getWorld();
             if (world == null || !world.isChunkLoaded(target.getBlockX() >> 4, target.getBlockZ() >> 4)
@@ -201,15 +204,47 @@ public final class HologramService {
         return new double[] {eyeX + dx / length * distance, eyeZ + dz / length * distance};
     }
 
-    static List<String> format(List<String> templates, Faction faction) {
-        String owner = faction.getOwnerName() == null ? "Unknown" : faction.getOwnerName();
-        return format(templates, faction.getDisplayName(), owner, faction.getMembers().size(),
-                faction.getOnlineMemberCount(), NumberUtil.formatPower(faction.getPower()),
-                NumberUtil.formatPower(faction.getMaxPower()), faction.getClaimedLandCount(), upgrades(faction));
+    private ConfigWrapper messages() {
+        return plugin instanceof MineClans ? ((MineClans) plugin).getMessages() : null;
     }
 
-    static List<String> format(List<String> templates, String faction, int members, String power, int claims) {
-        return format(templates, faction, "Unknown", members, members, power, power, claims, "None");
+    /** Localized labels from the server-default catalog; holograms are shared by every viewer. */
+    private Labels labels() {
+        ConfigWrapper messages = messages();
+        return messages == null ? Labels.of(key -> key) : Labels.of(key -> messages.getText(key));
+    }
+
+    /** Hologram wording that comes from the message catalogs instead of code. */
+    static final class Labels {
+        final String unknownOwner;
+        final String noUpgrades;
+        final String upgradeLine;
+        final String upgradeSeparator;
+        private final Function<String, String> text;
+
+        private Labels(Function<String, String> text) {
+            this.text = text;
+            this.unknownOwner = text.apply("holograms.unknown-owner");
+            this.noUpgrades = text.apply("holograms.no-upgrades");
+            this.upgradeLine = text.apply("holograms.upgrade-line");
+            this.upgradeSeparator = text.apply("holograms.upgrade-separator");
+        }
+
+        static Labels of(Function<String, String> text) {
+            return new Labels(text);
+        }
+
+        String upgradeName(UpgradeType type) {
+            return text.apply("holograms.upgrade-names." + type.key());
+        }
+    }
+
+    static List<String> format(List<String> templates, Faction faction, Labels labels) {
+        String owner = faction.getOwnerName() == null ? labels.unknownOwner : faction.getOwnerName();
+        return format(templates, faction.getDisplayName(), owner, faction.getMembers().size(),
+                faction.getOnlineMemberCount(), NumberUtil.formatPower(faction.getPower()),
+                NumberUtil.formatPower(faction.getMaxPower()), faction.getClaimedLandCount(),
+                upgrades(faction, labels));
     }
 
     static List<String> format(List<String> templates, String faction, String owner, int members, int online,
@@ -225,15 +260,20 @@ public final class HologramService {
         return lines;
     }
 
-    private static String upgrades(Faction faction) {
+    static String upgrades(Faction faction, Labels labels) {
+        return upgradeSummary(labels, faction::getUpgradeLevel);
+    }
+
+    static String upgradeSummary(Labels labels, ToIntFunction<UpgradeType> level) {
         StringBuilder builder = new StringBuilder();
         for (UpgradeType type : UpgradeType.values()) {
             if (builder.length() > 0) {
-                builder.append(" &7| ");
+                builder.append(labels.upgradeSeparator);
             }
-            builder.append("&f").append(type.title).append(" &e").append(faction.getUpgradeLevel(type));
+            builder.append(labels.upgradeLine.replace("%name%", labels.upgradeName(type))
+                    .replace("%level%", String.valueOf(level.applyAsInt(type))));
         }
-        return builder.toString();
+        return builder.length() == 0 ? labels.noUpgrades : builder.toString();
     }
 
     static boolean isAir(String material) {

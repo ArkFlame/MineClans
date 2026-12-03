@@ -15,6 +15,7 @@ import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
+import com.arkflame.mineclans.utils.ColorUtil;
 
 /**
  * Extra clan commands that did not previously exist: /f delhome, /f ban,
@@ -169,7 +170,8 @@ public final class ExtrasFeature extends FeatureCommand implements Listener {
         }
         Object configured = plugin.getConfigService().get("extras", "motd-max-length");
         int max = configured instanceof Number ? ((Number) configured).intValue() : 120;
-        String text = String.join(" ", args).trim();
+        // The MOTD is stored and joined as plain text, so colour codes are removed before the length check.
+        String text = ColorUtil.strip(String.join(" ", args)).trim();
         if ("clear".equalsIgnoreCase(text)) {
             text = null;
         }

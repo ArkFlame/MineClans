@@ -30,6 +30,36 @@ public final class ColorUtil {
         return ChatColors.color(text, supportsRgb);
     }
 
+    /**
+     * Cuts an already translated string to {@code maxVisible} visible characters. Section-sign
+     * codes (including the multi-part RGB form) cost nothing and are never split, so the cut
+     * cannot leave a dangling {@code §} that would render as garbage in an inventory title.
+     */
+    public static String truncateVisible(String translated, int maxVisible) {
+        if (translated == null || maxVisible <= 0) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder(translated.length());
+        int visible = 0;
+        for (int i = 0; i < translated.length(); i++) {
+            if (visible == maxVisible) {
+                break;
+            }
+            char c = translated.charAt(i);
+            if (c == '§') {
+                if (i + 1 >= translated.length()) {
+                    // A trailing lone section sign has no code to pair with; drop it.
+                    break;
+                }
+                out.append(c).append(translated.charAt(++i));
+                continue;
+            }
+            out.append(c);
+            visible++;
+        }
+        return out.toString();
+    }
+
     /** Removes all colour codes, hex tags and gradient tags, keeping the visible text. */
     public static String strip(String text) {
         if (text == null) {

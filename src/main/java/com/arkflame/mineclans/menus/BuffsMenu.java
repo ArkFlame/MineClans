@@ -2,6 +2,9 @@ package com.arkflame.mineclans.menus;
 
 import java.util.Collection;
 
+import org.bukkit.entity.Player;
+
+import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.buff.Buff;
 import com.arkflame.mineclans.menus.items.BuffItem;
 import com.arkflame.mineclans.modernlib.menus.Menu;
@@ -9,8 +12,9 @@ import com.arkflame.mineclans.utils.Materials;
 
 public class BuffsMenu extends Menu {
 
-    public BuffsMenu(Collection<Buff> buffs) {
-        super(com.arkflame.mineclans.MineClans.getInstance().getMessages().getText("menus.buffs.title"), 5);
+    /** Built per viewer so the title follows that player's language. */
+    public BuffsMenu(Player viewer, Collection<Buff> buffs) {
+        super(MineClans.getInstance().getMessages(viewer).getText("menus.buffs.title"), 5);
 
         // Set buffs in the menu
         for (Buff buff : buffs) {

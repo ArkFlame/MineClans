@@ -843,3 +843,24 @@ homes:
     close:
       name: "&cCerrar"
       lore: "&7Clic para cerrar"
+holograms:
+  default-lines:
+    - "&6{faction}"
+    - "&eMiembros: &f{members}"
+    - "&ePoder: &f{power}"
+    - "&eReclamos: &f{claims}"
+  unknown-owner: "Desconocido"
+  no-upgrades: "Ninguna"
+  upgrade-line: "&f%name% &e%level%"
+  upgrade-separator: " &7| "
+  upgrade-names:
+    member_cap: "Capacidad de miembros"
+    power_cap: "Capacidad de poder"
+    chest_pages: "Páginas de cofre"
+    home_slots: "Espacios de hogar"
+dynmap:
+  marker-set: "Reclamos del clan"
+  line: "<div>%label%: %value%</div>"
+  clan: "Clan"
+  power: "Poder"
+  owner: "Líder"
