@@ -155,6 +155,13 @@
             <plugin>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.2.5</version>
+                <configuration>
+                    <!-- One JVM per core, classes run in parallel; each fork keeps its own static state. -->
+                    <forkCount>1C</forkCount>
+                    <reuseForks>true</reuseForks>
+                    <!-- Short unit tests: cheap JIT and serial GC cut fork warm-up time. -->
+                    <argLine>-XX:TieredStopAtLevel=1 -XX:+UseSerialGC -Xshare:auto</argLine>
+                </configuration>
             </plugin>
 
             <!-- Include dependencies inside jar -->
