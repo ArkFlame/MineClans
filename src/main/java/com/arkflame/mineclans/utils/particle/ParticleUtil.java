@@ -7,12 +7,12 @@ import org.bukkit.Particle;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class ParticleUtil {
 
-    private static final Map<String, Boolean> classExistsCache = new HashMap<>();
+    private static final Map<String, Boolean> classExistsCache = new ConcurrentHashMap<>();
 
     private static boolean doesClassExist(String className) {
         return classExistsCache.computeIfAbsent(className, key -> {

@@ -27,6 +27,8 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.api.events.EventDispatcher;
+import com.arkflame.mineclans.api.events.UpgradeEvent;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 
@@ -235,6 +237,12 @@ public class UpgradesService implements Listener {
         int expected = faction.getUpgradeLevel(type);
         Tier tier = nextTier(faction, type);
         if (tier == null || tier != requested || faction.getUpgradeLevel(type) != expected) {
+            faction.endUpgrade();
+            refresh.run();
+            return;
+        }
+        if (EventDispatcher.fireCancellable(
+                new UpgradeEvent(player, faction, type, expected, expected + 1))) {
             faction.endUpgrade();
             refresh.run();
             return;

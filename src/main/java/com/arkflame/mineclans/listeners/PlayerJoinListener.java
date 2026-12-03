@@ -94,6 +94,8 @@ public class PlayerJoinListener implements Listener {
         }
 
         if (factionPlayer.updateMaxPower()) {
+            // The clan power cap is derived from member caps, so invalidate it.
+            faction.invalidateMaxPower();
             factionPlayerManager.saveAsync(factionPlayer).whenComplete((ignored, throwable) -> {
                 if (throwable != null) {
                     Throwable cause = throwable instanceof CompletionException && throwable.getCause() != null

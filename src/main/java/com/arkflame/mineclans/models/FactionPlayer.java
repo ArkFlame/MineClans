@@ -290,6 +290,14 @@ public class FactionPlayer {
 
     public void setMaxPower(int maxPower) {
         this.maxPower = maxPower;
+        UUID id = factionId;
+        // Plain cache lookup: resolving the faction here would trigger a load
+        // while the player profile itself is still being read from SQL.
+        Faction faction = id == null ? null
+                : MineClans.getInstance().getFactionManager().getFactionIfCached(id);
+        if (faction != null) {
+            faction.invalidateMaxPower();
+        }
     }
 
     public boolean updateMaxPower() {

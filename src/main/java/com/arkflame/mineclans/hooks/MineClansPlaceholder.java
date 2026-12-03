@@ -1,5 +1,10 @@
 package com.arkflame.mineclans.hooks;
 
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 
@@ -10,12 +15,15 @@ import com.arkflame.mineclans.events.ClanEvent;
 import com.arkflame.mineclans.events.ClanEventScheduler;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
+import com.arkflame.mineclans.services.UpgradeType;
 
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import me.clip.placeholderapi.expansion.Relational;
 
 public class MineClansPlaceholder extends PlaceholderExpansion implements Relational {
     private static final String NONE = "";
+    /** Warp counts are cached per faction so the placeholder never blocks on SQL. */
+    private final Map<UUID, Integer> warpCounts = new ConcurrentHashMap<>();
     private MineClans plugin;
 
     public MineClansPlaceholder(MineClans plugin) {
@@ -119,7 +127,24 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
                     }
                     return ChatColor.GREEN + stars + faction.getDisplayName() + ChatColor.RESET + " ";
                 case "online":
-                    return String.valueOf(faction.getOnlineMembers().size());
+                    return String.valueOf(faction.getOnlineMemberCount());
+                case "power":
+                    return Integer.toString(faction.getPower());
+                case "power_max":
+                case "max_power":
+                    return Integer.toString(faction.getMaxPower());
+                case "upgrades":
+                    return Integer.toString(faction.getUpgradeLevel(UpgradeType.MEMBER_CAP)
+                            + faction.getUpgradeLevel(UpgradeType.POWER_CAP)
+                            + faction.getUpgradeLevel(UpgradeType.CHEST_PAGES));
+                case "warps": {
+                    Integer warps = warpCounts.get(faction.getId());
+                    if (warps == null || warps < 0) {
+                        preloadWarps(faction.getId());
+                        return NONE;
+                    }
+                    return Integer.toString(warps);
+                }
                 case "owner": {
                     FactionPlayer owner = plugin.getFactionPlayerManager().getIfCached(faction.getOwner());
                     if (owner == null) {
@@ -137,14 +162,58 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
                 case "focus_name":
                     return focusedFaction == null ? "" : focusedFaction.getDisplayName();
                 case "focus_online":
-                    return focusedFaction == null ? "" : String.valueOf(focusedFaction.getOnlineMembers().size());
+                    return focusedFaction == null ? "" : String.valueOf(focusedFaction.getOnlineMemberCount());
                 default:
-                    return NONE;
+                    break;
+            }
+
+            if (identifier.startsWith("upgrade_")) {
+                UpgradeType type = upgradeType(identifier.substring("upgrade_".length()));
+                if (type != null) {
+                    return Integer.toString(faction.getUpgradeLevel(type));
+                }
             }
         } catch (Exception e) {
             e.printStackTrace();
         }
         return NONE;
+    }
+
+    private static UpgradeType upgradeType(String key) {
+        String normalized = key.toUpperCase(Locale.ROOT);
+        for (UpgradeType type : UpgradeType.values()) {
+            if (type.name().equals(normalized)) {
+                return type;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Loads the warp count off the main thread once and caches it; the next
+     * placeholder request returns the cached value.
+     */
+    private void preloadWarps(UUID factionId) {
+        if (factionId == null || warpCounts.containsKey(factionId)) {
+            return;
+        }
+        warpCounts.put(factionId, -1);
+        plugin.getDatabaseExecutor().supply(() -> plugin.getDatabaseProvider().getFactionDAO()
+                .getFeatures(factionId, "warps").size())
+                .whenComplete((count, error) -> {
+                    if (error != null || count == null) {
+                        warpCounts.remove(factionId, -1);
+                    } else {
+                        warpCounts.put(factionId, count);
+                    }
+                });
+    }
+
+    /**
+     * Drops cached warp counts; called when the expansion is unregistered.
+     */
+    public void clear() {
+        warpCounts.clear();
     }
 
     @Override

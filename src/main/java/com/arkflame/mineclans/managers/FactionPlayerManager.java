@@ -127,6 +127,9 @@ public class FactionPlayerManager {
         }
         return databaseExecutor.run(() -> {
             FactionPlayer player = getOrLoad(id);
+            if (player == null) {
+                return;
+            }
             player.updateLastActive();
             try {
                 saveNow(player);

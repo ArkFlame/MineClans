@@ -36,7 +36,7 @@ public class FactionsCreateCommand {
             return;
         }
 
-        if (!factionName.matches("[A-Za-z0-9]+")) {
+        if (!FactionNamingUtil.hasValidCharacters(factionName)) {
             ChatColors.sendMessage(player, messages.getText(basePath + "invalid_characters"));
             return;
         }
@@ -65,6 +65,9 @@ public class FactionsCreateCommand {
                 break;
             case ERROR:
                 ChatColors.sendMessage(player, messages.getText(basePath + "error"));
+                break;
+            case CANCELLED:
+                ChatColors.sendMessage(player, messages.getText(basePath + "cancelled"));
                 break;
             case INVALID_NAME:
                 ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "invalid_name"));

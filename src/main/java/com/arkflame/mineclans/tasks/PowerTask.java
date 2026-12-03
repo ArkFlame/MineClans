@@ -32,9 +32,18 @@ public class PowerTask implements Runnable {
     @Override
     public void run() {
         MineClans plugin = MineClans.getInstance();
+        if (plugin == null) {
+            return;
+        }
         Map<FactionPlayer, Double> updates = new ConcurrentHashMap<>();
         List<CompletableFuture<?>> checks = new ArrayList<>();
         for (Player player : Bukkit.getOnlinePlayers()) {
+            // Skip players without a cached profile; preloading them every two
+            // minutes only thrashes the database pool.
+            FactionPlayer cached = plugin.getFactionPlayerManager().getIfCached(player.getUniqueId());
+            if (cached == null) {
+                continue;
+            }
             checks.add(plugin.getSchedulerProvider().callSyncForEntity(player, () -> {
                 if (player.isOnline()) {
                     FactionPlayer factionPlayer = plugin.getFactionPlayerManager().getIfCached(player.getUniqueId());
@@ -47,6 +56,9 @@ public class PowerTask implements Runnable {
                 plugin.getLogger().log(Level.WARNING, "Could not check player power regeneration", error);
                 return null;
             }));
+        }
+        if (checks.isEmpty()) {
+            return;
         }
         CompletableFuture.allOf(checks.toArray(new CompletableFuture<?>[0])).thenCompose(ignored ->
                 updates.isEmpty() ? CompletableFuture.completedFuture(null)
