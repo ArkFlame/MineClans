@@ -278,14 +278,21 @@ public final class WarService {
                 settlement.reward = 0;
             }
             // Payouts and history rows are clan writes: when either clan is being disbanded they are skipped.
-            plugin.getDatabaseExecutor().run(() -> writeIfPairLive(settlement.attacker.getId(),
-                    settlement.defender.getId(), () -> finishOnDatabaseThread(settlement))).whenComplete((ignored, error) -> {
-                if (error != null) {
-                    plugin.getLogger().log(Level.WARNING, "MineClans could not settle a war", error);
-                    settling.remove(settlement.key);
+            plugin.getDatabaseExecutor().supply(() -> writeIfPairLive(settlement.attacker.getId(),
+                    settlement.defender.getId(), () -> finishOnDatabaseThread(settlement))).whenComplete((admitted, error) -> {
+                Announcement decision = decideAnnouncement(admitted, error);
+                if (decision == Announcement.ANNOUNCE) {
+                    MineClans.runSync(() -> announceOnServerThread(settlement));
                     return;
                 }
-                MineClans.runSync(() -> announceOnServerThread(settlement));
+                // Nothing was paid or recorded, so there is nothing to announce. Log once and let a later pass retry.
+                settling.remove(settlement.key);
+                if (decision == Announcement.SKIP_FAILED) {
+                    plugin.getLogger().log(Level.WARNING, "MineClans could not settle a war", error);
+                } else {
+                    plugin.getLogger().warning("MineClans did not announce a war result for " + settlement.key
+                            + ": a clan is being disbanded, so its payout and history were not written");
+                }
             });
         } catch (RuntimeException error) {
             settling.remove(settlement.key);
@@ -431,10 +438,39 @@ public final class WarService {
         return lanes.submit(pairKey(first, second), () -> plugin.getDatabaseExecutor().run(task));
     }
 
-    /** Runs a write that belongs to both clans only while neither is being disbanded; otherwise it is skipped. */
-    private void writeIfPairLive(UUID first, UUID second, Runnable write) {
+    /**
+     * Runs a write that belongs to both clans only while neither is being disbanded. Returns true only when the
+     * write was admitted and ran to completion; a skipped write returns false.
+     */
+    private boolean writeIfPairLive(UUID first, UUID second, Runnable write) {
         DisbandTombstones tombstones = plugin.getDisbandTombstones();
-        tombstones.writeIfLive(first, () -> tombstones.writeIfLive(second, write));
+        boolean[] admitted = {false};
+        tombstones.writeIfLive(first, () -> admitted[0] = tombstones.writeIfLive(second, write));
+        return admitted[0];
+    }
+
+    /** What to do with a settlement once its payout and history writes have finished. */
+    enum Announcement {
+        ANNOUNCE,
+        SKIP_NOT_ADMITTED,
+        SKIP_FAILED
+    }
+
+    /**
+     * Announces a war result only when its payout and history writes were admitted and completed. A write skipped
+     * because a clan is disbanding, or a write that failed, leaves the state unchanged, so nothing is announced.
+     *
+     * @param admitted whether the guarded writes ran (null when the write did not complete)
+     * @param error    the failure of the write, or null
+     */
+    static Announcement decideAnnouncement(Boolean admitted, Throwable error) {
+        if (error != null) {
+            return Announcement.SKIP_FAILED;
+        }
+        if (admitted == null || !admitted) {
+            return Announcement.SKIP_NOT_ADMITTED;
+        }
+        return Announcement.ANNOUNCE;
     }
 
     private static String pairKey(UUID first, UUID second) {

@@ -17,6 +17,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
 
@@ -55,6 +56,7 @@ import com.arkflame.mineclans.providers.daos.sql.SchemaMigrationDAO;
 import com.arkflame.mineclans.providers.dialect.SqliteDialect;
 import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 import com.arkflame.mineclans.providers.redis.RedisProvider;
+import com.arkflame.mineclans.services.DisbandTombstones;
 import com.arkflame.mineclans.services.UpgradeRefund;
 import com.arkflame.mineclans.services.UpgradeType;
 
@@ -292,16 +294,62 @@ public class SqliteStorageTest {
     }
 
     @Test
-    public void unclaimAllEvictsRemoteClaimsFromTheFactionIndex() {
+    public void unclaimAllEvictsRemoteClaimsFromTheFactionIndex() throws Exception {
         Faction owner = newFaction("silver");
         provider.getFactionDAO().insertOrUpdateFaction(owner);
         UUID faction = owner.getId();
         provider.getClaimedChunksDAO().claimChunk(faction, 1, 2, "world", "remote");
-        ClaimedChunks claims = new ClaimedChunks(provider.getClaimedChunksDAO());
+        ClaimedChunks claims = new ClaimedChunks(provider.getClaimedChunksDAO(), true, inlineClaimHost());
         assertEquals(1, claims.getClaimedChunkCount(faction));
         claims.unclaimAllChunks(faction);
         assertEquals(0, claims.getClaimedChunkCount(faction));
+        claims.whenPersisted().get(5, TimeUnit.SECONDS);
         assertTrue(provider.getClaimedChunksDAO().getClaimedChunks(faction).isEmpty());
+    }
+
+    /** Runs claim-row writes on the calling thread; there is no plugin in these tests. */
+    private static ClaimedChunks.Host inlineClaimHost() {
+        DisbandTombstones tombstones = new DisbandTombstones();
+        return new ClaimedChunks.Host() {
+            @Override
+            public String localServerId() {
+                return "local";
+            }
+
+            @Override
+            public DisbandTombstones tombstones() {
+                return tombstones;
+            }
+
+            @Override
+            public CompletableFuture<Void> runDatabaseWrite(Runnable write) {
+                CompletableFuture<Void> done = new CompletableFuture<>();
+                try {
+                    write.run();
+                    done.complete(null);
+                } catch (RuntimeException error) {
+                    done.completeExceptionally(error);
+                }
+                return done;
+            }
+
+            @Override
+            public void dynmapClaimed(ChunkCoordinate chunk, UUID factionId) {
+            }
+
+            @Override
+            public void dynmapRemoved(int chunkX, int chunkZ, String worldName) {
+            }
+
+            @Override
+            public void publishChunk(UUID factionId, int chunkX, int chunkZ, String worldName, String serverName,
+                    boolean removed) {
+            }
+
+            @Override
+            public void warn(String message, Throwable error) {
+            }
+        };
     }
 
     @Test

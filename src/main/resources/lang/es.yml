@@ -235,6 +235,7 @@ factions:
     not_in_faction: "&c¡Debes pertenecer a un clan para reclamar terreno!"
     no_permission: "&c¡Debes ser al menos colíder para reclamar terreno!"
     overlaps_region: "&c¡Esta parcela se superpone con una región de WorldGuard!"
+    write_failed: "&cNo se pudo guardar ese cambio de reclamación y se deshizo. Inténtalo de nuevo."
     disabled: "&cLa reclamación de terreno está desactivada en tu clan"
     cancelled: "&cOtro plugin canceló la reclamación del terreno."
     clan_gone: "&cEste clan ya no existe, así que el cambio no se guardó."

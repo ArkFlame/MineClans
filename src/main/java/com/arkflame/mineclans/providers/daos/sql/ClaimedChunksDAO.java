@@ -12,11 +12,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.providers.DatabaseProvider;
 import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 
-public class ClaimedChunksDAO {
+public class ClaimedChunksDAO implements ClaimedChunks.Store {
     private final String TABLE_NAME;
 
     protected final String CREATE_TABLES_QUERY;

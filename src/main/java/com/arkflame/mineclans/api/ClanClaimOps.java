@@ -6,6 +6,7 @@ import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.events.ClaimEvent;
 import com.arkflame.mineclans.api.events.EventDispatcher;
 import com.arkflame.mineclans.hooks.WorldGuardReflectionUtil;
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.api.results.ClaimResult;
 import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.features.AuditLogFeature;
@@ -58,7 +59,8 @@ final class ClanClaimOps {
                 new ClaimEvent(player, faction, x, z, worldName, ClaimEvent.Action.UNCLAIM))) {
             return false;
         }
-        boolean unclaimed = claims.unclaimChunk(x, z, worldName, true);
+        boolean unclaimed = claims.unclaimChunk(x, z, worldName, MineClans.getServerId(), true,
+                error -> notifyClaimWriteFailed(player));
         if (unclaimed && faction != null) {
             AuditLogFeature.record(faction, actorName(player), "unclaim", chunkDetail(x, z, worldName));
         }
@@ -67,6 +69,15 @@ final class ClanClaimOps {
 
     private static String actorName(Player player) {
         return player == null ? "?" : player.getName();
+    }
+
+    /** Tells the player once that a queued claim change was not saved and was rolled back. Runs on the server thread. */
+    private static void notifyClaimWriteFailed(Player player) {
+        if (player == null) {
+            return;
+        }
+        MineClans.runSync(() -> player.sendMessage(ChatColors.color(
+                MineClans.getInstance().getMessages().getText("factions.claim.write_failed"))));
     }
 
     private static String chunkDetail(int x, int z, String worldName) {
@@ -97,12 +108,10 @@ final class ClanClaimOps {
             }
             ClaimResult claimResult = canBeClaimed(claimingFaction, x, z, worldName);
             if (claimResult.isSuccess()) {
-                // The chunk row is a clan write: it is skipped (and the player told) once the clan is disbanding.
-                boolean written = MineClans.getInstance().getDisbandTombstones().writeIfLive(claimingFaction,
-                        () -> claims.claimChunk(claimingFaction, x, z, worldName, publishUpdate));
-                if (!written) {
-                    return ClaimResult.CLAN_GONE;
-                }
+                // The in-memory claim is immediate; the row write is queued and told to the player if it fails
+                // or is skipped because the clan started disbanding (the disband guard runs inside that write).
+                claims.claimChunk(claimingFaction, x, z, worldName, MineClans.getServerId(), publishUpdate,
+                        error -> notifyClaimWriteFailed(player));
                 if (faction != null) {
                     AuditLogFeature.record(faction, actorName(player), "claim", chunkDetail(x, z, worldName));
                 }

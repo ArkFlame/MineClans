@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -48,6 +49,7 @@ public class FactionLifecycleService {
     private final ClaimedChunks claimedChunks;
     private final LeaderboardManager leaderboardManager;
     private final FactionMembershipPolicy policy = new FactionMembershipPolicy();
+    private final DisbandDrain drain;
 
     public FactionLifecycleService(DatabaseExecutor databaseExecutor, DatabaseProvider provider,
             FactionManager factionManager, FactionPlayerManager factionPlayerManager,
@@ -60,53 +62,108 @@ public class FactionLifecycleService {
         this.redisProvider = redisProvider;
         this.claimedChunks = claimedChunks;
         this.leaderboardManager = leaderboardManager;
+        this.drain = new DisbandDrain(this::shuttingDown, IN_FLIGHT_DRAIN_TIMEOUT_MILLIS,
+                message -> MineClans.getInstance().getLogger().warning(message));
+    }
+
+    /** True while the plugin is disabling or the database executor no longer accepts work. */
+    private boolean shuttingDown() {
+        MineClans plugin = MineClans.getInstance();
+        return databaseExecutor.getExecutor().isShutdown() || (plugin != null && plugin.isDisabling());
     }
 
     public CompletableFuture<AdminDeleteResult> deleteAsAdmin(String factionName, UUID actorId) {
-        return CompletableFuture.supplyAsync(() -> {
-            Faction faction = factionManager.getFaction(factionName);
-            if (faction == null) {
-                return AdminDeleteResult.error("Clan not found: " + factionName);
+        if (shuttingDown()) {
+            // Plugin disabling: the checks and the delete run synchronously on this thread.
+            AdminCheck check = adminCheck(factionName, actorId);
+            if (check.rejection != null) {
+                return CompletableFuture.completedFuture(check.rejection);
             }
+            return CompletableFuture.completedFuture(drain.deleteNow(MineClans.getInstance().getDisbandTombstones(),
+                    check.faction.getId(), () -> commitAdminDelete(check, factionName)));
+        }
+        return CompletableFuture.supplyAsync(() -> adminCheck(factionName, actorId), databaseExecutor.getExecutor())
+                .thenCompose(check -> check.rejection != null
+                        ? CompletableFuture.completedFuture(check.rejection)
+                        : deleteAfterDrain(check.faction.getId(), () -> commitAdminDelete(check, factionName)));
+    }
 
-            Player actor = actorId == null ? null : Bukkit.getPlayer(actorId);
-            if (EventDispatcher.fireCancellable(new FactionDisbandEvent(actor, faction, true))) {
-                return AdminDeleteResult.error("Disband cancelled by a plugin");
+    /** A clan that passed the pre-delete checks, or the result that rejected it. */
+    private static final class AdminCheck {
+        final Faction faction;
+        final Player actor;
+        final AdminDeleteResult rejection;
+
+        AdminCheck(Faction faction, Player actor, AdminDeleteResult rejection) {
+            this.faction = faction;
+            this.actor = actor;
+            this.rejection = rejection;
+        }
+    }
+
+    private AdminCheck adminCheck(String factionName, UUID actorId) {
+        Faction faction = factionManager.getFaction(factionName);
+        if (faction == null) {
+            return new AdminCheck(null, null, AdminDeleteResult.error("Clan not found: " + factionName));
+        }
+        Player actor = actorId == null ? null : Bukkit.getPlayer(actorId);
+        if (EventDispatcher.fireCancellable(new FactionDisbandEvent(actor, faction, true))) {
+            return new AdminCheck(null, null, AdminDeleteResult.error("Disband cancelled by a plugin"));
+        }
+        return new AdminCheck(faction, actor, null);
+    }
+
+    private AdminDeleteResult commitAdminDelete(AdminCheck check, String factionName) {
+        try {
+            commitDelete(check.faction, check.actor == null ? "?" : check.actor.getName());
+            return AdminDeleteResult.success(factionName);
+        } catch (Exception e) {
+            MineClans.getInstance().getLogger().severe("Admin delete failed for " + factionName + ": " + e.getMessage());
+            return AdminDeleteResult.error("Delete failed: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Marks the clan as disbanding (never waits), then runs {@code delete} once its in-flight writers have drained.
+     * The wait happens on the drain's own thread, not on a database thread.
+     */
+    private <T> CompletableFuture<T> deleteAfterDrain(UUID clanId, Supplier<T> delete) {
+        DisbandTombstones tombstones = MineClans.getInstance().getDisbandTombstones();
+        tombstones.mark(clanId);
+        return drain.thenDelete(tombstones, clanId, databaseExecutor.getExecutor(), delete);
+    }
+
+    /**
+     * Deletes the clan's rows and caches. Runs on a database thread after the drain. A failed transaction releases the
+     * tombstone mark so the clan is not left half-disbanded; a failure after the commit keeps it.
+     */
+    private void commitDelete(Faction faction, String actorName) throws Exception {
+        UUID factionId = faction.getId();
+        DisbandTombstones tombstones = MineClans.getInstance().getDisbandTombstones();
+        boolean committed = false;
+        try {
+            provider.withTransaction(conn -> {
+                deleteFactionAndDependencies(factionId);
+                return null;
+            });
+            committed = true;
+        } finally {
+            if (!committed) {
+                tombstones.unmark(factionId);
             }
+        }
+        forgetClanCaches(factionId);
 
-            DisbandTombstones tombstones = MineClans.getInstance().getDisbandTombstones();
-            boolean committed = false;
-            try {
-                // Marked before the delete so late progress, upgrade and role writers skip the clan. The mark
-                // never waits; the delete waits (bounded) only for writers that were already in flight.
-                tombstones.mark(faction.getId());
-                awaitInFlightWriters(tombstones, faction.getId());
-                provider.withTransaction(conn -> {
-                    deleteFactionAndDependencies(faction.getId());
-                    return null;
-                });
-                committed = true;
-                forgetClanCaches(faction.getId());
+        if (redisProvider != null) {
+            redisProvider.removeFaction(factionId);
+        }
 
-                if (redisProvider != null) {
-                    redisProvider.removeFaction(faction.getId());
-                }
+        MineClans.runSync(() -> {
+            factionManager.removeFactionFromCache(faction);
+            leaderboardManager.invalidateAfterFactionRemoval();
+        });
 
-                MineClans.runSync(() -> {
-                    factionManager.removeFactionFromCache(faction);
-                    leaderboardManager.invalidateAfterFactionRemoval();
-                });
-
-                AuditLogFeature.recordDisband(faction.getName(), actor == null ? "?" : actor.getName());
-                return AdminDeleteResult.success(factionName);
-            } catch (Exception e) {
-                if (!committed) {
-                    tombstones.unmark(faction.getId());
-                }
-                MineClans.getInstance().getLogger().severe("Admin delete failed for " + factionName + ": " + e.getMessage());
-                return AdminDeleteResult.error("Delete failed: " + e.getMessage());
-            }
-        }, databaseExecutor.getExecutor());
+        AuditLogFeature.recordDisband(faction.getName(), actorName);
     }
 
     private void deleteFactionAndDependencies(UUID factionId) throws SQLException {
@@ -251,72 +308,60 @@ public class FactionLifecycleService {
     }
 
     public CompletableFuture<Void> disbandFaction(UUID factionId, UUID actorId) {
-        return CompletableFuture.runAsync(() -> {
-            try {
-                Faction faction = factionManager.getFaction(factionId);
-                if (faction == null) {
-                    return;
-                }
-
-                FactionMembershipPolicy.PolicyResult result = policy.evaluate(
-                        actorId, faction.getOwner(), faction.getMembers().size(),
-                        FactionMembershipPolicy.Operation.DISBAND);
-
-                if (result != FactionMembershipPolicy.PolicyResult.ALLOWED) {
-                    return;
-                }
-
-                if (EventDispatcher.fireCancellable(
-                        new FactionDisbandEvent(Bukkit.getPlayer(actorId), faction, false))) {
-                    return;
-                }
-
-                DisbandTombstones tombstones = MineClans.getInstance().getDisbandTombstones();
-                boolean committed = false;
-                try {
-                    tombstones.mark(factionId);
-                    awaitInFlightWriters(tombstones, factionId);
-                    provider.withTransaction(conn -> {
-                        deleteFactionAndDependencies(factionId);
-                        return null;
-                    });
-                    committed = true;
-                } finally {
-                    if (!committed) {
-                        tombstones.unmark(factionId);
-                    }
-                }
-                forgetClanCaches(factionId);
-
-                if (redisProvider != null) {
-                    redisProvider.removeFaction(factionId);
-                }
-
-                MineClans.runSync(() -> {
-                    factionManager.removeFactionFromCache(faction);
-                    leaderboardManager.invalidateAfterFactionRemoval();
-                });
-                Player actor = Bukkit.getPlayer(actorId);
-                AuditLogFeature.recordDisband(faction.getName(), actor == null ? "?" : actor.getName());
-            } catch (Exception e) {
-                MineClans.getInstance().getLogger().severe("Disband faction failed: " + e.getMessage());
+        if (shuttingDown()) {
+            // Plugin disabling: the checks and the delete run synchronously on this thread.
+            Faction faction = disbandCheck(factionId, actorId);
+            if (faction != null) {
+                drain.deleteNow(MineClans.getInstance().getDisbandTombstones(), factionId,
+                        () -> commitDisband(faction, actorId));
             }
-        }, databaseExecutor.getExecutor());
+            return CompletableFuture.completedFuture(null);
+        }
+        return CompletableFuture.supplyAsync(() -> disbandCheck(factionId, actorId), databaseExecutor.getExecutor())
+                .thenCompose(faction -> faction == null
+                        ? CompletableFuture.<Void>completedFuture(null)
+                        : deleteAfterDrain(factionId, () -> commitDisband(faction, actorId)));
+    }
+
+    /** The clan to disband, or null when the disband is not allowed or was cancelled (the reason is logged). */
+    private Faction disbandCheck(UUID factionId, UUID actorId) {
+        try {
+            Faction faction = factionManager.getFaction(factionId);
+            if (faction == null) {
+                return null;
+            }
+
+            FactionMembershipPolicy.PolicyResult result = policy.evaluate(
+                    actorId, faction.getOwner(), faction.getMembers().size(),
+                    FactionMembershipPolicy.Operation.DISBAND);
+
+            if (result != FactionMembershipPolicy.PolicyResult.ALLOWED) {
+                return null;
+            }
+
+            if (EventDispatcher.fireCancellable(new FactionDisbandEvent(Bukkit.getPlayer(actorId), faction, false))) {
+                return null;
+            }
+            return faction;
+        } catch (Exception e) {
+            MineClans.getInstance().getLogger().severe("Disband faction failed: " + e.getMessage());
+            return null;
+        }
+    }
+
+    /** Runs after the drain, on a database thread (or inline when shutting down). Failures are logged, not thrown. */
+    private Void commitDisband(Faction faction, UUID actorId) {
+        try {
+            Player actor = Bukkit.getPlayer(actorId);
+            commitDelete(faction, actor == null ? "?" : actor.getName());
+        } catch (Exception e) {
+            MineClans.getInstance().getLogger().severe("Disband faction failed: " + e.getMessage());
+        }
+        return null;
     }
 
     /** Upper bound for a disband to wait on writers that were already running when the clan was marked. */
     static final long IN_FLIGHT_DRAIN_TIMEOUT_MILLIS = 10_000L;
-
-    /**
-     * Waits for in-flight clan writers to finish before the delete. Runs on the database thread only. A timeout
-     * is logged and the delete proceeds, so a stuck writer cannot hold the disband forever.
-     */
-    private static void awaitInFlightWriters(DisbandTombstones tombstones, UUID factionId) {
-        if (!tombstones.awaitWriters(factionId, IN_FLIGHT_DRAIN_TIMEOUT_MILLIS)) {
-            MineClans.getInstance().getLogger().warning(
-                    "Disband of " + factionId + " proceeded while a clan write was still in flight");
-        }
-    }
 
     /** Drops the in-memory progress and upgrade-point cache of a clan whose rows were just deleted. */
     private static void forgetClanCaches(UUID factionId) {

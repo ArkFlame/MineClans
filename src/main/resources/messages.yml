@@ -235,6 +235,7 @@ factions:
     not_in_faction: "&cYou must be in a clan to claim land!"
     no_permission: "&cYou must be at least a Co-Leader to claim land!"
     overlaps_region: "&cThis claim overlaps a WorldGuard region!"
+    write_failed: "&cThat claim change could not be saved and was undone. Please try again."
     disabled: "&cClaiming is disabled in your clan"
     cancelled: "&cClaiming was cancelled by another plugin."
     clan_gone: "&cThis clan no longer exists, so the change was not saved."

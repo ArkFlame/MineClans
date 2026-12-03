@@ -1,33 +1,100 @@
 package com.arkflame.mineclans.claims;
 
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+import java.util.logging.Level;
 
 import org.bukkit.Chunk;
 import org.bukkit.block.Block;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.ChunkCoordinate;
-import com.arkflame.mineclans.providers.daos.sql.ClaimedChunksDAO;
+import com.arkflame.mineclans.services.DisbandTombstones;
 import com.arkflame.mineclans.utils.LocationData;
+import com.arkflame.mineclans.utils.OrderedLanes;
 
+/**
+ * In-memory claim map plus the write-behind persistence of claim changes.
+ *
+ * <p>Every mutating call changes the maps synchronously under the monitor of this object and returns; it never
+ * waits for the database. The chunk row write is queued in an {@link OrderedLanes} lane keyed by chunk, so a
+ * claim, unclaim and re-claim of the same chunk reach the database in the order they were made, while different
+ * chunks write in parallel. The lane is fed under the monitor (a cheap, non-blocking hand-off) but the write itself
+ * runs on the database executor with no lock held.
+ *
+ * <p>If a queued write fails, or the clan is disbanding when it would run, the in-memory change is rolled back, but
+ * only if the chunk is still in the state that change left it in. The caller's failure callback runs once.
+ */
 public class ClaimedChunks {
+
+    /** Persistence used by this class. {@link ClaimedChunksDAO} implements it. */
+    public interface Store {
+        void claimChunk(UUID factionId, int chunkX, int chunkZ, String worldName, String serverName);
+
+        void unclaimChunk(int chunkX, int chunkZ, String worldName, String serverName);
+
+        Set<ChunkCoordinate> getClaimedChunks(UUID factionId);
+
+        Map<UUID, Set<ChunkCoordinate>> getAllClaimedChunks();
+    }
+
+    /** Everything outside the claim maps: the database executor, the disband guard, dynmap, redis and logging. */
+    public interface Host {
+        String localServerId();
+
+        DisbandTombstones tombstones();
+
+        /** Runs a database write on the database executor. The future fails when the write fails. */
+        CompletableFuture<Void> runDatabaseWrite(Runnable write);
+
+        void dynmapClaimed(ChunkCoordinate chunk, UUID factionId);
+
+        void dynmapRemoved(int chunkX, int chunkZ, String worldName);
+
+        void publishChunk(UUID factionId, int chunkX, int chunkZ, String worldName, String serverName, boolean removed);
+
+        void warn(String message, Throwable error);
+    }
+
+    /** Thrown inside a queued write when the clan was disbanding and the write was not admitted. */
+    static final class SkippedWriteException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        SkippedWriteException(UUID clanId) {
+            super("clan " + clanId + " is being disbanded; chunk write skipped");
+        }
+    }
+
     private final FactionChunkMap factionChunkMap;
     private final WorldChunkMap worldChunkMap;
-    private final ClaimedChunksDAO claimedChunksDAO;
+    private final Store store;
+    private final Host host;
+    private final OrderedLanes<String> chunkLanes = new OrderedLanes<>();
+    /** Queued chunk writes that have not finished. Each completes normally; failures are handled in place. */
+    private final Set<CompletableFuture<?>> pendingWrites = ConcurrentHashMap.newKeySet();
 
-    public ClaimedChunks(ClaimedChunksDAO claimedChunksDAO) {
-        this(claimedChunksDAO, true);
+    public ClaimedChunks(Store store) {
+        this(store, true);
     }
 
     /**
-     * @param claimedChunksDAO persistence layer
+     * @param store persistence layer
      * @param loadNow when false the caller must invoke {@link #loadAllClaimedChunks()}
      *                off the main thread before claims are queried
      */
-    public ClaimedChunks(ClaimedChunksDAO claimedChunksDAO, boolean loadNow) {
-        this.claimedChunksDAO = claimedChunksDAO;
+    public ClaimedChunks(Store store, boolean loadNow) {
+        this(store, loadNow, new ServerHost());
+    }
+
+    public ClaimedChunks(Store store, boolean loadNow, Host host) {
+        this.store = store;
+        this.host = host;
         this.factionChunkMap = new FactionChunkMap();
         this.worldChunkMap = new WorldChunkMap();
         if (loadNow) {
@@ -35,13 +102,17 @@ public class ClaimedChunks {
         }
     }
 
+    private boolean isLocal(ChunkCoordinate chunk) {
+        return chunk.getServerName().equals(host.localServerId());
+    }
+
     private void claim(UUID factionId, Set<ChunkCoordinate> chunks, boolean updateDynmap) {
         factionChunkMap.addChunks(factionId, chunks);
         for (ChunkCoordinate chunk : chunks) {
-            if (chunk.getServerName().equals(MineClans.getServerId())) {
+            if (isLocal(chunk)) {
                 worldChunkMap.addChunk(chunk);
                 if (updateDynmap) {
-                    MineClans.getInstance().getDynmapIntegration().updateFactionClaim(chunk, factionId);
+                    host.dynmapClaimed(chunk, factionId);
                 }
             }
         }
@@ -49,9 +120,17 @@ public class ClaimedChunks {
 
     public void claim(UUID factionId, ChunkCoordinate chunk) {
         factionChunkMap.addChunk(factionId, chunk);
-        if (chunk.getServerName().equals(MineClans.getServerId())) {
+        if (isLocal(chunk)) {
             worldChunkMap.addChunk(chunk);
-            MineClans.getInstance().getDynmapIntegration().updateFactionClaim(chunk, factionId);
+            host.dynmapClaimed(chunk, factionId);
+        }
+    }
+
+    private void removeFromMemory(ChunkCoordinate chunk) {
+        factionChunkMap.removeChunk(chunk.getFactionId(), chunk);
+        if (isLocal(chunk)) {
+            worldChunkMap.removeChunk(chunk);
+            host.dynmapRemoved(chunk.getX(), chunk.getZ(), chunk.getWorldName());
         }
     }
 
@@ -64,7 +143,7 @@ public class ClaimedChunks {
         worldChunkMap.clear();
 
         // Load all chunks from the database
-        Map<UUID, Set<ChunkCoordinate>> allChunks = claimedChunksDAO.getAllClaimedChunks();
+        Map<UUID, Set<ChunkCoordinate>> allChunks = store.getAllClaimedChunks();
 
         // Populate the data structures. Dynmap is refreshed separately from the
         // main thread because Dynmap's API is not safe to call from here.
@@ -75,51 +154,83 @@ public class ClaimedChunks {
 
     /**
      * Loads claimed chunks for a specific faction
-     * 
+     *
      * @param factionId The faction ID to load chunks for
      */
     public void loadClaimedChunks(UUID factionId) {
-        claim(factionId, claimedChunksDAO.getClaimedChunks(factionId), true);
+        claim(factionId, store.getClaimedChunks(factionId), true);
     }
 
-    public synchronized void claimChunk(UUID claimingFaction, int x, int z, String worldName, String serverName,
+    public void claimChunk(UUID claimingFaction, int x, int z, String worldName, String serverName,
             boolean publishUpdate) {
-        unclaimChunk(x, z, worldName, publishUpdate);
+        claimChunk(claimingFaction, x, z, worldName, serverName, publishUpdate, null);
+    }
 
-        // Current time is handled by the DAO
+    /**
+     * Claims a chunk in memory (replacing any previous owner) and queues the row write. {@code onFailure} runs once,
+     * on a database thread, if the queued write fails or is skipped; the in-memory claim is rolled back first.
+     */
+    public synchronized void claimChunk(UUID claimingFaction, int x, int z, String worldName, String serverName,
+            boolean publishUpdate, Consumer<Throwable> onFailure) {
+        unclaimChunk(x, z, worldName, serverName, publishUpdate, null);
+
         ChunkCoordinate chunk = new ChunkCoordinate(claimingFaction, x, z, worldName, serverName, null);
-
         claim(claimingFaction, chunk);
 
         if (publishUpdate) {
-            claimedChunksDAO.claimChunk(claimingFaction, x, z, worldName, serverName);
-            MineClans.getInstance().getRedisProvider().updateChunk(claimingFaction, x, z, worldName, serverName, false);
+            queueWrite(chunkKey(x, z, worldName, serverName), claimingFaction,
+                    () -> {
+                        store.claimChunk(claimingFaction, x, z, worldName, serverName);
+                        host.publishChunk(claimingFaction, x, z, worldName, serverName, false);
+                    },
+                    () -> {
+                        if (claimingFaction.equals(getClaimingFactionId(x, z, worldName, serverName))) {
+                            ChunkCoordinate current = getChunkAt(x, z, worldName, serverName);
+                            removeFromMemory(current);
+                        }
+                    },
+                    onFailure);
         }
     }
 
     public void claimChunk(UUID claimingFaction, int x, int z, String worldName, boolean publishUpdate) {
-        claimChunk(claimingFaction, x, z, worldName, MineClans.getServerId(), publishUpdate);
+        claimChunk(claimingFaction, x, z, worldName, host.localServerId(), publishUpdate);
     }
 
     public boolean unclaimChunk(int x, int z, String worldName, boolean publishUpdate) {
-        String serverName = MineClans.getServerId();
-        return unclaimChunk(x, z, worldName, serverName, publishUpdate);
+        return unclaimChunk(x, z, worldName, host.localServerId(), publishUpdate);
     }
 
-    public synchronized boolean unclaimChunk(int x, int z, String worldName, String serverName, boolean publishUpdate) {
+    public boolean unclaimChunk(int x, int z, String worldName, String serverName, boolean publishUpdate) {
+        return unclaimChunk(x, z, worldName, serverName, publishUpdate, null);
+    }
+
+    /**
+     * Removes a chunk claim in memory and queues the row delete. A failed delete restores the claim, if the chunk is
+     * still unclaimed, and {@code onFailure} runs once.
+     */
+    public synchronized boolean unclaimChunk(int x, int z, String worldName, String serverName, boolean publishUpdate,
+            Consumer<Throwable> onFailure) {
         ChunkCoordinate chunk = getChunkAt(x, z, worldName, serverName);
         if (chunk == null) {
             return false;
         }
 
         UUID factionId = chunk.getFactionId();
-        factionChunkMap.removeChunk(factionId, chunk);
-        worldChunkMap.removeChunk(chunk);
-        MineClans.getInstance().getDynmapIntegration().removeFactionClaim(x, z, worldName);
+        removeFromMemory(chunk);
 
         if (publishUpdate) {
-            claimedChunksDAO.unclaimChunk(x, z, worldName, serverName);
-            MineClans.getInstance().getRedisProvider().updateChunk(factionId, x, z, worldName, serverName, true);
+            queueWrite(chunkKey(x, z, worldName, serverName), factionId,
+                    () -> {
+                        store.unclaimChunk(x, z, worldName, serverName);
+                        host.publishChunk(factionId, x, z, worldName, serverName, true);
+                    },
+                    () -> {
+                        if (getChunkAt(x, z, worldName, serverName) == null) {
+                            claim(factionId, chunk);
+                        }
+                    },
+                    onFailure);
         }
 
         return true;
@@ -129,16 +240,69 @@ public class ClaimedChunks {
         return factionId.equals(getClaimingFactionId(x, z, worldName)) && unclaimChunk(x, z, worldName, true);
     }
 
+    /**
+     * Drops every claim of a clan in memory and queues one row delete per chunk, each in that chunk's lane, so a
+     * claim queued earlier for one of these chunks is still written before its delete.
+     */
     public synchronized void unclaimAllChunks(UUID factionId) {
-        Set<ChunkCoordinate> chunks = factionChunkMap.getChunks(factionId);
-        for (ChunkCoordinate chunk : chunks) {
-            if (!chunk.getServerName().equals(MineClans.getServerId())) {
-                factionChunkMap.removeChunk(factionId, chunk);
-            } else {
-                unclaimChunk(chunk.getX(), chunk.getZ(), chunk.getWorldName(), chunk.getServerName(), false);
-            }
+        for (ChunkCoordinate chunk : new HashSet<>(factionChunkMap.getChunks(factionId))) {
+            removeFromMemory(chunk);
+            queueWrite(chunkKey(chunk.getX(), chunk.getZ(), chunk.getWorldName(), chunk.getServerName()), factionId,
+                    () -> store.unclaimChunk(chunk.getX(), chunk.getZ(), chunk.getWorldName(), chunk.getServerName()),
+                    () -> {
+                        if (getChunkAt(chunk.getX(), chunk.getZ(), chunk.getWorldName(), chunk.getServerName()) == null) {
+                            claim(factionId, chunk);
+                        }
+                    },
+                    null);
         }
-        claimedChunksDAO.unclaimAllChunks(factionId);
+    }
+
+    /**
+     * Completes once every chunk write queued so far has finished. Failed writes do not fail this future; they are
+     * reported through the failure callback of the call that queued them.
+     */
+    public CompletableFuture<Void> whenPersisted() {
+        return CompletableFuture.allOf(pendingWrites.toArray(new CompletableFuture<?>[0]));
+    }
+
+    /**
+     * Queues one chunk row write behind the earlier writes for the same chunk key. Must be called with the monitor
+     * held, so the lane order matches the order of the in-memory changes. The write runs on the database executor
+     * with no lock held, and only while the clan is not disbanding.
+     */
+    private void queueWrite(String key, UUID clanId, Runnable write, Runnable rollback, Consumer<Throwable> onFailure) {
+        CompletableFuture<?> tracked = chunkLanes.submit(key,
+                () -> host.runDatabaseWrite(() -> {
+                    if (!host.tombstones().writeIfLive(clanId, write)) {
+                        throw new SkippedWriteException(clanId);
+                    }
+                })).handle((ignored, error) -> {
+                    if (error != null) {
+                        onWriteFailed(unwrap(error), rollback, onFailure);
+                    }
+                    return null;
+                });
+        pendingWrites.add(tracked);
+        tracked.whenComplete((ignored, error) -> pendingWrites.remove(tracked));
+    }
+
+    private void onWriteFailed(Throwable cause, Runnable rollback, Consumer<Throwable> onFailure) {
+        synchronized (this) {
+            rollback.run();
+        }
+        host.warn("MineClans could not save a chunk claim change; the change was rolled back", cause);
+        if (onFailure != null) {
+            onFailure.accept(cause);
+        }
+    }
+
+    private static Throwable unwrap(Throwable error) {
+        return error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+    }
+
+    private static String chunkKey(int x, int z, String worldName, String serverName) {
+        return worldName + "|" + serverName + "|" + x + "|" + z;
     }
 
     public boolean isChunkClaimed(int x, int z, String worldName, String serverName) {
@@ -177,7 +341,7 @@ public class ClaimedChunks {
 
     public void refreshDynmap() {
         for (ChunkCoordinate chunk : getAllClaimedChunks()) {
-            MineClans.getInstance().getDynmapIntegration().updateFactionClaim(chunk, chunk.getFactionId());
+            host.dynmapClaimed(chunk, chunk.getFactionId());
         }
     }
 
@@ -188,34 +352,34 @@ public class ClaimedChunks {
 
     // Convenience methods that use current server and world
     public boolean isChunkClaimed(int x, int z, String worldName) {
-        return isChunkClaimed(x, z, worldName, MineClans.getServerId());
+        return isChunkClaimed(x, z, worldName, host.localServerId());
     }
 
     public ChunkCoordinate getChunkAt(int x, int z, String worldName) {
-        return getChunkAt(x, z, worldName, MineClans.getServerId());
+        return getChunkAt(x, z, worldName, host.localServerId());
     }
 
     public UUID getClaimingFactionId(int x, int z, String worldName) {
-        return getClaimingFactionId(x, z, worldName, MineClans.getServerId());
+        return getClaimingFactionId(x, z, worldName, host.localServerId());
     }
 
     public boolean isChunkClaimed(Chunk chunk) {
-        return isChunkClaimed(chunk.getX(), chunk.getZ(), chunk.getWorld().getName(), MineClans.getServerId());
+        return isChunkClaimed(chunk.getX(), chunk.getZ(), chunk.getWorld().getName(), host.localServerId());
     }
 
     public ChunkCoordinate getChunkAt(Chunk chunk) {
         if (chunk == null) {
             return null;
         }
-        return getChunkAt(chunk.getX(), chunk.getZ(), chunk.getWorld().getName(), MineClans.getServerId());
+        return getChunkAt(chunk.getX(), chunk.getZ(), chunk.getWorld().getName(), host.localServerId());
     }
 
     public ChunkCoordinate getChunkAt(Block block) {
-        return getChunkAt(block.getX() >> 4, block.getZ() >> 4, block.getWorld().getName(), MineClans.getServerId());
+        return getChunkAt(block.getX() >> 4, block.getZ() >> 4, block.getWorld().getName(), host.localServerId());
     }
 
     public UUID getClaimingFactionId(Chunk chunk) {
-        return getClaimingFactionId(chunk.getX(), chunk.getZ(), chunk.getWorld().getName(), MineClans.getServerId());
+        return getClaimingFactionId(chunk.getX(), chunk.getZ(), chunk.getWorld().getName(), host.localServerId());
     }
 
     public void claimChunk(UUID claimingFaction, Chunk chunk, boolean publishUpdate) {
@@ -226,13 +390,53 @@ public class ClaimedChunks {
         int chunkX = homeLocation.getBlockX() >> 4;
         int chunkZ = homeLocation.getBlockZ() >> 4;
         String worldName = homeLocation.getWorldName();
-        return isChunkClaimed(chunkX, chunkZ, worldName, MineClans.getServerId());
+        return isChunkClaimed(chunkX, chunkZ, worldName, host.localServerId());
     }
 
     public ChunkCoordinate getChunkAt(LocationData homeLocation) {
         int chunkX = homeLocation.getBlockX() >> 4;
         int chunkZ = homeLocation.getBlockZ() >> 4;
         String worldName = homeLocation.getWorldName();
-        return getChunkAt(chunkX, chunkZ, worldName, MineClans.getServerId());
+        return getChunkAt(chunkX, chunkZ, worldName, host.localServerId());
+    }
+
+    /** Production wiring: the running plugin supplies the executor, the tombstones, dynmap and redis. */
+    private static final class ServerHost implements Host {
+        @Override
+        public String localServerId() {
+            return MineClans.getServerId();
+        }
+
+        @Override
+        public DisbandTombstones tombstones() {
+            return MineClans.getInstance().getDisbandTombstones();
+        }
+
+        @Override
+        public CompletableFuture<Void> runDatabaseWrite(Runnable write) {
+            return MineClans.getInstance().getDatabaseExecutor().run(write::run);
+        }
+
+        @Override
+        public void dynmapClaimed(ChunkCoordinate chunk, UUID factionId) {
+            MineClans.getInstance().getDynmapIntegration().updateFactionClaim(chunk, factionId);
+        }
+
+        @Override
+        public void dynmapRemoved(int chunkX, int chunkZ, String worldName) {
+            MineClans.getInstance().getDynmapIntegration().removeFactionClaim(chunkX, chunkZ, worldName);
+        }
+
+        @Override
+        public void publishChunk(UUID factionId, int chunkX, int chunkZ, String worldName, String serverName,
+                boolean removed) {
+            MineClans.getInstance().getRedisProvider().updateChunk(factionId, chunkX, chunkZ, worldName, serverName,
+                    removed);
+        }
+
+        @Override
+        public void warn(String message, Throwable error) {
+            MineClans.getInstance().getLogger().log(Level.WARNING, message, error);
+        }
     }
 }
