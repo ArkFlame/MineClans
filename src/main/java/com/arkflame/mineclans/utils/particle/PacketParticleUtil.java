@@ -21,6 +21,9 @@ public class PacketParticleUtil {
     private static final Map<String, Method> methodCache = new ConcurrentHashMap<>();
     private static final Map<String, Field> fieldCache = new ConcurrentHashMap<>();
 
+    /** Set once the legacy NMS particle packet class is found to be missing (modern servers). */
+    private static volatile boolean packetParticlesUnavailable;
+
     // NMS version
     private static final String NMS_VERSION;
 
@@ -62,7 +65,7 @@ public class PacketParticleUtil {
      */
     public static boolean spawnParticle(Player player, Location location, String name, int count,
             double offsetX, double offsetY, double offsetZ, int extra) {
-        if (player == null || location == null || name == null) {
+        if (player == null || location == null || name == null || packetParticlesUnavailable) {
             return false;
         }
 
@@ -88,8 +91,15 @@ public class PacketParticleUtil {
     private static Object createParticlePacket(String name, Location location,
             float offsetX, float offsetY, float offsetZ,
             float speed, int count) throws Exception {
-        // Get the packet class
-        Class<?> packetClass = getClass("net.minecraft.server." + NMS_VERSION + ".PacketPlayOutWorldParticles");
+        // Get the packet class. Modern servers do not have this NMS class; remember that
+        // once so every later particle skips the failing lookup instead of throwing again.
+        Class<?> packetClass;
+        try {
+            packetClass = getClass("net.minecraft.server." + NMS_VERSION + ".PacketPlayOutWorldParticles");
+        } catch (ClassNotFoundException missing) {
+            packetParticlesUnavailable = true;
+            return null;
+        }
         if (packetClass == null) {
             return null;
         }

@@ -59,6 +59,12 @@ public class ChunkCoordinate {
 
     @Override
     public int hashCode() {
-        return Objects.hash(factionId, x, z, worldName, serverName);
+        // Hand-rolled: Objects.hash allocates a varargs array and boxes x and z on every call.
+        int h = Objects.hashCode(factionId);
+        h = 31 * h + x;
+        h = 31 * h + z;
+        h = 31 * h + Objects.hashCode(worldName);
+        h = 31 * h + Objects.hashCode(serverName);
+        return h;
     }
 }

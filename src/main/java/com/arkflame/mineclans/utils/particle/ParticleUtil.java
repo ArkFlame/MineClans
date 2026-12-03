@@ -14,6 +14,15 @@ public class ParticleUtil {
 
     private static final Map<String, Boolean> classExistsCache = new ConcurrentHashMap<>();
 
+    /** Marker stored for names that resolve to neither a Particle nor an Effect. */
+    private static final Object NO_MATCH = new Object();
+
+    /**
+     * Resolved Particle/Effect per name. Particle and Effect lookups throw on a miss, and
+     * spawning runs per particle, so each name is resolved (and any miss counted) only once.
+     */
+    private static final Map<String, Object> resolvedCache = new ConcurrentHashMap<>();
+
     private static boolean doesClassExist(String className) {
         return classExistsCache.computeIfAbsent(className, key -> {
             try {
@@ -38,10 +47,10 @@ public class ParticleUtil {
             return false;
         }
 
-        if (particleOrEffect.getClass().getSimpleName().equals("Particle")) {
+        if (particleOrEffect instanceof Particle) {
             player.spawnParticle((Particle) particleOrEffect, location, count, offsetX, offsetY, offsetZ, extra);
             return true;
-        } else if (particleOrEffect.getClass().getSimpleName().equals("Effect")) {
+        } else if (particleOrEffect instanceof Effect) {
             for (int i = 0; i < count; i++) {
                 player.playEffect(location, (Effect) particleOrEffect, extra);
             }
@@ -57,7 +66,7 @@ public class ParticleUtil {
         if (particleOrEffect == null)
             return;
 
-        if (particleOrEffect.getClass().getSimpleName().equals("Particle")) {
+        if (particleOrEffect instanceof Particle) {
             try {
                 location.getWorld().spawnParticle((Particle) particleOrEffect, location, count, offsetX, offsetY,
                         offsetZ, extra);
@@ -69,7 +78,7 @@ public class ParticleUtil {
                     }
                 }
             }
-        } else if (particleOrEffect.getClass().getSimpleName().equals("Effect")) {
+        } else if (particleOrEffect instanceof Effect) {
             try {
                 for (int i = 0; i < count; i++) {
                     location.getWorld().playEffect(location, (Effect) particleOrEffect, extra);
@@ -157,21 +166,29 @@ public class ParticleUtil {
             if (name == null)
                 continue; // Skip null names
 
-            if (doesClassExist("org.bukkit.Particle")) {
-                try {
-                    return Particle.valueOf(name); // Attempt to get Particle
-                } catch (IllegalArgumentException ignored) {
-                }
-            }
-
-            try {
-                return Effect.valueOf(name); // Attempt to get Effect
-            } catch (IllegalArgumentException ignored) {
-                // Continue to the next name if current one is invalid
+            Object resolved = resolvedCache.computeIfAbsent(name, ParticleUtil::resolve);
+            if (resolved != NO_MATCH) {
+                return resolved;
             }
         }
 
         return null; // Return null if no valid name is found
+    }
+
+    private static Object resolve(String name) {
+        if (doesClassExist("org.bukkit.Particle")) {
+            try {
+                return Particle.valueOf(name); // Attempt to get Particle
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+
+        try {
+            return Effect.valueOf(name); // Attempt to get Effect
+        } catch (IllegalArgumentException ignored) {
+            // Name is neither a Particle nor an Effect on this server
+        }
+        return NO_MATCH;
     }
 
     public static void spawnParticle(Player player, Location loc, int count, String... particleTypes) {
