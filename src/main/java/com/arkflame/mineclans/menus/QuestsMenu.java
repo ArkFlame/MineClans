@@ -13,6 +13,7 @@ import com.arkflame.mineclans.modernlib.menus.Menu;
 import com.arkflame.mineclans.modernlib.menus.items.MenuItem;
 import com.arkflame.mineclans.services.QuestService;
 import com.arkflame.mineclans.services.QuestService.Quest;
+import com.arkflame.mineclans.utils.Paginator;
 
 /**
  * Paginated menu showing every daily and weekly clan quest with its progress.
@@ -55,14 +56,14 @@ public final class QuestsMenu extends Menu {
                 setItem(slot, new MenuItem(pane, 1, data, " "));
             }
         }
-        List<Quest> quests = service.quests();
-        int pages = Math.max(1, (quests.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+        Paginator<Quest> paginator = new Paginator<>(service.quests(), PAGE_SIZE);
+        int pages = Math.max(1, paginator.getTotalPages());
         if (page > pages) {
             page = pages;
         }
-        int start = (page - 1) * PAGE_SIZE;
-        for (int i = 0; i < PAGE_SIZE && start + i < quests.size(); i++) {
-            setItem(9 + i, icon(quests.get(start + i)));
+        int slot = 0;
+        for (Quest quest : paginator.getPage(page)) {
+            setItem(9 + slot++, icon(quest));
         }
         setItem(48, nav(Material.getMaterial("ARROW"), msg(viewer, "menus.quests.previous"), page > 1, page - 1));
         setItem(50, nav(Material.getMaterial("ARROW"), msg(viewer, "menus.quests.next"), page < pages, page + 1));

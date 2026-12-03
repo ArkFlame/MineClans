@@ -14,11 +14,11 @@ import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.events.ClanEvent;
 import com.arkflame.mineclans.events.ClanEventScheduler;
 import com.arkflame.mineclans.features.HomesFeature;
+import com.arkflame.mineclans.features.PlaytimeFeature;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.services.UpgradeType;
 import com.arkflame.mineclans.tasks.PlaytimeTracker;
-import com.arkflame.mineclans.utils.PlaytimeFormat;
 
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import me.clip.placeholderapi.expansion.Relational;
@@ -71,11 +71,7 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
         if (seconds == null) {
             return NONE;
         }
-        return PlaytimeFormat.format(seconds,
-                plugin.getMessages().getText("features.playtime.unit-day"),
-                plugin.getMessages().getText("features.playtime.unit-hour"),
-                plugin.getMessages().getText("features.playtime.unit-minute"),
-                plugin.getMessages().getText("features.playtime.unit-second"));
+        return PlaytimeFeature.format(plugin.getMessages(), seconds);
     }
 
     @Override

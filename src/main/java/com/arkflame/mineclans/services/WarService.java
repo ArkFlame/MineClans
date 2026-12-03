@@ -1,5 +1,6 @@
 package com.arkflame.mineclans.services;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -222,14 +223,18 @@ public final class WarService {
         try {
             WarDAO wars = plugin.getDatabaseProvider().getWarDAO();
             WarDAO.Row row = wars.find(first, second);
-            int removed = wars.removePair(first, second);
-            if (reason != WarEndedEvent.Reason.MUTUAL && (row == null || removed == 0)) {
-                return; // not a tracked war, or another path already claimed it
+            // The war row stays until the payout is written (see finishOnDatabaseThread). If the server stops
+            // before the hand-off completes, the row is still there and the next timer pass settles it again.
+            if (reason != WarEndedEvent.Reason.MUTUAL && row == null) {
+                return; // not a tracked war, or it was already settled
             }
             Faction attacker = plugin.getFactionManager().getFaction(first);
             Faction defender = plugin.getFactionManager().getFaction(second);
             if (attacker == null || defender == null || !atWar(attacker, defender)) {
-                return; // the clan was disbanded or the relation changed since the declaration
+                // The clan was disbanded or the relation changed since the declaration: nothing to pay, and the
+                // stale row must not be picked up again by every timer pass.
+                wars.removePair(first, second);
+                return;
             }
             long attackerKills = plugin.getDatabaseProvider().getWarKillDAO().kills(first, second);
             long defenderKills = plugin.getDatabaseProvider().getWarKillDAO().kills(second, first);
@@ -243,14 +248,18 @@ public final class WarService {
             settlement.defenderKills = defenderKills;
             settlement.startedAt = row != null ? row.startedAt : System.currentTimeMillis();
             settlement.endedAt = System.currentTimeMillis();
+            settlement.warId = settlementId(first, second, settlement.startedAt);
+            boolean alreadyPaid = plugin.getDatabaseProvider().getWarHistoryDAO().exists(settlement.warId);
             if (side != 0) {
                 settlement.winner = side > 0 ? attacker : defender;
                 settlement.loser = side > 0 ? defender : attacker;
-                // The reward is a share of the stored balance, not the cached copy, which can lag a deposit
-                // or a withdrawal. finishOnDatabaseThread still debits with a conditional statement.
-                double storedLoserBalance = plugin.getDatabaseProvider().getFactionDAO()
-                        .loadBalance(settlement.loser.getId());
-                settlement.reward = rewardAmount(rewardMode(), rewardPercent(), rewardFixed(), storedLoserBalance);
+                if (!alreadyPaid) {
+                    // The reward is a share of the stored balance, not the cached copy, which can lag a deposit
+                    // or a withdrawal. finishOnDatabaseThread still debits with a conditional statement.
+                    double storedLoserBalance = plugin.getDatabaseProvider().getFactionDAO()
+                            .loadBalance(settlement.loser.getId());
+                    settlement.reward = rewardAmount(rewardMode(), rewardPercent(), rewardFixed(), storedLoserBalance);
+                }
             }
             handedOff = true;
             MineClans.runSync(() -> chargeOnServerThread(settlement));
@@ -287,7 +296,13 @@ public final class WarService {
         DatabaseProvider database = plugin.getDatabaseProvider();
         UUID attackerId = settlement.attacker.getId();
         UUID defenderId = settlement.defender.getId();
-        if (settlement.winner != null) {
+        // Retry-safe: a settlement whose history row exists was already paid (for example the stop came after
+        // the payout but before the war row was removed). Pay nothing again, only finish the cleanup.
+        boolean alreadyPaid = database.getWarHistoryDAO().exists(settlement.warId);
+        if (alreadyPaid) {
+            settlement.reward = 0;
+        }
+        if (settlement.winner != null && !alreadyPaid) {
             UUID loserId = settlement.loser.getId();
             UUID winnerId = settlement.winner.getId();
             if (settlement.reward > 0 && !database.getFactionDAO().debitIfEnough(loserId, settlement.reward)) {
@@ -317,12 +332,25 @@ public final class WarService {
                         RelationType.NEUTRAL.name());
             }
         }
-        database.getWarHistoryDAO().insert(UUID.randomUUID().toString(), attackerId.toString(),
-                settlement.attacker.getName(), defenderId.toString(), settlement.defender.getName(),
-                settlement.winner == null ? "" : settlement.winner.getId().toString(),
-                settlement.winner == null ? "" : settlement.winner.getName(),
-                settlement.reason.name(), settlement.attackerKills, settlement.defenderKills,
-                settlement.reward, settlement.startedAt, settlement.endedAt);
+        if (!alreadyPaid) {
+            database.getWarHistoryDAO().insert(settlement.warId, attackerId.toString(),
+                    settlement.attacker.getName(), defenderId.toString(), settlement.defender.getName(),
+                    settlement.winner == null ? "" : settlement.winner.getId().toString(),
+                    settlement.winner == null ? "" : settlement.winner.getName(),
+                    settlement.reason.name(), settlement.attackerKills, settlement.defenderKills,
+                    settlement.reward, settlement.startedAt, settlement.endedAt);
+        }
+        // Last step: only now is the running war gone, so a stop earlier in this method keeps it for a retry.
+        database.getWarDAO().removePair(attackerId, defenderId);
+    }
+
+    /**
+     * Stable id of one war (pair plus start time). The history row carries it as its primary key, so
+     * a settlement that was already written is recognised after a restart and never paid twice.
+     */
+    static String settlementId(UUID first, UUID second, long startedAt) {
+        return UUID.nameUUIDFromBytes((pairKey(first, second) + "@" + startedAt).getBytes(StandardCharsets.UTF_8))
+                .toString();
     }
 
     /** Server thread: cached balances and relations follow the database, then listeners and clans hear about it. */
@@ -450,6 +478,7 @@ public final class WarService {
     /** Everything one settlement needs, carried across the three hops. */
     private static final class Settlement {
         String key;
+        String warId;
         Faction attacker;
         Faction defender;
         Faction winner;

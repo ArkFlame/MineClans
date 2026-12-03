@@ -2,6 +2,7 @@ package com.arkflame.mineclans.tasks;
 
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
@@ -14,13 +15,17 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.providers.daos.sql.PlaytimeDAO;
 import com.arkflame.mineclans.scheduler.ScheduledTaskHandle;
-import com.arkflame.mineclans.utils.PlaytimeFormat;
+import com.arkflame.mineclans.utils.DurationFormat;
 
 /**
  * Counts online time per player for member playtime (playtime.yml). Sessions are timestamps
  * kept in memory: nothing happens per tick. Accumulated time is written to the database on a
  * timer (flush-minutes) and when the player quits, on the database executor. The timer and the
  * writes never touch Bukkit state, so this is safe on Folia.
+ *
+ * <p>The amounts themselves live in {@link PlaytimeLedger}. Database reads (preload) and writes share
+ * {@link #dbLock}, so a preload that reads the total always sees every write that finished before it,
+ * and the cached total is never short of a flush that raced it.
  */
 public final class PlaytimeTracker implements Listener {
     private static final long TICKS_PER_MINUTE = 20L * 60L;
@@ -28,10 +33,9 @@ public final class PlaytimeTracker implements Listener {
     private final MineClans plugin;
     /** Session start per online player, in epoch milliseconds. */
     private final Map<UUID, Long> sessionStart = new ConcurrentHashMap<>();
-    /** Time already credited to a session but not yet written, in milliseconds. */
-    private final Map<UUID, Long> pendingMillis = new ConcurrentHashMap<>();
-    /** Last persisted total per player, loaded on join and kept current by flushes. */
-    private final Map<UUID, Long> storedSeconds = new ConcurrentHashMap<>();
+    private final PlaytimeLedger ledger = new PlaytimeLedger();
+    /** Orders each database read of a total with each write: a read never interleaves with a write. */
+    private final Object dbLock = new Object();
     private ScheduledTaskHandle handle;
 
     public PlaytimeTracker(MineClans plugin) {
@@ -90,12 +94,9 @@ public final class PlaytimeTracker implements Listener {
 
     /** Seconds a player has accumulated but that are not yet written, including the open session. */
     public long unflushedSeconds(UUID playerId, long now) {
-        long millis = pendingMillis.getOrDefault(playerId, 0L);
         Long start = sessionStart.get(playerId);
-        if (start != null) {
-            millis += Math.max(0L, now - start);
-        }
-        return PlaytimeFormat.wholeSeconds(millis);
+        long open = start == null ? 0L : DurationFormat.wholeSeconds(Math.max(0L, now - start));
+        return ledger.unwrittenSeconds(playerId) + open;
     }
 
     /**
@@ -103,21 +104,25 @@ public final class PlaytimeTracker implements Listener {
      * persisted total is still loading (and starts the load).
      */
     public Long cachedTotal(UUID playerId) {
-        Long stored = storedSeconds.get(playerId);
-        if (stored == null) {
+        Long start = sessionStart.get(playerId);
+        long open = start == null ? 0L : DurationFormat.wholeSeconds(Math.max(0L, System.currentTimeMillis() - start));
+        Long total = ledger.total(playerId, open);
+        if (total == null) {
             preload(playerId);
-            return null;
         }
-        return stored + unflushedSeconds(playerId, System.currentTimeMillis());
+        return total;
     }
 
     /** Loads a player's persisted total into the cache on the database executor. */
     public void preload(UUID playerId) {
-        if (storedSeconds.containsKey(playerId) || plugin.getDatabaseExecutor() == null) {
+        if (ledger.isLoaded(playerId) || plugin.getDatabaseExecutor() == null) {
             return;
         }
-        plugin.getDatabaseExecutor().supply(() -> dao().seconds(playerId)).thenAccept(seconds -> {
-            storedSeconds.putIfAbsent(playerId, seconds);
+        plugin.getDatabaseExecutor().supply(() -> {
+            synchronized (dbLock) {
+                ledger.loaded(playerId, dao().seconds(playerId));
+            }
+            return null;
         }).exceptionally(error -> {
             plugin.getLogger().log(Level.WARNING, "MineClans could not load playtime", error);
             return null;
@@ -125,8 +130,12 @@ public final class PlaytimeTracker implements Listener {
     }
 
     /** Reads a player's persisted total on the database executor (for /f playtime). */
-    public java.util.concurrent.CompletableFuture<Long> persistedSeconds(UUID playerId) {
-        return plugin.getDatabaseExecutor().supply(() -> dao().seconds(playerId));
+    public CompletableFuture<Long> persistedSeconds(UUID playerId) {
+        return plugin.getDatabaseExecutor().supply(() -> {
+            synchronized (dbLock) {
+                return dao().seconds(playerId);
+            }
+        });
     }
 
     private void flush(long now, boolean synchronous) {
@@ -135,7 +144,7 @@ public final class PlaytimeTracker implements Listener {
                 credit(id, now);
             }
         }
-        for (UUID id : pendingMillis.keySet()) {
+        for (UUID id : ledger.pendingPlayers()) {
             writePending(id, synchronous);
         }
     }
@@ -146,10 +155,7 @@ public final class PlaytimeTracker implements Listener {
         if (start == null) {
             return;
         }
-        long elapsed = Math.max(0L, now - start);
-        if (elapsed > 0L) {
-            pendingMillis.merge(id, elapsed, Long::sum);
-        }
+        ledger.credit(id, Math.max(0L, now - start));
         sessionStart.put(id, now);
     }
 
@@ -157,28 +163,19 @@ public final class PlaytimeTracker implements Listener {
     private void writePending(UUID id, boolean synchronous) {
         long seconds;
         synchronized (this) {
-            long millis = pendingMillis.getOrDefault(id, 0L);
-            seconds = PlaytimeFormat.wholeSeconds(millis);
-            if (seconds <= 0L) {
-                return;
-            }
-            long remainder = millis - seconds * 1000L;
-            if (remainder > 0L) {
-                pendingMillis.put(id, remainder);
-            } else {
-                pendingMillis.remove(id);
-            }
+            seconds = ledger.takeWholeSeconds(id);
         }
-        final long toWrite = seconds;
+        if (seconds <= 0L) {
+            return;
+        }
         Runnable write = () -> {
             try {
-                dao().add(id, toWrite);
-                storedSeconds.computeIfPresent(id, (key, value) -> value + toWrite);
-                if (!sessionStart.containsKey(id)) {
-                    // Offline: drop the cached total so quit players do not pile up here for the whole uptime.
-                    storedSeconds.remove(id);
+                synchronized (dbLock) {
+                    dao().add(id, seconds);
+                    ledger.completeWrite(id, seconds, sessionStart.containsKey(id));
                 }
             } catch (RuntimeException error) {
+                ledger.restore(id, seconds);
                 plugin.getLogger().log(Level.WARNING, "MineClans could not save playtime", error);
             }
         };

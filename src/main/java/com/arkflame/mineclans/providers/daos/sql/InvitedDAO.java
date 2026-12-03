@@ -8,6 +8,7 @@ import java.util.HashMap;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.providers.DatabaseProvider;
+import com.arkflame.mineclans.providers.SqlIndexes;
 import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 
 public class InvitedDAO {
@@ -43,8 +44,7 @@ public class InvitedDAO {
 
     public void createTable() {
         provider.executeUpdateQuery(CREATE_INVITED_TABLE_QUERY);
-        provider.executeStatements(provider.getDialect().createIndexStatements(table,
-                "idx_invited_member_id (member_id)"));
+        SqlIndexes.ensure(provider, table, "idx_invited_member_id", "(member_id)");
     }
 
     public void addInvitedMember(UUID factionId, UUID memberId) {

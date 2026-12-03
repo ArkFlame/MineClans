@@ -9,25 +9,25 @@ import java.nio.charset.StandardCharsets;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.Test;
 
-import com.arkflame.mineclans.utils.PlaytimeFormat;
+import com.arkflame.mineclans.utils.DurationFormat;
 
 public class TagAndPlaytimeTest {
 
     @Test
     public void sessionSecondsNeverGoNegative() {
-        assertEquals(0L, PlaytimeFormat.wholeSeconds(-5_000L));
-        assertEquals(0L, PlaytimeFormat.wholeSeconds(999L));
-        assertEquals(1L, PlaytimeFormat.wholeSeconds(1_999L));
-        assertEquals(300L, PlaytimeFormat.wholeSeconds(300_000L));
+        assertEquals(0L, DurationFormat.wholeSeconds(-5_000L));
+        assertEquals(0L, DurationFormat.wholeSeconds(999L));
+        assertEquals(1L, DurationFormat.wholeSeconds(1_999L));
+        assertEquals(300L, DurationFormat.wholeSeconds(300_000L));
     }
 
     @Test
     public void playtimeFormatsTheLargestUnitsFirst() {
-        assertEquals("45s", PlaytimeFormat.format(45L, "d", "h", "m", "s"));
-        assertEquals("2m", PlaytimeFormat.format(120L, "d", "h", "m", "s"));
-        assertEquals("1h 2m", PlaytimeFormat.format(3_725L, "d", "h", "m", "s"));
-        assertEquals("1d 1h 1m", PlaytimeFormat.format(90_061L, "d", "h", "m", "s"));
-        assertEquals("0s", PlaytimeFormat.format(-10L, "d", "h", "m", "s"));
+        assertEquals("45s", DurationFormat.localized(45L, "d", "h", "m", "s"));
+        assertEquals("2m", DurationFormat.localized(120L, "d", "h", "m", "s"));
+        assertEquals("1h 2m", DurationFormat.localized(3_725L, "d", "h", "m", "s"));
+        assertEquals("1d 1h 1m", DurationFormat.localized(90_061L, "d", "h", "m", "s"));
+        assertEquals("0s", DurationFormat.localized(-10L, "d", "h", "m", "s"));
     }
 
     @Test

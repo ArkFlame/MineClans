@@ -245,8 +245,7 @@ public class DatabaseMigrationRunner {
                         provider.getDialect().inlineIndexes("idx_player_joins_faction_time (faction_id, joined_at)") +
                         ")";
                 provider.executeUpdateQuery(createTable);
-                provider.executeStatements(provider.getDialect().createIndexStatements(joinHistoryTable,
-                        "idx_player_joins_faction_time (faction_id, joined_at)"));
+                SqlIndexes.ensure(provider, joinHistoryTable, "idx_player_joins_faction_time", "(faction_id, joined_at)");
                 logger.info("Created " + joinHistoryTable + " table");
             }
 
@@ -390,26 +389,17 @@ public class DatabaseMigrationRunner {
         }
     }
 
-    private void ensureIndex(String table, String indexName, String columns) throws SQLException {
-        if (!tableExists(table) || indexExists(table, indexName)) {
+    /** Creates the prefixed index unless the table has it under the new or the legacy (unprefixed) name. */
+    private void ensureIndex(String table, String legacyName, String columns) throws SQLException {
+        if (!tableExists(table)) {
             return;
         }
-        provider.executeUpdateQuery("CREATE INDEX " + indexName + " ON " + table + " (" + columns + ")");
-        logger.info("Created index " + indexName + " on " + table);
-    }
-
-    private boolean indexExists(String tableName, String indexName) throws SQLException {
         try (Connection conn = provider.getConnection()) {
-            DatabaseMetaData meta = conn.getMetaData();
-            try (ResultSet rs = meta.getIndexInfo(null, null, tableName, false, false)) {
-                while (rs.next()) {
-                    if (indexName.equalsIgnoreCase(rs.getString("INDEX_NAME"))) {
-                        return true;
-                    }
-                }
+            String indexName = SqlIndexes.name(MineClans.getSqlTableNames(), legacyName);
+            if (SqlIndexes.ensure(conn, table, indexName, legacyName, "(" + columns + ")")) {
+                logger.info("Created index " + indexName + " on " + table);
             }
         }
-        return false;
     }
 
     private boolean hasTextBlobPrimaryKey(String tableName) throws SQLException {

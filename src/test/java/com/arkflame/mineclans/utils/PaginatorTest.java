@@ -15,4 +15,14 @@ public class PaginatorTest {
         assertEquals(Arrays.asList("second", "first"), new ArrayList<>(pages.getPage(1)));
         assertTrue(pages.getPage(Integer.MAX_VALUE).isEmpty());
     }
+
+    @Test
+    public void startIndexOfMapsOneBasedPagesToListOffsets() {
+        Paginator<String> pages = new Paginator<>(Arrays.asList("a", "b", "c", "d", "e"), 2);
+        assertEquals(0, pages.startIndexOf(1));
+        assertEquals(2, pages.startIndexOf(2));
+        assertEquals(4, pages.startIndexOf(3));
+        assertEquals(0, pages.startIndexOf(0));
+        assertEquals(0, pages.startIndexOf(-7));
+    }
 }

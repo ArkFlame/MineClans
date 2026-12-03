@@ -137,8 +137,10 @@ public class MineClans extends JavaPlugin {
         private final String playtime;
         private final String wars;
         private final String warHistory;
+        private final String prefix;
 
         private SqlTableNames(String prefix) {
+            this.prefix = prefix;
             this.factions = prefix + "_factions";
             this.players = prefix + "_players";
             this.invited = prefix + "_invited";
@@ -192,6 +194,9 @@ public class MineClans extends JavaPlugin {
         public String getPlaytime() { return playtime; }
         public String getWars() { return wars; }
         public String getWarHistory() { return warHistory; }
+
+        /** The configured table prefix. Index names carry it, because SQLite index names are global per file. */
+        public String getPrefix() { return prefix; }
     }
 
     public static SqlTableNames getSqlTableNames() {

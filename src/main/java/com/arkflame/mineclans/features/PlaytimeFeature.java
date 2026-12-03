@@ -8,7 +8,7 @@ import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
-import com.arkflame.mineclans.utils.PlaytimeFormat;
+import com.arkflame.mineclans.utils.DurationFormat;
 
 /**
  * /f playtime [player]: total online time of a clan member. Only members of your own clan can
@@ -65,7 +65,7 @@ public final class PlaytimeFeature extends FeatureCommand {
 
     /** Shared with /f stats and /f info, which format cached totals with the same unit labels. */
     public static String format(ConfigWrapper messages, long seconds) {
-        return PlaytimeFormat.format(seconds,
+        return DurationFormat.localized(seconds,
                 messages.getText("features.playtime.unit-day"),
                 messages.getText("features.playtime.unit-hour"),
                 messages.getText("features.playtime.unit-minute"),

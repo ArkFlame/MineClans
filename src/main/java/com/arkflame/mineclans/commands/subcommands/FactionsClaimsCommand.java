@@ -106,7 +106,7 @@ public class FactionsClaimsCommand {
         StringBuilder claimsOutput = new StringBuilder();
         int chunkX = player.getLocation().getBlockX() >> 4;
         int chunkZ = player.getLocation().getBlockZ() >> 4;
-        int index = (page - 1) * CLAIMS_PER_PAGE;
+        int index = paginator.startIndexOf(page);
 
         for (ChunkCoordinate claim : pageClaims) {
             String claimFormat;
