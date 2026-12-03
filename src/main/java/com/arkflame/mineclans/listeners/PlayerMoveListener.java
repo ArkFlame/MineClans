@@ -60,6 +60,9 @@ public class PlayerMoveListener implements Listener {
 
             // Get chunk coordinates
             String worldName = event.getTo().getWorld().getName();
+            if (plugin.getBorders() != null) {
+                plugin.getBorders().onChunkChange(player, toX, toZ, worldName);
+            }
 
             // Get chunk claim data
             ChunkCoordinate fromChunk = plugin.getClaimedChunks().getChunkAt(fromX, fromZ, event.getFrom().getWorld().getName());

@@ -240,6 +240,15 @@ factions:
       rally: "Reúne a los miembros del clan"
       nearby: "Encuentra jugadores cercanos"
       delete: "Elimina un clan como administrador"
+      borders: "Activa o desactiva los bordes de terreno"
+      enemy: "Declara enemiga a otra facción"
+      neutral: "Establece una relación neutral con otra facción"
+      ally: "Forma una alianza con otra facción"
+      melody: "Reproduce una melodía en la facción"
+      buff: "Activa mejoras de facción"
+      events: "Consulta los eventos de facción o participa en ellos"
+      list: "Enumera todas las facciones del servidor"
+      transfer: "Transfiere el liderazgo de la facción a otro jugador"
   buffs:
     no_money: "&cNo tienes $%price% para comprar %buff%&c."
     activated: "&aHas activado&e %buff%&a%activated_price%&a."
@@ -557,3 +566,9 @@ features:
   invite-expiry:
     usage: "&eUsage: /f inviteexpiry"
     duration: "&eNew clan invitations expire after %minutes% minutes."
+  borders:
+    usage: "&eUsage: /f borders"
+    no-permission: "&cNo tienes permiso para usar los bordes de terreno."
+    disabled: "&cLos bordes de terreno están desactivados en este servidor."
+    enabled: "&aBordes de terreno activados."
+    turned-off: "&7Bordes de terreno desactivados."

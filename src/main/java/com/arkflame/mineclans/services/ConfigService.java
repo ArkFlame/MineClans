@@ -41,6 +41,8 @@ public final class ConfigService {
         route("claim-flags");
         route("leaderboard");
         route("invite-expiry");
+        route("border-effects");
+        route("glow");
     }
 
     private static void route(String feature, String... paths) {

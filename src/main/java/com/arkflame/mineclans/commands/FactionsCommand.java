@@ -91,7 +91,7 @@ public class FactionsCommand extends ModernCommand {
         }
         List<FeatureCommand> commands = new ArrayList<>();
         for (FeatureCommand feature : Arrays.asList(new WarpsFeature(plugin), new DescriptionFeature(plugin),
-                plugin.getClaimFlags(), new LeaderboardFeature(plugin), new InviteExpiryFeature(plugin))) {
+                plugin.getClaimFlags(), new LeaderboardFeature(plugin), new InviteExpiryFeature(plugin), new com.arkflame.mineclans.features.BordersFeature(plugin))) {
             if (feature != null) {
                 commands.add(feature);
             }

@@ -240,6 +240,16 @@ factions:
       rally: "Rally clan members"
       nearby: "Find nearby players"
       delete: "Delete a clan as an administrator"
+      borders: "Toggle the client-side claim borders"
+      chest: "Access your faction’s chest"
+      enemy: "Declare another faction as enemy"
+      neutral: "Set relation to another faction as neutral"
+      ally: "Form an alliance with another faction"
+      melody: "Play a melody within the faction"
+      buff: "Activate faction buffs"
+      events: "View or participate in faction events"
+      list: "List all factions on the server"
+      transfer: "Transfer leadership of the faction to another player"
   buffs:
     no_money: "&cYou do not have $%price% to purchase %buff%&c."
     activated: "&aYou activated&e %buff%&a%activated_price%&a."
@@ -557,3 +567,9 @@ features:
   invite-expiry:
     usage: "&eUsage: /f inviteexpiry"
     duration: "&eNew clan invitations expire after %minutes% minutes."
+  borders:
+    usage: "&eUsage: /f borders"
+    no-permission: "&cYou do not have permission to use claim borders."
+    disabled: "&cClaim borders are disabled on this server."
+    enabled: "&aClaim borders enabled."
+    turned-off: "&7Claim borders disabled."
