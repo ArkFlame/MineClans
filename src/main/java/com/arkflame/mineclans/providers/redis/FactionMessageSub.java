@@ -1,5 +1,7 @@
 package com.arkflame.mineclans.providers.redis;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Arrays;
 import java.util.UUID;
 import java.util.logging.Level;
@@ -159,6 +161,19 @@ public class FactionMessageSub extends JedisPubSub {
                 break;
             case "sendAllianceMessage":
                 factionManager.sendAllianceMessage(faction, parts[2]);
+                break;
+            case "sendLocalizedChat":
+                if (parts.length >= 4) {
+                    String body;
+                    try {
+                        byte[] bytes = Base64.getDecoder().decode(parts.length > 4 ? parts[4] : "");
+                        body = new String(bytes, StandardCharsets.UTF_8);
+                    } catch (IllegalArgumentException exception) {
+                        logger.warning("Ignoring malformed localized faction chat");
+                        break;
+                    }
+                    factionManager.sendLocalizedChat(faction, parts[2], body, Boolean.parseBoolean(parts[3]));
+                }
                 break;
             case "activateBuff":
                 String playerName = parts[2];

@@ -8,6 +8,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -17,6 +18,7 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.buff.ActiveBuff;
 import com.arkflame.mineclans.enums.Rank;
@@ -530,12 +532,21 @@ public class Faction implements InventoryHolder {
     }
 
     public void sendMessage(String msg) {
-        for (UUID uuid : getOnlineMembers()) {
-            Player player1 = Bukkit.getPlayer(uuid);
-            if (player1 == null || !player1.isOnline()) {
+        forEachOnlinePlayer(player -> ChatColors.sendMessage(player, msg));
+    }
+
+    public void sendLocalizedMessage(String key, Object... placeholders) {
+        forEachOnlinePlayer(player -> ChatColors.sendMessage(player,
+                MineClans.getInstance().getMessages(player).getText(key, placeholders)));
+    }
+
+    public void forEachOnlinePlayer(Consumer<Player> action) {
+        for (UUID uuid : getMembers()) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player == null || !player.isOnline()) {
                 continue;
             }
-            MineClans.runForEntity(player1, () -> player1.sendMessage(msg));
+            MineClans.runForEntity(player, () -> action.accept(player));
         }
     }
 
@@ -558,17 +569,11 @@ public class Faction implements InventoryHolder {
     // Send message, title, melody
     public void sendMessageTitleMelody(String message, String title, String subtitle, int fadeIn, int stay, int fadeOut,
             Melody melody) {
-        for (UUID uuid : getOnlineMembers()) {
-            Player otherPlayer = Bukkit.getPlayer(uuid);
-            if (otherPlayer == null || !otherPlayer.isOnline()) {
-                continue;
-            }
-            MineClans.runForEntity(otherPlayer, () -> {
-                otherPlayer.sendMessage(message);
-                Titles.sendTitle(otherPlayer, title, subtitle, fadeIn, stay, fadeOut);
-                MelodyUtil.playMelody(MineClans.getInstance(), otherPlayer, melody);
-            });
-        }
+        forEachOnlinePlayer(player -> {
+            ChatColors.sendMessage(player, message);
+            Titles.sendTitle(player, title, subtitle, fadeIn, stay, fadeOut);
+            MelodyUtil.playMelody(MineClans.getInstance(), player, melody);
+        });
     }
 
     public void setEditingChest(boolean b) {

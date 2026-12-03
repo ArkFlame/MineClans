@@ -17,7 +17,7 @@ public class FactionsPowerCommand {
     public static void onCommand(Player player, ModernArguments args) {
         MineClans mineClans = MineClans.getInstance();
         MineClansAPI api = mineClans.getAPI();
-        ConfigWrapper messages = mineClans.getMessages();
+        ConfigWrapper messages = mineClans.getMessages(player);
 
         // Check if looking up another player's power
         if (args.hasArg(1)) {
@@ -29,27 +29,27 @@ public class FactionsPowerCommand {
         // Show own power
         FactionPlayer factionPlayer = api.getFactionPlayer(player);
         if (factionPlayer == null) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "error")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "error")));
             return;
         }
 
         String formattedMessage = messages.getText(BASE_PATH + "self")
                 .replace("%power%", NumberUtil.formatPower(factionPlayer.getPower()))
                 .replace("%max_power%", NumberUtil.formatPower(factionPlayer.getMaxPower()));
-        player.sendMessage(ChatColors.color(formattedMessage));
+        ChatColors.sendMessage(player, ChatColors.color(formattedMessage));
     }
 
     private static void showOtherPlayerPower(Player sender, MineClansAPI api, ConfigWrapper messages, String targetName) {
         // Try to find player by name
         OfflinePlayer targetPlayer = Bukkit.getOfflinePlayer(targetName);
         if (targetPlayer == null || !targetPlayer.hasPlayedBefore()) {
-            sender.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "invalid_player")));
+            ChatColors.sendMessage(sender, ChatColors.color(messages.getText(BASE_PATH + "invalid_player")));
             return;
         }
 
         FactionPlayer factionPlayer = api.getFactionPlayer(targetPlayer.getUniqueId());
         if (factionPlayer == null) {
-            sender.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "not_in_faction_other")
+            ChatColors.sendMessage(sender, ChatColors.color(messages.getText(BASE_PATH + "not_in_faction_other")
                     .replace("%player%", targetName)));
             return;
         }
@@ -68,6 +68,6 @@ public class FactionsPowerCommand {
                     .replace("%max_power%", NumberUtil.formatPower(factionPlayer.getMaxPower()));
         }
 
-        sender.sendMessage(ChatColors.color(formattedMessage));
+        ChatColors.sendMessage(sender, ChatColors.color(formattedMessage));
     }
 }

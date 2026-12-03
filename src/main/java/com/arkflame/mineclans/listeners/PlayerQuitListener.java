@@ -23,6 +23,7 @@ public class PlayerQuitListener implements Listener {
     @EventHandler
     public void onPlayerQuit(final PlayerQuitEvent event) {
         Player player = event.getPlayer();
+        MineClans.getInstance().getLanguages().forget(player);
         UUID id = event.getPlayer().getUniqueId();
         FactionPlayer factionPlayer = factionPlayerManager.getIfCached(id);
         Faction faction = factionPlayer != null ? factionPlayer.getFaction() : null;

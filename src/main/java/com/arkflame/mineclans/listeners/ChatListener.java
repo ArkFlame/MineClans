@@ -6,6 +6,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.results.FactionChatResult.FactionChatState;
 import com.arkflame.mineclans.api.results.ToggleChatResult.ToggleChatState;
@@ -58,7 +59,7 @@ public class ChatListener implements Listener {
 
                     } catch (NumberFormatException e) {
                         String basePath = enteringType == EnteringType.WITHDRAWAL ? "factions.withdraw." : "factions.deposit.";
-                        player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "invalid_amount").replace("%amount%", messageText));
+                        ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "invalid_amount").replace("%amount%", messageText));
                     }
                 });
             }

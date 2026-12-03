@@ -51,7 +51,7 @@ menus:
         name: "&eSpecific Amount"
         lore: "&7Enter specific amount to withdraw"
 
-prefix: "&a&lFactions&8 » "
+prefix: "&a&lMineClans&8 » "
 factions:
   map:
     enabled: "&aFaction map enabled."
@@ -179,7 +179,7 @@ factions:
     subtitle: "&7The Discord link has been updated."
     success: "&aSuccessfully updated the Discord link for your faction."
   help:
-    header: "&7&m-------------------------\n&c&lFaction Help &7(Page {page}/{maxPages})\n "
+    header: "&7&m-------------------------\n&c&lMineClans Help &7(Page {page}/{maxPages})\n "
     line: "&f{command} &7> {description}"
     footer: "&7 \n&r &cTo view more, use '&f/f help <page#>&c'\n&7&m-------------------------"
     page: "&cInvalid page number. Showing page 1."
@@ -495,3 +495,6 @@ factions:
     unknown_result: "&cUnknown result."
   usage: "&cUsage: /factions <create|disband> <factionName>"
   no-console: "&cYou cannot use this command from console."
+  lang:
+    usage: "&cUsage: /f lang <code>. Available: %codes%"
+    changed: "&aLanguage set to %code%."

@@ -23,7 +23,7 @@ public class PlayerKillListener implements Listener {
         // Check if the killer is a player
         if (killed.getKiller() != null) {
             Player killer = killed.getKiller();
-            ConfigWrapper messages = MineClans.getInstance().getMessages();
+            ConfigWrapper messages = MineClans.getInstance().getMessages(killer);
             final boolean keepInventory = "true".equals(killed.getWorld().getGameRuleValue("keepInventory"));
 
             MineClans.runAsync(() -> {

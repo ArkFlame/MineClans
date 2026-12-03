@@ -5,6 +5,7 @@ import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 
 public class Players {
@@ -32,7 +33,7 @@ public class Players {
 
     public static void sendMessage(Player player, List<String> textList) {
         for (String text : textList) {
-            player.sendMessage(text);
+            ChatColors.sendMessage(player, text);
         }
     }
 

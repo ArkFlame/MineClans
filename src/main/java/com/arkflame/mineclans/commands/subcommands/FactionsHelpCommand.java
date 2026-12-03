@@ -1,6 +1,7 @@
 package com.arkflame.mineclans.commands.subcommands;
 
 import org.bukkit.command.CommandSender;
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.utils.Paginator;
@@ -64,7 +65,7 @@ public class FactionsHelpCommand {
         }
         Collection<HelpCommand> commands = helpCommands.getPage(page);
         int maxPages = helpCommands.getTotalPages();
-        ConfigWrapper messages = MineClans.getInstance().getMessages();
+        ConfigWrapper messages = MineClans.getInstance().getMessages(sender);
         StringBuilder messageBuilder = new StringBuilder();
 
         messageBuilder.append(messages.getText(basePath + "header")
@@ -73,7 +74,7 @@ public class FactionsHelpCommand {
                 .append("\n");
 
         for (HelpCommand command : commands) {
-            messageBuilder.append(command.getHelpLine()).append("\n");
+            messageBuilder.append(command.getHelpLine(messages)).append("\n");
         }
 
         String footer = messages.getText(basePath + "footer");
@@ -86,7 +87,7 @@ public class FactionsHelpCommand {
                     .append("\n");
         }
 
-        sender.sendMessage(messageBuilder.toString().trim());
+        ChatColors.sendMessage(sender, messageBuilder.toString().trim());
     }
 
     private static class HelpCommand {
@@ -106,15 +107,13 @@ public class FactionsHelpCommand {
             return usage;
         }
 
-        public String getDescription() {
-            ConfigWrapper messages = MineClans.getInstance().getMessages();
+        public String getDescription(ConfigWrapper messages) {
             return messages.getText(basePath + "usage." + getName());
         }
 
-        public String getHelpLine() {
-            ConfigWrapper messages = MineClans.getInstance().getMessages();
+        public String getHelpLine(ConfigWrapper messages) {
             String lineFormat = messages.getText(basePath + "line");
-            String lineText = lineFormat.replace("{command}", getUsage()).replace("{description}", getDescription());
+            String lineText = lineFormat.replace("{command}", getUsage()).replace("{description}", getDescription(messages));
             return lineText;
         }
     }

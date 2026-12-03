@@ -3,6 +3,7 @@ package com.arkflame.mineclans.commands.subcommands;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.results.FactionChatResult;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
@@ -16,7 +17,7 @@ public class FactionsTellLocationCommand {
         int z = (int) location.getZ();
         String basePath = "factions.tell_location.";
 
-        String message = MineClans.getInstance().getMessages().getText(basePath + "message")
+        String message = MineClans.getInstance().getMessages(player).getText(basePath + "message")
                            .replace("%world%", world)
                            .replace("%x%", String.valueOf(x))
                            .replace("%y%", String.valueOf(y))
@@ -25,16 +26,16 @@ public class FactionsTellLocationCommand {
 
         switch (result.getState()) {
             case SUCCESS:
-                player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "success"));
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "success"));
                 break;
             case NOT_IN_FACTION:
-                player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "not_in_faction"));
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "not_in_faction"));
                 break;
             case ERROR:
-                player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "error"));
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "error"));
                 break;
             default:
-                player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "unknown_error"));
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "unknown_error"));
                 break;
         }
     }

@@ -12,6 +12,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 
+
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.results.HomeResult;
 import com.arkflame.mineclans.buff.ActiveBuff;
@@ -47,6 +49,12 @@ public class PlayerJoinListener implements Listener {
         UUID id = player.getUniqueId();
         String name = player.getName();
         MineClans mineClans = MineClans.getInstance();
+        mineClans.getLanguages().detect(player);
+        if (mineClans.getLanguages().shouldDetect()) {
+            MineClans.runForEntityLater(player, () -> {
+                if (player.isOnline()) mineClans.getLanguages().detect(player);
+            }, 20L);
+        }
 
         factionPlayerManager.preloadAsync(id).whenCompleteAsync((factionPlayer, throwable) -> {
             if (throwable != null) {
@@ -98,11 +106,11 @@ public class PlayerJoinListener implements Listener {
             }
         }
         // Show faction announcement
-        ConfigWrapper messages = mineClans.getMessages();
+        ConfigWrapper messages = mineClans.getMessages(player);
         String announcement = faction.getAnnouncement();
         if (announcement != null) {
             String joinAnnouncementMessage = messages.getText("factions.announcement.join");
-            player.sendMessage(
+            ChatColors.sendMessage(player,
                     joinAnnouncementMessage.replace("%announcement%", announcement));
         }
         // Teleport to home

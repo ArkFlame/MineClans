@@ -8,6 +8,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerMoveEvent;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.models.Faction;
@@ -35,10 +36,10 @@ public class PlayerMoveListener implements Listener {
             if (startLocation != null) {
                 // Check if the player moved more than 1 block from the starting location
                 if (startLocation.distance(event.getTo()) > 1.0) {
-                    ConfigWrapper messages = MineClans.getInstance().getMessages();
+                    ConfigWrapper messages = MineClans.getInstance().getMessages(player);
                     String basePath = "factions.home.";
                     teleportScheduler.cancelTeleport(player);
-                    player.sendMessage(messages.getText(basePath + "cancelled"));
+                    ChatColors.sendMessage(player, messages.getText(basePath + "cancelled"));
                 }
             }
         }
@@ -86,7 +87,7 @@ public class PlayerMoveListener implements Listener {
                     String leftMessage = isSameTeam ? "factions.claims.left.message-team"
                             : "factions.claims.left.message-enemy";
 
-                    Titles.sendActionBar(player, plugin.getMessages().getText(leftMessage,
+                    Titles.sendActionBar(player, plugin.getMessages(player).getText(leftMessage,
                             "%x%", String.valueOf(fromX),
                             "%z%", String.valueOf(fromZ),
                             "%owner%", fromFactionName));
@@ -107,7 +108,7 @@ public class PlayerMoveListener implements Listener {
                 String enteredMessage = isSameTeam ? "factions.claims.entered.message-team"
                         : "factions.claims.entered.message-enemy";
 
-                Titles.sendActionBar(player, plugin.getMessages().getText(enteredMessage,
+                Titles.sendActionBar(player, plugin.getMessages(player).getText(enteredMessage,
                         "%x%", String.valueOf(toX),
                         "%z%", String.valueOf(toZ),
                         "%owner%", toFactionName));

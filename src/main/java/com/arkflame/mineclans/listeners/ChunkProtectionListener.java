@@ -22,6 +22,7 @@ import org.bukkit.event.player.PlayerBucketFillEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.models.Faction;
@@ -154,7 +155,7 @@ public class ChunkProtectionListener implements Listener {
             plugin.getFactionManager().preloadFactionAsync(factionId);
         }
         String factionName = faction != null ? faction.getName() : "Unknown Faction";
-        player.sendMessage(ChatColor.RED + "You cannot " + actionType + " in " +
+        ChatColors.sendMessage(player, ChatColor.RED + "You cannot " + actionType + " in " +
                 ChatColor.YELLOW + factionName + ChatColor.RED + "'s territory.");
     }
 
