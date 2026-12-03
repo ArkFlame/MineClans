@@ -47,7 +47,7 @@ public class DynmapIntegration implements Listener {
                     if (existing != null)
                         existing.deleteMarkerSet();
 
-                    factionMarkers = markerAPI.createMarkerSet(MARKER_KEY, "Faction Claims", null, false);
+                    factionMarkers = markerAPI.createMarkerSet(MARKER_KEY, "Clan Claims", null, false);
                     if (factionMarkers != null) {
                         plugin.getLogger().info("Dynmap integration enabled");
                         return;
@@ -89,7 +89,7 @@ public class DynmapIntegration implements Listener {
         if (marker != null) {
             marker.setFillStyle(0.5, MARKER_FILL_COLOR);
             marker.setLineStyle(1, 1, MARKER_FILL_COLOR);
-            marker.setDescription("<div>Faction: " + factionName + "</div>" +
+            marker.setDescription("<div>Clan: " + factionName + "</div>" +
                     "<div>Power: " + faction.getPower() + "/" + faction.getMaxPower() + "</div>" +
                     "<div>Owner: " + faction.getOwnerName() + "</div>");
         }

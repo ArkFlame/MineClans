@@ -1,4 +1,4 @@
-# Allow players to use the faction bank and make deposits or withdrawals.
+# Allow players to use the clan bank and make deposits or withdrawals.
 enabled: true
 # Personal bank inventory settings.
 personal-bank-menu:

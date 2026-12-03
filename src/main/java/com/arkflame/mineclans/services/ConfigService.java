@@ -48,6 +48,8 @@ public final class ConfigService {
         route("upgrades");
         route("holograms");
         route("sounds");
+        route("border-effects");
+        route("glow");
     }
 
     private static void route(String feature, String... paths) {

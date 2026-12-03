@@ -267,6 +267,9 @@ public class FactionPlayer {
     }
 
     public synchronized boolean setPower(double power) {
+        if (!Double.isFinite(power)) {
+            return false;
+        }
         double oldPower = this.power;
         this.power = power;
         if (this.power > this.maxPower) {

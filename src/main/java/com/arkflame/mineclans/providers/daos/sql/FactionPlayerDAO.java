@@ -58,7 +58,7 @@ public class FactionPlayerDAO {
                         "faction_id", "join_date", "last_active", "kills", "deaths", "name", "power", "max_power");
 
         this.SELECT_BY_ID_QUERY = "SELECT * FROM " + tableName + " WHERE player_id = ?";
-        this.SELECT_BY_NAME_QUERY = "SELECT * FROM " + tableName + " WHERE name = ?";
+        this.SELECT_BY_NAME_QUERY = "SELECT * FROM " + tableName + " WHERE LOWER(name) = LOWER(?)";
         this.DELETE_PLAYER_QUERY = "DELETE FROM " + tableName + " WHERE player_id = ?";
 
         this.UPDATE_FACTION_ID_QUERY = "UPDATE " + tableName + " SET faction_id = ? WHERE player_id = ?";
@@ -185,7 +185,7 @@ public class FactionPlayerDAO {
 
         try {
             player.setMaxPower(resultSet.getInt("max_power"));
-            player.setPower(resultSet.getInt("power"));
+            player.setPower(resultSet.getDouble("power"));
         } catch (SQLException e) {
             player.setMaxPower(10);
             player.setPower(1);

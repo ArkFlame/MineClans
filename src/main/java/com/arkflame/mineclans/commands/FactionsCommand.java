@@ -1,15 +1,17 @@
 package com.arkflame.mineclans.commands;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.stream.Collectors;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.BiConsumer;
 
 import org.bukkit.command.CommandSender;
-
-import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
@@ -19,45 +21,199 @@ import com.arkflame.mineclans.modernlib.commands.ModernArguments;
 import com.arkflame.mineclans.modernlib.commands.ModernCommand;
 import com.arkflame.mineclans.services.LanguageService;
 import com.arkflame.mineclans.services.UpgradesService;
+import com.arkflame.mineclans.utils.MelodyUtil;
 
 public class FactionsCommand extends ModernCommand {
+    private static final Map<String, Subcommand> COMMANDS = new LinkedHashMap<>();
     private final List<FeatureCommand> features;
+
+    static {
+        add("help", "[page]", (s, a) -> FactionsHelpCommand.onCommand(s, a.getNumber(1)), null, null);
+        addPlayer("create", "<name>", FactionsCreateCommand::onCommand);
+        addPlayer("join", "<faction>", FactionsJoinCommand::onCommand, "accept");
+        addPlayer("leave", "", FactionsLeaveCommand::onCommand);
+        addPlayer("home", "", (p, a) -> FactionsHomeCommand.onCommand(p));
+        addPlayer("sethome", "", (p, a) -> FactionsSetHomeCommand.onCommand(p));
+        addPlayer("claim", "", FactionsClaimCommand::onCommand);
+        addPlayer("unclaim", "[all]", FactionsUnclaimCommand::onCommand);
+        addPlayer("claims", "[page]", FactionsClaimsCommand::onCommand);
+        addPlayer("tpclaim", "<number>", FactionsTPClaimCommand::onCommand, "claimtp");
+        addPlayer("map", "", FactionsMapCommand::onCommand);
+        addPlayer("focus", "<faction>", FactionsFocusCommand::onCommand);
+        addPlayer("bank", "", FactionsBankCommand::onCommand);
+        addPlayer("deposit", "<amount>", FactionsDepositCommand::onCommand, "d");
+        addPlayer("withdraw", "<amount>", FactionsWithdrawCommand::onCommand, "w");
+        addPlayer("who", "[player|faction]", (p, a) ->
+                FactionsWhoCommand.onCommand(p, a, "info".equalsIgnoreCase(a.getText(0))), "show", "info");
+        addPlayer("power", "[player]", FactionsPowerCommand::onCommand);
+        addPlayer("invite", "<player>", FactionsInviteCommand::onCommand);
+        addPlayer("uninvite", "<player>", FactionsUninviteCommand::onCommand, "deinvite");
+        addPlayer("invites", "", FactionsInvitesCommand::onCommand);
+        addPlayer("kick", "<player>", FactionsKickCommand::onCommand);
+        addPlayer("announcement", "[message]", FactionsAnnouncementCommand::onCommand);
+        addPlayer("promote", "<player>", FactionsPromoteCommand::onCommand);
+        addPlayer("demote", "<player>", FactionsDemoteCommand::onCommand);
+        addPlayer("open", "", FactionsOpenCommand::onCommand);
+        addPlayer("rename", "<new name>", FactionsRenameCommand::onCommand, "tag");
+        addPlayer("discord", "[invite]", FactionsDiscordCommand::onCommand);
+        addPlayer("disband", "", FactionsDisbandCommand::onCommand);
+        addPlayer("displayname", "<name>", FactionsDisplaynameCommand::onCommand);
+        addPlayer("chat", "", (p, a) -> FactionsChatCommand.onCommand(p), "c");
+        addPlayer("tl", "", FactionsTellLocationCommand::onCommand, "telllocation");
+        addPlayer("friendlyfire", "", FactionsFriendlyFireCommand::onCommand, "ff");
+        addPlayer("chest", "", (p, a) -> FactionsChestCommand.onCommand(p));
+        add("upgrades", "", (s, a) -> FactionsUpgradesCommand.onCommand((Player) s), UpgradesService.PERMISSION, "upgrades");
+        addPlayer("enemy", "<faction>", FactionsRelationSetCommand::onCommand);
+        addPlayer("neutral", "<faction>", FactionsRelationSetCommand::onCommand);
+        addPlayer("ally", "<faction>", FactionsRelationSetCommand::onCommand);
+        addPlayer("melody", "<melody>", FactionsMelodyCommand::onCommand);
+        addPlayer("buff", "", FactionsBuffCommand::onCommand);
+        addPlayer("events", "[start|end]", FactionsEventCommand::onCommand, "event");
+        addPlayer("list", "[page]", FactionsListCommand::onCommand);
+        addPlayer("transfer", "<player>", FactionsTransferCommand::onCommand);
+        add("god", "", (s, a) -> FactionsGodCommand.onCommand((Player) s, a), "mineclans.god", null);
+        add("fly", "", (s, a) -> FactionsFlyCommand.onCommand((Player) s, a), "mineclans.fly", null);
+        addPlayer("rally", "", FactionsRallyCommand::onCommand);
+        addPlayer("nearby", "[radius]", FactionsNearbyCommand::onCommand);
+        add("delete", "<faction>", (s, a) -> FactionsDeleteCommand.onCommand((Player) s, a), "mineclans.admin.delete", null);
+        addPlayer("lang", "[code]", FactionsLangCommand::onCommand);
+    }
 
     public FactionsCommand() {
         super("mineclans", "f", "c", "clans", "clan", "guilds", "guild", "factions");
+        this.features = featureCommands();
+    }
+
+    private static List<FeatureCommand> featureCommands() {
         MineClans plugin = MineClans.getInstance();
-        features = Arrays.asList(new WarpsFeature(plugin), new DescriptionFeature(plugin), plugin.getClaimFlags(),
-                new LeaderboardFeature(plugin), new InviteExpiryFeature(plugin));
+        if (plugin == null) {
+            return Collections.emptyList();
+        }
+        List<FeatureCommand> commands = new ArrayList<>();
+        for (FeatureCommand feature : Arrays.asList(new WarpsFeature(plugin), new DescriptionFeature(plugin),
+                plugin.getClaimFlags(), new LeaderboardFeature(plugin), new InviteExpiryFeature(plugin), new com.arkflame.mineclans.features.BordersFeature(plugin))) {
+            if (feature != null) {
+                commands.add(feature);
+            }
+        }
+        return commands;
+    }
+
+    private static void addPlayer(String name, String arguments, BiConsumer<Player, ModernArguments> run, String... aliases) {
+        String feature;
+        switch (name) {
+            case "chat":
+            case "tl": feature = "chat"; break;
+            case "deposit":
+            case "withdraw":
+            case "bank": feature = "bank"; break;
+            case "buff": feature = "buffs"; break;
+            case "chest":
+            case "power": feature = name; break;
+            default: feature = null;
+        }
+        add(name, arguments, (sender, args) -> run.accept((Player) sender, args), null, feature, aliases);
+    }
+
+    private static void add(String name, String arguments, BiConsumer<CommandSender, ModernArguments> run,
+            String permission, String feature, String... aliases) {
+        Subcommand command = new Subcommand(name, arguments, run, permission, feature);
+        COMMANDS.put(name, command);
+        for (String alias : aliases) {
+            COMMANDS.put(alias, command);
+        }
+    }
+
+    public static Map<String, String> helpUsages(CommandSender sender) {
+        Map<String, String> usages = new LinkedHashMap<>();
+        COMMANDS.forEach((name, command) -> {
+            if (name.equals(command.name) && command.isVisible(sender)) {
+                usages.put(name, "/f " + name + (command.arguments.isEmpty() ? "" : " " + command.arguments));
+            }
+        });
+        for (FeatureCommand feature : featureCommands()) {
+            if (feature.enabled() && !usages.containsKey(feature.name)) {
+                usages.put(feature.name, "/f " + feature.name);
+            }
+        }
+        return usages;
     }
 
     @Override
     public List<String> tabComplete(CommandSender sender, String alias, String[] args) {
-        LanguageService languages = MineClans.getInstance().getLanguages();
+        LanguageService languages = MineClans.getInstance() == null ? null : MineClans.getInstance().getLanguages();
         if (sender instanceof Player && languages != null && languages.isEnabled()) {
             if (args.length == 2 && "lang".equalsIgnoreCase(args[0])) {
                 String prefix = args[1].toLowerCase(Locale.ROOT);
-                return languages.codes().stream().filter(code -> code.startsWith(prefix)).collect(Collectors.toList());
+                List<String> codes = new ArrayList<>();
+                for (String code : languages.codes()) {
+                    if (code.startsWith(prefix)) {
+                        codes.add(code);
+                    }
+                }
+                return codes;
             }
         }
-        List<String> suggestions = new ArrayList<>(super.tabComplete(sender, alias, args));
-        if (sender instanceof Player && args.length > 0) {
-            String input = args[args.length - 1].toLowerCase(Locale.ROOT);
-            for (FeatureCommand feature : features) {
-                if (!feature.enabled()) {
-                    continue;
-                }
-                if (args.length == 1 && feature.name.startsWith(input) && !suggestions.contains(feature.name)) {
-                    suggestions.add(feature.name);
-                } else if (args.length > 1 && feature.name.equalsIgnoreCase(args[0])) {
-                    suggestions.clear();
-                    for (String option : feature.complete((Player) sender, Arrays.copyOfRange(args, 1, args.length))) {
-                        if (option.startsWith(input)) {
-                            suggestions.add(option);
-                        }
-                    }
-                    return suggestions;
+        Set<String> suggestions = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        if (args.length == 1) {
+            COMMANDS.forEach((name, command) -> {
+                if (command.isVisible(sender)) suggestions.add(name);
+            });
+            if (sender instanceof Player) {
+                for (FeatureCommand feature : features) {
+                    if (feature.enabled()) suggestions.add(feature.name);
                 }
             }
+        } else if (args.length == 2) {
+            String first = args[0].toLowerCase(Locale.ROOT);
+            Subcommand command = COMMANDS.get(first);
+            if (command != null && command.isVisible(sender)) {
+                switch (command.name) {
+                    case "events":
+                        if (sender.hasPermission("mineclans.events.start")) suggestions.add("start");
+                        if (sender.hasPermission("mineclans.events.end")) suggestions.add("end");
+                        break;
+                    case "unclaim":
+                        suggestions.add("all");
+                        break;
+                    case "melody":
+                        for (MelodyUtil.Melody melody : MelodyUtil.Melody.values()) {
+                            suggestions.add(melody.name().toLowerCase(Locale.ROOT));
+                        }
+                        break;
+                    case "who":
+                    case "power":
+                    case "invite":
+                    case "uninvite":
+                    case "kick":
+                    case "promote":
+                    case "demote":
+                    case "transfer":
+                        if (sender instanceof Player) {
+                            Player viewer = (Player) sender;
+                            for (Player target : sender.getServer().getOnlinePlayers()) {
+                                if (viewer.canSee(target)) suggestions.add(target.getName());
+                            }
+                        }
+                        break;
+                    default:
+                        break;
+                }
+            }
+            if (sender instanceof Player) {
+                for (FeatureCommand feature : features) {
+                    if (feature.name.equalsIgnoreCase(first) && feature.enabled()) {
+                        suggestions.addAll(feature.complete((Player) sender, new String[] {args[1]}));
+                    }
+                }
+            }
+            MineClans plugin = MineClans.getInstance();
+            if (plugin != null && command != null
+                    && (command.arguments.equals("<faction>") || command.name.equals("who"))) {
+                suggestions.addAll(plugin.getFactionManager().getCachedNames());
+            }
+        } else {
+            return Collections.emptyList();
         }
         if (args.length == 1 && sender instanceof Player && sender.hasPermission(UpgradesService.PERMISSION)
                 && MineClans.getInstance().getUpgradesService().isEnabled()
@@ -72,193 +228,72 @@ public class FactionsCommand extends ModernCommand {
                 && "lang".startsWith(args[0].toLowerCase(Locale.ROOT)) && !suggestions.contains("lang")) {
             suggestions.add("lang");
         }
-        return suggestions;
+        String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);
+        suggestions.removeIf(name -> !name.toLowerCase(Locale.ROOT).startsWith(prefix));
+        return new ArrayList<>(suggestions);
     }
 
     @Override
     public void onCommand(CommandSender sender, ModernArguments args) {
-        String basePath = "factions.";
-
-        if (!args.hasArg(0)) {
-            FactionsHelpCommand.onCommand(sender, 1);
+        String name = args.hasArg(0) ? args.getText(0).toLowerCase(Locale.ROOT) : "help";
+        if ("help".equals(name)) {
+            FactionsHelpCommand.onCommand(sender, args.getNumber(1));
             return;
         }
-
         if (!(sender instanceof Player)) {
-            ChatColors.sendMessage(sender, MineClans.getInstance().getMessages(sender).getText(basePath + "no-console"));
+            sender.sendMessage(MineClans.getInstance().getMessages(sender).getText("factions.no-console"));
             return;
         }
-
         Player player = (Player) sender;
-        MineClans.runForEntity(player, () -> {
-            String subcommand = args.getText(0);
-            for (FeatureCommand feature : features) {
-                if (feature.name.equalsIgnoreCase(subcommand)) {
-                    if (feature.enabled()) {
-                        feature.execute(player, args.getArgs(1));
-                    } else {
-                        feature.disabled(player);
-                    }
-                    return;
+        for (FeatureCommand feature : features) {
+            if (feature.name.equalsIgnoreCase(name)) {
+                if (feature.enabled()) {
+                    feature.execute(player, args.getArgs(1));
+                } else {
+                    feature.disabled(player);
                 }
+                return;
             }
-            switch (subcommand.toLowerCase()) {
-                case "lang":
-                    FactionsLangCommand.onCommand(player, args);
-                    break;
-                case "power":
-                    FactionsPowerCommand.onCommand(player, args);
-                    break;
-                case "map":
-                    FactionsMapCommand.onCommand(player, args);
-                    break;
-                case "tpclaim":
-                case "claimtp":
-                    FactionsTPClaimCommand.onCommand(player, args);
-                    break;
-                case "claim":
-                    FactionsClaimCommand.onCommand(player, args);
-                    break;
-                case "unclaim":
-                    FactionsUnclaimCommand.onCommand(player, args);
-                    break;
-                case "claims":
-                    FactionsClaimsCommand.onCommand(player, args);
-                    break;
-                case "create":
-                    FactionsCreateCommand.onCommand(player, args);
-                    break;
-                case "disband":
-                    FactionsDisbandCommand.onCommand(player, args);
-                    break;
-                case "who":
-                case "show":
-                case "info":
-                    FactionsWhoCommand.onCommand(player, args, "info".equalsIgnoreCase(subcommand));
-                    break;
-                case "invite":
-                    FactionsInviteCommand.onCommand(player, args);
-                    break;
-                case "open":
-                    FactionsOpenCommand.onCommand(player, args);
-                    break;
-                case "accept":
-                case "join":
-                    FactionsJoinCommand.onCommand(player, args);
-                    break;
-                case "leave":
-                    FactionsLeaveCommand.onCommand(player, args);
-                    break;
-                case "transfer":
-                    FactionsTransferCommand.onCommand(player, args);
-                    break;
-                case "rename":
-                case "tag":
-                    FactionsRenameCommand.onCommand(player, args);
-                    break;
-                case "displayname":
-                    FactionsDisplaynameCommand.onCommand(player, args);
-                    break;
-                case "list":
-                    FactionsListCommand.onCommand(player, args);
-                    break;
-                case "chat":
-                case "c":
-                    FactionsChatCommand.onCommand(player);
-                    break;
-                case "tl":
-                case "telllocation":
-                    FactionsTellLocationCommand.onCommand(player, args);
-                    break;
-                case "ff":
-                case "friendlyfire":
-                    FactionsFriendlyFireCommand.onCommand(player, args);
-                    break;
-                case "home":
-                    FactionsHomeCommand.onCommand(player);
-                    break;
-                case "sethome":
-                    FactionsSetHomeCommand.onCommand(player);
-                    break;
-                case "chest":
-                    FactionsChestCommand.onCommand(player);
-                    break;
-                case "upgrades":
-                    FactionsUpgradesCommand.onCommand(player);
-                    break;
-                case "enemy":
-                case "neutral":
-                case "ally":
-                    FactionsRelationSetCommand.onCommand(player, args);
-                    break;
-                case "promote":
-                    FactionsPromoteCommand.onCommand(player, args);
-                    break;
-                case "demote":
-                    FactionsDemoteCommand.onCommand(player, args);
-                    break;
-                case "kick":
-                    FactionsKickCommand.onCommand(player, args);
-                    break;
-                case "focus":
-                    FactionsFocusCommand.onCommand(player, args);
-                    break;
-                case "deposit":
-                case "d":
-                    FactionsDepositCommand.onCommand(player, args);
-                    break;
-                case "withdraw":
-                case "w":
-                    FactionsWithdrawCommand.onCommand(player, args);
-                    break;
-                case "events":
-                case "event":
-                    FactionsEventCommand.onCommand(player, args);
-                    break;
-                case "melody":
-                    FactionsMelodyCommand.onCommand(player, args);
-                    break;
-                case "uninvite":
-                case "deinvite":
-                    FactionsUninviteCommand.onCommand(player, args);
-                    break;
-                case "buff":
-                    FactionsBuffCommand.onCommand(player, args);
-                    break;
-                case "help":
-                    FactionsHelpCommand.onCommand(sender, args.getNumber(1));
-                    break;
-                case "discord":
-                    FactionsDiscordCommand.onCommand(player, args);
-                    break;
-                case "announcement":
-                    FactionsAnnouncementCommand.onCommand(player, args);
-                    break;
-                case "invites":
-                    FactionsInvitesCommand.onCommand(player, args);
-                    break;
-                case "bank":
-                    FactionsBankCommand.onCommand(player, args);
-                    break;
-                case "god":
-                    FactionsGodCommand.onCommand(player, args);
-                    break;
-                case "fly":
-                    FactionsFlyCommand.onCommand(player, args);
-                    break;
-                case "rally":
-                    FactionsRallyCommand.onCommand(player, args);
-                    break;
-                case "nearby":
-                    FactionsNearbyCommand.onCommand(player, args);
-                    break;
-                case "delete":
-                    FactionsDeleteCommand.onCommand(player, args);
-                    break;
-                default:
-                    FactionsHelpCommand.onCommand(sender, 1);
-                    break;
+        }
+        Subcommand command = COMMANDS.get(name);
+        if (command == null) {
+            FactionsHelpCommand.onCommand(sender, 1);
+        } else if (command.permission != null && !sender.hasPermission(command.permission)) {
+            sender.sendMessage(MineClans.getInstance().getMessages(sender).getText("features.no-permission"));
+        } else if (!command.isEnabled()) {
+            sender.sendMessage(MineClans.getInstance().getMessages(sender).getText("features.disabled"));
+        } else {
+            MineClans.runForEntity(player, () -> command.run.accept(player, args));
+        }
+    }
+
+    private static final class Subcommand {
+        private final String name;
+        private final String arguments;
+        private final BiConsumer<CommandSender, ModernArguments> run;
+        private final String permission;
+        private final String feature;
+
+        private Subcommand(String name, String arguments, BiConsumer<CommandSender, ModernArguments> run,
+                String permission, String feature) {
+            this.name = name;
+            this.arguments = arguments;
+            this.run = run;
+            this.permission = permission;
+            this.feature = feature;
+        }
+
+        private boolean isEnabled() {
+            MineClans plugin = MineClans.getInstance();
+            if ("upgrades".equals(feature)) {
+                return plugin != null && plugin.getUpgradesService() != null && plugin.getUpgradesService().isEnabled();
             }
-        });
+            return feature == null || plugin == null || plugin.getConfigService().isEnabled(feature);
+        }
+
+        private boolean isVisible(CommandSender sender) {
+            return (name.equals("help") || sender instanceof Player)
+                    && (permission == null || sender.hasPermission(permission)) && isEnabled();
+        }
     }
 }

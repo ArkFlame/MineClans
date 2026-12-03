@@ -166,7 +166,7 @@ public final class HologramService {
                 try {
                     removal.run();
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-                    plugin.getLogger().log(Level.WARNING, "Could not remove faction hologram", error);
+                    plugin.getLogger().log(Level.WARNING, "Could not remove clan hologram", error);
                 }
             };
             holder[0] = cleanup;
@@ -181,7 +181,7 @@ public final class HologramService {
                 active.remove(cleanup);
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-            plugin.getLogger().log(Level.WARNING, "Could not show faction hologram", error);
+            plugin.getLogger().log(Level.WARNING, "Could not show clan hologram", error);
         }
     }
 

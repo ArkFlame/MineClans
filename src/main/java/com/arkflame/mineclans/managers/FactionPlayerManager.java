@@ -10,6 +10,7 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -54,7 +55,7 @@ public class FactionPlayerManager {
             return null;
         }
         // Check cache first
-        FactionPlayer factionPlayer = factionPlayerCacheByName.get(name);
+        FactionPlayer factionPlayer = factionPlayerCacheByName.get(cacheKey(name));
         if (factionPlayer != null) {
             return factionPlayer;
         }
@@ -66,7 +67,7 @@ public class FactionPlayerManager {
         }
         FactionPlayer loaded = new FactionPlayer(name);
         loadFactionPlayerFromDatabase(name, loaded);
-        return cache(loaded);
+        return loaded.getPlayerId() == null ? null : cache(loaded);
     }
 
     // Get or load a FactionPlayer by UUID
@@ -87,7 +88,7 @@ public class FactionPlayerManager {
         }
         FactionPlayer loaded = new FactionPlayer(id);
         loadFactionPlayerFromDatabase(id, loaded);
-        return cache(loaded);
+        return loaded.getName() == null ? null : cache(loaded);
     }
 
     public synchronized FactionPlayer cache(FactionPlayer factionPlayer) {
@@ -104,7 +105,7 @@ public class FactionPlayerManager {
             factionPlayerCacheById.put(id, factionPlayer);
         }
         if (name != null) {
-            FactionPlayer previous = factionPlayerCacheByName.put(name, factionPlayer);
+            FactionPlayer previous = factionPlayerCacheByName.put(cacheKey(name), factionPlayer);
             if (previous != null && previous.getPlayerId() == null) {
                 offline.remove(previous);
             }
@@ -203,7 +204,11 @@ public class FactionPlayerManager {
     }
 
     public FactionPlayer getIfCached(String name) {
-        return name == null ? null : factionPlayerCacheByName.get(name);
+        return name == null ? null : factionPlayerCacheByName.get(cacheKey(name));
+    }
+
+    private static String cacheKey(String name) {
+        return name == null ? null : name.toLowerCase(Locale.ROOT);
     }
 
     public void save(UUID uuid) {
@@ -240,7 +245,7 @@ public class FactionPlayerManager {
             factionPlayerCacheById.remove(player.getPlayerId(), player);
         }
         if (player.getName() != null) {
-            factionPlayerCacheByName.remove(player.getName(), player);
+            factionPlayerCacheByName.remove(cacheKey(player.getName()), player);
         }
     }
 
@@ -297,11 +302,11 @@ public class FactionPlayerManager {
             synchronized (this) {
                 String previous = factionPlayer.getName();
                 if (previous != null) {
-                    factionPlayerCacheByName.remove(previous, factionPlayer);
+                    factionPlayerCacheByName.remove(cacheKey(previous), factionPlayer);
                 }
                 factionPlayer.setName(name);
                 if (name != null && getIfCached(playerId) == factionPlayer) {
-                    FactionPlayer replaced = factionPlayerCacheByName.put(name, factionPlayer);
+                    FactionPlayer replaced = factionPlayerCacheByName.put(cacheKey(name), factionPlayer);
                     if (replaced != null && replaced.getPlayerId() == null) {
                         offline.remove(replaced);
                     }

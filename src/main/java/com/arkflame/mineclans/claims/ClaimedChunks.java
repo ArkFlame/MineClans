@@ -68,7 +68,7 @@ public class ClaimedChunks {
         claim(factionId, claimedChunksDAO.getClaimedChunks(factionId));
     }
 
-    public void claimChunk(UUID claimingFaction, int x, int z, String worldName, String serverName,
+    public synchronized void claimChunk(UUID claimingFaction, int x, int z, String worldName, String serverName,
             boolean publishUpdate) {
         unclaimChunk(x, z, worldName, publishUpdate);
 
@@ -92,7 +92,7 @@ public class ClaimedChunks {
         return unclaimChunk(x, z, worldName, serverName, publishUpdate);
     }
 
-    public boolean unclaimChunk(int x, int z, String worldName, String serverName, boolean publishUpdate) {
+    public synchronized boolean unclaimChunk(int x, int z, String worldName, String serverName, boolean publishUpdate) {
         ChunkCoordinate chunk = getChunkAt(x, z, worldName, serverName);
         if (chunk == null) {
             return false;
@@ -111,10 +111,16 @@ public class ClaimedChunks {
         return true;
     }
 
-    public void unclaimAllChunks(UUID factionId) {
+    public synchronized boolean unclaimOwnedChunk(UUID factionId, int x, int z, String worldName) {
+        return factionId.equals(getClaimingFactionId(x, z, worldName)) && unclaimChunk(x, z, worldName, true);
+    }
+
+    public synchronized void unclaimAllChunks(UUID factionId) {
         Set<ChunkCoordinate> chunks = factionChunkMap.getChunks(factionId);
-        if (chunks != null) {
-            for (ChunkCoordinate chunk : chunks) {
+        for (ChunkCoordinate chunk : chunks) {
+            if (!chunk.getServerName().equals(MineClans.getServerId())) {
+                factionChunkMap.removeChunk(factionId, chunk);
+            } else {
                 unclaimChunk(chunk.getX(), chunk.getZ(), chunk.getWorldName(), chunk.getServerName(), false);
             }
         }

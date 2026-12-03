@@ -1,9 +1,13 @@
+# Allow clan leaders to buy permanent upgrades with /f upgrades.
 enabled: true
-# Member and power values are bonuses at each purchased level. Chest values are total pages.
+# Member capacity every clan starts with, before purchased upgrades.
 base_member_cap: 5
+# Upgrade tracks and their purchasable levels, cheapest first.
 upgrades:
+  # Raises the maximum number of clan members.
   member_cap:
     levels:
+      # Effect of the first level and what it costs to buy.
       - value: 5
         requirements:
           money: 1000
@@ -20,6 +24,7 @@ upgrades:
           items:
             - material: GOLD_INGOT
               amount: 16
+  # Raises the clan power cap.
   power_cap:
     levels:
       - value: 25
@@ -38,6 +43,7 @@ upgrades:
           items:
             - material: DIAMOND
               amount: 8
+  # Raises the number of pages in the shared clan chest.
   chest_pages:
     levels:
       - value: 2

@@ -94,9 +94,10 @@ public class FactionMessageSub extends JedisPubSub {
 
         switch (parts[0]) {
             case "deposit":
+                factionManager.deposit(factionId, parseDouble(parts[2]));
+                break;
             case "withdraw":
-                double amount = parseDouble(parts[2]);
-                updateFactionBalance(faction, amount, parts[0].equals("deposit"));
+                factionManager.withdraw(factionId, parseDouble(parts[2]));
                 break;
             case "updateHome":
                 factionManager.updateHome(factionId, LocationUtil.parseLocationData(parts[2]));
@@ -179,7 +180,7 @@ public class FactionMessageSub extends JedisPubSub {
                         byte[] bytes = Base64.getDecoder().decode(parts.length > 4 ? parts[4] : "");
                         body = new String(bytes, StandardCharsets.UTF_8);
                     } catch (IllegalArgumentException exception) {
-                        logger.warning("Ignoring malformed localized faction chat");
+                        logger.warning("Ignoring malformed localized clan chat");
                         break;
                     }
                     factionManager.sendLocalizedChat(faction, parts[2], body, Boolean.parseBoolean(parts[3]));
@@ -195,14 +196,8 @@ public class FactionMessageSub extends JedisPubSub {
                 }
                 break;
             default:
-                logger.warning("Unsupported faction action: " + parts[0]);
+                logger.warning("Unsupported clan action: " + parts[0]);
         }
-    }
-
-    private void updateFactionBalance(Faction faction, double amount, boolean isDeposit) {
-        factionManager.setFactionBalance(
-                faction.getId(),
-                faction.getBalance() + (isDeposit ? amount : -amount));
     }
 
     private void processPlayerUpdate(String[] parts) {

@@ -44,6 +44,9 @@ public class FactionsKickCommand {
             case FACTION_OWNER:
                 ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "faction_owner"));
                 break;
+            case LAST_MEMBER:
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText("factions.last_member"));
+                break;
             case NO_FACTION:
                 ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "no_faction"));
                 break;

@@ -1,7 +1,12 @@
+# Show a short clan information hologram to players who enter a claim.
 enabled: true
+# How long the hologram stays visible, in ticks (20 ticks = 1 second).
 duration-ticks: 100
+# Maximum distance in blocks at which the hologram is shown.
 distance: 2.0
+# Show the hologram when a player enters a claim (false disables the automatic display).
 show-on-claim-enter: false
+# Lines shown by the hologram; {faction}, {members}, {power} and {claims} are replaced.
 lines:
   - '&6{faction}'
   - '&eMembers: &f{members}'

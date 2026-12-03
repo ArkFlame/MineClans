@@ -60,7 +60,7 @@ public class FactionLifecycleService {
         return CompletableFuture.supplyAsync(() -> {
             Faction faction = factionManager.getFaction(factionName);
             if (faction == null) {
-                return AdminDeleteResult.error("Faction not found: " + factionName);
+                return AdminDeleteResult.error("Clan not found: " + factionName);
             }
 
             try {
@@ -154,7 +154,7 @@ public class FactionLifecycleService {
         return CompletableFuture.runAsync(() -> {
             try {
                 Faction faction = factionManager.getFaction(factionId);
-                if (faction == null) {
+                if (faction == null || !faction.isMember(playerId)) {
                     return;
                 }
 
@@ -191,12 +191,14 @@ public class FactionLifecycleService {
         return CompletableFuture.runAsync(() -> {
             try {
                 Faction faction = factionManager.getFaction(factionId);
-                if (faction == null) {
+                if (faction == null || !faction.isMember(actorId) || !faction.isMember(targetId)
+                        || faction.getRank(actorId).isLowerThan(Rank.MODERATOR)
+                        || faction.getRank(targetId).isEqualOrHigherThan(faction.getRank(actorId))) {
                     return;
                 }
 
                 FactionMembershipPolicy.PolicyResult result = policy.evaluate(
-                        actorId, faction.getOwner(), faction.getMembers().size(),
+                        targetId, faction.getOwner(), faction.getMembers().size(),
                         FactionMembershipPolicy.Operation.KICK);
 
                 if (result != FactionMembershipPolicy.PolicyResult.ALLOWED) {

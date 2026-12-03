@@ -57,7 +57,7 @@ public final class UpgradesMenu extends Menu {
             for (Requirement requirement : service.canUpgrade(faction, viewer, tier)) {
                 lore.add((requirement.passed ? "&a✓ " : "&c✗ ") + requirement.label);
             }
-            lore.add(leader ? "&eClick to upgrade" : "&7Only the faction leader can upgrade");
+            lore.add(leader ? "&eClick to upgrade" : "&7Only the clan leader can upgrade");
         }
         return new MenuItem(Material.valueOf(type.icon), 1, (short) 0, "&6" + type.title, lore) {
             @Override

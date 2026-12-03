@@ -1,9 +1,13 @@
+# Play feedback sounds for clan actions.
 enabled: true
+# Sound cues; each cue needs a Bukkit sound name, volume and pitch.
 sounds:
+  # Played for general informational messages.
   info:
     sound: BLOCK_NOTE_BLOCK_PLING
     volume: 1.0
     pitch: 1.0
+  # Played when a player enters a claimed chunk.
   claim-enter:
     sound: BLOCK_NOTE_BLOCK_PLING
     volume: 1.0

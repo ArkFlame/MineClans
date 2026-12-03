@@ -1,17 +1,120 @@
 package com.arkflame.mineclans.managers;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+import java.util.logging.Logger;
 
 import org.junit.Test;
 
+import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.providers.DatabaseExecutor;
+import com.arkflame.mineclans.providers.redis.FactionMessageSub;
 
 public class FactionManagerTest {
+    @Test
+    public void creationAndRenameShareNameRulesAndCannotReplaceAnotherFaction() {
+        FactionManager manager = new FactionManager(null, () -> true);
+        UUID owner = UUID.randomUUID();
+        for (String name : new String[] {null, "ab", "123456789", "a-b", "OWNER"}) {
+            assertThrows(IllegalArgumentException.class, () -> manager.createFaction(owner, name));
+        }
+        Faction original = manager.createFaction(owner, "Silver");
+        Faction other = manager.createFaction(owner, "Gold");
+        assertNull(manager.createFaction(owner, "sILVER"));
+        assertThrows(IllegalArgumentException.class, () -> manager.updateFactionName(other.getId(), "123456789"));
+        manager.updateFactionName(other.getId(), "SILVER");
+        assertEquals(original, manager.getFactionIfCached("silver"));
+        assertEquals(other, manager.getFactionIfCached("gold"));
+    }
+
+    @Test
+    public void nonFinitePowerDoesNotCorruptPlayerPower() {
+        FactionPlayer player = new FactionPlayer(UUID.randomUUID());
+        double original = player.getPower();
+        assertFalse(player.setPower(Double.NaN));
+        assertFalse(player.setPower(Double.POSITIVE_INFINITY));
+        assertEquals(original, player.getPower(), 0);
+    }
+
+    @Test
+    public void renameAndClearKeepBothIndexesConsistentInTurkishLocale() {
+        Locale previous = Locale.getDefault();
+        Locale.setDefault(new Locale("tr", "TR"));
+        try {
+            FactionManager manager = new FactionManager(null, () -> true);
+            Faction faction = manager.createFaction(UUID.randomUUID(), "IRON");
+            assertEquals(faction, manager.getFactionIfCached("iron"));
+            manager.updateFactionName(faction.getId(), "Silver");
+            assertNull(manager.getFactionIfCached("IRON"));
+            assertEquals(faction, manager.getFactionIfCached("SILVER"));
+            manager.clearFactions();
+            assertNull(manager.getFactionIfCached("silver"));
+            assertNull(manager.getFactionIfCached(faction.getId()));
+        } finally {
+            Locale.setDefault(previous);
+        }
+    }
+
+    @Test
+    public void bankRejectsInvalidAmountsOverdraftsAndOverflow() {
+        FactionManager manager = new FactionManager(null, () -> true);
+        UUID id = manager.createFaction(UUID.randomUUID(), "Silver").getId();
+        for (double invalid : new double[] {-1, 0, Double.NaN, Double.POSITIVE_INFINITY}) {
+            assertFalse(manager.deposit(id, invalid));
+            assertFalse(manager.withdraw(id, invalid));
+        }
+        assertFalse(manager.withdraw(id, 1));
+        assertTrue(manager.deposit(id, Double.MAX_VALUE));
+        assertFalse(manager.deposit(id, Double.MAX_VALUE));
+        assertEquals(Double.MAX_VALUE, manager.getFactionBalance("silver"), 0);
+    }
+
+    @Test
+    public void remoteBankUpdatesCannotReverseADepositOrWithdrawalWithANegativeAmount() {
+        FactionManager manager = new FactionManager(null, () -> true);
+        UUID id = manager.createFaction(UUID.randomUUID(), "Silver").getId();
+        assertTrue(manager.deposit(id, 10));
+        FactionMessageSub subscriber = new FactionMessageSub(manager, null, "bank", "local",
+                Logger.getLogger("MineClansTest"));
+        subscriber.onMessage("bank", "remote:faction:withdraw:" + id + ":-5");
+        subscriber.onMessage("bank", "remote:faction:deposit:" + id + ":-3");
+        assertEquals(10, manager.getFactionBalance("silver"), 0);
+    }
+
+    @Test
+    public void simultaneousWithdrawalsCannotBothSpendTheSameBalance() throws Exception {
+        FactionManager manager = new FactionManager(null, () -> true);
+        UUID id = manager.createFaction(UUID.randomUUID(), "Silver").getId();
+        assertTrue(manager.deposit(id, 10));
+        CountDownLatch start = new CountDownLatch(1);
+        Supplier<Boolean> withdraw = () -> {
+            try {
+                start.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(e);
+            }
+            return manager.withdraw(id, 10);
+        };
+        CompletableFuture<Boolean> first = CompletableFuture.supplyAsync(withdraw);
+        CompletableFuture<Boolean> second = CompletableFuture.supplyAsync(withdraw);
+        start.countDown();
+        assertTrue(first.get(5, TimeUnit.SECONDS) ^ second.get(5, TimeUnit.SECONDS));
+        assertEquals(0, manager.getFactionBalance("silver"), 0);
+    }
+
     @Test
     public void factionNameMissOnTickThreadWarmsCacheWithoutLoading() {
         NoopDatabaseExecutor executor = new NoopDatabaseExecutor();

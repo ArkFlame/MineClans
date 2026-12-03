@@ -1,4 +1,4 @@
-# Enable periodic player power recovery and faction power commands.
+# Enable periodic player power recovery and clan power commands.
 enabled: true
 # Maximum power tiers granted by mineclans.power.<tier>.
 max-power-permissions: [15, 20, 25, 30, 40]

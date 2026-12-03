@@ -1,4 +1,4 @@
-# Enable recurring faction competitions.
+# Allow clan members to run recurring competitions; the winning clan earns rewards.
 enabled: true
 # Minutes between competitions.
 interval: 25
@@ -9,20 +9,20 @@ custom-events:
   diamond-mining-competition:
     # Event title and objective description shown to players.
     name: "Diamond Rush"
-    description: "Mine 50 diamonds before other factions to claim victory!"
+    description: "Mine 50 diamonds before other clans to claim victory!"
     # Objective types and required action counts.
     objectives:
       diamond_mine: 50
-    # Rewards for the first faction to finish.
+    # Rewards for the first clan to finish.
     rewards:
-      # Console commands; {player} is replaced with a faction member's name.
+      # Console commands; {player} is replaced with a clan member's name.
       commands:
         - "give {player} diamond_block 1"
-      # Amount deposited in the winning faction's bank.
+      # Amount deposited in the winning clan's bank.
       deposit: 5
   faction-warfare:
-    name: "Faction Warfare"
-    description: "Eliminate 25 enemy faction members to dominate the battlefield!"
+    name: "Clan Warfare"
+    description: "Eliminate 25 enemy clan members to dominate the battlefield!"
     objectives:
       faction_kill: 25
     rewards:
@@ -31,7 +31,7 @@ custom-events:
       deposit: 5
   ore-extraction-challenge:
     name: "Ore Extraction Race"
-    description: "Extract 500 blocks of ore faster than any other faction!"
+    description: "Extract 500 blocks of ore faster than any other clan!"
     objectives:
       block_mine: 500
     rewards:
@@ -40,7 +40,7 @@ custom-events:
       deposit: 5
   monster-slaying-competition:
     name: "Monster Hunt"
-    description: "Slay 250 mobs to prove your faction's combat prowess!"
+    description: "Slay 250 mobs to prove your clan's combat prowess!"
     objectives:
       mob_kill: 250
     rewards:
@@ -49,7 +49,7 @@ custom-events:
       deposit: 5
   bountiful-harvest-challenge:
     name: "Bountiful Harvest"
-    description: "Harvest 1000 crops before other factions to reap the rewards!"
+    description: "Harvest 1000 crops before other clans to reap the rewards!"
     objectives:
       crop_harvest: 1000
     rewards:
@@ -58,7 +58,7 @@ custom-events:
       deposit: 5
   timber-felling-competition:
     name: "Timber Felling Challenge"
-    description: "Gather 2000 logs faster than any other faction!"
+    description: "Gather 2000 logs faster than any other clan!"
     objectives:
       wood_mine: 2000
     rewards:

@@ -1,5 +1,7 @@
 package com.arkflame.mineclans.models;
 
+import java.util.Locale;
+
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -61,7 +63,7 @@ public class Faction {
     private String name;
 
     // Faction balance (economy integration)
-    private double balance;
+    private volatile double balance;
 
     // Faction relations
     private Map<UUID, Relation> relations = new ConcurrentHashMap<>(); // UUID -> Relation
@@ -115,7 +117,7 @@ public class Faction {
     private Location rally = null;
 
     public Faction(String name) {
-        this.name = name.toLowerCase();
+        this.name = name.toLowerCase(Locale.ROOT);
         this.displayName = name;
     }
 
@@ -126,14 +128,14 @@ public class Faction {
     public Faction(UUID id, UUID owner, String name, String displayName) {
         this.id = id;
         this.owner = owner;
-        this.name = name.toLowerCase();
+        this.name = name.toLowerCase(Locale.ROOT);
         this.displayName = displayName;
     }
 
     public Faction setup(UUID id, UUID owner, String name, String displayName) {
         this.id = id;
         this.owner = owner;
-        this.name = name.toLowerCase();
+        this.name = name.toLowerCase(Locale.ROOT);
         this.displayName = displayName;
         return this;
     }
@@ -187,13 +189,13 @@ public class Faction {
     }
 
     public void setDisplayName(String displayName) {
-        String strippedName = ChatColor.stripColor(displayName).toLowerCase().trim();
-        if (!strippedName.equals(name.toLowerCase())) {
+        String strippedName = ChatColor.stripColor(displayName).toLowerCase(Locale.ROOT).trim();
+        if (!strippedName.equals(name)) {
             throw new IllegalArgumentException(
-                    "Invalid faction displayname: " + strippedName + " - " + name.toLowerCase());
+                    "Invalid clan displayname: " + strippedName + " - " + name);
         }
         if (displayName.length() < 3 || displayName.length() > 32) {
-            throw new IllegalArgumentException("Invalid faction name");
+            throw new IllegalArgumentException("Invalid clan name");
         }
         this.displayName = displayName;
     }
@@ -202,20 +204,23 @@ public class Faction {
         if (name == null) {
             return "Loading";
         }
-        return name.toLowerCase();
+        return name;
     }
 
     public void setName(String name) {
         FactionNamingUtil.checkName(name);
         this.displayName = name;
-        this.name = name.toLowerCase();
+        this.name = name.toLowerCase(Locale.ROOT);
     }
 
     public double getBalance() {
         return balance;
     }
 
-    public void setBalance(double balance) {
+    public synchronized void setBalance(double balance) {
+        if (!Double.isFinite(balance) || balance < 0) {
+            return;
+        }
         this.balance = balance;
         updateScore();
     }

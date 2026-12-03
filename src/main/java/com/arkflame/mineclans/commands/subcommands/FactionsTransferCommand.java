@@ -20,6 +20,9 @@ public class FactionsTransferCommand {
             case NOT_OWNER:
                 ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "not_owner"));
                 break;
+            case SAME_OWNER:
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "same_owner"));
+                break;
             case NO_FACTION:
                 ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "no_faction"));
                 break;
