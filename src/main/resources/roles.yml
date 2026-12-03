@@ -8,6 +8,7 @@ permissions:
   - unclaim
   - withdraw
   - warp
+  - sethome
   - chest
 roles:
   leader:
@@ -17,6 +18,7 @@ roles:
     unclaim: true
     withdraw: true
     warp: true
+    sethome: true
     chest: true
   coleader:
     invite: true
@@ -25,6 +27,7 @@ roles:
     unclaim: true
     withdraw: true
     warp: true
+    sethome: true
     chest: true
   moderator:
     invite: true
@@ -33,6 +36,7 @@ roles:
     unclaim: true
     withdraw: false
     warp: true
+    sethome: true
     chest: true
   member:
     invite: false
@@ -41,6 +45,7 @@ roles:
     unclaim: false
     withdraw: false
     warp: true
+    sethome: true
     chest: true
   recruit:
     invite: false
@@ -49,4 +54,5 @@ roles:
     unclaim: false
     withdraw: false
     warp: false
+    sethome: false
     chest: false

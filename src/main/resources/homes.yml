@@ -1,0 +1,7 @@
+# Several named clan homes managed from the /f home dashboard.
+# Homes are saved per clan; each home must be inside the clan's own claims.
+enabled: true
+# Home slots every clan has before buying the "home_slots" upgrade (see upgrades.yml).
+base-slots: 1
+# Hard cap on slots (the dashboard shows at most 7).
+max-slots: 7

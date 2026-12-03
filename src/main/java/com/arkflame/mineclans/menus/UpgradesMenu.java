@@ -19,7 +19,7 @@ import com.arkflame.mineclans.utils.InventoryUtil;
 
 public final class UpgradesMenu extends Menu {
     private static final String BASE_PATH = "menus.upgrades.";
-    private static final int[] ICON_SLOTS = {20, 22, 24};
+    private static final int[] ICON_SLOTS = {19, 21, 23, 25};
 
     private final UpgradesService service;
     private final Faction faction;
@@ -75,7 +75,8 @@ public final class UpgradesMenu extends Menu {
 
     private void render(Player viewer) {
         boolean leader = service.isLeader(faction, viewer);
-        UpgradeType[] types = {UpgradeType.MEMBER_CAP, UpgradeType.POWER_CAP, UpgradeType.CHEST_PAGES};
+        UpgradeType[] types = {UpgradeType.MEMBER_CAP, UpgradeType.POWER_CAP, UpgradeType.CHEST_PAGES,
+                UpgradeType.HOME_SLOTS};
         for (int i = 0; i < types.length; i++) {
             setItem(ICON_SLOTS[i], icon(types[i], viewer, leader));
         }

@@ -648,6 +648,7 @@ public class MineClans extends JavaPlugin {
         chunkProtectionListener = new ChunkProtectionListener(this);
         if (autoClaim.enabled()) {
             pluginManager.registerEvents(autoClaim, this);
+pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.ClickTracker(), this);
         }
         if (extras.enabled()) {
             pluginManager.registerEvents(extras, this);

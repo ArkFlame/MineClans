@@ -81,6 +81,7 @@ menus:
       member_cap: "+%value% de capacidad de miembros"
       power_cap: "+%value% de poder máximo"
       chest_pages: "%value% páginas de cofre en total"
+      home_slots: "+%value% espacios de hogar"
     next_effect_line: "&7Siguiente efecto: &f%effect%"
     requirement:
       passed: "&a✔ %requirement%"
@@ -91,6 +92,7 @@ menus:
       member_cap: "&6Capacidad de miembros"
       power_cap: "&6Capacidad de poder"
       chest_pages: "&6Páginas de cofre"
+      home_slots: "&6Espacios de hogar"
     close:
       name: "&cCerrar"
       lore: "&7Haz clic para cerrar este menú"
@@ -625,6 +627,18 @@ features:
     invalid: "&cEnter up to 120 plain-text characters."
     cleared: "&aClan description cleared."
     saved: "&aClan description saved."
+  homes:
+    no-permission: "&cTu rol en el clan no permite gestionar hogares."
+    invalid: "&cLos nombres deben tener 1–16 letras, números, guiones o guiones bajos."
+    usage: "&eUso: /f home [menu|go <nombre>|set [nombre]|delete <nombre>]"
+    own-land: "&cSolo puedes fijar un hogar dentro del territorio de tu clan."
+    limit: "&cLos %slots% espacios de hogar están en uso. Compra la mejora Home Slots con /f upgrades."
+    saved: "&aHogar del clan %home% guardado."
+    missing: "&cEl hogar %home% no existe."
+    deleted: "&aHogar %home% eliminado."
+    unavailable: "&cEl hogar %home% no está disponible en este servidor."
+    warmup: "&eTeletransportando en %seconds% segundos. No te muevas."
+    arrived: "&aBienvenido al hogar %home%."
   warps:
     usage: "&eUsage: /f warp [list|go <name>|set <name>|delete <name>]"
     no-permission: "&cTu rol en el clan no permite usar warps."
@@ -711,3 +725,23 @@ features:
     disabled: "&cLos bordes de terreno están desactivados en este servidor."
     enabled: "&aBordes de terreno activados."
     turned-off: "&7Bordes de terreno desactivados."
+homes:
+  menu:
+    title: "&8Hogares del clan"
+    info:
+      name: "&b%faction% &7Homes"
+      lore: "&7Hogares usados: &f%used%&7/&f%slots%\n&7Compra más espacios con /f upgrades"
+    home:
+      name: "&a%home%"
+      location: "&7Ubicación: &f%location%"
+      click: "&eClic izq.: teletransportar &8| &cClic der.: borrar"
+      confirm: "&cClic der. otra vez para borrar"
+    set:
+      name: "&cFijar hogar"
+      lore: "&7Clic para fijar un hogar aquí"
+    locked:
+      name: "&8Espacio bloqueado"
+      lore: "&7Desbloquéalo con la mejora Home Slots"
+    close:
+      name: "&cCerrar"
+      lore: "&7Clic para cerrar"

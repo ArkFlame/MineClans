@@ -81,6 +81,7 @@ menus:
       member_cap: "+%value% member capacity"
       power_cap: "+%value% maximum power"
       chest_pages: "%value% total chest pages"
+      home_slots: "+%value% clan home slots"
     next_effect_line: "&7Next effect: &f%effect%"
     requirement:
       passed: "&a✔ %requirement%"
@@ -91,6 +92,7 @@ menus:
       member_cap: "&6Member Capacity"
       power_cap: "&6Power Capacity"
       chest_pages: "&6Chest Pages"
+      home_slots: "&6Home Slots"
     close:
       name: "&cClose"
       lore: "&7Click to close this menu"
@@ -624,6 +626,18 @@ features:
     invalid: "&cEnter up to 120 plain-text characters."
     cleared: "&aClan description cleared."
     saved: "&aClan description saved."
+  homes:
+    no-permission: "&cYour clan role does not allow managing homes."
+    invalid: "&cHome names must be 1–16 letters, numbers, underscores or hyphens."
+    usage: "&eUsage: /f home [menu|go <name>|set [name]|delete <name>]"
+    own-land: "&cYou can only set a home inside your clan's claimed land."
+    limit: "&cAll %slots% home slots are used. Buy the Home Slots upgrade with /f upgrades."
+    saved: "&aClan home %home% saved."
+    missing: "&cClan home %home% does not exist."
+    deleted: "&aClan home %home% deleted."
+    unavailable: "&cClan home %home% is unavailable on this server."
+    warmup: "&eTeleporting in %seconds% seconds. Do not move."
+    arrived: "&aWelcome to clan home %home%."
   warps:
     usage: "&eUsage: /f warp [list|go <name>|set <name>|delete <name>]"
     no-permission: "&cTu rol en el clan no permite usar warps."
@@ -710,3 +724,23 @@ features:
     disabled: "&cClaim borders are disabled on this server."
     enabled: "&aClaim borders enabled."
     turned-off: "&7Claim borders disabled."
+homes:
+  menu:
+    title: "&8Clan Homes"
+    info:
+      name: "&b%faction% &7Homes"
+      lore: "&7Homes used: &f%used%&7/&f%slots%\n&7Buy more slots with /f upgrades"
+    home:
+      name: "&a%home%"
+      location: "&7Location: &f%location%"
+      click: "&eLeft-click: teleport &8| &cRight-click: delete"
+      confirm: "&cRight-click again to delete"
+    set:
+      name: "&cSet home"
+      lore: "&7Click to set a home at your location"
+    locked:
+      name: "&8Locked slot"
+      lore: "&7Unlock it with the Home Slots upgrade"
+    close:
+      name: "&cClose"
+      lore: "&7Click to close this menu"

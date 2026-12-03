@@ -20,6 +20,9 @@ menus:
         - BLAZE_POWDER
       chest_pages:
         - CHEST
+      home_slots:
+        - RED_BED
+        - BED
   # /f claims
   claims:
     enabled: true
