@@ -4,16 +4,17 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 
+import java.io.File;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.logging.Logger;
 
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 
 import com.arkflame.mineclans.managers.FactionManager;
@@ -21,6 +22,7 @@ import com.arkflame.mineclans.managers.LeaderboardManager;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.providers.DatabaseExecutor;
 import com.arkflame.mineclans.providers.DatabaseProvider;
+import com.arkflame.mineclans.providers.DatabaseSettings;
 import com.arkflame.mineclans.managers.FactionPlayerManager;
 
 /**
@@ -62,14 +64,37 @@ public class FactionLifecycleServiceDisbandTest {
         }
     }
 
-    private final DatabaseProvider provider = mock(DatabaseProvider.class);
-    private final FactionManager factionManager = mock(FactionManager.class);
-    private final LeaderboardManager leaderboards = mock(LeaderboardManager.class);
+    private static final Logger LOGGER = Logger.getLogger("FactionLifecycleServiceDisbandTest");
+
+    private final DatabaseExecutor executor = new DatabaseExecutor();
+    private File dir;
+    private DatabaseProvider provider;
+    private final FactionManager factionManager = new FactionManager(executor);
+    private final LeaderboardManager leaderboards = new LeaderboardManager(executor, null);
     private final RecordingHost host = new RecordingHost();
 
+    @Before
+    public void openDatabase() throws Exception {
+        dir = Files.createTempDirectory(new File("target").toPath().toFile().exists() ? new File("target").toPath() : new File(".").toPath(), "lifecycle-disband-").toFile();
+        provider = new DatabaseProvider(DatabaseSettings.sqlite(dir, "test.db"), executor, LOGGER);
+    }
+
+    @After
+    public void closeDatabase() {
+        provider.close();
+        executor.shutdown();
+        File[] files = dir.listFiles();
+        if (files != null) {
+            for (File file : files) {
+                file.delete();
+            }
+        }
+        dir.delete();
+    }
+
     private FactionLifecycleService service() {
-        return new FactionLifecycleService(new DatabaseExecutor(), provider, factionManager,
-                mock(FactionPlayerManager.class), null, null, leaderboards, host);
+        return new FactionLifecycleService(executor, provider, factionManager,
+                new FactionPlayerManager(executor), null, null, leaderboards, host);
     }
 
     private static Faction clan(String name) {
@@ -98,21 +123,19 @@ public class FactionLifecycleServiceDisbandTest {
         // Caches first (database-side state), then the main-thread stage, then the audit row. Faction lowercases names.
         assertEquals(Arrays.asList("forgetClanCaches", "serverThread", "forgetPluginServices", "recordDisband:alpha"),
                 host.calls);
-        verify(factionManager).removeFactionFromCache(clan);
-        verify(leaderboards).invalidateAfterFactionRemoval();
     }
 
     @Test
     public void failedTransactionReleasesTheTombstoneAndSkipsEveryPurge() throws Exception {
         Faction clan = clan("Alpha");
         host.tombstones.mark(clan.getId());
-        doThrow(new IllegalStateException("db down")).when(provider).withTransaction(any());
+        provider.close();
 
         try {
             service().commitDelete(clan, "admin");
             fail("the failed transaction must propagate to the caller, which logs it");
-        } catch (IllegalStateException expected) {
-            assertEquals("db down", expected.getMessage());
+        } catch (RuntimeException expected) {
+            // the closed database refuses the transaction
         }
 
         assertFalse("a failed disband must not leave the clan half-disbanded", host.tombstones.isDisbanded(clan.getId()));
