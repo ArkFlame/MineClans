@@ -6,36 +6,44 @@ import java.util.UUID;
 import java.util.Map;
 import java.util.HashMap;
 
+import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.providers.DatabaseProvider;
 import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 
 public class InvitedDAO {
     protected final String CREATE_INVITED_TABLE_QUERY;
     protected final String ADD_INVITED_MEMBER_QUERY;
-    protected final String REMOVE_INVITED_MEMBER_QUERY = "DELETE FROM mineclans_invited WHERE faction_id = ? AND member_id = ?";
-    protected final String IS_MEMBER_INVITED_QUERY = "SELECT 1 FROM mineclans_invited WHERE faction_id = ? AND member_id = ? AND (expires_at = 0 OR expires_at > ?)";
-    protected final String GET_INVITED_MEMBERS_QUERY = "SELECT member_id, expires_at FROM mineclans_invited WHERE faction_id = ? AND (expires_at = 0 OR expires_at > ?)";
-    protected final String REMOVE_INVITED_MEMBERS_QUERY = "DELETE FROM mineclans_invited WHERE faction_id = ?";
-    protected final String GET_INVITING_FACTIONS_QUERY = "SELECT faction_id FROM mineclans_invited WHERE member_id = ? AND (expires_at = 0 OR expires_at > ?)";
+    protected final String REMOVE_INVITED_MEMBER_QUERY;
+    protected final String IS_MEMBER_INVITED_QUERY;
+    protected final String GET_INVITED_MEMBERS_QUERY;
+    protected final String REMOVE_INVITED_MEMBERS_QUERY;
+    protected final String GET_INVITING_FACTIONS_QUERY;
 
     private final DatabaseProvider provider;
+    private final String table;
 
     public InvitedDAO(DatabaseProvider provider) {
         this.provider = provider;
-        this.CREATE_INVITED_TABLE_QUERY = "CREATE TABLE IF NOT EXISTS mineclans_invited (" +
+        this.table = MineClans.getSqlTableNames().getInvited();
+        this.CREATE_INVITED_TABLE_QUERY = "CREATE TABLE IF NOT EXISTS " + table + " (" +
                 "faction_id CHAR(36) NOT NULL," +
                 "member_id CHAR(36) NOT NULL," +
                 "PRIMARY KEY (faction_id, member_id)" +
                 provider.getDialect().inlineIndexes("idx_invited_member_id (member_id)") +
                 ")";
-        this.ADD_INVITED_MEMBER_QUERY = "INSERT INTO mineclans_invited (faction_id, member_id, expires_at) " +
+        this.ADD_INVITED_MEMBER_QUERY = "INSERT INTO " + table + " (faction_id, member_id, expires_at) " +
                 "VALUES (?, ?, ?) " +
                 provider.getDialect().upsertClause("faction_id, member_id", "expires_at");
+        this.REMOVE_INVITED_MEMBER_QUERY = "DELETE FROM " + table + " WHERE faction_id = ? AND member_id = ?";
+        this.IS_MEMBER_INVITED_QUERY = "SELECT 1 FROM " + table + " WHERE faction_id = ? AND member_id = ? AND (expires_at = 0 OR expires_at > ?)";
+        this.GET_INVITED_MEMBERS_QUERY = "SELECT member_id, expires_at FROM " + table + " WHERE faction_id = ? AND (expires_at = 0 OR expires_at > ?)";
+        this.REMOVE_INVITED_MEMBERS_QUERY = "DELETE FROM " + table + " WHERE faction_id = ?";
+        this.GET_INVITING_FACTIONS_QUERY = "SELECT faction_id FROM " + table + " WHERE member_id = ? AND (expires_at = 0 OR expires_at > ?)";
     }
 
     public void createTable() {
         provider.executeUpdateQuery(CREATE_INVITED_TABLE_QUERY);
-        provider.executeStatements(provider.getDialect().createIndexStatements("mineclans_invited",
+        provider.executeStatements(provider.getDialect().createIndexStatements(table,
                 "idx_invited_member_id (member_id)"));
     }
 

@@ -7,7 +7,12 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
@@ -16,7 +21,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
 
 import org.junit.After;
+import org.junit.AfterClass;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.bukkit.entity.Player;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -44,22 +51,40 @@ import com.arkflame.mineclans.providers.daos.sql.BankLogDAO;
 import com.arkflame.mineclans.providers.daos.sql.ClanProgressDAO;
 import com.arkflame.mineclans.providers.daos.sql.SchemaMigrationDAO;
 import com.arkflame.mineclans.providers.dialect.SqliteDialect;
+import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 import com.arkflame.mineclans.providers.redis.RedisProvider;
 import com.arkflame.mineclans.services.UpgradeRefund;
 import com.arkflame.mineclans.services.UpgradeType;
 
 public class SqliteStorageTest {
+    private static final Logger LOGGER = Logger.getLogger("MineClansTest");
+    /** Migrated once per class; each test copies these files instead of re-running the schema DDL. */
+    private static File templateDir;
+    private static DatabaseExecutor executor;
+
     private File tempDir;
-    private DatabaseExecutor executor;
     private DatabaseProvider provider;
 
-    @Before
-    public void setUp() {
-        tempDir = new File("target/sqlite-test-" + UUID.randomUUID());
-        assertTrue(tempDir.mkdirs() || tempDir.isDirectory());
+    @BeforeClass
+    public static void migrateTemplateDatabase() {
+        templateDir = newDirectory("target/sqlite-template-");
         executor = new DatabaseExecutor();
-        provider = new DatabaseProvider(DatabaseSettings.sqlite(tempDir, "test.db"), executor,
-                Logger.getLogger("MineClansTest"));
+        new DatabaseProvider(DatabaseSettings.sqlite(templateDir, "test.db"), executor, LOGGER).close();
+    }
+
+    @AfterClass
+    public static void removeTemplateDatabase() {
+        if (executor != null) {
+            executor.shutdown();
+        }
+        deleteRecursively(templateDir);
+    }
+
+    @Before
+    public void setUp() throws IOException {
+        tempDir = newDirectory("target/sqlite-test-");
+        copyFiles(templateDir, tempDir);
+        provider = new DatabaseProvider(DatabaseSettings.sqlite(tempDir, "test.db"), executor, LOGGER);
         assertTrue(provider.isConnected());
     }
 
@@ -68,10 +93,45 @@ public class SqliteStorageTest {
         if (provider != null) {
             provider.close();
         }
-        if (executor != null) {
-            executor.shutdown();
-        }
         deleteRecursively(tempDir);
+    }
+
+    private static File newDirectory(String prefix) {
+        File dir = new File(prefix + UUID.randomUUID());
+        assertTrue(dir.mkdirs() || dir.isDirectory());
+        return dir;
+    }
+
+    /** Copies every file, including any WAL/SHM sidecar, so the copy is a complete migrated database. */
+    private static void copyFiles(File from, File to) throws IOException {
+        File[] children = from.listFiles();
+        if (children == null) {
+            return;
+        }
+        for (File child : children) {
+            if (child.isFile()) {
+                Files.copy(child.toPath(), new File(to, child.getName()).toPath());
+            }
+        }
+    }
+
+    private boolean hasColumn(String table, String column) throws SQLException {
+        try (Connection conn = provider.getConnection();
+                ResultSet rs = conn.getMetaData().getColumns(null, null, table, column)) {
+            return rs.next();
+        }
+    }
+
+    private boolean hasIndex(String table, String index) throws SQLException {
+        try (Connection conn = provider.getConnection();
+                ResultSet rs = conn.getMetaData().getIndexInfo(null, null, table, false, false)) {
+            while (rs.next()) {
+                if (index.equalsIgnoreCase(rs.getString("INDEX_NAME"))) {
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 
     private static void deleteRecursively(File file) {
@@ -114,16 +174,57 @@ public class SqliteStorageTest {
     public void inviteExpiryMigrationPreservesLegacyRowsAndCanRunTwice() throws Exception {
         UUID faction = UUID.randomUUID();
         UUID member = UUID.randomUUID();
-        provider.executeUpdateQuery("DROP TABLE mineclans_invited");
-        provider.executeUpdateQuery("CREATE TABLE mineclans_invited (faction_id CHAR(36) NOT NULL,"
+        String invited = MineClans.getSqlTableNames().getInvited();
+        provider.executeUpdateQuery("DROP TABLE " + invited);
+        provider.executeUpdateQuery("CREATE TABLE " + invited + " (faction_id CHAR(36) NOT NULL,"
                 + " member_id CHAR(36) NOT NULL, PRIMARY KEY (faction_id, member_id))");
-        provider.executeUpdateQuery("INSERT INTO mineclans_invited VALUES (?, ?)", faction, member);
+        provider.executeUpdateQuery("INSERT INTO " + invited + " VALUES (?, ?)", faction, member);
         provider.executeUpdateQuery("DELETE FROM " + MineClans.getSqlTableNames().getSchemaMigrations()
                 + " WHERE migration_id = ?", "2026_12_03_invite_expiry_v1");
-        DatabaseMigrationRunner runner = new DatabaseMigrationRunner(provider, Logger.getLogger("MineClansTest"));
+        DatabaseMigrationRunner runner = new DatabaseMigrationRunner(provider, LOGGER);
         runner.migrateInviteExpiry();
         runner.migrateInviteExpiry();
         assertEquals(Long.valueOf(0), provider.getInvitedDAO().getActiveInvites(faction).get(member));
+    }
+
+    @Test
+    public void inviteExpiryMigrationAltersTheTableItIsGiven() throws Exception {
+        String legacy = MineClans.getSqlTableNames().getInvited() + "_legacy";
+        UUID faction = UUID.randomUUID();
+        provider.executeUpdateQuery("CREATE TABLE " + legacy + " (faction_id CHAR(36) NOT NULL,"
+                + " member_id CHAR(36) NOT NULL, PRIMARY KEY (faction_id, member_id))");
+        provider.executeUpdateQuery("INSERT INTO " + legacy + " VALUES (?, ?)", faction, UUID.randomUUID());
+        provider.executeUpdateQuery("DELETE FROM " + MineClans.getSqlTableNames().getSchemaMigrations()
+                + " WHERE migration_id = ?", "2026_12_03_invite_expiry_v1");
+        new DatabaseMigrationRunner(provider, LOGGER).migrateInviteExpiry(legacy);
+        assertTrue(hasColumn(legacy, "expires_at"));
+        AtomicReference<Long> expires = new AtomicReference<>();
+        provider.executeSelectQuery("SELECT expires_at FROM " + legacy, new ResultSetProcessor() {
+            @Override
+            public void run(ResultSet rows) throws SQLException {
+                assertTrue(rows.next());
+                expires.set(rows.getLong(1));
+            }
+        });
+        assertEquals(Long.valueOf(0), expires.get());
+    }
+
+    @Test
+    public void hotPathIndexesAreCreatedAndRecreatedIdempotently() throws Exception {
+        String members = MineClans.getSqlTableNames().getMembers();
+        String chunks = MineClans.getSqlTableNames().getChunks();
+        assertTrue(hasIndex(members, "idx_members_member_id"));
+        assertTrue(hasIndex(chunks, "idx_chunks_location"));
+        provider.executeUpdateQuery("DROP INDEX idx_members_member_id");
+        assertFalse(hasIndex(members, "idx_members_member_id"));
+        provider.executeUpdateQuery("DELETE FROM " + MineClans.getSqlTableNames().getSchemaMigrations()
+                + " WHERE migration_id = ?", "2026_12_03_hot_path_indexes_v1");
+        DatabaseMigrationRunner runner = new DatabaseMigrationRunner(provider, LOGGER);
+        runner.migrateHotPathIndexes();
+        runner.migrateHotPathIndexes();
+        assertTrue(hasIndex(members, "idx_members_member_id"));
+        assertTrue(hasIndex(chunks, "idx_chunks_location"));
+        assertTrue(provider.isConnected());
     }
 
     @Test

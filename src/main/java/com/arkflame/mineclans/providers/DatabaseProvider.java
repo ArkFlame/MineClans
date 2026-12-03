@@ -214,6 +214,7 @@ public class DatabaseProvider {
         perkDAO.createTable();
         clanProgressDAO.createTable();
         bankLogDAO.createTable();
+        runner.migrateHotPathIndexes();
     }
 
     public void initialize() {

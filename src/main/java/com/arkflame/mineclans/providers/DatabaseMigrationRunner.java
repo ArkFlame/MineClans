@@ -277,14 +277,63 @@ public class DatabaseMigrationRunner {
     }
 
     void migrateInviteExpiry() throws SQLException {
+        migrateInviteExpiry(MineClans.getSqlTableNames().getInvited());
+    }
+
+    void migrateInviteExpiry(String invitedTable) throws SQLException {
         String migrationId = "2026_12_03_invite_expiry_v1";
         if (migrationDao.isMigrationApplied(migrationId)) {
             return;
         }
-        if (!columnExists("mineclans_invited", "expires_at")) {
-            provider.executeUpdateQuery("ALTER TABLE mineclans_invited ADD COLUMN expires_at BIGINT NOT NULL DEFAULT 0");
+        if (!columnExists(invitedTable, "expires_at")) {
+            provider.executeUpdateQuery("ALTER TABLE " + invitedTable + " ADD COLUMN expires_at BIGINT NOT NULL DEFAULT 0");
         }
         migrationDao.markMigrationApplied(migrationId, "invite expiry timestamps added");
+    }
+
+    /**
+     * Adds the non-key lookup indexes used by hot paths. Runs after the DAO tables exist, and is idempotent on both
+     * MySQL (no CREATE INDEX IF NOT EXISTS there) and SQLite: each index is created only when it is missing.
+     */
+    void migrateHotPathIndexes() {
+        String migrationId = "2026_12_03_hot_path_indexes_v1";
+        try {
+            if (migrationDao.isMigrationApplied(migrationId)) {
+                return;
+            }
+            MineClans.SqlTableNames names = MineClans.getSqlTableNames();
+            ensureIndex(names.getMembers(), "idx_members_member_id", "member_id");
+            ensureIndex(names.getRelations(), "idx_relations_target_faction", "target_faction_id");
+            ensureIndex("mineclans_relation_requests", "idx_relation_requests_target", "target_id");
+            ensureIndex(names.getChunks(), "idx_chunks_location", "chunk_x, chunk_z, server_name, world_name");
+            ensureIndex(names.getBankLog(), "idx_bank_log_created_at", "created_at");
+            ensureIndex(names.getFactions() + "_features", "idx_faction_features_feature", "feature");
+            migrationDao.markMigrationApplied(migrationId, "hot path lookup indexes created");
+        } catch (SQLException e) {
+            logger.severe("Migration failed: " + migrationId + " - " + e.getMessage());
+        }
+    }
+
+    private void ensureIndex(String table, String indexName, String columns) throws SQLException {
+        if (!tableExists(table) || indexExists(table, indexName)) {
+            return;
+        }
+        provider.executeUpdateQuery("CREATE INDEX " + indexName + " ON " + table + " (" + columns + ")");
+        logger.info("Created index " + indexName + " on " + table);
+    }
+
+    private boolean indexExists(String tableName, String indexName) throws SQLException {
+        try (Connection conn = provider.getConnection()) {
+            DatabaseMetaData meta = conn.getMetaData();
+            try (ResultSet rs = meta.getIndexInfo(null, null, tableName, false, false)) {
+                while (rs.next()) {
+                    if (indexName.equalsIgnoreCase(rs.getString("INDEX_NAME"))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private boolean hasTextBlobPrimaryKey(String tableName) throws SQLException {
