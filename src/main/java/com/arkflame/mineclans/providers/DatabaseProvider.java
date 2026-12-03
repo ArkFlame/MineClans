@@ -26,6 +26,7 @@ import com.arkflame.mineclans.providers.daos.sql.QuestDAO;
 import com.arkflame.mineclans.providers.daos.sql.PerkDAO;
 import com.arkflame.mineclans.providers.daos.sql.ClanProgressDAO;
 import com.arkflame.mineclans.providers.daos.sql.BankLogDAO;
+import com.arkflame.mineclans.providers.daos.sql.WarKillDAO;
 import com.arkflame.mineclans.providers.daos.sql.ScoreDAO;
 import com.arkflame.mineclans.providers.dialect.MySqlDialect;
 import com.arkflame.mineclans.providers.dialect.SqlDialect;
@@ -56,6 +57,7 @@ public class DatabaseProvider {
     private PerkDAO perkDAO;
     private ClanProgressDAO clanProgressDAO;
     private BankLogDAO bankLogDAO;
+    private WarKillDAO warKillDAO;
 
     private boolean connected = false;
     private final DatabaseSettings settings;
@@ -86,6 +88,7 @@ public class DatabaseProvider {
         perkDAO = new PerkDAO(this);
         clanProgressDAO = new ClanProgressDAO(this);
         bankLogDAO = new BankLogDAO(this);
+        warKillDAO = new WarKillDAO(this);
 
         generateHikariConfig();
 
@@ -219,6 +222,7 @@ public class DatabaseProvider {
         perkDAO.createTable();
         clanProgressDAO.createTable();
         bankLogDAO.createTable();
+        warKillDAO.createTable();
         runner.migrateHotPathIndexes();
     }
 
@@ -383,6 +387,10 @@ public class DatabaseProvider {
 
     public BankLogDAO getBankLogDAO() {
         return bankLogDAO;
+    }
+
+    public WarKillDAO getWarKillDAO() {
+        return warKillDAO;
     }
 
     public DatabaseExecutor getDatabaseExecutor() {

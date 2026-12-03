@@ -656,6 +656,13 @@ features:
     ago: "&7%time% ago"
     never: "&cnever"
     invalid-faction: "&cNo clan found with that name."
+  war:
+    header: "&6War scoreboard (kills since the enemy was declared):"
+    empty: "&7Your clan is not at war. Declare an enemy clan to start a war."
+    line-leading: "&7vs &c%enemy%&7: you &a%mine%&7, them &c%theirs%&7 &8(leading)"
+    line-tied: "&7vs &c%enemy%&7: you &e%mine%&7, them &e%theirs%&7 &8(tied)"
+    line-trailing: "&7vs &c%enemy%&7: you &c%mine%&7, them &a%theirs%&7 &8(trailing)"
+    no-permission: "&cYou do not have permission to view the war scoreboard."
   stats:
     header: "&6Stats of &e%faction%&6:"
     members: "&7Members: &f%members% &8(&a%online% online&8)"

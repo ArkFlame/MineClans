@@ -17,6 +17,8 @@ their members, chat privately, and compete for score. The main command is
 | Perks | `/f perks [buy <perk>]` sells temporary potion perks paid from the clan bank. |
 | Levels | Clans earn experience and levels (`/f level`) that feed the upgrade system. |
 | Relations | Ally, truce, enemy and neutral relations with requests, limits and colors (`/f relations`). |
+| War scoreboard | Kills a clan scores on a clan it has declared an enemy show up in `/f war`, with who is leading. The tally resets when the enemy relation ends. Kill counts only; no winner payout. Toggle with `war.yml`. |
+| Bank interest | Optional periodic interest on every clan bank balance (`bank-interest.yml`, off by default), paid from the database executor with an optional cap. |
 | Roles | Per-role clan permissions that leaders can override with `/f roles`. |
 | Events | Recurring clan competitions; the winning clan earns rewards. |
 | Claim borders | `/f borders` toggles client-side claim borders drawn for each player. |
@@ -51,7 +53,7 @@ All subcommands work with `/mineclans` or any alias.
 | Economy and progression | `/f bank`, `deposit <amount>`, `withdraw <amount>`, `carry`, `chest`, `upgrades`, `level`, `quests`, `perks [buy <perk>]`, `buff`, `events [start\|end]` |
 | Homes and warps | `/f home [menu\|go <name>\|set [name]\|delete <name>]`, `/f warp [list\|go <name>\|set <name>\|delete <name>]` |
 | Relations and roles | `/f relations [list\|ally\|truce\|enemy\|neutral\|accept\|deny <clan>]`, `relationaccept <clan>`, `relationdeny <clan>`, `/f roles [set <role> <permission> <allow\|deny>\|reset]` |
-| Feature commands | `description [show [clan]\|set <text>\|clear]`, `claimflags [<pvp\|explosions\|mobs> <allow\|deny>]`, `top [power\|kills\|balance\|score] [page]`, `inviteexpiry` |
+| Feature commands | `description [show [clan]\|set <text>\|clear]`, `claimflags [<pvp\|explosions\|mobs> <allow\|deny>]`, `top [power\|kills\|balance\|score] [page]`, `inviteexpiry`, `war` (kill tally against enemy clans; needs `mineclans.war`) |
 | Presentation and administration | `/f melody <melody>`, `lang <code>`, `help [page]`, `reload`, `delete <clan>` |
 
 `/f home` accepts `list` and `tp` as aliases for `menu` and `go`, and `del` for

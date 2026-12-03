@@ -16,10 +16,12 @@ import com.arkflame.mineclans.api.results.FocusResult;
 import com.arkflame.mineclans.api.results.FocusResult.FocusResultType;
 import com.arkflame.mineclans.api.results.RallyResult;
 import com.arkflame.mineclans.api.results.RallyResult.RallyResultType;
+import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.events.ClanEvent;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
+import com.arkflame.mineclans.models.Relation;
 
 /** Package-private delegate behind {@link MineClansAPI}; call through the facade. */
 final class ClanCombatOps {
@@ -142,9 +144,32 @@ final class ClanCombatOps {
             if (factionKill) {
                 ctx.factionManager.saveFactionToDatabase(faction);
             }
+            if (killedFaction != null && isEnemy(faction, killedFaction)) {
+                recordWarKill(faction.getId(), killedFaction.getId());
+            }
             return new AddKillResult(AddKillResultType.SUCCESS);
         }
         return new AddKillResult(AddKillResultType.ALREADY_KILLED);
+    }
+
+    /** True when {@code from} has declared {@code to} an enemy, which makes kills between them war kills. */
+    private static boolean isEnemy(Faction from, Faction to) {
+        Relation relation = from.getRelation(to.getId());
+        return relation != null && relation.getRelationType() == RelationType.ENEMY;
+    }
+
+    /** Counts the kill for the war scoreboard on the database executor; never blocks the server tick. */
+    private static void recordWarKill(UUID killerFaction, UUID victimFaction) {
+        MineClans plugin = MineClans.getInstance();
+        if (plugin == null || plugin.getConfigService() == null || !plugin.getConfigService().isEnabled("war")) {
+            return;
+        }
+        plugin.getDatabaseExecutor().run(() -> plugin.getDatabaseProvider().getWarKillDAO()
+                .addKill(killerFaction, victimFaction)).whenComplete((ignored, error) -> {
+                    if (error != null) {
+                        plugin.getLogger().log(Level.WARNING, "Could not record war kill", error);
+                    }
+                });
     }
 
     int getKills(Player player) {
