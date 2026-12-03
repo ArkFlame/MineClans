@@ -7,7 +7,7 @@ url: ${url}
 api-version: 1.13
 api: 1.13
 folia-supported: true
-softdepend: [ PlaceholderAPI, Vault, Dynmap, WorldGuard, PacketEvents ]
+softdepend: [ PlaceholderAPI, Vault, Dynmap, WorldGuard, packetevents, DecentHolograms, FancyHolograms ]
 commands:
   factions:
     description: MineClans commands

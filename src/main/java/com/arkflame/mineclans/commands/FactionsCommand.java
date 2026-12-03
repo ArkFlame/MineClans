@@ -58,7 +58,8 @@ public class FactionsCommand extends ModernCommand {
                     break;
                 case "who":
                 case "show":
-                    FactionsWhoCommand.onCommand(player, args);
+                case "info":
+                    FactionsWhoCommand.onCommand(player, args, "info".equalsIgnoreCase(subcommand));
                     break;
                 case "invite":
                     FactionsInviteCommand.onCommand(player, args);
