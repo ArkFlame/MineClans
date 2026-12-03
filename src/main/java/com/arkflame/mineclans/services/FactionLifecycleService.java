@@ -74,11 +74,17 @@ public class FactionLifecycleService {
                 return AdminDeleteResult.error("Disband cancelled by a plugin");
             }
 
+            DisbandTombstones tombstones = MineClans.getInstance().getDisbandTombstones();
+            boolean committed = false;
             try {
+                // Marked before the delete is queued so late progress, upgrade and role writers skip the clan.
+                tombstones.mark(faction.getId());
                 provider.withTransaction(conn -> {
                     deleteFactionAndDependencies(faction.getId());
                     return null;
                 });
+                committed = true;
+                forgetClanCaches(faction.getId());
 
                 if (redisProvider != null) {
                     redisProvider.removeFaction(faction.getId());
@@ -92,6 +98,9 @@ public class FactionLifecycleService {
                 AuditLogFeature.recordDisband(faction.getName(), actor == null ? "?" : actor.getName());
                 return AdminDeleteResult.success(factionName);
             } catch (Exception e) {
+                if (!committed) {
+                    tombstones.unmark(faction.getId());
+                }
                 MineClans.getInstance().getLogger().severe("Admin delete failed for " + factionName + ": " + e.getMessage());
                 return AdminDeleteResult.error("Delete failed: " + e.getMessage());
             }
@@ -260,10 +269,21 @@ public class FactionLifecycleService {
                     return;
                 }
 
-                provider.withTransaction(conn -> {
-                    deleteFactionAndDependencies(factionId);
-                    return null;
-                });
+                DisbandTombstones tombstones = MineClans.getInstance().getDisbandTombstones();
+                boolean committed = false;
+                try {
+                    tombstones.mark(factionId);
+                    provider.withTransaction(conn -> {
+                        deleteFactionAndDependencies(factionId);
+                        return null;
+                    });
+                    committed = true;
+                } finally {
+                    if (!committed) {
+                        tombstones.unmark(factionId);
+                    }
+                }
+                forgetClanCaches(factionId);
 
                 if (redisProvider != null) {
                     redisProvider.removeFaction(factionId);
@@ -279,5 +299,17 @@ public class FactionLifecycleService {
                 MineClans.getInstance().getLogger().severe("Disband faction failed: " + e.getMessage());
             }
         }, databaseExecutor.getExecutor());
+    }
+
+    /** Drops the in-memory progress and upgrade-point cache of a clan whose rows were just deleted. */
+    private static void forgetClanCaches(UUID factionId) {
+        MineClans plugin = MineClans.getInstance();
+        if (plugin == null) {
+            return;
+        }
+        ClanLevelService levels = plugin.getClanLevelService();
+        if (levels != null) {
+            levels.forget(factionId);
+        }
     }
 }

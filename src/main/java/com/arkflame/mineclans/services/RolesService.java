@@ -51,13 +51,20 @@ public final class RolesService {
 
     public void refresh(UUID factionId) {
         plugin.getDatabaseExecutor().run(() -> {
-            Map<String, Boolean> values = overrides.computeIfAbsent(factionId,
-                    ignored -> new ConcurrentHashMap<>());
-            values.clear();
+            DisbandTombstones tombstones = plugin.getDisbandTombstones();
+            if (tombstones.isDisbanded(factionId)) {
+                // Never re-create the map of a clan that is being disbanded.
+                overrides.remove(factionId);
+                return;
+            }
+            // Build the complete map first, then swap it in: readers never see a cleared or half-loaded map,
+            // and a failed database read leaves the previous overrides in place.
+            Map<String, Boolean> fresh = new ConcurrentHashMap<>();
             for (Map.Entry<String, String> entry : plugin.getDatabaseProvider().getFactionDAO()
                     .getFeatures(factionId, FEATURE).entrySet()) {
-                values.put(entry.getKey().toLowerCase(Locale.ROOT), Boolean.valueOf(entry.getValue()));
+                fresh.put(entry.getKey().toLowerCase(Locale.ROOT), Boolean.valueOf(entry.getValue()));
             }
+            tombstones.writeIfLive(factionId, () -> overrides.put(factionId, fresh));
         });
     }
 
@@ -116,15 +123,19 @@ public final class RolesService {
                 || !permissions().contains(permission.toLowerCase(Locale.ROOT))) {
             return false;
         }
+        UUID factionId = faction.getId();
+        if (plugin.getDisbandTombstones().isDisbanded(factionId)) {
+            return false;
+        }
         String key = key(role, permission);
         // The cache updates at once; the write runs on the database executor so the command thread never blocks.
-        overrides.computeIfAbsent(faction.getId(), ignored -> new ConcurrentHashMap<>())
+        overrides.computeIfAbsent(factionId, ignored -> new ConcurrentHashMap<>())
                 .put(key.toLowerCase(Locale.ROOT), allow);
-        UUID factionId = faction.getId();
         String stored = Boolean.toString(allow);
         // Writes for one clan run in submission order, so a quick set-then-clear cannot land reversed.
-        writes.submit(factionId, () -> plugin.getDatabaseExecutor().run(() -> plugin.getDatabaseProvider().getFactionDAO()
-                .setFeature(factionId, FEATURE, key, stored)))
+        writes.submit(factionId, () -> plugin.getDatabaseExecutor().run(() -> plugin.getDisbandTombstones()
+                .writeIfLive(factionId, () -> plugin.getDatabaseProvider().getFactionDAO()
+                        .setFeature(factionId, FEATURE, key, stored))))
                 .exceptionally(error -> {
                     plugin.getLogger().log(Level.SEVERE, "MineClans could not save a role permission", error);
                     return null;
@@ -145,8 +156,9 @@ public final class RolesService {
         }
         UUID factionId = faction.getId();
         overrides.remove(factionId);
-        writes.submit(factionId, () -> plugin.getDatabaseExecutor().run(() -> plugin.getDatabaseProvider().getFactionDAO()
-                .clearFeature(factionId, FEATURE)))
+        writes.submit(factionId, () -> plugin.getDatabaseExecutor().run(() -> plugin.getDisbandTombstones()
+                .writeIfLive(factionId, () -> plugin.getDatabaseProvider().getFactionDAO()
+                        .clearFeature(factionId, FEATURE))))
                 .exceptionally(error -> {
                     plugin.getLogger().log(Level.SEVERE, "MineClans could not clear role permissions", error);
                     return null;

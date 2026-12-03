@@ -361,7 +361,11 @@ public class QuestService {
             }
         }
         final List<ItemStack> loot = new ArrayList<>();
-        quest.items.forEach((material, count) -> loot.add(new ItemStack(material, Math.min(count, 64))));
+        quest.items.forEach((material, count) -> {
+            for (int size : splitIntoStacks(count, material.getMaxStackSize())) {
+                loot.add(new ItemStack(material, size));
+            }
+        });
         // Player, inventory and world calls must run on the player's own region thread (Folia).
         faction.forEachOnlinePlayer(player -> MineClans.runForEntity(player, () -> {
             if (!player.isOnline()) {
@@ -398,5 +402,18 @@ public class QuestService {
     public void clear() {
         cache.clear();
         factions.clear();
+    }
+
+    /**
+     * Splits a reward count into stack sizes that never exceed the material's maximum stack size, so a
+     * reward of 100 items of a 64-stack material becomes 64 + 36 instead of being clamped to 64.
+     */
+    static List<Integer> splitIntoStacks(int count, int maxStack) {
+        List<Integer> sizes = new ArrayList<>();
+        int stack = Math.max(1, maxStack);
+        for (int left = Math.max(0, count); left > 0; left -= stack) {
+            sizes.add(Math.min(left, stack));
+        }
+        return sizes;
     }
 }

@@ -479,21 +479,31 @@ public class UpgradesService implements Listener {
         CompletableFuture<Boolean> write;
         try {
             write = plugin.getDatabaseExecutor().supply(() -> {
-                // Charge the point only once the tier row actually advanced, so
-                // a lost race never consumes a point for nothing.
-                boolean applied = plugin.getDatabaseProvider().getUpgradeDAO().advance(factionId, playerId, type, expected);
-                if (applied) {
-                    // The row has committed, so the purchase must stand even if the point bookkeeping
-                    // fails afterwards; a failure there must not report the purchase as unsaved and refund it.
-                    faction.setUpgradeLevel(type, expected + 1);
+                // A clan marked for disbanding must not gain an upgrade row; the purchase is refused and refunded.
+                if (plugin.getDisbandTombstones().isDisbanded(factionId)) {
+                    return false;
+                }
+                // The point is spent before the tier row moves. spendPoints reports false when the clan no
+                // longer has a point, and then the purchase is refused instead of being granted for free.
+                if (paidWithPoint && !levels.spendPoints(faction, 1)) {
+                    return false;
+                }
+                boolean applied;
+                try {
+                    applied = plugin.getDatabaseProvider().getUpgradeDAO().advance(factionId, playerId, type, expected);
+                } catch (RuntimeException error) {
                     if (paidWithPoint) {
-                        try {
-                            levels.spendPoints(faction, 1);
-                        } catch (RuntimeException error) {
-                            plugin.getLogger().log(Level.WARNING, "MineClans could not spend a clan level point", error);
-                        }
+                        levels.restorePoints(faction, 1);
                     }
+                    throw error;
+                }
+                if (applied) {
+                    faction.setUpgradeLevel(type, expected + 1);
                 } else {
+                    // The tier did not advance (lost race), so the point that was spent comes back.
+                    if (paidWithPoint) {
+                        levels.restorePoints(faction, 1);
+                    }
                     faction.mergeUpgradeLevels(plugin.getDatabaseProvider().getUpgradeDAO().load(factionId));
                 }
                 return applied;

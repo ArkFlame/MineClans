@@ -439,6 +439,14 @@ public class MineClans extends JavaPlugin {
         return clanLevelService;
     }
 
+    private final com.arkflame.mineclans.services.DisbandTombstones disbandTombstones =
+            new com.arkflame.mineclans.services.DisbandTombstones();
+
+    /** Clans being disbanded; asynchronous writers check it before they write. */
+    public com.arkflame.mineclans.services.DisbandTombstones getDisbandTombstones() {
+        return disbandTombstones;
+    }
+
     public QuestService getQuestService() {
         return questService;
     }

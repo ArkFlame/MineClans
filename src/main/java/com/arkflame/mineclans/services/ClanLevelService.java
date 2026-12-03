@@ -279,6 +279,10 @@ public class ClanLevelService {
     }
 
     private void applyExperience(Faction faction, UUID id, long amount) {
+        DisbandTombstones tombstones = plugin.getDisbandTombstones();
+        if (tombstones.isDisbanded(id)) {
+            return;
+        }
         ClanProgressDAO dao = plugin.getDatabaseProvider().getClanProgressDAO();
         Snapshot snapshot = levels.computeIfAbsent(id, ignored -> new Snapshot());
         long experience;
@@ -286,6 +290,7 @@ public class ClanLevelService {
         int points;
         int bonus;
         List<LevelDefinition> gained = new ArrayList<>();
+        boolean written;
         synchronized (snapshot) {
             ClanProgressDAO.Progress stored = snapshot.loaded
                     ? new ClanProgressDAO.Progress(snapshot.experience, snapshot.level, snapshot.points)
@@ -306,7 +311,14 @@ public class ClanLevelService {
             snapshot.points = points;
             snapshot.memberBonus = bonus;
             snapshot.loaded = true;
-            dao.save(id, experience, level, points);
+            // Skipped when the clan was marked for disbanding while this task waited: no row may come back.
+            final long savedExperience = experience;
+            final int savedLevel = level;
+            final int savedPoints = points;
+            written = tombstones.writeIfLive(id, () -> dao.save(id, savedExperience, savedLevel, savedPoints));
+        }
+        if (!written) {
+            return;
         }
         if (!gained.isEmpty()) {
             for (LevelDefinition definition : gained) {
@@ -324,8 +336,12 @@ public class ClanLevelService {
             money += level.money;
         }
         if (money > 0) {
-            plugin.getFactionManager().deposit(faction.getId(), money);
-            plugin.getFactionManager().saveFactionToDatabase(faction);
+            // The bank deposit is a clan write too: it must not land on a clan that is being disbanded.
+            final double bankMoney = money;
+            plugin.getDisbandTombstones().writeIfLive(faction.getId(), () -> {
+                plugin.getFactionManager().deposit(faction.getId(), bankMoney);
+                plugin.getFactionManager().saveFactionToDatabase(faction);
+            });
         }
         // Runs on the database thread: the message is sent on each player's region thread (Folia).
         faction.forEachOnlinePlayer(player -> MineClans.runForEntity(player, () -> {
@@ -344,18 +360,7 @@ public class ClanLevelService {
             return;
         }
         UUID id = faction.getId();
-        plugin.getDatabaseExecutor().run(() -> {
-            ClanProgressDAO dao = plugin.getDatabaseProvider().getClanProgressDAO();
-            ClanProgressDAO.Progress stored = dao.load(id);
-            Snapshot snapshot = levels.computeIfAbsent(id, ignored -> new Snapshot());
-            synchronized (snapshot) {
-                int points = Math.max(stored.points, snapshot.points) + amount;
-                snapshot.points = points;
-                snapshot.loaded = true;
-                dao.save(id, Math.max(stored.experience, snapshot.experience),
-                        Math.max(stored.level, snapshot.level), points);
-            }
-        }).exceptionally(error -> {
+        plugin.getDatabaseExecutor().run(() -> grantPointsNow(id, amount)).exceptionally(error -> {
             plugin.getLogger().log(Level.WARNING, "Could not save clan upgrade points for " + id, error);
             return null;
         });
@@ -370,20 +375,54 @@ public class ClanLevelService {
             return amount <= 0;
         }
         UUID id = faction.getId();
+        DisbandTombstones tombstones = plugin.getDisbandTombstones();
+        if (tombstones.isDisbanded(id)) {
+            return false;
+        }
         ClanProgressDAO dao = plugin.getDatabaseProvider().getClanProgressDAO();
         ClanProgressDAO.Progress stored = dao.load(id);
         Snapshot snapshot = levels.computeIfAbsent(id, ignored -> new Snapshot());
         synchronized (snapshot) {
-            int points = Math.max(stored.points, snapshot.points);
-            if (points < amount) {
+            int current = Math.max(stored.points, snapshot.points);
+            if (current < amount) {
                 return false;
             }
-            points -= amount;
+            final int remaining = current - amount;
+            final long experience = Math.max(stored.experience, snapshot.experience);
+            final int level = Math.max(stored.level, snapshot.level);
+            snapshot.points = remaining;
+            snapshot.loaded = true;
+            return tombstones.writeIfLive(id, () -> dao.save(id, experience, level, remaining));
+        }
+    }
+
+    /**
+     * Gives back points taken by {@link #spendPoints} when the purchase they paid for did not commit.
+     * Must be called on the database executor.
+     */
+    public void restorePoints(Faction faction, int amount) {
+        if (!enabled || faction == null || amount <= 0) {
+            return;
+        }
+        grantPointsNow(faction.getId(), amount);
+    }
+
+    /** Adds points and writes them, unless the clan is marked for disbanding. Runs on the database thread. */
+    private void grantPointsNow(UUID id, int amount) {
+        DisbandTombstones tombstones = plugin.getDisbandTombstones();
+        if (tombstones.isDisbanded(id)) {
+            return;
+        }
+        ClanProgressDAO dao = plugin.getDatabaseProvider().getClanProgressDAO();
+        ClanProgressDAO.Progress stored = dao.load(id);
+        Snapshot snapshot = levels.computeIfAbsent(id, ignored -> new Snapshot());
+        synchronized (snapshot) {
+            final int points = Math.max(stored.points, snapshot.points) + amount;
+            final long experience = Math.max(stored.experience, snapshot.experience);
+            final int level = Math.max(stored.level, snapshot.level);
             snapshot.points = points;
             snapshot.loaded = true;
-            dao.save(id, Math.max(stored.experience, snapshot.experience),
-                    Math.max(stored.level, snapshot.level), points);
-            return true;
+            tombstones.writeIfLive(id, () -> dao.save(id, experience, level, points));
         }
     }
 
