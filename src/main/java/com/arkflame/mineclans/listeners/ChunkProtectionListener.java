@@ -80,22 +80,27 @@ public class ChunkProtectionListener implements Listener {
     private final Map<UUID, Long> protectionMessageCooldowns = new ConcurrentHashMap<>();
     private static final long PROTECTION_MESSAGE_COOLDOWN_MS = 5000; // 5 seconds
 
-    private final boolean protectExplosions;
-    private final boolean protectPistons;
-    private final boolean protectFluids;
-    private final boolean protectFire;
-    private final boolean protectHoppers;
-    private final boolean protectDispensers;
-    private final boolean protectHangings;
-    private final boolean protectAnimals;
-    private final boolean protectArmorStands;
-    private final boolean protectVehicles;
-    private final boolean protectFarmland;
-    private final boolean protectEnderPearls;
+    private volatile boolean protectExplosions;
+    private volatile boolean protectPistons;
+    private volatile boolean protectFluids;
+    private volatile boolean protectFire;
+    private volatile boolean protectHoppers;
+    private volatile boolean protectDispensers;
+    private volatile boolean protectHangings;
+    private volatile boolean protectAnimals;
+    private volatile boolean protectArmorStands;
+    private volatile boolean protectVehicles;
+    private volatile boolean protectFarmland;
+    private volatile boolean protectEnderPearls;
 
     public ChunkProtectionListener(MineClans plugin) {
         this.plugin = plugin;
         this.claimedChunks = plugin.getClaimedChunks();
+        reloadSettings();
+    }
+
+    /** Re-reads the {@code protections} toggles from claim-flags.yml. Safe to call from any thread. */
+    public void reloadSettings() {
         ConfigService configs = plugin.getConfigService();
         this.protectExplosions = protection(configs, "explosions");
         this.protectPistons = protection(configs, "pistons");

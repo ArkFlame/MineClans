@@ -40,8 +40,12 @@ import com.arkflame.mineclans.managers.FactionPlayerManager;
 import com.arkflame.mineclans.managers.FactionManager;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.providers.dialect.MySqlDialect;
+import com.arkflame.mineclans.providers.daos.sql.BankLogDAO;
+import com.arkflame.mineclans.providers.daos.sql.ClanProgressDAO;
+import com.arkflame.mineclans.providers.daos.sql.SchemaMigrationDAO;
 import com.arkflame.mineclans.providers.dialect.SqliteDialect;
 import com.arkflame.mineclans.providers.redis.RedisProvider;
+import com.arkflame.mineclans.services.UpgradeRefund;
 import com.arkflame.mineclans.services.UpgradeType;
 
 public class SqliteStorageTest {
@@ -529,5 +533,90 @@ public class SqliteStorageTest {
         assertTrue(DatabaseSettings.mysql("localhost", 3306, "mineclans", "root", "", false, 10)
                 .getJdbcUrl().startsWith("jdbc:mysql://"));
         assertFalse(DatabaseSettings.sqlite(tempDir, "x.db").getType().isMySql());
+    }
+
+    private static final String[] UPGRADE_MIGRATIONS = {
+        "2026_12_03_faction_upgrades_v1", "2026_12_03_faction_features_v1", "2026_12_03_faction_quests_v1",
+        "2026_12_03_faction_perks_v1", "2026_12_03_faction_progress_v1", "2026_12_03_faction_upgrade_refunds_v1"
+    };
+
+    @Test
+    public void upgradeMigrationsRecordEveryTableAndRunTwice() {
+        DatabaseMigrationRunner runner = new DatabaseMigrationRunner(provider, Logger.getLogger("MineClansTest"));
+        runner.runMigrations();
+        runner.runMigrations();
+        SchemaMigrationDAO migrations = new SchemaMigrationDAO(provider,
+                MineClans.getSqlTableNames().getSchemaMigrations());
+        for (String id : UPGRADE_MIGRATIONS) {
+            assertTrue(id, migrations.isMigrationApplied(id));
+        }
+        assertTrue(provider.isConnected());
+    }
+
+    @Test
+    public void questProgressIsScopedByPeriodAndFaction() {
+        UUID faction = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        provider.getQuestDAO().save(faction, "kills", "2026-12-03", 4, false, false);
+        provider.getQuestDAO().save(faction, "kills", "2026-12-03", 7, true, false);
+        provider.getQuestDAO().save(faction, "kills", "2026-12-04", 1, false, false);
+        provider.getQuestDAO().save(other, "kills", "2026-12-03", 9, true, true);
+        assertEquals(7, (int) provider.getQuestDAO().loadProgress(faction, "2026-12-03").get("kills"));
+        assertEquals(1, (int) provider.getQuestDAO().loadProgress(faction, "2026-12-04").get("kills"));
+        assertFalse(provider.getQuestDAO().loadClaimed(faction, "2026-12-03").get("kills"));
+        assertTrue(provider.getQuestDAO().loadClaimed(other, "2026-12-03").get("kills"));
+        provider.getQuestDAO().delete(faction);
+        assertTrue(provider.getQuestDAO().loadProgress(faction, "2026-12-03").isEmpty());
+        assertEquals(9, (int) provider.getQuestDAO().loadProgress(other, "2026-12-03").get("kills"));
+    }
+
+    @Test
+    public void perkExpiryUpsertsAndDeletes() {
+        UUID faction = UUID.randomUUID();
+        provider.getPerkDAO().save(faction, "haste", 100L);
+        provider.getPerkDAO().save(faction, "haste", 250L);
+        assertEquals(250L, (long) provider.getPerkDAO().load(faction).get("haste"));
+        provider.getPerkDAO().delete(faction);
+        assertTrue(provider.getPerkDAO().load(faction).isEmpty());
+    }
+
+    @Test
+    public void clanProgressRoundTripsAndDefaultsToZero() {
+        UUID faction = UUID.randomUUID();
+        assertEquals(0L, provider.getClanProgressDAO().load(faction).experience);
+        provider.getClanProgressDAO().save(faction, 1234L, 3, 2);
+        ClanProgressDAO.Progress progress = provider.getClanProgressDAO().load(faction);
+        assertEquals(1234L, progress.experience);
+        assertEquals(3, progress.level);
+        assertEquals(2, progress.points);
+    }
+
+    @Test
+    public void pendingUpgradeRefundsAreFoundByPlayerAndDeleted() {
+        UUID player = UUID.randomUUID();
+        UUID faction = UUID.randomUUID();
+        UpgradeRefund refund = new UpgradeRefund("refund-1", player, faction,
+                UpgradeRefund.Funds.values()[0], 12.5, "[]");
+        provider.getUpgradeRefundDAO().insert(refund);
+        List<UpgradeRefund> pending = provider.getUpgradeRefundDAO().pendingFor(player);
+        assertEquals(1, pending.size());
+        assertEquals(12.5, pending.get(0).money, 0.0001);
+        provider.getUpgradeRefundDAO().delete(player, "refund-1");
+        assertTrue(provider.getUpgradeRefundDAO().pendingFor(player).isEmpty());
+    }
+
+    @Test
+    public void bankLogCountsPagesNewestFirstAndPrunes() {
+        UUID faction = UUID.randomUUID();
+        UUID player = UUID.randomUUID();
+        provider.getBankLogDAO().insert(faction, player, "older", "DEPOSIT", 10, 1000L);
+        provider.getBankLogDAO().insert(faction, player, "newer", "WITHDRAW", 4, 2000L);
+        provider.getBankLogDAO().insert(UUID.randomUUID(), player, "elsewhere", "DEPOSIT", 1, 3000L);
+        assertEquals(2, provider.getBankLogDAO().count(faction));
+        List<BankLogDAO.Entry> page = provider.getBankLogDAO().page(faction, 1, 0);
+        assertEquals(1, page.size());
+        assertEquals("newer", page.get(0).playerName);
+        assertEquals(1, provider.getBankLogDAO().prune(1500L));
+        assertEquals(1, provider.getBankLogDAO().count(faction));
     }
 }

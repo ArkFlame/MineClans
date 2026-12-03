@@ -101,6 +101,35 @@ with a top-level `enabled:` switch with a comment above it. Set it to `false` to
 switch the feature off without deleting its settings. Feature files are routed
 through `ConfigService` and checked by `ConfigValidator` on load and on reload.
 
+### Upgrading an existing server
+
+On every start, and on every reload, each feature file is compared with the copy
+bundled in the plugin jar. Keys the bundled file has but your file lacks are added
+with their comments, placed under the existing section they belong to. Your own values
+are never changed, even when they differ from the default, and a file is only written
+when something was actually added. The log names each file and key it touched. If a
+new key's parent section is written inline (for example `limits: {}`), the key is
+reported as skipped so you can add it by hand. Keys you delete on purpose are added
+back on the next start, so keep a setting in place and change its value instead. The
+example collections `custom-events` (`events.yml`) and `custom-buffs` (`buffs.yml`) are
+the exception: they are never added or re-created by an upgrade.
+
+Invalid values never stop the plugin. They are logged as `MineClans config:` warnings
+and replaced with the bundled default in memory. At startup the log also shows one
+`MineClans feature enabled:` line per enabled feature and a `self-check` summary.
+
+### Reloading without a restart
+
+`/f reload` re-reads every feature file, language catalog, upgrade, clan level,
+quest, perk, webhook, hologram, sound, buff, clan event and claim protection setting
+(the `protections` toggles in `claim-flags.yml`). Commands and listeners are not
+re-registered, so reloading repeatedly is safe. Keys that are only read at startup
+are listed in the reply and the log after a reload that changed them. Restart the
+server to apply them:
+
+- `database.yml`: `type`, `table-prefix`, `sqlite.file`, and every `mysql.*` key.
+- `redis.yml`: `enabled`, `host`, `port`, `ssl`, `channel` and every `auth.*` key.
+
 | File | Controls | `enabled` toggle |
 | --- | --- | --- |
 | `autoclaim.yml` | Automatic claiming and unclaiming as players walk. | `enabled: true` |
