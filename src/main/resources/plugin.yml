@@ -44,6 +44,9 @@ permissions:
   mineclans.audit:
     description: View the clan audit log of joins, leaves, kicks and rank changes with /f audit
     default: true
+  mineclans.admin.audit:
+    description: View the disband ledger of deleted clans with /f audit disbanded [page]
+    default: op
   mineclans.mute:
     description: Mute and unmute clan members in clan chat with /f mute and /f unmute
     default: true

@@ -12,6 +12,7 @@ import com.arkflame.mineclans.api.results.DepositResult.DepositResultType;
 import com.arkflame.mineclans.api.results.WithdrawResult;
 import com.arkflame.mineclans.api.results.WithdrawResult.WithdrawResultType;
 import com.arkflame.mineclans.enums.Rank;
+import com.arkflame.mineclans.features.AuditLogFeature;
 import com.arkflame.mineclans.managers.FactionManager;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
@@ -73,6 +74,7 @@ final class ClanBankOps {
         // Save to database
         ctx.factionManager.saveFactionToDatabase(faction);
         recordBankEntry(faction, player, "withdraw", amount);
+        AuditLogFeature.recordBankWithdraw(faction, player.getName(), amount);
         ctx.redisProvider.withdraw(faction.getId(), amount);
         return new WithdrawResult(WithdrawResultType.SUCCESS, amount); // Withdrawal successful
     }

@@ -4,9 +4,11 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
@@ -19,14 +21,29 @@ import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.providers.daos.sql.FactionDAO;
 
 /**
- * Clan audit log: a short history of joins, leaves, kicks, promotions and demotions,
- * shown to moderators with {@code /f audit [page]}. Entries live in the faction
- * feature table, so they follow the clan across restarts. Writes run on the database
+ * Clan audit log: a short history of joins, leaves, kicks, promotions, claims and other
+ * clan actions, shown to moderators with {@code /f audit [page]}. Entries live in the faction
+ * feature table, so they follow the clan across restarts.
+ *
+ * <p>Callers record an entry only after the action has succeeded, so the log never shows an
+ * action that was refused or rolled back. Completed disbands cannot stay in the clan's own
+ * rows because the clan is deleted; they go to a separate disband ledger that survives the
+ * deletion and is shown with {@code /f audit disbanded [page]}. Writes run on the database
  * executor and never block the caller.
  */
 public final class AuditLogFeature extends FeatureCommand {
     public static final String PERMISSION = "mineclans.audit";
+    /** Admin permission for the disband ledger, {@code /f audit disbanded [page]}. */
+    public static final String ADMIN_PERMISSION = "mineclans.admin.audit";
     static final String AUDIT = "audit";
+    static final String DISBANDED = "disbanded";
+    /** Feature name of the disband ledger rows; never loaded per clan. */
+    static final String DISBAND_FEATURE = "disband-log";
+    /**
+     * Owner id of the disband ledger rows. No clan has this id, so the rows are never
+     * deleted with a clan and survive every disband.
+     */
+    static final UUID DISBAND_LEDGER = new UUID(0L, 0L);
     private static final String FEATURE = "audit";
     private static final int DEFAULT_MAX_ENTRIES = 200;
     private static final int DEFAULT_PAGE_SIZE = 8;
@@ -53,20 +70,26 @@ public final class AuditLogFeature extends FeatureCommand {
             feature.disabled(player);
             return;
         }
-        if (!player.hasPermission(PERMISSION)) {
+        boolean ledger = args.length > 0 && DISBANDED.equalsIgnoreCase(args[0].trim());
+        String[] pageArgs = ledger ? Arrays.copyOfRange(args, 1, args.length) : args;
+        if (!player.hasPermission(ledger ? ADMIN_PERMISSION : PERMISSION)) {
             feature.send(player, "no-permission");
             return;
         }
         int page = 1;
-        if (args.length > 0) {
+        if (pageArgs.length > 0) {
             try {
-                page = Integer.parseInt(args[0].trim());
+                page = Integer.parseInt(pageArgs[0].trim());
             } catch (NumberFormatException error) {
-                feature.send(player, "audit.usage");
+                feature.send(player, ledger ? "audit.disbanded-usage" : "audit.usage");
                 return;
             }
         }
-        feature.show(player, Math.max(1, page));
+        if (ledger) {
+            feature.showDisbanded(player, Math.max(1, page));
+        } else {
+            feature.show(player, Math.max(1, page));
+        }
     }
 
     private void show(Player player, int page) {
@@ -76,18 +99,27 @@ public final class AuditLogFeature extends FeatureCommand {
         }
         int pageSize = pageSize();
         UUID factionId = own.getId();
-        query(player, () -> dao().getFeatures(factionId, AUDIT), entries -> reply(player, entries, page, pageSize));
+        query(player, () -> dao().getFeatures(factionId, AUDIT),
+                entries -> reply(player, entries, page, pageSize, "audit.empty", "audit.header"));
     }
 
-    private void reply(Player player, Map<String, String> entries, int requestedPage, int pageSize) {
+    /** Lists disbanded clans, newest first. Needs no clan membership, only {@link #ADMIN_PERMISSION}. */
+    private void showDisbanded(Player player, int page) {
+        int pageSize = pageSize();
+        query(player, () -> dao().getFeatures(DISBAND_LEDGER, DISBAND_FEATURE),
+                entries -> reply(player, entries, page, pageSize, "audit.disbanded-empty", "audit.disbanded-header"));
+    }
+
+    private void reply(Player player, Map<String, String> entries, int requestedPage, int pageSize,
+            String emptyKey, String headerKey) {
         List<String> newestFirst = sortedNewestFirst(entries.keySet());
         if (newestFirst.isEmpty()) {
-            send(player, "audit.empty");
+            send(player, emptyKey);
             return;
         }
         int pages = pageCount(newestFirst.size(), pageSize);
         int page = Math.min(requestedPage, pages);
-        send(player, "audit.header", "%page%", String.valueOf(page), "%pages%", String.valueOf(pages));
+        send(player, headerKey, "%page%", String.valueOf(page), "%pages%", String.valueOf(pages));
         for (String key : pageKeys(newestFirst, page, pageSize)) {
             String[] parts = parse(entries.get(key));
             send(player, "audit.line", "%time%", formatTime(key), "%actor%", parts[1],
@@ -117,6 +149,43 @@ public final class AuditLogFeature extends FeatureCommand {
             }
         }).exceptionally(error -> {
             plugin.getLogger().log(Level.WARNING, "MineClans could not write the clan audit log", error);
+            return null;
+        });
+    }
+
+    /**
+     * Records a player-initiated bank withdrawal at or above {@code bank-withdraw-threshold}.
+     * Call only after the money has moved. Clan upgrade charges come from the bank too, but
+     * they are logged as the upgrade itself, so they must not reach this method.
+     */
+    public static void recordBankWithdraw(Faction faction, String actor, double amount) {
+        if (amount < bankWithdrawThreshold()) {
+            return;
+        }
+        record(faction, actor, "bank-withdraw", String.format(Locale.ROOT, "%.2f", amount));
+    }
+
+    /**
+     * Records a completed disband in the disband ledger, keeping the clan name in the entry
+     * because the clan's own rows are deleted with it. Call only after the delete has committed.
+     */
+    public static void recordDisband(String factionName, String actor) {
+        MineClans plugin = MineClans.getInstance();
+        if (plugin == null || factionName == null || !FeatureCommand.enabled(plugin.getConfigService(), FEATURE)
+                || !eventEnabled(plugin, "disband")) {
+            return;
+        }
+        String key = key(System.currentTimeMillis(), SEQUENCE.incrementAndGet());
+        String value = value("disband", actor, factionName);
+        int max = maxEntries(plugin);
+        plugin.getDatabaseExecutor().run(() -> {
+            FactionDAO dao = plugin.getDatabaseProvider().getFactionDAO();
+            dao.setFeature(DISBAND_LEDGER, DISBAND_FEATURE, key, value);
+            for (String stale : keysToPrune(dao.getFeatures(DISBAND_LEDGER, DISBAND_FEATURE).keySet(), max)) {
+                dao.setFeature(DISBAND_LEDGER, DISBAND_FEATURE, stale, null);
+            }
+        }).exceptionally(error -> {
+            plugin.getLogger().log(Level.WARNING, "MineClans could not write the disband ledger", error);
             return null;
         });
     }

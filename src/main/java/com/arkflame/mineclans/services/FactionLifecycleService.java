@@ -20,6 +20,7 @@ import com.arkflame.mineclans.api.events.MemberJoinEvent;
 import com.arkflame.mineclans.api.events.MemberLeaveEvent;
 import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.enums.Rank;
+import com.arkflame.mineclans.features.AuditLogFeature;
 import com.arkflame.mineclans.managers.FactionManager;
 import com.arkflame.mineclans.managers.FactionPlayerManager;
 import com.arkflame.mineclans.managers.LeaderboardManager;
@@ -90,6 +91,7 @@ public class FactionLifecycleService {
                     leaderboardManager.invalidateAfterFactionRemoval();
                 });
 
+                AuditLogFeature.recordDisband(faction.getName(), actor == null ? "?" : actor.getName());
                 return AdminDeleteResult.success(factionName);
             } catch (Exception e) {
                 MineClans.getInstance().getLogger().severe("Admin delete failed for " + factionName + ": " + e.getMessage());
@@ -305,6 +307,8 @@ public class FactionLifecycleService {
                     factionManager.removeFactionFromCache(faction);
                     leaderboardManager.invalidateAfterFactionRemoval();
                 });
+                Player actor = Bukkit.getPlayer(actorId);
+                AuditLogFeature.recordDisband(faction.getName(), actor == null ? "?" : actor.getName());
             } catch (Exception e) {
                 MineClans.getInstance().getLogger().severe("Disband faction failed: " + e.getMessage());
             }

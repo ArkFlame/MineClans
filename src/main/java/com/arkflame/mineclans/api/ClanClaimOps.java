@@ -8,6 +8,7 @@ import com.arkflame.mineclans.api.events.EventDispatcher;
 import com.arkflame.mineclans.hooks.WorldGuardReflectionUtil;
 import com.arkflame.mineclans.api.results.ClaimResult;
 import com.arkflame.mineclans.claims.ClaimedChunks;
+import com.arkflame.mineclans.features.AuditLogFeature;
 import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
@@ -57,7 +58,19 @@ final class ClanClaimOps {
                 new ClaimEvent(player, faction, x, z, worldName, ClaimEvent.Action.UNCLAIM))) {
             return false;
         }
-        return claims.unclaimChunk(x, z, worldName, true);
+        boolean unclaimed = claims.unclaimChunk(x, z, worldName, true);
+        if (unclaimed && faction != null) {
+            AuditLogFeature.record(faction, actorName(player), "unclaim", chunkDetail(x, z, worldName));
+        }
+        return unclaimed;
+    }
+
+    private static String actorName(Player player) {
+        return player == null ? "?" : player.getName();
+    }
+
+    private static String chunkDetail(int x, int z, String worldName) {
+        return worldName + " " + x + "," + z;
     }
 
     ClaimResult claimChunk(UUID claimingFaction, int x, int z, String worldName, boolean publishUpdate) {
@@ -82,6 +95,9 @@ final class ClanClaimOps {
             ClaimResult claimResult = canBeClaimed(claimingFaction, x, z, worldName);
             if (claimResult.isSuccess()) {
                 claims.claimChunk(claimingFaction, x, z, worldName, publishUpdate);
+                if (faction != null) {
+                    AuditLogFeature.record(faction, actorName(player), "claim", chunkDetail(x, z, worldName));
+                }
             }
             return claimResult;
         }
