@@ -189,6 +189,19 @@ public final class LanguageService implements AutoCloseable {
         return catalogFor(code);
     }
 
+    /** Language code a player (identified by UUID) is shown: stored preference, then detection, then the default. */
+    public String codeFor(UUID playerId) {
+        if (playerId == null) {
+            return defaultCode;
+        }
+        return preferences.getOrDefault(playerId, detected.getOrDefault(playerId, defaultCode));
+    }
+
+    /** Language code used when a player has none, from language.yml. */
+    public String defaultCode() {
+        return defaultCode;
+    }
+
     private ConfigWrapper catalogFor(String code) {
         Map<String, ConfigWrapper> current = catalogs;
         if (!enabled || current.isEmpty()) return legacy;

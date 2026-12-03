@@ -1,7 +1,5 @@
 package com.arkflame.mineclans.providers.redis;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.Arrays;
 import java.util.UUID;
 import java.util.logging.Level;
@@ -168,22 +166,39 @@ public class FactionMessageSub extends JedisPubSub {
                 MineClans.getInstance().getLeaderboardManager().invalidateAfterFactionRemoval();
                 break;
             case "sendFactionMessage":
-                factionManager.sendFactionMessage(faction, parts[2]);
+                // Older servers send the text unencoded; rejoin it so colons in the chat line survive.
+                factionManager.sendFactionMessage(faction, RedisChatCodec.joinFrom(parts, 2));
                 break;
             case "sendAllianceMessage":
-                factionManager.sendAllianceMessage(faction, parts[2]);
+                factionManager.sendAllianceMessage(faction, RedisChatCodec.joinFrom(parts, 2));
                 break;
-            case "sendLocalizedChat":
+            case RedisChatCodec.ACTION_LOCALIZED:
+                // sender, alliance, body, role (role is absent from servers that predate it)
                 if (parts.length >= 4) {
-                    String body;
-                    try {
-                        byte[] bytes = Base64.getDecoder().decode(parts.length > 4 ? parts[4] : "");
-                        body = new String(bytes, StandardCharsets.UTF_8);
-                    } catch (IllegalArgumentException exception) {
-                        logger.warning("Ignoring malformed localized clan chat");
-                        break;
+                    String body = decodeBody(parts.length > 4 ? parts[4] : "");
+                    String role = decodeBody(parts.length > 5 ? parts[5] : "");
+                    if (body != null && role != null) {
+                        factionManager.sendLocalizedChat(faction, parts[2], role, body,
+                                Boolean.parseBoolean(parts[3]));
                     }
-                    factionManager.sendLocalizedChat(faction, parts[2], body, Boolean.parseBoolean(parts[3]));
+                }
+                break;
+            case RedisChatCodec.ACTION_TRUCE:
+                if (parts.length >= 3) {
+                    String body = decodeBody(parts[2]);
+                    if (body != null) {
+                        factionManager.sendTruceToRelatedFactions(faction, body);
+                    }
+                }
+                break;
+            case RedisChatCodec.ACTION_LOCALIZED_TRUCE:
+                // sender, body, role
+                if (parts.length >= 4) {
+                    String body = decodeBody(parts[3]);
+                    String role = decodeBody(parts.length > 4 ? parts[4] : "");
+                    if (body != null && role != null) {
+                        factionManager.sendLocalizedTruceToRelatedFactions(faction, parts[2], role, body);
+                    }
                 }
                 break;
             case "activateBuff":
@@ -235,6 +250,16 @@ public class FactionMessageSub extends JedisPubSub {
             default:
                 logger.warning("Unsupported player action: " + parts[0]);
                 break;
+        }
+    }
+
+    /** Decodes a Base64 chat body, or returns null and logs when the field is malformed. */
+    private String decodeBody(String encoded) {
+        try {
+            return RedisChatCodec.decodeBody(encoded);
+        } catch (IllegalArgumentException exception) {
+            logger.warning("Ignoring malformed clan chat");
+            return null;
         }
     }
 

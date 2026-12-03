@@ -39,12 +39,17 @@ final class ClanChatOps {
         return new ToggleChatResult(factionPlayer.getChatMode());
     }
 
+    /** Colored role symbol of the sender in chat.yml terms. Empty when the rank has none. */
+    private static String roleSymbol(Faction faction, Player player) {
+        return MineClans.getInstance().getChatSettings().roleSymbol(faction.getRank(player.getUniqueId()));
+    }
+
     /** Renders a clan channel line from chat.yml. Placeholders are filled in one pass, so player text is never expanded. */
     private String renderChannel(ChatChannel channel, Player player, Faction faction, String message) {
         ChatSettings settings = MineClans.getInstance().getChatSettings();
         Map<String, String> values = new HashMap<>();
         values.put("prefix", settings.prefix(channel));
-        values.put("role", settings.roleSymbol(faction.getRank(player.getUniqueId())));
+        values.put("role", roleSymbol(faction, player));
         values.put("player", player.getName());
         values.put("clan", faction.getDisplayName());
         values.put("message", message);
@@ -60,8 +65,9 @@ final class ClanChatOps {
 
         Faction faction = factionPlayer.getFaction();
         if (MineClans.getInstance().getLanguages().isEnabled()) {
-            ctx.factionManager.sendLocalizedChat(faction, player.getName(), message, false);
-            ctx.redisProvider.sendLocalizedChat(faction.getId(), player.getName(), message, false);
+            String role = roleSymbol(faction, player);
+            ctx.factionManager.sendLocalizedChat(faction, player.getName(), role, message, false);
+            ctx.redisProvider.sendLocalizedChat(faction.getId(), player.getName(), role, message, false);
             return new FactionChatResult(FactionChatResult.FactionChatState.SUCCESS, message, faction, factionPlayer);
         }
         String formattedMessage = renderChannel(ChatChannel.FACTION, player, faction, message);
@@ -84,8 +90,9 @@ final class ClanChatOps {
 
         Faction faction = factionPlayer.getFaction();
         if (MineClans.getInstance().getLanguages().isEnabled()) {
-            ctx.factionManager.sendLocalizedChat(faction, player.getName(), message, true);
-            ctx.redisProvider.sendLocalizedChat(faction.getId(), player.getName(), message, true);
+            String role = roleSymbol(faction, player);
+            ctx.factionManager.sendLocalizedChat(faction, player.getName(), role, message, true);
+            ctx.redisProvider.sendLocalizedChat(faction.getId(), player.getName(), role, message, true);
             return new FactionChatResult(FactionChatResult.FactionChatState.SUCCESS, message, faction, factionPlayer);
         }
         String formattedMessage = renderChannel(ChatChannel.ALLIANCE, player, faction, message);
@@ -112,14 +119,17 @@ final class ClanChatOps {
 
         Faction faction = factionPlayer.getFaction();
         if (MineClans.getInstance().getLanguages().isEnabled()) {
-            ctx.factionManager.sendLocalizedTruceChat(faction, player.getName(), message);
-            ctx.redisProvider.sendLocalizedChat(faction.getId(), player.getName(), message, false);
+            String role = roleSymbol(faction, player);
+            ctx.factionManager.sendLocalizedTruceChat(faction, player.getName(), role, message);
+            ctx.redisProvider.sendLocalizedChat(faction.getId(), player.getName(), role, message, false);
+            ctx.redisProvider.sendLocalizedTruceChat(faction.getId(), player.getName(), role, message);
             return new FactionChatResult(FactionChatResult.FactionChatState.SUCCESS, message, faction, factionPlayer);
         }
         String formattedMessage = renderChannel(ChatChannel.TRUCE, player, faction, message);
 
         ctx.factionManager.sendTruceMessage(faction, formattedMessage);
         ctx.redisProvider.sendFactionMessage(faction.getId(), formattedMessage);
+        ctx.redisProvider.sendTruceMessage(faction.getId(), formattedMessage);
 
         return new FactionChatResult(FactionChatResult.FactionChatState.SUCCESS, message, faction, factionPlayer);
     }

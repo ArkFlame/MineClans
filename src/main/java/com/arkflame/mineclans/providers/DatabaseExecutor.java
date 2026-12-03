@@ -80,6 +80,49 @@ public class DatabaseExecutor {
         });
     }
 
+    /**
+     * Like {@link #run}, but when the pool refuses the job (it is shutting down, or the refusal races
+     * with shutdown) the task runs inline on the calling thread instead of failing. Used for writes that
+     * must not be lost, such as chest saves that finish while the server stops.
+     */
+    public CompletableFuture<Void> runOrInlineWhenRefused(CheckedRunnable task) {
+        if (!shutdown.get()) {
+            CompletableFuture<Void> result = new CompletableFuture<>();
+            track(1);
+            try {
+                executor.execute(() -> {
+                    try {
+                        task.run();
+                        result.complete(null);
+                    } catch (Throwable error) {
+                        result.completeExceptionally(error);
+                    } finally {
+                        track(-1);
+                    }
+                });
+                return result;
+            } catch (RejectedExecutionException refused) {
+                track(-1);
+            }
+        }
+        return runInline(task);
+    }
+
+    /**
+     * Runs the task on the calling thread, bounded by the task's own retry policy, and reports the outcome
+     * as a completed future. Never queues behind the pool.
+     */
+    public CompletableFuture<Void> runInline(CheckedRunnable task) {
+        CompletableFuture<Void> result = new CompletableFuture<>();
+        try {
+            task.run();
+            result.complete(null);
+        } catch (Throwable error) {
+            result.completeExceptionally(error);
+        }
+        return result;
+    }
+
     public boolean isDatabaseThread() {
         return Thread.currentThread().getName().startsWith("MineClans-Database-");
     }

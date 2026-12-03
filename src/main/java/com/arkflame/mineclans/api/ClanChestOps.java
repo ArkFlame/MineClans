@@ -10,6 +10,8 @@ import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.utils.RetryPolicy;
+import com.arkflame.mineclans.providers.DatabaseExecutor.CheckedRunnable;
+import java.util.concurrent.CompletableFuture;
 
 /** Package-private delegate behind {@link MineClansAPI}; call through the facade. */
 final class ClanChestOps {
@@ -64,30 +66,38 @@ final class ClanChestOps {
 
     void endChestUpdate(Faction faction, int page, String data) {
         MineClans plugin = MineClans.getInstance();
+        CheckedRunnable save = () -> writeChestEdit(faction, page, data);
+        CompletableFuture<Void> outcome;
         try {
-            plugin.getDatabaseExecutor().run(() -> {
-                boolean saved = false;
-                try {
-                    if (data != null) {
-                        RetryPolicy.run(CHEST_SAVE_ATTEMPTS, CHEST_SAVE_BACKOFF_MILLIS, CHEST_SAVE_MAX_BACKOFF_MILLIS,
-                                RetryPolicy::sleep, () -> {
-                                    ctx.provider.getChestDAO().savePage(faction.getId(), page, data);
-                                    return null;
-                                });
-                        saved = true;
-                    }
-                } finally {
-                    if (saved) ctx.redisProvider.endChestUpdate(faction, page);
-                    else ctx.redisProvider.endChestUpdate(faction, false);
-                }
-            }).whenComplete((ignored, error) -> {
-                faction.setEditingChest(false);
-                if (error != null) plugin.getLogger().log(java.util.logging.Level.WARNING, "MineClans chest save failed", error);
-            });
+            // While onDisable runs, save inline on the calling thread (bounded by the retry policy)
+            // instead of queueing behind an executor that is about to stop.
+            outcome = plugin.isDisabling()
+                    ? plugin.getDatabaseExecutor().runInline(save)
+                    : plugin.getDatabaseExecutor().runOrInlineWhenRefused(save);
         } catch (RuntimeException error) {
-            // The executor refused the job: free the chest so later edits are not locked out forever.
             faction.setEditingChest(false);
             throw error;
+        }
+        outcome.whenComplete((ignored, error) -> {
+            faction.setEditingChest(false);
+            if (error != null) plugin.getLogger().log(java.util.logging.Level.WARNING, "MineClans chest save failed", error);
+        });
+    }
+
+    private void writeChestEdit(Faction faction, int page, String data) throws Exception {
+        boolean saved = false;
+        try {
+            if (data != null) {
+                RetryPolicy.run(CHEST_SAVE_ATTEMPTS, CHEST_SAVE_BACKOFF_MILLIS, CHEST_SAVE_MAX_BACKOFF_MILLIS,
+                        RetryPolicy::sleep, () -> {
+                            ctx.provider.getChestDAO().savePage(faction.getId(), page, data);
+                            return null;
+                        });
+                saved = true;
+            }
+        } finally {
+            if (saved) ctx.redisProvider.endChestUpdate(faction, page);
+            else ctx.redisProvider.endChestUpdate(faction, false);
         }
     }
 

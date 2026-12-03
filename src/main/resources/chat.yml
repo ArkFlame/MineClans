@@ -17,6 +17,24 @@ roles:
 #   {player}   sender name
 #   {message}  the message text
 # Player text is inserted after colors are applied, so it cannot inject colors or placeholders.
+#
+# This file is the source of truth for clan chat layout. Each prefix and format can be:
+#   1. a plain string, used for every language:
+#        prefix: "&e[Clan] "
+#   2. a map of language code to string. Keys are language codes from language.yml (en, es, ...),
+#      case and spaces are ignored:
+#        prefix:
+#          en: "&e[Clan] "
+#          es: "&e[Clan] "
+#        format:
+#          en: "{prefix}{role}{player}&7: &f{message}"
+#          es: "{prefix}{role}{player}&7: &f{message}"
+#      A player sees the entry for their language. When it is missing, the default language
+#      from language.yml is used. A map with neither gives the first value listed.
+#   3. absent: the built-in layout is used. For players with a language set, a channel that
+#      is absent here falls back to the older messages.yml text (factions.chat.prefix,
+#      prefix_alliance and prefix_truce).
+# When languages are enabled, each recipient gets the format for their own language.
 channels:
   faction:
     prefix: "&e[Clan] "

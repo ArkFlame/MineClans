@@ -1,6 +1,7 @@
 package com.arkflame.mineclans.managers;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -14,8 +15,12 @@ import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.chat.ChatChannel;
+import com.arkflame.mineclans.chat.ChatFormat;
+import com.arkflame.mineclans.chat.ChatSettings;
 import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.enums.RelationType;
+import com.arkflame.mineclans.services.LanguageService;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.Relation;
 import com.arkflame.mineclans.providers.DatabaseExecutor;
@@ -477,26 +482,75 @@ public class FactionManager {
         forEachRelatedFaction(faction, RelationType.TRUCE, truced -> truced.sendMessage(message));
     }
 
-    public void sendLocalizedChat(Faction faction, String senderName, String message, boolean alliance) {
-        Consumer<Player> send = player -> {
-            String key = alliance ? "factions.chat.prefix_alliance" : "factions.chat.prefix";
-            String prefix = MineClans.getInstance().getMessages(player).getText(key,
-                    "%player%", senderName, "%faction%", faction.getDisplayName());
-            ChatColors.sendMessage(player, prefix + message);
-        };
+    /**
+     * Localized clan or alliance line. Each recipient gets the chat.yml format for their own language. The
+     * messages.yml prefix is used only when chat.yml does not configure the channel.
+     *
+     * @param roleSymbol the sender's colored role symbol, already resolved on the sending server
+     */
+    public void sendLocalizedChat(Faction faction, String senderName, String roleSymbol, String message,
+            boolean alliance) {
+        ChatChannel channel = alliance ? ChatChannel.ALLIANCE : ChatChannel.FACTION;
+        Consumer<Player> send = player -> ChatColors.sendMessage(player,
+                localizedLine(channel, player, faction, senderName, roleSymbol, message));
         faction.forEachOnlinePlayer(send);
         if (alliance) forEachRelatedFaction(faction, RelationType.ALLY, ally -> ally.forEachOnlinePlayer(send));
     }
 
-    /** Localized truce chat: the sender's clan keeps the clan prefix, truced clans get the truce prefix. */
-    public void sendLocalizedTruceChat(Faction faction, String senderName, String message) {
-        sendLocalizedChat(faction, senderName, message, false);
-        Consumer<Player> send = player -> {
-            String prefix = MineClans.getInstance().getMessages(player).getText("factions.chat.prefix_truce",
-                    "%player%", senderName, "%faction%", faction.getDisplayName());
-            ChatColors.sendMessage(player, prefix + message);
-        };
+    /** Localized truce chat: the sender's clan keeps the clan line, truced clans get the truce line. */
+    public void sendLocalizedTruceChat(Faction faction, String senderName, String roleSymbol, String message) {
+        sendLocalizedChat(faction, senderName, roleSymbol, message, false);
+        sendLocalizedTruceToRelatedFactions(faction, senderName, roleSymbol, message);
+    }
+
+    /**
+     * Delivers a localized truce line to the truced clans of {@code faction} that live on this server. The sender's
+     * own clan is not included: it is reached through the faction route.
+     */
+    public void sendLocalizedTruceToRelatedFactions(Faction faction, String senderName, String roleSymbol,
+            String message) {
+        Consumer<Player> send = player -> ChatColors.sendMessage(player,
+                localizedLine(ChatChannel.TRUCE, player, faction, senderName, roleSymbol, message));
         forEachRelatedFaction(faction, RelationType.TRUCE, truced -> truced.forEachOnlinePlayer(send));
+    }
+
+    /** Plain truce line for the truced clans of {@code faction} on this server. Used by the Redis truce route. */
+    public void sendTruceToRelatedFactions(Faction faction, String message) {
+        forEachRelatedFaction(faction, RelationType.TRUCE, truced -> truced.sendMessage(message));
+    }
+
+    /** Builds one recipient's line from chat.yml for their language, or from messages.yml when chat.yml is silent. */
+    private String localizedLine(ChatChannel channel, Player recipient, Faction faction, String senderName,
+            String roleSymbol, String message) {
+        MineClans plugin = MineClans.getInstance();
+        LanguageService languages = plugin.getLanguages();
+        ChatSettings settings = plugin.getChatSettings();
+        String language = languages == null ? null : languages.codeFor(recipient.getUniqueId());
+        String format = settings.localizedFormat(channel, language);
+        if (format != null) {
+            Map<String, String> values = new HashMap<>();
+            values.put("prefix", settings.prefix(channel, language));
+            values.put("role", roleSymbol == null ? "" : roleSymbol);
+            values.put("player", senderName);
+            values.put("clan", faction.getDisplayName());
+            values.put("message", message);
+            return ChatFormat.render(format, values);
+        }
+        String key;
+        switch (channel) {
+            case ALLIANCE:
+                key = "factions.chat.prefix_alliance";
+                break;
+            case TRUCE:
+                key = "factions.chat.prefix_truce";
+                break;
+            default:
+                key = "factions.chat.prefix";
+                break;
+        }
+        String prefix = plugin.getMessages(recipient).getText(key,
+                "%player%", senderName, "%faction%", faction.getDisplayName());
+        return prefix + message;
     }
 
     private void forEachRelatedFaction(Faction faction, RelationType type, Consumer<Faction> action) {
