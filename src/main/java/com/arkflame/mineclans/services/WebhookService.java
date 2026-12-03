@@ -116,10 +116,14 @@ public class WebhookService {
         if (queue.size() >= queueLimit) {
             return;
         }
-        String body = "{\"username\":" + quote(username)
+        String text = description + (actor == null ? "" : " by " + actor);
+        if (text.length() > 2000) {
+            text = text.substring(0, 2000);
+        }
+        String body = "{\"allowed_mentions\":{\"parse\":[]},\"username\":" + quote(username)
                 + (avatarUrl == null || avatarUrl.trim().isEmpty() ? "" : ",\"avatar_url\":" + quote(avatarUrl))
                 + ",\"embeds\":[{\"title\":" + quote(title)
-                + ",\"description\":" + quote(description + (actor == null ? "" : " by " + actor))
+                + ",\"description\":" + quote(text)
                 + ",\"color\":" + color + "}]}";
         queue.add(new Payload(body));
         ensureStarted();
