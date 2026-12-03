@@ -753,16 +753,6 @@ public class MineClansAPI {
 
         if (faction != null) {
             UUID factionId = faction.getId();
-<<<<<<< HEAD
-            if (faction.isOpen() || provider.getInvitedDAO().isMemberInvited(factionId, playerId)) {
-                MemberJoinEvent joinEvent = EventDispatcher.fire(new MemberJoinEvent(player, faction));
-                if (joinEvent.isCancelled()) {
-                    return new JoinResult(JoinResultState.CANCELLED, faction, factionPlayer);
-                }
-                if (!provider.getMemberDAO().addMemberBelowCap(factionId, playerId, faction.getMemberCap())) {
-                    return new JoinResult(JoinResultState.FACTION_FULL, faction, factionPlayer);
-                }
-=======
             if (com.arkflame.mineclans.features.ExtrasFeature.isBanned(faction, playerId)) {
                 return new JoinResult(JoinResultState.BANNED, faction, factionPlayer);
             }
@@ -774,7 +764,6 @@ public class MineClansAPI {
                 if (!provider.getMemberDAO().addMemberBelowCap(factionId, playerId, faction.getMemberCap())) {
                     return new JoinResult(JoinResultState.FACTION_FULL, faction, factionPlayer);
                 }
->>>>>>> main
                 // Update Faction
                 factionPlayerManager.updateFaction(playerId, faction);
                 factionPlayerManager.updateRank(playerId, Rank.RECRUIT);
