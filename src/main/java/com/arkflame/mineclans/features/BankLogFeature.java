@@ -9,7 +9,7 @@ import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.providers.daos.sql.BankLogDAO;
-import com.arkflame.mineclans.utils.ActivityFormat;
+import com.arkflame.mineclans.utils.DurationFormat;
 import com.arkflame.mineclans.utils.NumberUtil;
 
 /** Paginated deposit and withdraw history for the clan bank: /f banklog [page]. */
@@ -91,7 +91,7 @@ public final class BankLogFeature extends FeatureCommand {
                 String action = plugin.getMessages().getText("features.banklog." + entry.action);
                 send(player, "banklog.line", "%player%", entry.playerName, "%action%", action,
                         "%amount%", NumberUtil.formatBalance(entry.amount),
-                        "%time%", ActivityFormat.formatAge(now - entry.createdAt));
+                        "%time%", DurationFormat.compactAge(now - entry.createdAt));
             }
         });
     }

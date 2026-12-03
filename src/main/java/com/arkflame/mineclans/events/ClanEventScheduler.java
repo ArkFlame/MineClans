@@ -8,6 +8,7 @@ import org.bukkit.Bukkit;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.modernlib.utils.Sounds;
 import com.arkflame.mineclans.scheduler.ScheduledTaskHandle;
+import com.arkflame.mineclans.utils.DurationFormat;
 import com.arkflame.mineclans.utils.Titles;
 
 public class ClanEventScheduler {
@@ -179,24 +180,7 @@ public class ClanEventScheduler {
     }
 
     public String getTimeLeftFormatted() {
-        long timeLeftMillis = getTimeLeft();
-        long hours = timeLeftMillis / 3600000;
-        long minutes = (timeLeftMillis % 3600000) / 60000;
-        long seconds = (timeLeftMillis % 60000) / 1000;
-
-        StringBuilder formattedTime = new StringBuilder();
-
-        if (hours > 0) {
-            formattedTime.append(hours).append("H ");
-        }
-        if (minutes > 0) {
-            formattedTime.append(minutes).append("M ");
-        }
-        if (seconds > 0 || formattedTime.length() == 0) { // Always show seconds if nothing else is shown
-            formattedTime.append(seconds).append("S");
-        }
-
-        return formattedTime.toString().trim();
+        return DurationFormat.clock(getTimeLeft(), "H", "M", "S");
     }
 
     public void setEvent(ClanEvent event) {

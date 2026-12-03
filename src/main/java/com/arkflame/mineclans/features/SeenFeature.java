@@ -12,7 +12,7 @@ import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
-import com.arkflame.mineclans.utils.ActivityFormat;
+import com.arkflame.mineclans.utils.DurationFormat;
 
 /** Lists clan members with their last login, online members first. */
 public final class SeenFeature extends FeatureCommand {
@@ -76,7 +76,7 @@ public final class SeenFeature extends FeatureCommand {
                 status = plugin.getMessages().getText("features.seen.never");
             } else {
                 status = plugin.getMessages().getText("features.seen.ago",
-                        "%time%", ActivityFormat.formatAge(now - entry.lastPlayed));
+                        "%time%", DurationFormat.compactAge(now - entry.lastPlayed));
             }
             lines.add(plugin.getMessages().getText("features.seen.line",
                     "%player%", entry.name, "%status%", status));

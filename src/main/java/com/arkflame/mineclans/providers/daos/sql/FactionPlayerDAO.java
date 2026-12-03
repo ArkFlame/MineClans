@@ -11,6 +11,7 @@ import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.providers.DatabaseProvider;
+import com.arkflame.mineclans.providers.SqlIndexes;
 import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 
 public class FactionPlayerDAO {
@@ -86,8 +87,8 @@ public class FactionPlayerDAO {
 
     public void createTable() {
         provider.executeUpdateQuery(CREATE_TABLES_QUERY);
-        provider.executeStatements(provider.getDialect().createIndexStatements(tableName,
-                "idx_players_faction_id (faction_id)", "idx_players_name (name)"));
+        SqlIndexes.ensure(provider, tableName, "idx_players_faction_id", "(faction_id)");
+        SqlIndexes.ensure(provider, tableName, "idx_players_name", "(name)");
     }
 
     public void insertOrUpdatePlayer(FactionPlayer player) {

@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.FactionJoinRecord;
 import com.arkflame.mineclans.providers.DatabaseProvider;
+import com.arkflame.mineclans.providers.SqlIndexes;
 import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 
 public class FactionJoinHistoryDAO {
@@ -32,8 +33,7 @@ public class FactionJoinHistoryDAO {
                 provider.getDialect().inlineIndexes("idx_player_joins_faction_time (faction_id, joined_at)") +
                 ")";
         provider.executeUpdateQuery(query);
-        provider.executeStatements(provider.getDialect().createIndexStatements(tableName,
-                "idx_player_joins_faction_time (faction_id, joined_at)"));
+        SqlIndexes.ensure(provider, tableName, "idx_player_joins_faction_time", "(faction_id, joined_at)");
     }
 
     public void recordJoin(UUID eventId, UUID factionId, UUID playerId, String playerName, String serverName) {

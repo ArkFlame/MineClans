@@ -69,6 +69,18 @@ public class WarHistoryDAO {
                 attackerKills, defenderKills, reward, startedAt, endedAt);
     }
 
+    /** True when a finished-war row with this id is already stored (the settlement was paid). */
+    public boolean exists(String warId) {
+        final boolean[] found = { false };
+        provider.executeSelectQuery("SELECT 1 FROM " + table + " WHERE war_id = ?", new ResultSetProcessor() {
+            @Override
+            public void run(ResultSet rows) throws SQLException {
+                found[0] = rows.next();
+            }
+        }, warId);
+        return found[0];
+    }
+
     /** Wars the clan took part in, on either side. */
     public int count(UUID factionId) {
         final int[] total = { 0 };

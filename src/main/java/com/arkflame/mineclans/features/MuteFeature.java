@@ -32,6 +32,9 @@ public final class MuteFeature extends FeatureCommand implements Listener {
     private static final String FEATURE = "mute";
     private static final int DEFAULT_MAX_MINUTES = 1440;
     static final Map<UUID, Mute> ACTIVE = new ConcurrentHashMap<>();
+    /** Live session token per online player; guards {@link #cacheIfCurrent} against a quit that raced a load. */
+    private static final Map<UUID, Object> SESSIONS = new java.util.HashMap<>();
+    private static final Object SESSION_LOCK = new Object();
 
     public MuteFeature(MineClans plugin) {
         super(plugin, FEATURE, FEATURE);
@@ -182,8 +185,8 @@ public final class MuteFeature extends FeatureCommand implements Listener {
         if (!enabled()) {
             return;
         }
-        Player player = event.getPlayer();
-        UUID playerId = player.getUniqueId();
+        UUID playerId = event.getPlayer().getUniqueId();
+        Object session = beginSession(playerId);
         plugin.getFactionPlayerManager().preloadAsync(playerId)
                 .thenAccept(member -> {
                     Faction own = member == null ? null : member.getFactionIfCached();
@@ -194,8 +197,8 @@ public final class MuteFeature extends FeatureCommand implements Listener {
                     plugin.getDatabaseExecutor().supply(() -> dao().getFeatures(factionId, MUTES).get(playerId.toString()))
                             .thenAccept(value -> {
                                 long expiresAt = value == null ? 0L : parseExpiry(value);
-                                if (expiresAt > 0 && player.isOnline()) {
-                                    ACTIVE.put(playerId, new Mute(factionId, expiresAt));
+                                if (expiresAt > 0) {
+                                    cacheIfCurrent(playerId, session, new Mute(factionId, expiresAt));
                                 }
                             });
                 }).exceptionally(error -> null);
@@ -203,7 +206,38 @@ public final class MuteFeature extends FeatureCommand implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        ACTIVE.remove(event.getPlayer().getUniqueId());
+        endSession(event.getPlayer().getUniqueId());
+    }
+
+    /**
+     * Starts an online session for {@code playerId} and returns its token. The asynchronous mute load
+     * from the join only caches a mute while its token is still the current one.
+     */
+    static Object beginSession(UUID playerId) {
+        synchronized (SESSION_LOCK) {
+            Object token = new Object();
+            SESSIONS.put(playerId, token);
+            return token;
+        }
+    }
+
+    /** Ends the session on quit: no load started for it may cache a mute from now on, and the cache is cleared. */
+    static void endSession(UUID playerId) {
+        synchronized (SESSION_LOCK) {
+            SESSIONS.remove(playerId);
+            ACTIVE.remove(playerId);
+        }
+    }
+
+    /** Caches {@code mute} only if {@code session} is still the player's live session. */
+    static boolean cacheIfCurrent(UUID playerId, Object session, Mute mute) {
+        synchronized (SESSION_LOCK) {
+            if (session == null || SESSIONS.get(playerId) != session) {
+                return false;
+            }
+            ACTIVE.put(playerId, mute);
+            return true;
+        }
     }
 
     /**

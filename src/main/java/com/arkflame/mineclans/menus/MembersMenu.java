@@ -21,6 +21,7 @@ import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.modernlib.menus.Menu;
 import com.arkflame.mineclans.modernlib.menus.items.MenuItem;
 import com.arkflame.mineclans.utils.NumberUtil;
+import com.arkflame.mineclans.utils.Paginator;
 
 /**
  * Paged, symmetric member list for one clan. Rows and slots are configured in
@@ -39,6 +40,7 @@ public final class MembersMenu extends Menu {
     private final int pageSlot;
     private final int closeSlot;
     private final List<UUID> members;
+    private final Paginator<UUID> paginator;
     private int page;
 
     public MembersMenu(Player viewer, Faction faction) {
@@ -53,6 +55,7 @@ public final class MembersMenu extends Menu {
         this.pageSlot = config.number("page-slot", (getSize() / 9 - 1) * 9 + 4);
         this.closeSlot = config.number("close-slot", getSize() - 1);
         this.members = new ArrayList<>(faction.getMembers());
+        this.paginator = new Paginator<>(members, entriesPerPage);
         this.page = 1;
         render();
         MineClans.getInstance().getSounds().playMenuOpen(viewer);
@@ -78,21 +81,19 @@ public final class MembersMenu extends Menu {
     }
 
     private int totalPages() {
-        return Math.max(1, (int) Math.ceil((double) members.size() / entriesPerPage));
+        return Math.max(1, paginator.getTotalPages());
     }
 
     private void render() {
         border();
         ConfigWrapper messages = MineClans.getInstance().getMessages(viewer);
 
-        int start = (page - 1) * entriesPerPage;
-        int end = Math.min(start + entriesPerPage, members.size());
-        for (int i = start; i < end; i++) {
-            int slotIndex = i - start;
+        int slotIndex = 0;
+        for (UUID member : paginator.getPage(page)) {
             if (slotIndex >= entrySlots.length) {
                 break;
             }
-            setItem(entrySlots[slotIndex], entry(members.get(i), messages));
+            setItem(entrySlots[slotIndex++], entry(member, messages));
         }
 
         int pages = totalPages();

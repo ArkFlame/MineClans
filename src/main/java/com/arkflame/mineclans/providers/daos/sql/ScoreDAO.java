@@ -2,6 +2,7 @@ package com.arkflame.mineclans.providers.daos.sql;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.providers.DatabaseProvider;
+import com.arkflame.mineclans.providers.SqlIndexes;
 import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 
 import java.sql.ResultSet;
@@ -57,7 +58,7 @@ public class ScoreDAO {
 
     public void createTable() {
         provider.executeUpdateQuery(CREATE_TABLE_QUERY);
-        provider.executeStatements(provider.getDialect().createIndexStatements(table, "idx_score (score)"));
+        SqlIndexes.ensure(provider, table, "idx_score", "(score)");
     }
 
     public Double getFactionScore(UUID factionId) {

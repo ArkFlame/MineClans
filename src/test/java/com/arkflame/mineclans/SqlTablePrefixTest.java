@@ -225,7 +225,8 @@ public class SqlTablePrefixTest {
         provider = open();
         assertEquals(1, scalarInt("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '" + players
                 + "' AND sql LIKE '%name_lower%'"));
-        assertEquals(1, scalarInt("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_players_name_lower'"));
+        assertEquals(1, scalarInt("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = '" + PREFIX
+                + "_idx_players_name_lower'"));
         assertEquals("dave", scalarString("SELECT name_lower FROM " + players + " WHERE player_id = ?", legacyId.toString()));
         assertEquals("Dave", provider.getFactionPlayerDAO()
                 .getPlayerByName("DAVE", new FactionPlayer(UUID.randomUUID())).getName());
@@ -250,7 +251,8 @@ public class SqlTablePrefixTest {
         assertEquals(1, scalarInt("SELECT COUNT(*) FROM " + PREFIX + "_schema_migrations WHERE migration_id = '"
                 + NAME_LOWER_MIGRATION + "'"));
         assertEquals(1, scalarInt("SELECT COUNT(*) FROM " + players));
-        assertEquals(1, scalarInt("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_players_name_lower'"));
+        assertEquals(1, scalarInt("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = '" + PREFIX
+                + "_idx_players_name_lower'"));
         assertEquals("Dave", provider.getFactionPlayerDAO()
                 .getPlayerByName("dave", new FactionPlayer(UUID.randomUUID())).getName());
     }

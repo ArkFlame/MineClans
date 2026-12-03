@@ -59,4 +59,15 @@ public class WarServiceTest {
         assertEquals(RewardMode.PERCENT, WarService.parseRewardMode("nonsense"));
         assertEquals(RewardMode.PERCENT, WarService.parseRewardMode(null));
     }
+
+    @Test
+    public void settlementIdIsStableAndSymmetricForOnePairAndStart() {
+        java.util.UUID a = java.util.UUID.fromString("11111111-1111-1111-1111-111111111111");
+        java.util.UUID b = java.util.UUID.fromString("22222222-2222-2222-2222-222222222222");
+        String first = WarService.settlementId(a, b, 1000L);
+        assertEquals(first, WarService.settlementId(b, a, 1000L));
+        assertEquals(first, WarService.settlementId(a, b, 1000L));
+        assertFalse(first.equals(WarService.settlementId(a, b, 2000L)));
+        assertEquals(36, first.length());
+    }
 }
