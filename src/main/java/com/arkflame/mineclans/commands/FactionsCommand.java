@@ -108,7 +108,7 @@ public class FactionsCommand extends ModernCommand {
                 new RelationsFeature(plugin), new RolesFeature(plugin), plugin.getAutoClaim(),
                 new QuestsFeature(plugin), new PerksFeature(plugin), new LevelFeature(plugin),
                 new ChatSpyFeature(plugin), new SeenFeature(plugin), new ClaimInfoFeature(plugin),
-                new BankLogFeature(plugin))) {
+                new BankLogFeature(plugin), new StatsFeature(plugin))) {
             if (feature != null) {
                 commands.add(feature);
             }

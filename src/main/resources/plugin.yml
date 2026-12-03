@@ -35,6 +35,9 @@ permissions:
   mineclans.banklog:
     description: View the clan bank deposit and withdraw history with /f banklog
     default: true
+  mineclans.stats:
+    description: View a clan summary with /f stats [clan]
+    default: true
   mineclans.extras:
     description: Use the extra clan commands such as motd and ban
     default: true

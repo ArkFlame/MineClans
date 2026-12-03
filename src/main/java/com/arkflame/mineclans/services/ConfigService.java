@@ -65,6 +65,7 @@ public final class ConfigService {
         route("seen");
         route("claiminfo");
         route("banklog");
+        route("stats");
         route("inactive");
         route("language");
     }

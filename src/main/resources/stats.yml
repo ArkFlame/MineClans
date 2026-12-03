@@ -1,0 +1,5 @@
+# Clan summary for /f stats [clan]: members and online count, kills and deaths,
+# level, bank, claimed chunks and power. Turn off to hide the command.
+enabled: true
+# Show the bank balance line. Set to false to keep the balance private.
+show-bank: true

@@ -636,6 +636,15 @@ features:
     ago: "&7hace %time%"
     never: "&cnunca"
     invalid-faction: "&cNo se encontró ningún clan con ese nombre."
+  stats:
+    header: "&6Estadísticas de &e%faction%&6:"
+    members: "&7Miembros: &f%members% &8(&a%online% en línea&8)"
+    combat: "&7Bajas: &a%kills%&7, muertes: &c%deaths%&7, K/D: &f%ratio%"
+    level: "&7Nivel: &e%level%"
+    bank: "&7Banco: &e%bank%"
+    land: "&7Reclamos: &f%claims%&7, poder: &a%power%&7/&a%max_power%"
+    invalid-faction: "&cNo se encontró ningún clan con ese nombre."
+    no-permission: "&cNo tienes permiso para ver las estadísticas del clan."
   claiminfo:
     unclaimed: "&7El chunk &e(%x%, %z%)&7 está &asin reclamar&7."
     owned: "&7El chunk &e(%x%, %z%)&7 pertenece a &e%faction%&7 (&f%relation%&7). Poder &a%power%&7/&a%max_power%&7, &f%members%&7 miembros."
