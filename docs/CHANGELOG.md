@@ -11,6 +11,25 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Fixed: a clan deposit of an amount the clan balance cannot absorb (for example `1e-10` on a balance of `1e12`) charged
+  the player, then refunded them and returned an error. The amount is now refused with `INVALID_AMOUNT` before any money
+  moves (`ClanBankRulesTest`, `FactionBalanceChangeTest`, failing first as a compile error on the new helpers).
+- Fixed: when a clan deposit failed and the refund also failed, the player lost the money with no log line. It is now
+  logged at severe level with player, amount and clan (`ClanBankRules.failedRefundMessage`).
+- Fixed: a pending home, warp or claim teleport warmup never ran. `TeleportScheduler` removed the due entry and then
+  tried to remove it again before performing, so the second remove always failed and the teleport was dropped. The
+  warmup bookkeeping moved into `TeleportWarmups`, which hands out each due entry once (`TeleportWarmupsTest`).
+- Fixed: taking damage did not cancel a pending teleport warmup, though moving away did. `PlayerMoveListener` now cancels
+  it on any damage to the player and sends the existing "cancelled" message.
+- Fixed: a war kill was counted whenever the killer's player record was new, even when the clan kill tally had already
+  counted that victim, so members could farm war score on the same enemy. A war kill now needs a new clan kill
+  (`ClanCombatRulesTest`).
+- Fixed: a death lowered the member's power but not the clan's power total, which kept the pre-death value until some
+  other update ran. The clan total is now refreshed (`ClanCombatRules.powerLossRefreshesFaction`).
+- Refactor: chunk protection decisions moved out of `ChunkProtectionListener` into `ProtectionRules` (relation x action
+  for players; explosion, piston, fluid, fire, hopper and dispenser rules over plain owner values). No decision changed.
+  Covered by `ProtectionRulesTest` (18 tests, every relation against every player action).
+- Refactor: friendly-fire allow or deny moved into `FriendlyFireRules` (`FriendlyFireRulesTest`), no behaviour change.
 - Refactor: the clan bank withdraw and deposit gates (amount, Vault, membership, disband, rank, funds) moved into the
   pure `ClanBankRules` helper, with no behaviour change. Covered by `ClanBankRulesTest` (7 tests).
 - Fixed: a clan disband could refund the creation fee twice. The refund is now claimed once: `CreationFeeLedger`

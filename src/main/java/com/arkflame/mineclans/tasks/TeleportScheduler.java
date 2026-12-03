@@ -8,13 +8,11 @@ import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.scheduler.ScheduledTaskHandle;
 import com.arkflame.mineclans.utils.LocationData;
 
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 public class TeleportScheduler {
 
-    private final Map<UUID, TeleportTask> teleportMap = new ConcurrentHashMap<>();
+    private final TeleportWarmups<TeleportTask> teleportMap = new TeleportWarmups<>();
 
     private ScheduledTaskHandle task;
 
@@ -50,8 +48,8 @@ public class TeleportScheduler {
             long scheduledTime = System.currentTimeMillis() + (delayInSeconds * 1000L);
             Location startLocation = player.getLocation();
 
-            // Replace old teleport if exists
-            teleportMap.put(playerId, new TeleportTask(player, action, scheduledTime, startLocation));
+            // Replaces any older warmup for this player: the old action never runs
+            teleportMap.schedule(playerId, new TeleportTask(player, action, scheduledTime, startLocation));
         });
     }
 
@@ -62,7 +60,7 @@ public class TeleportScheduler {
      * @return true if the player has a scheduled teleport, false otherwise
      */
     public boolean isTeleporting(Player player) {
-        return player != null && teleportMap.containsKey(player.getUniqueId());
+        return player != null && teleportMap.contains(player.getUniqueId());
     }
 
     /**
@@ -72,6 +70,9 @@ public class TeleportScheduler {
      * @return the starting location or null if not found
      */
     public Location getStartLocation(Player player) {
+        if (player == null) {
+            return null;
+        }
         TeleportTask task = teleportMap.get(player.getUniqueId());
         return task != null ? task.getStartLocation() : null;
     }
@@ -85,7 +86,7 @@ public class TeleportScheduler {
     public boolean cancelTeleport(Player player) {
         if (player == null)
             return false;
-        return teleportMap.remove(player.getUniqueId()) != null;
+        return teleportMap.cancel(player.getUniqueId()) != null;
     }
 
     public void stopTask() {
@@ -111,28 +112,23 @@ public class TeleportScheduler {
         }
         task = MineClans.scheduler().runTaskTimerAsync(() -> {
             long currentTime = System.currentTimeMillis();
-            teleportMap.forEach((uuid, teleportTask) -> {
-                if (currentTime < teleportTask.getScheduledTime()) {
-                    Player waiting = teleportTask.getPlayer();
-                    if (waiting != null && waiting.isOnline() && MineClans.getInstance().getSounds() != null) {
-                        MineClans.runForEntity(waiting,
-                                () -> MineClans.getInstance().getSounds().playTeleportCountdown(waiting));
-                    }
+            for (TeleportTask waiting : teleportMap.waiting(currentTime)) {
+                Player player = waiting.getPlayer();
+                if (player != null && player.isOnline() && MineClans.getInstance().getSounds() != null) {
+                    MineClans.runForEntity(player,
+                            () -> MineClans.getInstance().getSounds().playTeleportCountdown(player));
                 }
-                if (currentTime >= teleportTask.getScheduledTime() && teleportMap.remove(uuid, teleportTask)) {
-                    Player player = teleportTask.getPlayer();
-                    MineClans.runForEntity(player, () -> {
-                        if (teleportMap.remove(uuid, teleportTask)) {
-                            teleportTask.perform();
-                        }
-                    });
-                }
-            });
+            }
+            // takeDue removes each due warmup once, so the performer below runs it exactly once.
+            for (TeleportTask due : teleportMap.takeDue(currentTime)) {
+                Player player = due.getPlayer();
+                MineClans.runForEntity(player, due::perform);
+            }
         }, 20L, 20L); // Runs every second (20 ticks)
     }
 
     // Inner class to hold teleport data
-    private static class TeleportTask {
+    private static class TeleportTask implements TeleportWarmups.Timed {
         private final Player player;
         private final Runnable action;
         private final long scheduledTime;
@@ -149,7 +145,8 @@ public class TeleportScheduler {
             return player;
         }
 
-        public long getScheduledTime() {
+        @Override
+        public long dueAt() {
             return scheduledTime;
         }
 

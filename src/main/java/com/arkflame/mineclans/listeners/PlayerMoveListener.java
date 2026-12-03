@@ -6,6 +6,7 @@ import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -34,6 +35,23 @@ public class PlayerMoveListener implements Listener {
         MineClans plugin = MineClans.getInstance();
         if (plugin != null && plugin.getHolograms() != null) {
             plugin.getHolograms().forget(event.getPlayer());
+        }
+    }
+
+    /** Taking damage while a home, warp or claim warmup is pending cancels it, as moving away does. */
+    @EventHandler(ignoreCancelled = true)
+    public void onPlayerDamage(EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof Player)) {
+            return;
+        }
+        Player player = (Player) event.getEntity();
+        MineClans plugin = MineClans.getInstance();
+        if (plugin == null || plugin.getTeleportScheduler() == null) {
+            return;
+        }
+        TeleportScheduler teleportScheduler = plugin.getTeleportScheduler();
+        if (teleportScheduler.isTeleporting(player) && teleportScheduler.cancelTeleport(player)) {
+            ChatColors.sendMessage(player, plugin.getMessages(player).getText("factions.home.cancelled"));
         }
     }
 

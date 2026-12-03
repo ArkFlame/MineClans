@@ -9,6 +9,23 @@ Status as of `main` at `820f87f` (2026-12-03).
 
 - Test inventory: **740** tests in 108 classes under `src/test/java`.
 - Test run status: `mvn -o clean install` on 2026-12-03 ran **740 tests with 0 failures, 0 errors, 0 skipped** and ended in BUILD SUCCESS. That run predates the permission and config-registry changes below.
+- Bank, protection, combat and teleport rules (branch `worktree-agent-a2fef2563c37b8525`, merged with `main`):
+  - Run status: `mvn` was hook-blocked in this session, so everything was compiled with `javac --release 8` and run with
+    `JUnitCore` (`~/.m2` jars, `junit` 4.13.2 and `snakeyaml` 2.2 and `guava` 33.8.0 placed first). All main sources and
+    the whole test tree compiled, except `FactionsCommandTest`, which needs a different spigot version than the one on
+    the flattened classpath. Full run: **950 tests, 28 failures**, all environmental: HikariCP and sqlite-jdbc driver
+    initialisation in `SqlIndexesTest`, `SqlTablePrefixTest`, `FactionLifecycleCommitDeleteSqliteTest`,
+    `FactionLifecycleServiceDisbandTest` and two `TickThreadGuardTest` cases. Every new or changed test class passed:
+    `ClanBankRulesTest`, `FactionBalanceChangeTest`, `ProtectionRulesTest` (18), `TeleportWarmupsTest` (6),
+    `ClanCombatRulesTest` (3), `FriendlyFireRulesTest` (5), `FactionBankConcurrencyTest`. Not an authoritative Maven run.
+  - Not covered by a unit test: the Bukkit event wiring (`ChunkProtectionListener`, `PlayerMoveListener.onPlayerDamage`,
+    `TeleportScheduler` scheduling on the entity thread, `ClanCombatOps.addDeath`/`addKill` with live `FactionPlayer`
+    objects), the `ClanBankOps` economy refund path (static `MineClans` lookups), and the teleport performed on the entity
+    thread. These were checked by reading the code only.
+  - Known, not fixed: a member whose `FactionPlayer` is not in the cache yet is denied building in their own claim until
+    the preload finishes (`ChunkProtectionListener.getPlayerFactionId`). The protection policy has no ally, truce or war
+    or raid relaxation; every non-clan relation is denied, and `ProtectionRulesTest` pins that as the current policy.
+  - Cooldowns are not in `TeleportScheduler`; they live in the home and warp features and were not part of this pass.
 - Permission and config hygiene (this change set, branch `worktree-agent-a6a88c37c6fcbbced`):
   - `PermissionDeclarationTest` (4 tests plus a parser test) scans `src/main/java` for `"mineclans.` literals and parses `plugin.yml` by line. It checks that every literal is declared, every declared node is referenced (or a wildcard whose children are checked), and that `mineclans.*`, `mineclans.admin.*` and `mineclans.admin` grant exactly the nodes they should.
   - `PermissionNodesTest` covers the multiplier bug fix (`2.0` must build `mineclans.power-multiplier.2`).

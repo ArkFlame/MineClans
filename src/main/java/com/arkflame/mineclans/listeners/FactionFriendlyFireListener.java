@@ -17,6 +17,7 @@ import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.services.RelationsService;
 
 public class FactionFriendlyFireListener implements Listener {
     private static final long FRIENDLY_FIRE_MESSAGE_COOLDOWN = 10000;
@@ -63,9 +64,9 @@ public class FactionFriendlyFireListener implements Listener {
             return;
         }
         RelationType relation = MineClans.getInstance().getFactionManager().getEffectiveRelation(attackerFaction, entityFaction);
-        boolean allow = relation == RelationType.SAME_FACTION ? attackerFaction.isFriendlyFire()
-                : MineClans.getInstance().getRelationsService() == null
-                        || MineClans.getInstance().getRelationsService().friendlyFireAllowed(relation);
+        RelationsService relations = MineClans.getInstance().getRelationsService();
+        boolean allow = FriendlyFireRules.hitAllowed(relation, attackerFaction.isFriendlyFire(),
+                relations == null ? null : relations::friendlyFireAllowed);
         if (!allow) {
             event.setCancelled(true);
             Entity attacker = damager;

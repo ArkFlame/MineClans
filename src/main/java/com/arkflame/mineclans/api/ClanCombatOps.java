@@ -144,7 +144,7 @@ final class ClanCombatOps {
             if (factionKill) {
                 ctx.factionManager.saveFactionToDatabase(faction);
             }
-            if (killedFaction != null && isEnemy(faction, killedFaction)) {
+            if (ClanCombatRules.isWarKill(killedFaction != null && isEnemy(faction, killedFaction), factionKill)) {
                 recordWarKill(faction.getId(), killedFaction.getId());
             }
             return new AddKillResult(AddKillResultType.SUCCESS);
@@ -240,6 +240,11 @@ final class ClanCombatOps {
                     configs == null ? 0D : configs.getDouble("power", "power-loss-on-death", 0D));
             if (powerLoss > 0) {
                 factionPlayer.addPower(-powerLoss);
+                Faction faction = factionPlayer.getFaction();
+                if (ClanCombatRules.powerLossRefreshesFaction(powerLoss, faction != null)) {
+                    // Without this the clan total keeps the pre-death power until some other update runs
+                    faction.updatePower();
+                }
             }
             ctx.factionPlayerManager.save(factionPlayer);
             return new AddDeathResult(AddDeathResult.AddDeathResultState.SUCCESS, factionPlayer);
