@@ -136,6 +136,7 @@ factions:
     no_permission: "&c¡Debes ser al menos colíder para reclamar terreno!"
     overlaps_region: "&c¡Esta parcela se superpone con una región de WorldGuard!"
     disabled: "&cLa reclamación de terreno está desactivada en tu clan"
+    cancelled: "&cOtro plugin canceló la reclamación del terreno."
   
   unclaim:
     not_in_faction: "&c¡Debes pertenecer a un clan para liberar terreno!"
@@ -386,6 +387,7 @@ factions:
     usage: "&cUso: /mineclans join <clan>"
     success: "&aTe has unido al clan %faction%."
     faction_joined: "&7%player%&a se ha unido al clan."
+    cancelled: "&cOtro plugin canceló la entrada al clan."
   kick:
     success: "&c%player% ha sido expulsado del clan."
     not_in_faction: "&cNo perteneces a ningún clan."
@@ -449,6 +451,7 @@ factions:
     no_permission: "&cDebes ser LÍDER para disolver el clan."
     no_faction: "&cNo tienes clan."
     success: "&aClan disuelto."
+    cancelled: "&cOtro plugin canceló la disolución del clan."
   displayname:
     different_name: "&cEl nombre visible del clan no puede diferir del nombre original."
     not_in_faction: "&cNo perteneces a ningún clan."
@@ -509,6 +512,7 @@ factions:
     name_too_long: "&cEl nombre del clan no puede tener más de 8 caracteres."
     invalid_characters: "&cEl nombre del clan solo admite caracteres ASCII (letras, números y símbolos)."
     invalid_name: "&cNombre inválido."
+    cancelled: "&cOtro plugin canceló la creación del clan."
   chest:
     success: "&aHas abierto el cofre del clan."
     not_in_faction: "&cNo perteneces a ningún clan."

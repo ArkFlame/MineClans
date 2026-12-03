@@ -10,6 +10,7 @@ public class FactionNamingUtil {
     public static final int MAX_LENGTH = 8;
     private static final Set<String> BLACKLIST = new HashSet<>();
     private static final Pattern BLACKLIST_PATTERN;
+    private static final Pattern VALID_NAME = Pattern.compile("[a-zA-Z0-9]+");
 
     static {
         // Add blacklisted names to the set
@@ -42,8 +43,16 @@ public class FactionNamingUtil {
         BLACKLIST_PATTERN = Pattern.compile(".*(" + patternBuilder.toString() + ").*");
     }
 
+    /**
+     * @return true when the name only contains ASCII letters and digits
+     */
+    public static boolean hasValidCharacters(String name) {
+        return name != null && VALID_NAME.matcher(name).matches();
+    }
+
     public static void checkName(String name) {
-        if (name == null || name.length() < MIN_LENGTH || name.length() > MAX_LENGTH || !name.matches("[a-zA-Z0-9]+")) {
+        if (name == null || name.length() < MIN_LENGTH || name.length() > MAX_LENGTH
+                || !VALID_NAME.matcher(name).matches()) {
             throw new IllegalArgumentException("Invalid clan name");
         }
         String lowerName = name.toLowerCase(Locale.ROOT);

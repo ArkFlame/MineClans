@@ -9,9 +9,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.UUID;
 
 import com.comphenix.protocol.PacketType;
@@ -28,7 +28,7 @@ public class ProtocolLibHook {
     private final boolean enabled;
     private final ProtocolManager protocolManager;
 
-    private final Map<UUID, CachedBeacon> beaconCache = new HashMap<>();
+    private final Map<UUID, CachedBeacon> beaconCache = new ConcurrentHashMap<>();
 
     public ProtocolLibHook(Plugin plugin) {
         if (Bukkit.getPluginManager().isPluginEnabled("ProtocolLib")) {
@@ -155,9 +155,17 @@ public class ProtocolLibHook {
     public void cleanup() {
         if (enabled && protocolManager != null) {
             for (UUID uuid : new HashSet<>(beaconCache.keySet())) {
-                removeFakeBeacon(Bukkit.getPlayer(uuid));
+                Player player = Bukkit.getPlayer(uuid);
+                if (player != null) {
+                    removeFakeBeacon(player);
+                } else {
+                    // The client is gone, but the cached blocks still need to be
+                    // dropped so the cache cannot keep stale entries.
+                    beaconCache.remove(uuid);
+                }
             }
         }
+        beaconCache.clear();
     }
 
     public void sendBlockChange(Player player, Block block) {

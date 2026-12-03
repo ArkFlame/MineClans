@@ -27,6 +27,8 @@ public class ConfigWrapper {
 
     // This will store all text that contains color
     private final Map<String, String> colorTextMap = new ConcurrentHashMap<>();
+    // Text with %prefix% already substituted, before color codes
+    private final Map<String, String> baseTextMap = new ConcurrentHashMap<>();
 
     public ConfigWrapper(Plugin plugin, ConfigurationSection config) {
         this.plugin = plugin;
@@ -80,6 +82,7 @@ public class ConfigWrapper {
         if (path != null) {
             try {
                 colorTextMap.clear();
+                baseTextMap.clear();
                 this.config = YamlConfiguration.loadConfiguration(new File(path));
             } catch (IllegalArgumentException ex) {
                 ex.printStackTrace();
@@ -134,14 +137,30 @@ public class ConfigWrapper {
         return textList;
     }
 
-    public synchronized String getText(String key) {
+    public String getText(String key) {
         String text = colorTextMap.get(key);
         if (text != null) {
             return text;
         }
-        text = ChatColors.color(getString(key).replace("%prefix%", getString("prefix")));
+        text = ChatColors.color(baseText(key));
         if (config != null && config.isString(key)) {
             colorTextMap.put(key, text);
+        }
+        return text;
+    }
+
+    /**
+     * Returns the raw text with {@code %prefix%} substituted but without color
+     * codes, so placeholder variants do not repeat both string operations.
+     */
+    private String baseText(String key) {
+        String text = baseTextMap.get(key);
+        if (text != null) {
+            return text;
+        }
+        text = getString(key).replace("%prefix%", getString("prefix"));
+        if (config != null && config.isString(key)) {
+            baseTextMap.put(key, text);
         }
         return text;
     }
@@ -157,8 +176,7 @@ public class ConfigWrapper {
 
     public String getText(String key, String... placeholders) {
         if (placeholders.length == 0) return getText(key);
-        String text = getString(key).replace("%prefix%", getString("prefix"));
-        return ChatColors.color(replacePlaceholders(text, placeholders));
+        return ChatColors.color(replacePlaceholders(baseText(key), placeholders));
     }    
 
     private String replacePlaceholders(String text, String... placeholders) {

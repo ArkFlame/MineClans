@@ -61,8 +61,11 @@ public class LeaderboardManager {
     }
 
     private void updateCache(int position, UUID factionId) {
-        cacheManagerByPosition.put(position, new AtomicReference<>(factionId));
-        cacheManagerByFaction.put(factionId, position);
+        // Reuse the existing reference so a score update does not allocate.
+        cacheManagerByPosition.computeIfAbsent(position, ignored -> new AtomicReference<>()).set(factionId);
+        if (factionId != null) {
+            cacheManagerByFaction.put(factionId, position);
+        }
     }
 
     public Faction getFactionByPositionCached(int position) {

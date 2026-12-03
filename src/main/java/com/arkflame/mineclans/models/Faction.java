@@ -94,6 +94,8 @@ public class Faction {
 
     // Power
     private volatile int power = 0;
+    // Cached max power; invalidated whenever members or upgrades change
+    private volatile int maxPowerCache = -1;
 
     private volatile boolean receivedSubDuringUpdate = false;
     private volatile boolean editingChest = false;
@@ -301,12 +303,14 @@ public class Faction {
         if (factionPlayer != null && factionPlayer.getFaction() != this) {
             factionPlayer.setFaction(this);
         }
+        maxPowerCache = -1;
         updateScore();
         updatePower();
     }
 
     public void removeMember(UUID member) {
         this.members.remove(member);
+        maxPowerCache = -1;
         updateScore();
         updatePower();
     }
@@ -331,7 +335,11 @@ public class Faction {
         this.relations.clear();
         this.chestPermissions.clear();
         this.ranks.clear();
+        this.upgradeLevels.clear();
+        this.chestPages.clear();
         this.balance = 0;
+        this.power = 0;
+        this.maxPowerCache = -1;
     }
 
     public UUID getId() {
@@ -353,6 +361,20 @@ public class Faction {
         return onlineMembers;
     }
 
+    /**
+     * @return the number of members currently online without allocating a list
+     */
+    public int getOnlineMemberCount() {
+        int count = 0;
+        for (UUID memberId : members) {
+            Player player = Bukkit.getPlayer(memberId);
+            if (player != null && player.isOnline()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     public void setRanks(Map<UUID, Rank> ranks) {
         this.ranks = ranks;
     }
@@ -372,6 +394,7 @@ public class Faction {
 
     public void setUpgradeLevel(UpgradeType type, int level) {
         upgradeLevels.merge(type, Math.max(0, level), Math::max);
+        maxPowerCache = -1;
     }
 
     public void mergeUpgradeLevels(Map<UpgradeType, Integer> levels) {
@@ -520,9 +543,18 @@ public class Faction {
         return open;
     }
 
+    /**
+     * {@link SimpleDateFormat} is not thread-safe, so each thread gets its own
+     * instance instead of allocating one per call.
+     */
+    private static final ThreadLocal<SimpleDateFormat> CREATION_DATE_FORMAT = ThreadLocal
+            .withInitial(() -> new SimpleDateFormat("yyyy-MM-dd HH:mm:ss"));
+
     public String getCreationDate() {
-        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
-        return sdf.format(creationDate);
+        if (creationDate == null) {
+            return "";
+        }
+        return CREATION_DATE_FORMAT.get().format(creationDate);
     }
 
     public String getAnnouncement() {
@@ -655,15 +687,33 @@ public class Faction {
         power = total;
     }
 
+    /**
+     * Invalidates the cached maximum power; call after member power caps change.
+     */
+    public void invalidateMaxPower() {
+        maxPowerCache = -1;
+    }
+
     public int getMaxPower() {
+        int cached = maxPowerCache;
+        if (cached >= 0) {
+            return cached;
+        }
         int maxPower = 0;
         for (UUID uuid : getMembers()) {
             FactionPlayer player = MineClans.getInstance().getAPI().getFactionPlayer(uuid);
             if (player != null) {
                 maxPower += player.getMaxPower();
+            } else {
+                // A member profile is still unloaded, so the sum would be too low.
+                // Return the current estimate without caching it.
+                return (int) Math.min(Integer.MAX_VALUE,
+                        (long) maxPower + upgradeEffect(UpgradeType.POWER_CAP));
             }
         }
-        return (int) Math.min(Integer.MAX_VALUE, (long) maxPower + upgradeEffect(UpgradeType.POWER_CAP));
+        int result = (int) Math.min(Integer.MAX_VALUE, (long) maxPower + upgradeEffect(UpgradeType.POWER_CAP));
+        maxPowerCache = result;
+        return result;
     }
 
     public boolean canBeRaided() {

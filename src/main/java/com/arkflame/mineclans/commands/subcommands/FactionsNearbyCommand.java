@@ -123,7 +123,8 @@ public class FactionsNearbyCommand {
                     .replace("{faction}", factionColor + factionName)));
 
             for (NearbyPlayerInfo info : players) {
-                String distanceStr = String.format("%.1f", info.distance);
+                // One decimal without String.format's formatter allocation
+                String distanceStr = String.valueOf(Math.round(info.distance * 10) / 10.0);
                 ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "player_entry")
                         .replace("{player}", info.playerName)
                         .replace("{distance}", distanceStr)));

@@ -601,13 +601,15 @@ public class MineClans extends JavaPlugin {
         buffManager = new BuffManager(buffsEnabled ? config : new ConfigWrapper(this, new YamlConfiguration()));
         bungeeUtil = new BungeeUtil(this);
         teleportScheduler = new TeleportScheduler();
-        claimedChunks = new ClaimedChunks(databaseProvider.getClaimedChunksDAO());
+        // The load is deferred so the initial SELECT never runs on the main thread.
+        claimedChunks = new ClaimedChunks(databaseProvider.getClaimedChunksDAO(), false);
         factionLifecycleService = new FactionLifecycleService(databaseExecutor, databaseProvider, factionManager,
                 factionPlayerManager, redisProvider, claimedChunks, leaderboardManager);
 
-        // Warm the faction cache for every claim owner so tick-thread claim
-        // lookups stay in memory, then refresh dynmap markers once loaded.
+        // Load every claim, then warm the faction cache for each claim owner so
+        // tick-thread claim lookups stay in memory, then refresh dynmap markers.
         databaseExecutor.run(() -> {
+            claimedChunks.loadAllClaimedChunks();
             for (UUID id : claimedChunks.getClaimedFactionIds()) {
                 factionManager.getFaction(id);
             }
@@ -666,6 +668,7 @@ public class MineClans extends JavaPlugin {
                     if (mineClansRegistered) {
                         mineClansPlaceholder.unregister();
                     }
+                    mineClansPlaceholder.clear();
                 };
             });
         }
@@ -902,6 +905,9 @@ public class MineClans extends JavaPlugin {
         if (powerTask != null) {
             powerTask.cancel();
             powerTask = null;
+        }
+        if (benefitsManager != null) {
+            benefitsManager.clear();
         }
         if (teleportScheduler != null) {
             teleportScheduler.stop();
