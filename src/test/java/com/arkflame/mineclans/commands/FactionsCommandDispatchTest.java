@@ -184,7 +184,8 @@ public class FactionsCommandDispatchTest {
         assertEquals("/f create <name>", usages.get("create"));
         assertEquals("/f chat [f|a|t|public]", usages.get("chat"));
         assertNotNull(usages.get("help"));
-        assertFalse("god needs mineclans.god and must be hidden", usages.containsKey("god"));
+        assertTrue("a fully permitted player sees god", usages.containsKey("god"));
+        assertFalse("god needs mineclans.god and must be hidden", FactionsCommand.helpUsages(fakePlayer(false)).containsKey("god"));
         for (String key : usages.keySet()) {
             assertTrue("usage must start with /f: " + key, usages.get(key).startsWith("/f "));
         }
