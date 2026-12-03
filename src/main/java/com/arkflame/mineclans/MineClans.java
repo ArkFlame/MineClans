@@ -705,7 +705,9 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
         pluginManager.registerEvents(new PlayerQuitListener(factionPlayerManager), this);
         pluginManager.registerEvents(new PlayerTeleportListener(), this);
         pluginManager.registerEvents(new MenuListener(), this);
-        pluginManager.registerEvents(dynmapIntegration, this);
+        if (getServer().getPluginManager().getPlugin("dynmap") != null) {
+            pluginManager.registerEvents(dynmapIntegration, this);
+        }
         pluginManager.registerEvents(new FactionBenefitsListener(), this);
         questListener = new QuestListener();
         webhookListener = new WebhookListener();
