@@ -9,7 +9,7 @@ public class ModernArguments {
 
     public ModernArguments(String label, String[] args) {
         this.label = label;
-        this.args = args;
+        this.args = args == null ? new String[0] : args;
     }
 
     public String getLabel() {
@@ -58,7 +58,7 @@ public class ModernArguments {
     }
 
     public boolean hasArg(int index) {
-        return index < args.length;
+        return index >= 0 && index < args.length;
     }
 
     public boolean hasArg() {
