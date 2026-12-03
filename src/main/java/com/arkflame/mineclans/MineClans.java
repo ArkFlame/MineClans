@@ -106,6 +106,7 @@ public class MineClans extends JavaPlugin {
     private double[] powerMultipliers;
     private String[] powerMultiplierPermissions;
     private static volatile boolean fullyEnabled = false;
+    private volatile boolean disabling = false;
     private static String serverId;
 
     public static final String DEFAULT_SQL_TABLE_PREFIX = "mineclans";
@@ -511,6 +512,11 @@ public class MineClans extends JavaPlugin {
         return databaseExecutor;
     }
 
+    /** True from the first line of onDisable. Chest saves written after this point run inline. */
+    public boolean isDisabling() {
+        return disabling;
+    }
+
     private boolean setupEconomy() {
         RegisteredServiceProvider<Economy> rsp = getServer().getServicesManager().getRegistration(Economy.class);
         if (rsp == null) {
@@ -884,7 +890,7 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
     /** Adds or removes listeners and tasks whose feature toggles may have changed. */
     private synchronized void syncFeatureRuntime() {
         PluginManager pluginManager = getServer().getPluginManager();
-        chatSettings = ChatSettings.load(configService);
+        chatSettings = ChatSettings.load(configService, languages == null ? null : languages.defaultCode());
         boolean chatEnabled = configService.isEnabled("chat");
         boolean bankEnabled = configService.isEnabled("bank");
         if (chatListener == null) {
@@ -1031,6 +1037,7 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
     @Override
     public void onDisable() {
         fullyEnabled = false;
+        disabling = true;
         HandlerList.unregisterAll(this);
         // First: no new chest edits may start once shutdown has begun.
         closeOpenFactionChests();

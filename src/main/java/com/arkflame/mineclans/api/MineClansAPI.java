@@ -89,7 +89,9 @@ import com.arkflame.mineclans.providers.redis.RedisProvider;
 import com.arkflame.mineclans.utils.FactionNamingUtil;
 import com.arkflame.mineclans.utils.LocationData;
 import com.arkflame.mineclans.utils.NameUtil;
+import com.arkflame.mineclans.providers.DatabaseExecutor.CheckedRunnable;
 import com.arkflame.mineclans.utils.RetryPolicy;
+import java.util.concurrent.CompletableFuture;
 
 import net.milkbowl.vault.economy.Economy;
 import net.milkbowl.vault.economy.EconomyResponse;
@@ -494,12 +496,17 @@ public class MineClansAPI {
         return new ToggleChatResult(factionPlayer.getChatMode());
     }
 
+    /** Colored role symbol of the sender in chat.yml terms. Empty when the rank has none. */
+    private static String roleSymbol(Faction faction, Player player) {
+        return MineClans.getInstance().getChatSettings().roleSymbol(faction.getRank(player.getUniqueId()));
+    }
+
     /** Renders a clan channel line from chat.yml. Placeholders are filled in one pass, so player text is never expanded. */
     private String renderChannel(ChatChannel channel, Player player, Faction faction, String message) {
         ChatSettings settings = MineClans.getInstance().getChatSettings();
         Map<String, String> values = new HashMap<>();
         values.put("prefix", settings.prefix(channel));
-        values.put("role", settings.roleSymbol(faction.getRank(player.getUniqueId())));
+        values.put("role", roleSymbol(faction, player));
         values.put("player", player.getName());
         values.put("clan", faction.getDisplayName());
         values.put("message", message);
@@ -515,8 +522,9 @@ public class MineClansAPI {
 
         Faction faction = factionPlayer.getFaction();
         if (MineClans.getInstance().getLanguages().isEnabled()) {
-            factionManager.sendLocalizedChat(faction, player.getName(), message, false);
-            redisProvider.sendLocalizedChat(faction.getId(), player.getName(), message, false);
+            String role = roleSymbol(faction, player);
+            factionManager.sendLocalizedChat(faction, player.getName(), role, message, false);
+            redisProvider.sendLocalizedChat(faction.getId(), player.getName(), role, message, false);
             return new FactionChatResult(FactionChatResult.FactionChatState.SUCCESS, message, faction, factionPlayer);
         }
         String formattedMessage = renderChannel(ChatChannel.FACTION, player, faction, message);
@@ -539,8 +547,9 @@ public class MineClansAPI {
 
         Faction faction = factionPlayer.getFaction();
         if (MineClans.getInstance().getLanguages().isEnabled()) {
-            factionManager.sendLocalizedChat(faction, player.getName(), message, true);
-            redisProvider.sendLocalizedChat(faction.getId(), player.getName(), message, true);
+            String role = roleSymbol(faction, player);
+            factionManager.sendLocalizedChat(faction, player.getName(), role, message, true);
+            redisProvider.sendLocalizedChat(faction.getId(), player.getName(), role, message, true);
             return new FactionChatResult(FactionChatResult.FactionChatState.SUCCESS, message, faction, factionPlayer);
         }
         String formattedMessage = renderChannel(ChatChannel.ALLIANCE, player, faction, message);
@@ -559,9 +568,9 @@ public class MineClansAPI {
     }
 
     /**
-     * Truce chat reaches the sender's clan and every clan in truce with it.
-     * Truced clans on other servers are not reached: the redis bridge has no
-     * truce route.
+     * Truce chat reaches the sender's clan and every clan in truce with it, on this server and on other servers.
+     * Other servers get the sender's line through the faction route (their members of this clan), and their
+     * truced clans through the truce route. Servers that predate the truce route ignore it.
      */
     public FactionChatResult sendTruceMessage(Player player, String message) {
         FactionPlayer factionPlayer = getFactionPlayer(player.getUniqueId());
@@ -572,14 +581,17 @@ public class MineClansAPI {
 
         Faction faction = factionPlayer.getFaction();
         if (MineClans.getInstance().getLanguages().isEnabled()) {
-            factionManager.sendLocalizedTruceChat(faction, player.getName(), message);
-            redisProvider.sendLocalizedChat(faction.getId(), player.getName(), message, false);
+            String role = roleSymbol(faction, player);
+            factionManager.sendLocalizedTruceChat(faction, player.getName(), role, message);
+            redisProvider.sendLocalizedChat(faction.getId(), player.getName(), role, message, false);
+            redisProvider.sendLocalizedTruceChat(faction.getId(), player.getName(), role, message);
             return new FactionChatResult(FactionChatResult.FactionChatState.SUCCESS, message, faction, factionPlayer);
         }
         String formattedMessage = renderChannel(ChatChannel.TRUCE, player, faction, message);
 
         factionManager.sendTruceMessage(faction, formattedMessage);
         redisProvider.sendFactionMessage(faction.getId(), formattedMessage);
+        redisProvider.sendTruceMessage(faction.getId(), formattedMessage);
 
         return new FactionChatResult(FactionChatResult.FactionChatState.SUCCESS, message, faction, factionPlayer);
     }
@@ -1442,30 +1454,39 @@ public class MineClansAPI {
 
     public void endChestUpdate(Faction faction, int page, String data) {
         MineClans plugin = MineClans.getInstance();
+        CheckedRunnable save = () -> writeChestEdit(faction, page, data);
+        CompletableFuture<Void> outcome;
         try {
-            plugin.getDatabaseExecutor().run(() -> {
-                boolean saved = false;
-                try {
-                    if (data != null) {
-                        RetryPolicy.run(CHEST_SAVE_ATTEMPTS, CHEST_SAVE_BACKOFF_MILLIS, CHEST_SAVE_MAX_BACKOFF_MILLIS,
-                                RetryPolicy::sleep, () -> {
-                                    provider.getChestDAO().savePage(faction.getId(), page, data);
-                                    return null;
-                                });
-                        saved = true;
-                    }
-                } finally {
-                    if (saved) redisProvider.endChestUpdate(faction, page);
-                    else redisProvider.endChestUpdate(faction, false);
-                }
-            }).whenComplete((ignored, error) -> {
-                faction.setEditingChest(false);
-                if (error != null) plugin.getLogger().log(java.util.logging.Level.WARNING, "MineClans chest save failed", error);
-            });
+            // While onDisable runs, the save happens here on the calling thread (bounded by the retry policy)
+            // instead of queueing behind an executor that is about to stop.
+            outcome = plugin.isDisabling()
+                    ? plugin.getDatabaseExecutor().runInline(save)
+                    : plugin.getDatabaseExecutor().runOrInlineWhenRefused(save);
         } catch (RuntimeException error) {
-            // The executor refused the job: free the chest so later edits are not locked out forever.
             faction.setEditingChest(false);
             throw error;
+        }
+        outcome.whenComplete((ignored, error) -> {
+            faction.setEditingChest(false);
+            if (error != null) plugin.getLogger().log(java.util.logging.Level.WARNING, "MineClans chest save failed", error);
+        });
+    }
+
+    /** Writes one chest page (or only releases the lock when {@code data} is null) and publishes the end of the edit. */
+    private void writeChestEdit(Faction faction, int page, String data) {
+        boolean saved = false;
+        try {
+            if (data != null) {
+                RetryPolicy.run(CHEST_SAVE_ATTEMPTS, CHEST_SAVE_BACKOFF_MILLIS, CHEST_SAVE_MAX_BACKOFF_MILLIS,
+                        RetryPolicy::sleep, () -> {
+                            provider.getChestDAO().savePage(faction.getId(), page, data);
+                            return null;
+                        });
+                saved = true;
+            }
+        } finally {
+            if (saved) redisProvider.endChestUpdate(faction, page);
+            else redisProvider.endChestUpdate(faction, false);
         }
     }
 

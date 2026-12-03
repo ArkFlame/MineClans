@@ -13,8 +13,6 @@ import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
 import redis.clients.jedis.JedisPoolConfig;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
@@ -287,10 +285,24 @@ public class RedisProvider {
         publishUpdate("faction", factionId, "sendAllianceMessage", message);
     }
 
-    public void sendLocalizedChat(UUID factionId, String sender, String message, boolean alliance) {
-        String encoded = Base64.getEncoder()
-                .encodeToString(message.getBytes(StandardCharsets.UTF_8));
-        publishUpdate("faction", factionId, "sendLocalizedChat", sender, Boolean.toString(alliance), encoded);
+    /**
+     * Localized clan or alliance line. Fields: sender, alliance flag, Base64 body, Base64 role symbol. Servers
+     * that predate the role field read only the first three.
+     */
+    public void sendLocalizedChat(UUID factionId, String sender, String roleSymbol, String message, boolean alliance) {
+        publishUpdate("faction", factionId, RedisChatCodec.ACTION_LOCALIZED, sender, Boolean.toString(alliance),
+                RedisChatCodec.encodeBody(message), RedisChatCodec.encodeBody(roleSymbol));
+    }
+
+    /** Plain truce line for clans in truce with the sender. Only truced clans on the receiving server get it. */
+    public void sendTruceMessage(UUID factionId, String message) {
+        publishUpdate("faction", factionId, RedisChatCodec.ACTION_TRUCE, RedisChatCodec.encodeBody(message));
+    }
+
+    /** Localized truce line. Fields: sender, Base64 body, Base64 role symbol. */
+    public void sendLocalizedTruceChat(UUID factionId, String sender, String roleSymbol, String message) {
+        publishUpdate("faction", factionId, RedisChatCodec.ACTION_LOCALIZED_TRUCE, sender,
+                RedisChatCodec.encodeBody(message), RedisChatCodec.encodeBody(roleSymbol));
     }
 
     public void activateBuff(UUID factionId, String playerName, String buffName) {
