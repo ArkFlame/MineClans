@@ -14,3 +14,8 @@ score-weights:
   member_count: 0.1
   # Score per clan event won.
   events_won: 0.1
+# Name blacklist for clan names and tags. Blocked words are built in; this sets how they match:
+# contains (default, blocked anywhere, so "Model" is blocked by "mod"), word (whole words only,
+# so "Model" is allowed but "super-mod" is not) or exact (the whole name must be the word).
+name-blacklist:
+  match: contains

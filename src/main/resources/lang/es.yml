@@ -467,6 +467,7 @@ factions:
     no_permission: "&cDebes ser LÍDER para ascender o degradar jugadores."
     cannot_promote: "&cNo puedes ascender más a este jugador."
     cannot_promote_to_leader: "&cNo puedes ascender al jugador a líder."
+    invalid_rank: "&cRango no válido. Usa uno de: %ranks%"
     success: "&aJugador ascendido."
   invite:
     title_invited_other: "&eJugador invitado"
@@ -589,6 +590,7 @@ factions:
     not_in_faction: "&cEl jugador no pertenece a tu clan."
     no_permission: "&cDebes ser LÍDER para ascender o degradar jugadores."
     cannot_demote: "&cNo puedes degradar al jugador."
+    invalid_rank: "&cRango no válido. Usa uno de: %ranks%"
     success: "&aJugador degradado."
   bank:
     type_amount: "&eEscribe la cantidad en el chat:"
@@ -704,12 +706,14 @@ features:
     unit-hour: "h"
     unit-minute: "min"
     unit-second: "s"
+    pending: "&7-"
   stats:
     header: "&6Estadísticas de &e%faction%&6:"
     members: "&7Miembros: &f%members% &8(&a%online% en línea&8)"
     combat: "&7Bajas: &a%kills%&7, muertes: &c%deaths%&7, K/D: &f%ratio%"
     level: "&7Nivel: &e%level%"
     bank: "&7Banco: &e%bank%"
+    playtime: "&7Tiempo de juego: &f%playtime%"
     land: "&7Reclamos: &f%claims%&7, poder: &a%power%&7/&a%max_power%"
     invalid-faction: "&cNo se encontró ningún clan con ese nombre."
     no-permission: "&cNo tienes permiso para ver las estadísticas del clan."

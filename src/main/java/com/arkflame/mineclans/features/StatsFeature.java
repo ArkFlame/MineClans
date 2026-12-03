@@ -11,6 +11,7 @@ import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
+import com.arkflame.mineclans.tasks.PlaytimeTracker;
 
 /** Shows a clan summary for /f stats [clan]: members, kills, level, bank, claims and power. */
 public final class StatsFeature extends FeatureCommand {
@@ -88,6 +89,18 @@ public final class StatsFeature extends FeatureCommand {
         lines.add(message("level", "%level%", Integer.toString(level)));
         if (showBank) {
             lines.add(message("bank", "%bank%", ClanStats.money(faction.getBalance())));
+        }
+        PlaytimeTracker tracker = plugin.getPlaytimeTracker();
+        if (tracker != null && tracker.enabled()) {
+            // Cache only: members whose total is still loading are left out of the sum.
+            long total = 0L;
+            for (UUID memberId : faction.getMembers()) {
+                Long seconds = tracker.cachedTotal(memberId);
+                if (seconds != null) {
+                    total += seconds;
+                }
+            }
+            lines.add(message("playtime", "%playtime%", PlaytimeFeature.format(plugin.getMessages(), total)));
         }
         lines.add(message("land", "%claims%", Integer.toString(claims),
                 "%power%", Integer.toString(faction.getPower()),

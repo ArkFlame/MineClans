@@ -467,6 +467,7 @@ factions:
     no_permission: "&cYou require LEADER to promote/demote players."
     cannot_promote: "&cYou cannot promote this player anymore."
     cannot_promote_to_leader: "&cCannot promote player to leader."
+    invalid_rank: "&cInvalid rank. Use one of: %ranks%"
     success: "&aPlayer promoted successfully."
   invite:
     title_invited_other: "&eInvited Player"
@@ -589,6 +590,7 @@ factions:
     not_in_faction: "&cPlayer is not in your clan."
     no_permission: "&cYou require LEADER to promote/demote players."
     cannot_demote: "&cCannot demote player."
+    invalid_rank: "&cInvalid rank. Use one of: %ranks%"
     success: "&aPlayer demoted successfully."
   bank:
     type_amount: "&ePlease type the amount in the chat:"
@@ -704,12 +706,14 @@ features:
     unit-hour: "h"
     unit-minute: "m"
     unit-second: "s"
+    pending: "&7-"
   stats:
     header: "&6Stats of &e%faction%&6:"
     members: "&7Members: &f%members% &8(&a%online% online&8)"
     combat: "&7Kills: &a%kills%&7, deaths: &c%deaths%&7, K/D: &f%ratio%"
     level: "&7Level: &e%level%"
     bank: "&7Bank: &e%bank%"
+    playtime: "&7Playtime: &f%playtime%"
     land: "&7Claims: &f%claims%&7, power: &a%power%&7/&a%max_power%"
     invalid-faction: "&cNo clan found with that name."
     no-permission: "&cYou do not have permission to view clan stats."

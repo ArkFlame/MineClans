@@ -7,6 +7,7 @@ import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
+import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.utils.PlaytimeFormat;
 
 /**
@@ -59,10 +60,15 @@ public final class PlaytimeFeature extends FeatureCommand {
 
     /** Human-readable total using the localized unit labels. */
     public String format(long seconds) {
+        return format(plugin.getMessages(), seconds);
+    }
+
+    /** Shared with /f stats and /f info, which format cached totals with the same unit labels. */
+    public static String format(ConfigWrapper messages, long seconds) {
         return PlaytimeFormat.format(seconds,
-                plugin.getMessages().getText("features.playtime.unit-day"),
-                plugin.getMessages().getText("features.playtime.unit-hour"),
-                plugin.getMessages().getText("features.playtime.unit-minute"),
-                plugin.getMessages().getText("features.playtime.unit-second"));
+                messages.getText("features.playtime.unit-day"),
+                messages.getText("features.playtime.unit-hour"),
+                messages.getText("features.playtime.unit-minute"),
+                messages.getText("features.playtime.unit-second"));
     }
 }

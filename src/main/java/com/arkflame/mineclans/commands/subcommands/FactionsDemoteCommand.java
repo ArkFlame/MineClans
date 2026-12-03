@@ -7,14 +7,28 @@ import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.results.RankChangeResult;
 import com.arkflame.mineclans.api.results.RankChangeResult.RankChangeResultType;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
+import com.arkflame.mineclans.enums.Rank;
+import com.arkflame.mineclans.services.RankAssignmentRules;
+import com.arkflame.mineclans.services.RolesService;
 
 public class FactionsDemoteCommand {
     public static void onCommand(Player player, ModernArguments args) {
         String playerName = args.getText(1);
         MineClans mineClans = MineClans.getInstance();
         String basePath = "factions.demote.";
+        String rankText = args.getText(2);
+        Rank requested = null;
+        if (rankText != null) {
+            requested = RolesService.parseRole(rankText);
+            if (requested == null) {
+                ChatColors.sendMessage(player, mineClans.getMessages(player).getText(basePath + "invalid_rank")
+                        .replace("%ranks%", RankAssignmentRules.namesText(RankAssignmentRules.assignable(Rank.LEADER))));
+                return;
+            }
+        }
+        final Rank explicit = requested;
 
-        MineClans.runDatabaseThenForEntity(player, () -> mineClans.getAPI().demote(player, playerName), demoteResult -> {
+        MineClans.runDatabaseThenForEntity(player, () -> mineClans.getAPI().demote(player, playerName, explicit), demoteResult -> {
         RankChangeResultType resultType = demoteResult.getResultType();
 
         switch (resultType) {

@@ -12,7 +12,9 @@ import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.MineClansAPI;
 import com.arkflame.mineclans.enums.Rank;
+import com.arkflame.mineclans.features.PlaytimeFeature;
 import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.tasks.PlaytimeTracker;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
@@ -100,7 +102,9 @@ public class FactionsWhoCommand {
     
     static String buildMemberList(ConfigWrapper messages, Faction faction, MineClansAPI api) {
         Map<Rank, StringBuilder> memberLists = new HashMap<>();
-    
+        MineClans plugin = MineClans.getInstance();
+        PlaytimeTracker playtimeTracker = plugin == null ? null : plugin.getPlaytimeTracker();
+
         for (UUID memberUUID : faction.getMembers()) {
             FactionPlayer factionPlayer = api.getFactionPlayer(memberUUID);
             Faction profileFaction = factionPlayer == null ? null : factionPlayer.getFaction();
@@ -113,6 +117,13 @@ public class FactionsWhoCommand {
             String maxPower = NumberUtil.formatPower(factionPlayer.getMaxPower());
             String playerInfo = (offlinePlayer.isOnline() ? "&a" : "&7") +
                     offlinePlayer.getName() + "&7[&f" + power + "/" + maxPower + "&7]";
+            if (playtimeTracker != null && playtimeTracker.enabled()) {
+                // Cached totals only: a member still loading shows the pending mark instead of waiting.
+                Long seconds = playtimeTracker.cachedTotal(memberUUID);
+                playerInfo += " &7" + (seconds == null
+                        ? messages.getText("features.playtime.pending")
+                        : PlaytimeFeature.format(messages, seconds));
+            }
             memberLists.computeIfAbsent(rank, k -> new StringBuilder()).append(playerInfo).append(", ");
         }
     

@@ -208,8 +208,18 @@ public class MineClansAPI {
         return members.promote(player, playerName);
     }
 
+    /** Promotes to an explicit rank (strictly below the sender's, never LEADER); null means one step. */
+    public RankChangeResult promote(Player player, String playerName, com.arkflame.mineclans.enums.Rank rank) {
+        return members.promote(player, playerName, rank);
+    }
+
     public RankChangeResult demote(Player senderPlayer, String targetName) {
         return members.demote(senderPlayer, targetName);
+    }
+
+    /** Demotes to an explicit rank (strictly below the target's current rank); null means one step. */
+    public RankChangeResult demote(Player senderPlayer, String targetName, com.arkflame.mineclans.enums.Rank rank) {
+        return members.demote(senderPlayer, targetName, rank);
     }
 
     /**

@@ -7,11 +7,26 @@ import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.results.RankChangeResult;
 import com.arkflame.mineclans.api.results.RankChangeResult.RankChangeResultType;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
+import com.arkflame.mineclans.enums.Rank;
+import com.arkflame.mineclans.services.RankAssignmentRules;
+import com.arkflame.mineclans.services.RolesService;
 
 public class FactionsPromoteCommand {
     public static void onCommand(Player player, ModernArguments args) {
         String playerName = args.getText(1);
-        MineClans.runDatabaseThenForEntity(player, () -> MineClans.getInstance().getAPI().promote(player, playerName), promoteResult -> {
+        String rankText = args.getText(2);
+        Rank requested = null;
+        if (rankText != null) {
+            requested = RolesService.parseRole(rankText);
+            if (requested == null) {
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player)
+                        .getText("factions.promote.invalid_rank")
+                        .replace("%ranks%", RankAssignmentRules.namesText(RankAssignmentRules.assignable(Rank.LEADER))));
+                return;
+            }
+        }
+        final Rank explicit = requested;
+        MineClans.runDatabaseThenForEntity(player, () -> MineClans.getInstance().getAPI().promote(player, playerName, explicit), promoteResult -> {
         RankChangeResultType resultType = promoteResult.getResultType();
         String basePath = "factions.promote.";
 

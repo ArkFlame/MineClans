@@ -18,8 +18,11 @@ import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.commands.subcommands.*;
 import com.arkflame.mineclans.features.*;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
+import com.arkflame.mineclans.enums.Rank;
+import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.modernlib.commands.ModernCommand;
 import com.arkflame.mineclans.services.LanguageService;
+import com.arkflame.mineclans.services.RankAssignmentRules;
 import com.arkflame.mineclans.services.UpgradesService;
 import com.arkflame.mineclans.utils.MelodyUtil;
 
@@ -53,8 +56,8 @@ public class FactionsCommand extends ModernCommand {
         addPlayer("invites", "", FactionsInvitesCommand::onCommand);
         addPlayer("kick", "<player>", FactionsKickCommand::onCommand);
         addPlayer("announcement", "[message]", FactionsAnnouncementCommand::onCommand);
-        addPlayer("promote", "<player>", FactionsPromoteCommand::onCommand);
-        addPlayer("demote", "<player>", FactionsDemoteCommand::onCommand);
+        addPlayer("promote", "<player> [rank]", FactionsPromoteCommand::onCommand);
+        addPlayer("demote", "<player> [rank]", FactionsDemoteCommand::onCommand);
         addPlayer("open", "", FactionsOpenCommand::onCommand);
         // "tag" is the short clan tag feature (/f tag), so it is no longer a rename alias.
         addPlayer("rename", "<new name>", FactionsRenameCommand::onCommand);
@@ -261,6 +264,17 @@ public class FactionsCommand extends ModernCommand {
                         break;
                     default:
                         break;
+                }
+            }
+            if (args.length == 3 && sender instanceof Player && command != null
+                    && ("promote".equals(command.name) || "demote".equals(command.name))) {
+                // Only ranks strictly below the sender's own are offered, never LEADER.
+                FactionPlayer self = MineClans.getInstance() == null ? null
+                        : MineClans.getInstance().getAPI().getFactionPlayer(((Player) sender).getUniqueId());
+                if (self != null) {
+                    for (Rank rank : RankAssignmentRules.assignable(self.getRank())) {
+                        suggestions.add(rank.name().toLowerCase(Locale.ROOT));
+                    }
                 }
             }
             if (sender instanceof Player) {

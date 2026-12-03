@@ -925,6 +925,9 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
     }
 
     private void cacheHotConfig() {
+        // general.yml name-blacklist.match: contains (default), word or exact.
+        com.arkflame.mineclans.utils.FactionNamingUtil.configure(
+                String.valueOf(configService.get("general", "name-blacklist.match")));
         List<Double> multipliers = new ArrayList<>(config.getDoubleList("power_multipliers"));
         multipliers.sort(Collections.reverseOrder());
         powerMultipliers = new double[multipliers.size()];

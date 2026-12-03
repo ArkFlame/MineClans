@@ -22,6 +22,7 @@ import com.arkflame.mineclans.features.RejoinCooldownFeature;
 import com.arkflame.mineclans.managers.FactionManager;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
+import com.arkflame.mineclans.services.RankAssignmentRules;
 
 /** Package-private delegate behind {@link MineClansAPI}; call through the facade. */
 final class ClanMemberOps {
@@ -112,6 +113,14 @@ final class ClanMemberOps {
     }
 
     RankChangeResult promote(Player player, String playerName) {
+        return promote(player, playerName, null);
+    }
+
+    /**
+     * Promotes a member one step, or to {@code requested} when given. An explicit rank must be
+     * strictly below the sender's rank and above the target's, and never LEADER.
+     */
+    RankChangeResult promote(Player player, String playerName, Rank requested) {
         FactionPlayer target = ctx.getFactionPlayer(playerName);
         FactionPlayer sender = ctx.getFactionPlayer(player.getUniqueId());
 
@@ -131,33 +140,49 @@ final class ClanMemberOps {
             return new RankChangeResult(RankChangeResultType.SUPERIOR_RANK, null);
         }
 
-        Rank nextRank = target.getRank().getNext();
-        if (nextRank != null) {
+        Rank nextRank;
+        if (requested != null) {
+            RankChangeResultType verdict = RankAssignmentRules.checkAssignment(true,
+                    sender.getRank(), target.getRank(), requested);
+            if (verdict != RankChangeResultType.SUCCESS) {
+                return new RankChangeResult(verdict, null);
+            }
+            nextRank = requested;
+        } else {
+            nextRank = target.getRank().getNext();
+            if (nextRank == null) {
+                return new RankChangeResult(RankChangeResultType.CANNOT_PROMOTE, null);
+            }
             if (nextRank == Rank.LEADER) {
                 return new RankChangeResult(RankChangeResultType.CANNOT_PROMOTE_TO_LEADER, null);
             }
-
             if (nextRank == sender.getRank()) {
                 return new RankChangeResult(RankChangeResultType.CANNOT_PROMOTE, null);
             }
-
-            UUID targetPlayerId = target.getPlayerId();
-
-            ctx.factionPlayerManager.updateRank(targetPlayerId, nextRank);
-            ctx.factionPlayerManager.save(target);
-            ctx.provider.getRanksDAO().setRank(targetPlayerId, nextRank);
-
-            // Send update to redis
-            ctx.redisProvider.updateRank(targetPlayerId, nextRank);
-            AuditLogFeature.record(sender.getFaction(), player.getName(), "promote",
-                    playerName + " -> " + nextRank.name());
-            return new RankChangeResult(RankChangeResultType.SUCCESS, nextRank);
         }
 
-        return new RankChangeResult(RankChangeResultType.CANNOT_PROMOTE, null);
+        UUID targetPlayerId = target.getPlayerId();
+
+        ctx.factionPlayerManager.updateRank(targetPlayerId, nextRank);
+        ctx.factionPlayerManager.save(target);
+        ctx.provider.getRanksDAO().setRank(targetPlayerId, nextRank);
+
+        // Send update to redis
+        ctx.redisProvider.updateRank(targetPlayerId, nextRank);
+        AuditLogFeature.record(sender.getFaction(), player.getName(), "promote",
+                playerName + " -> " + nextRank.name());
+        return new RankChangeResult(RankChangeResultType.SUCCESS, nextRank);
     }
 
     RankChangeResult demote(Player senderPlayer, String targetName) {
+        return demote(senderPlayer, targetName, null);
+    }
+
+    /**
+     * Demotes a member one step, or to {@code requested} when given. An explicit rank must be
+     * strictly below the target's current rank and strictly below the sender's, and never LEADER.
+     */
+    RankChangeResult demote(Player senderPlayer, String targetName, Rank requested) {
         FactionPlayer target = ctx.getFactionPlayer(targetName);
         FactionPlayer sender = ctx.getFactionPlayer(senderPlayer.getUniqueId());
 
@@ -177,22 +202,32 @@ final class ClanMemberOps {
             return new RankChangeResult(RankChangeResultType.SUPERIOR_RANK, null);
         }
 
-        Rank previousRank = target.getRank().getPrevious();
-        if (previousRank != null) {
-            UUID targetPlayerId = target.getPlayerId();
-
-            ctx.factionPlayerManager.updateRank(targetPlayerId, previousRank);
-            ctx.factionPlayerManager.save(target);
-            ctx.provider.getRanksDAO().setRank(targetPlayerId, previousRank);
-
-            // Send update to redis
-            ctx.redisProvider.updateRank(targetPlayerId, previousRank);
-            AuditLogFeature.record(sender.getFaction(), senderPlayer.getName(), "demote",
-                    targetName + " -> " + previousRank.name());
-            return new RankChangeResult(RankChangeResultType.SUCCESS, previousRank);
+        Rank previousRank;
+        if (requested != null) {
+            RankChangeResultType verdict = RankAssignmentRules.checkAssignment(false,
+                    sender.getRank(), target.getRank(), requested);
+            if (verdict != RankChangeResultType.SUCCESS) {
+                return new RankChangeResult(verdict, null);
+            }
+            previousRank = requested;
+        } else {
+            previousRank = target.getRank().getPrevious();
+            if (previousRank == null) {
+                return new RankChangeResult(RankChangeResultType.CANNOT_DEMOTE, null);
+            }
         }
 
-        return new RankChangeResult(RankChangeResultType.CANNOT_DEMOTE, null);
+        UUID targetPlayerId = target.getPlayerId();
+
+        ctx.factionPlayerManager.updateRank(targetPlayerId, previousRank);
+        ctx.factionPlayerManager.save(target);
+        ctx.provider.getRanksDAO().setRank(targetPlayerId, previousRank);
+
+        // Send update to redis
+        ctx.redisProvider.updateRank(targetPlayerId, previousRank);
+        AuditLogFeature.record(sender.getFaction(), senderPlayer.getName(), "demote",
+                targetName + " -> " + previousRank.name());
+        return new RankChangeResult(RankChangeResultType.SUCCESS, previousRank);
     }
 
     JoinResult join(Player player, String factionName) {
