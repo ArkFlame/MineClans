@@ -76,6 +76,12 @@ public class WarDAO {
                 first.toString(), second.toString(), second.toString(), first.toString());
     }
 
+    /** Removes every running war the clan is part of, on either side. Used when the clan is disbanded. */
+    public synchronized int removeFaction(UUID factionId) {
+        return provider.executeUpdateQuery("DELETE FROM " + table + " WHERE faction_id = ? OR enemy_id = ?",
+                factionId.toString(), factionId.toString());
+    }
+
     /** Wars started at or before the cutoff, oldest first. */
     public List<Row> startedBefore(long cutoff) {
         final List<Row> rows = new ArrayList<>();

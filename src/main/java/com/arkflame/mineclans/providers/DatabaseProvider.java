@@ -234,6 +234,8 @@ public class DatabaseProvider {
         warDAO.createTable();
         warHistoryDAO.createTable();
         runner.migrateHotPathIndexes();
+        runner.migrateFeatureKeyWidthV1();
+        runner.migrateWarHistoryIndexesV1();
     }
 
     public void initialize() {

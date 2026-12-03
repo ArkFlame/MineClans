@@ -111,6 +111,21 @@ public class ClanRulesFeatureTest {
         }
     }
 
+    @Test
+    public void unmuteOnlyLiftsTheMuteOfTheClanItIsFor() {
+        java.util.UUID player = java.util.UUID.randomUUID();
+        java.util.UUID clanA = java.util.UUID.randomUUID();
+        java.util.UUID clanB = java.util.UUID.randomUUID();
+        long now = System.currentTimeMillis();
+        MuteFeature.ACTIVE.put(player, new MuteFeature.Mute(clanB, now + 60_000L));
+
+        MuteFeature.forgetCached(player, clanA);
+        assertTrue(MuteFeature.isMuted(player, clanB, now));
+
+        MuteFeature.forgetCached(player, clanB);
+        assertFalse(MuteFeature.isMuted(player, clanB, now));
+    }
+
     private YamlConfiguration load(String path) throws Exception {
         try (InputStreamReader reader = new InputStreamReader(
                 getClass().getResourceAsStream("/" + path), StandardCharsets.UTF_8)) {

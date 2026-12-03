@@ -31,7 +31,7 @@ public final class MuteFeature extends FeatureCommand implements Listener {
     static final String MUTES = "mutes";
     private static final String FEATURE = "mute";
     private static final int DEFAULT_MAX_MINUTES = 1440;
-    private static final Map<UUID, Mute> ACTIVE = new ConcurrentHashMap<>();
+    static final Map<UUID, Mute> ACTIVE = new ConcurrentHashMap<>();
 
     public MuteFeature(MineClans plugin) {
         super(plugin, FEATURE, FEATURE);
@@ -140,10 +140,7 @@ public final class MuteFeature extends FeatureCommand implements Listener {
             return;
         }
         UUID factionId = faction.getId();
-        Mute cached = ACTIVE.get(playerId);
-        if (cached != null && cached.factionId.equals(factionId)) {
-            ACTIVE.remove(playerId, cached);
-        }
+        forgetCached(playerId, factionId);
         plugin.getDatabaseExecutor().run(() -> {
             plugin.getDatabaseProvider().getFactionDAO().setFeature(factionId, MUTES, playerId.toString(), null);
         }).exceptionally(error -> {
@@ -171,7 +168,7 @@ public final class MuteFeature extends FeatureCommand implements Listener {
             dao().setFeature(factionId, MUTES, targetId.toString(), null);
             return true;
         }, ignored -> {
-            ACTIVE.remove(targetId);
+            forgetCached(targetId, factionId);
             AuditLogFeature.record(own, player.getName(), "unmute", args[0]);
             send(player, "mute.undone", "%player%", args[0]);
         });
@@ -204,6 +201,17 @@ public final class MuteFeature extends FeatureCommand implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         ACTIVE.remove(event.getPlayer().getUniqueId());
+    }
+
+    /**
+     * Drops the cached mute of {@code playerId} only when it belongs to {@code factionId}. A mute the player
+     * carries in another clan stays in force; lifting it here would diverge from that clan's stored row.
+     */
+    static void forgetCached(UUID playerId, UUID factionId) {
+        Mute cached = ACTIVE.get(playerId);
+        if (cached != null && cached.factionId.equals(factionId)) {
+            ACTIVE.remove(playerId, cached);
+        }
     }
 
     static int parseMinutes(String text, int max) {

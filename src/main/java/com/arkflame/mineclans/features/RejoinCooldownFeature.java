@@ -6,6 +6,7 @@ import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
@@ -86,7 +87,13 @@ public final class RejoinCooldownFeature {
                     }
                     String result = error != null ? "cooldown.failed"
                             : Boolean.TRUE.equals(cleared) ? "cooldown.cleared" : "cooldown.none";
-                    runOnPrimary(() -> reply(sender, result, "%player%", name));
+                    Runnable send = () -> reply(sender, result, "%player%", name);
+                    if (sender instanceof Player) {
+                        // Folia: a player may only be messaged from the region that owns it.
+                        MineClans.runForEntity((Player) sender, send);
+                    } else {
+                        runOnPrimary(send);
+                    }
                 });
     }
 
