@@ -1,5 +1,9 @@
 package com.arkflame.mineclans.commands;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -7,10 +11,22 @@ import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.commands.subcommands.*;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
 import com.arkflame.mineclans.modernlib.commands.ModernCommand;
+import com.arkflame.mineclans.services.UpgradesService;
 
 public class FactionsCommand extends ModernCommand {
     public FactionsCommand() {
         super("factions", "f", "c", "clans", "clan", "guilds", "guild", "mineclans");
+    }
+
+    @Override
+    public List<String> tabComplete(CommandSender sender, String alias, String[] args) {
+        List<String> suggestions = new ArrayList<>(super.tabComplete(sender, alias, args));
+        if (args.length == 1 && sender instanceof Player && sender.hasPermission(UpgradesService.PERMISSION)
+                && MineClans.getInstance().getUpgradesService().isEnabled()
+                && "upgrades".startsWith(args[0].toLowerCase(Locale.ROOT)) && !suggestions.contains("upgrades")) {
+            suggestions.add("upgrades");
+        }
+        return suggestions;
     }
 
     @Override
@@ -107,6 +123,9 @@ public class FactionsCommand extends ModernCommand {
                     break;
                 case "chest":
                     FactionsChestCommand.onCommand(player);
+                    break;
+                case "upgrades":
+                    FactionsUpgradesCommand.onCommand(player);
                     break;
                 case "enemy":
                 case "neutral":

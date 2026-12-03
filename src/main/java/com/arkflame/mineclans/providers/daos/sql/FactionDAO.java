@@ -13,7 +13,7 @@ import com.arkflame.mineclans.utils.LocationData;
 import com.arkflame.mineclans.utils.LocationUtil;
 
 public class FactionDAO {
-    private final static String TABLE_NAME = "mineclans_factions";
+    static final String TABLE_NAME = "mineclans_factions";
 
     protected final String CREATE_FACTIONS_TABLE_QUERY;
 
@@ -97,6 +97,16 @@ public class FactionDAO {
         provider.getInvitedDAO().removeInvitedMembers(faction.getId());
         provider.getRelationsDAO().removeRelationsById(faction.getId());
         removeFaction(faction.getId());
+        provider.getUpgradeDAO().delete(faction.getId());
+        provider.getChestDAO().deleteFactionChest(faction.getId());
+    }
+
+    String lockOwner(java.sql.Connection connection, UUID factionId) {
+        provider.executeUpdate(connection, "lock faction",
+                "UPDATE " + TABLE_NAME + " SET owner_id = owner_id WHERE faction_id = ?", factionId);
+        return provider.executeQuery(connection, "read faction owner",
+                "SELECT owner_id FROM " + TABLE_NAME + " WHERE faction_id = ?",
+                rows -> rows.next() ? rows.getString(1) : null, factionId);
     }
 
     private boolean extractFactionFromResultSet(ResultSet resultSet, Faction faction) throws SQLException {
@@ -130,7 +140,8 @@ public class FactionDAO {
             faction.setRelations(provider.getRelationsDAO().getRelationsByFactionId(id));
             faction.setRanks(provider.getRanksDAO().getAllRanks());
 
-            faction.setChest(provider.getChestDAO().loadFactionChest(faction));
+            provider.getChestDAO().loadPages(id).forEach(faction::setChestPage);
+            faction.mergeUpgradeLevels(provider.getUpgradeDAO().load(id));
 
             faction.setKills(kills);
 

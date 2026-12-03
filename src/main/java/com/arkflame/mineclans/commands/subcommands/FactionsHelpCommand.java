@@ -46,6 +46,7 @@ public class FactionsHelpCommand {
         helpCommands.add(new HelpCommand("tl", "/f tl"));
         helpCommands.add(new HelpCommand("friendlyfire", "/f friendlyfire"));
         helpCommands.add(new HelpCommand("chest", "/f chest"));
+        helpCommands.add(new HelpCommand("upgrades", "/f upgrades"));
         helpCommands.add(new HelpCommand("enemy", "/f enemy <faction>"));
         helpCommands.add(new HelpCommand("neutral", "/f neutral <faction>"));
         helpCommands.add(new HelpCommand("ally", "/f ally <faction>"));

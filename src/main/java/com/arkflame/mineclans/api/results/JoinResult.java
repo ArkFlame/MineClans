@@ -34,6 +34,6 @@ public class JoinResult {
         SUCCESS,
         NULL_NAME,
         NO_FACTION,
-        ALREADY_HAVE_FACTION, NOT_INVITED,
+        ALREADY_HAVE_FACTION, NOT_INVITED, FACTION_FULL,
     }
 }

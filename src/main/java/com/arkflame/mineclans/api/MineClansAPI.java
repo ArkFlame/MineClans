@@ -7,10 +7,9 @@ import java.util.regex.Pattern;
 import org.bukkit.ChatColor;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.Inventory;
 
 import com.arkflame.mineclans.MineClans;
-import com.arkflame.mineclans.utils.InventoryUtil;
+import com.arkflame.mineclans.menus.FactionChestPage;
 import com.arkflame.mineclans.api.results.AddDeathResult;
 import com.arkflame.mineclans.api.results.AddEventsWonResult;
 import com.arkflame.mineclans.api.results.AddEventsWonResult.AddEventsWonResultType;
@@ -676,6 +675,9 @@ public class MineClansAPI {
         if (faction != null) {
             UUID factionId = faction.getId();
             if (faction.isOpen() || faction.isInvited(player)) {
+                if (!provider.getMemberDAO().addMemberBelowCap(factionId, playerId, faction.getMemberCap())) {
+                    return new JoinResult(JoinResultState.FACTION_FULL, faction, factionPlayer);
+                }
                 // Update Faction
                 factionPlayerManager.updateFaction(playerId, faction);
                 factionPlayerManager.updateRank(playerId, Rank.RECRUIT);
@@ -688,8 +690,6 @@ public class MineClansAPI {
 
                 // Update Rank/Members
                 provider.getRanksDAO().setRank(playerId, Rank.RECRUIT);
-                provider.getMemberDAO().addMember(factionId,
-                        playerId);
 
                 // Send update to redis
                 redisProvider.updateFaction(playerId, faction.getName());
@@ -810,8 +810,7 @@ public class MineClansAPI {
         }
 
         try {
-            Inventory chestInventory = faction.getChest();
-            player.openInventory(chestInventory);
+            FactionChestPage.open(player, faction, 0);
             return new OpenChestResult(OpenChestResultType.SUCCESS, faction, factionPlayer);
         } catch (Exception e) {
             e.printStackTrace();
@@ -1154,31 +1153,37 @@ public class MineClansAPI {
     }
 
     public boolean startChestUpdate(Faction faction) {
-        if (faction.isEditingChest())
-            return false;
-        faction.setEditingChest(true);
-        faction.setReceivedSubDuringUpdate(false);
-        redisProvider.startChestUpdate(faction);
-        if (faction.isReceivedSubDuringUpdate())
-            return false;
-        return true;
+        synchronized (faction) {
+            if (faction.isEditingChest()) return false;
+            faction.setEditingChest(true);
+            faction.setReceivedSubDuringUpdate(false);
+        }
+        try {
+            redisProvider.startChestUpdate(faction);
+            return !faction.isReceivedSubDuringUpdate();
+        } catch (RuntimeException error) {
+            faction.setEditingChest(false);
+            throw error;
+        }
     }
 
-    public void endChestUpdate(Faction faction, boolean updateChestContent) {
-        if (updateChestContent) {
-            Inventory inventory = faction.getInventory();
-            if (inventory != null) {
-                // Snapshot the live Bukkit inventory on the calling thread.
-                String data = InventoryUtil.itemStackArrayToBase64(inventory.getContents());
-                MineClans.getInstance().getDatabaseExecutor().run(() -> {
-                    provider.getChestDAO().saveFactionChest(faction.getId(), data);
-                    redisProvider.endChestUpdate(faction, true);
-                }).whenComplete((ignored, error) -> MineClans.runSync(() -> faction.setEditingChest(false)));
-                return;
+    public void endChestUpdate(Faction faction, int page, String data) {
+        MineClans plugin = MineClans.getInstance();
+        plugin.getDatabaseExecutor().run(() -> {
+            boolean saved = false;
+            try {
+                if (data != null) {
+                    provider.getChestDAO().savePage(faction.getId(), page, data);
+                    saved = true;
+                }
+            } finally {
+                if (saved) redisProvider.endChestUpdate(faction, page);
+                else redisProvider.endChestUpdate(faction, false);
             }
-        }
-        redisProvider.endChestUpdate(faction, updateChestContent);
-        faction.setEditingChest(false);
+        }).whenComplete((ignored, error) -> {
+            faction.setEditingChest(false);
+            if (error != null) plugin.getLogger().log(java.util.logging.Level.WARNING, "MineClans chest save failed", error);
+        });
     }
 
     public ClaimedChunks getClaimedChunks() {

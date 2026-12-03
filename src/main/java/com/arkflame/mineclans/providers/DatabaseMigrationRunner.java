@@ -29,6 +29,11 @@ public class DatabaseMigrationRunner {
         migrateFactionsRallyV2();
         migratePlayerJoinHistoryV1();
         migrateMarkerPreferencesV1();
+        String upgradeMigration = "2026_12_03_faction_upgrades_v1";
+        if (!migrationDao.isMigrationApplied(upgradeMigration)) {
+            provider.getUpgradeDAO().createTable();
+            migrationDao.markMigrationApplied(upgradeMigration, "faction upgrade levels table created");
+        }
     }
 
     private void migratePlayersUuidKeyV2() {

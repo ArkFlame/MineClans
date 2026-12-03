@@ -23,7 +23,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
-import org.bukkit.inventory.InventoryView;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -66,6 +65,10 @@ import com.arkflame.mineclans.providers.DatabaseException;
 import com.arkflame.mineclans.providers.DatabaseExecutor;
 import com.arkflame.mineclans.providers.DatabaseProvider;
 import com.arkflame.mineclans.providers.DatabaseSettings;
+import com.arkflame.mineclans.services.UpgradesService;
+import com.arkflame.mineclans.menus.FactionChestPage;
+import com.arkflame.mineclans.menus.UpgradesMenu;
+import com.arkflame.mineclans.utils.InventoryUtil;
 import com.arkflame.mineclans.providers.redis.RedisProvider;
 import com.arkflame.mineclans.scheduler.SchedulerProvider;
 import com.arkflame.mineclans.scheduler.SchedulerProviderFactory;
@@ -304,6 +307,11 @@ public class MineClans extends JavaPlugin {
     private ConfigWrapper messages;
 
     private DatabaseExecutor databaseExecutor;
+    private UpgradesService upgradesService;
+
+    public UpgradesService getUpgradesService() {
+        return upgradesService;
+    }
     private DatabaseProvider databaseProvider = null;
 
     private FactionManager factionManager;
@@ -525,6 +533,7 @@ public class MineClans extends JavaPlugin {
         redisProvider = new RedisProvider(factionManager, factionPlayerManager, config, logger);
 
         api = new MineClansAPI(factionManager, factionPlayerManager, databaseProvider, redisProvider);
+        upgradesService = new UpgradesService(this);
 
         clanEventManager = new ClanEventManager(this);
         clanEventScheduler = new ClanEventScheduler(config.getInt("events.interval"),
@@ -569,6 +578,7 @@ public class MineClans extends JavaPlugin {
         pluginManager.registerEvents(new PlayerQuitListener(factionPlayerManager), this);
         pluginManager.registerEvents(new PlayerTeleportListener(), this);
         pluginManager.registerEvents(new MenuListener(), this);
+        pluginManager.registerEvents(upgradesService, this);
         pluginManager.registerEvents(dynmapIntegration, this);
         pluginManager.registerEvents(new FactionBenefitsListener(), this);
 
@@ -666,17 +676,12 @@ public class MineClans extends JavaPlugin {
         }
 
         for (Player player : getServer().getOnlinePlayers()) {
-            InventoryView view = player.getOpenInventory();
-
-            if (view != null) {
-                Inventory inventory = view.getTopInventory();
-
+            if (schedulerProvider == null || !schedulerProvider.isFolia()
+                    || schedulerProvider.isOwnedByCurrentRegion(player)) {
+                Inventory inventory = InventoryUtil.getTopInventory(player);
                 if (inventory != null) {
-                    InventoryHolder inventoryHolder = inventory.getHolder();
-
-                    if (inventoryHolder instanceof Faction) {
-                        player.closeInventory();
-                    }
+                    InventoryHolder holder = inventory.getHolder();
+                    if (holder instanceof FactionChestPage || holder instanceof UpgradesMenu) player.closeInventory();
                 }
             }
         }

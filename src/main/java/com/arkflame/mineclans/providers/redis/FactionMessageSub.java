@@ -120,13 +120,18 @@ public class FactionMessageSub extends JedisPubSub {
                 faction.setEditingChest(true);
                 faction.setReceivedSubDuringUpdate(true);
                 break;
+            case "upgradeLevels":
+                MineClans.getInstance().getDatabaseExecutor().run(() -> faction.mergeUpgradeLevels(
+                        MineClans.getInstance().getDatabaseProvider().getUpgradeDAO().load(faction.getId())));
+                break;
             case "endChestUpdate":
-                MineClans.runAsync(() -> {
+                MineClans.getInstance().getDatabaseExecutor().run(() -> {
                     try {
                         boolean updateChest = parts.length > 2 ? parts[2].equals("true") : false;
                         if (updateChest) {
-                            faction.setChest(
-                                    MineClans.getInstance().getDatabaseProvider().getChestDAO().loadFactionChest(faction));
+                            int page = parts.length > 3 ? Integer.parseInt(parts[3]) : 0;
+                            faction.setChestPage(page, MineClans.getInstance().getDatabaseProvider()
+                                    .getChestDAO().loadPages(faction.getId()).get(page));
                         }
                     } finally {
                         faction.setEditingChest(false);

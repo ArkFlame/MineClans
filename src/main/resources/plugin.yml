@@ -13,3 +13,7 @@ commands:
     description: MineClans commands
     usage: /<command> help
     aliases: [f, c, clans, clan, guilds, guild, mineclans]
+permissions:
+  mineclans.upgrades:
+    description: View MineClans faction upgrades and purchase them as faction leader
+    default: true

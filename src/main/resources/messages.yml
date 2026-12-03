@@ -214,6 +214,7 @@ factions:
       tl: "Share your current location with your faction"
       friendlyfire: "Toggle friendly fire in your faction"
       chest: "Access your faction’s chest"
+      upgrades: "View MineClans faction upgrades"
       enemy: "Declare another faction as enemy"
       neutral: "Set relation to another faction as neutral"
       ally: "Form an alliance with another faction"

@@ -1,21 +1,21 @@
 package com.arkflame.mineclans.providers.daos.sql;
 
-import java.io.IOException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
-import org.bukkit.Bukkit;
 import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.ItemStack;
 
-import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.providers.DatabaseProvider;
 import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 import com.arkflame.mineclans.utils.InventoryUtil;
 
 public class ChestDAO {
     private static final String TABLE_NAME = "mineclans_chests";
+    private final String pagesTable = MineClans.getSqlTableNames().getChests() + "_pages";
 
     protected final String CREATE_TABLE_QUERY;
     protected final String INSERT_CHEST_QUERY;
@@ -35,6 +35,9 @@ public class ChestDAO {
 
     public void createTable() {
         provider.executeUpdateQuery(CREATE_TABLE_QUERY);
+        provider.executeUpdateQuery("CREATE TABLE IF NOT EXISTS " + pagesTable
+                + " (faction_id CHAR(36) NOT NULL, page_number INT NOT NULL, chest_contents TEXT,"
+                + " PRIMARY KEY (faction_id, page_number))");
     }
 
     public void saveFactionChest(UUID id, Inventory chestInventory) {
@@ -45,33 +48,37 @@ public class ChestDAO {
         provider.executeUpdateQuery(INSERT_CHEST_QUERY, id, data);
     }
 
-    public Inventory loadFactionChest(Faction faction) {
-        if (Bukkit.getServer() == null) {
-            return null;
+    public void savePage(UUID id, int page, String data) {
+        if (page == 0) {
+            saveFactionChest(id, data);
+        } else {
+            provider.executeUpdateQuery("INSERT INTO " + pagesTable
+                    + " (faction_id, page_number, chest_contents) VALUES (?, ?, ?) "
+                    + provider.getDialect().upsertClause("faction_id, page_number", "chest_contents"), id, page, data);
         }
-        Inventory inventory = Bukkit.createInventory(faction, 27, "Faction Chest");
-        provider.executeSelectQuery(SELECT_BY_FACTION_ID_QUERY,
+    }
+
+    public Map<Integer, String> loadPages(UUID id) {
+        Map<Integer, String> pages = new HashMap<>();
+        provider.executeSelectQuery(SELECT_BY_FACTION_ID_QUERY, new ResultSetProcessor() {
+            @Override
+            public void run(ResultSet rows) throws SQLException {
+                if (rows.next()) pages.put(0, rows.getString(1));
+            }
+        }, id);
+        provider.executeSelectQuery("SELECT page_number, chest_contents FROM " + pagesTable + " WHERE faction_id = ?",
                 new ResultSetProcessor() {
                     @Override
-                    public void run(ResultSet resultSet) throws SQLException {
-                        if (resultSet != null && resultSet.next()) {
-                            String data = resultSet.getString("chest_contents");
-                            if (data != null && !data.isEmpty()) {
-                                try {
-                                    ItemStack[] items = InventoryUtil.itemStackArrayFromBase64(data);
-                                    inventory.setContents(items);
-                                } catch (IOException e) {
-                                    e.printStackTrace();
-                                }
-                            }
-                        }
+                    public void run(ResultSet rows) throws SQLException {
+                        while (rows.next()) pages.put(rows.getInt(1), rows.getString(2));
                     }
-                }, faction.getId());
-        return inventory;
+                }, id);
+        return pages;
     }
 
     public void deleteFactionChest(UUID id) {
         provider.executeUpdateQuery(DELECT_CHEST_QUERY, id);
+        provider.executeUpdateQuery("DELETE FROM " + pagesTable + " WHERE faction_id = ?", id);
     }
 
     public void deleteChest(UUID id) {
