@@ -75,27 +75,9 @@ public final class RelationsFeature extends FeatureCommand {
     }
 
     private void act(Player player, String action, String otherName) {
-        RelationType requestType;
-        switch (action) {
-            case "ally":
-                requestType = RelationType.ALLY;
-                break;
-            case "truce":
-                requestType = RelationType.TRUCE;
-                break;
-            case "enemy":
-                requestType = RelationType.ENEMY;
-                break;
-            case "neutral":
-                requestType = RelationType.NEUTRAL;
-                break;
-            case "accept":
-            case "deny":
-                requestType = null;
-                break;
-            default:
-                send(player, "relations.usage");
-                return;
+        if (!RelationTransitions.isKnown(action)) {
+            send(player, "relations.usage");
+            return;
         }
         Faction own = faction(player, true);
         if (own == null) {
@@ -103,67 +85,57 @@ public final class RelationsFeature extends FeatureCommand {
         }
         query(player, () -> {
             Faction other = plugin.getFactionManager().getFaction(otherName);
-            if (other == null) {
-                return "missing";
-            }
-            if (other.getId().equals(own.getId())) {
-                return "same";
-            }
-            if ("accept".equals(action) || "deny".equals(action)) {
+            boolean otherMissing = other == null;
+            boolean same = !otherMissing && other.getId().equals(own.getId());
+            RelationType pending = null;
+            RelationType current = null;
+            if (!otherMissing && !same) {
                 RelationRequest request = service().findRequest(own, other);
-                if (request == null) {
+                pending = request == null ? null : request.getRelationType();
+                Relation relation = own.getRelation(other.getId());
+                current = relation == null ? null : relation.getRelationType();
+            }
+            RelationTransitions.Outcome outcome = RelationTransitions.decide(action, otherMissing, same, pending,
+                    current, service().canAddAlly(own), service().canAddEnemy(own));
+            if (outcome.clearRequest) {
+                service().clearRequest(other, own);
+            }
+            switch (outcome.kind) {
+                case MISSING:
+                    return "missing";
+                case SAME:
+                    return "same";
+                case NO_REQUEST:
                     return "no-request";
-                }
-                service().clearRequest(other, own);
-                if ("deny".equals(action)) {
+                case DENIED:
                     return "denied";
-                }
-                RelationType type = request.getRelationType();
-                if (type == RelationType.ALLY && !service().canAddAlly(own)) {
+                case LIMIT_ALLY:
                     return "limit-ally";
-                }
-                service().applyMutual(own, other, type);
-                plugin.getFactionManager().saveFactionToDatabase(own);
-                plugin.getFactionManager().saveFactionToDatabase(other);
-                return "accepted:" + type.name();
-            }
-            RelationRequest pending = service().findRequest(own, other);
-            if (pending != null && pending.getRelationType() == requestType) {
-                service().clearRequest(other, own);
-                if (requestType == RelationType.ALLY && !service().canAddAlly(own)) {
-                    return "limit-ally";
-                }
-                service().applyMutual(own, other, requestType);
-                plugin.getFactionManager().saveFactionToDatabase(own);
-                plugin.getFactionManager().saveFactionToDatabase(other);
-                return "accepted:" + requestType.name();
-            }
-            Relation current = own.getRelation(other.getId());
-            if (current != null && current.getRelationType() == requestType) {
-                return "already";
-            }
-            if (requestType == RelationType.ENEMY) {
-                if (!service().canAddEnemy(own)) {
+                case ACCEPTED:
+                    service().applyMutual(own, other, outcome.type);
+                    plugin.getFactionManager().saveFactionToDatabase(own);
+                    plugin.getFactionManager().saveFactionToDatabase(other);
+                    return "accepted:" + outcome.type.name();
+                case ALREADY:
+                    return "already";
+                case LIMIT_ENEMY:
                     return "limit-enemy";
-                }
-                service().apply(own, other, RelationType.ENEMY);
-                plugin.getFactionManager().saveFactionToDatabase(own);
-                // Same hook as ClanRelationOps (webhook, war timer, WarDeclaredEvent), so /f relation and the API agree.
-                if (plugin.getWarService() != null) {
-                    plugin.getWarService().declared(player, own, other);
-                }
-                return "set:" + other.getName();
+                case SET_ENEMY:
+                    service().apply(own, other, RelationType.ENEMY);
+                    plugin.getFactionManager().saveFactionToDatabase(own);
+                    // Same hook as ClanRelationOps (webhook, war timer, WarDeclaredEvent), so /f relation and the API agree.
+                    if (plugin.getWarService() != null) {
+                        plugin.getWarService().declared(player, own, other);
+                    }
+                    return "set:" + other.getName();
+                case SET_NEUTRAL:
+                    service().apply(own, other, RelationType.NEUTRAL);
+                    plugin.getFactionManager().saveFactionToDatabase(own);
+                    return "set:" + other.getName();
+                default:
+                    service().createRequest(own, other, outcome.type);
+                    return "requested:" + other.getName() + ":" + outcome.type.name();
             }
-            if (requestType == RelationType.NEUTRAL) {
-                service().apply(own, other, RelationType.NEUTRAL);
-                plugin.getFactionManager().saveFactionToDatabase(own);
-                return "set:" + other.getName();
-            }
-            if (requestType == RelationType.ALLY && !service().canAddAlly(own)) {
-                return "limit-ally";
-            }
-            service().createRequest(own, other, requestType);
-            return "requested:" + other.getName() + ":" + requestType.name();
         }, result -> {
             if (result.startsWith("accepted:")) {
                 send(player, "relations.accepted", "%relation%",

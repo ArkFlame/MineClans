@@ -340,11 +340,12 @@ public final class HomesFeature extends FeatureCommand {
             Material banner = config.material("banner-material", "BLUE_BANNER", "BANNER");
             for (int i = 0; i < MAX_SLOTS; i++) {
                 int homeSlot = HOME_SLOTS[i];
-                int buttonSlot = homeSlot + 9;
-                if (i < names.size()) {
+                int buttonSlot = HomesMenuLayout.buttonSlot(homeSlot);
+                HomesMenuLayout.Cell cell = HomesMenuLayout.cellFor(i, names.size(), unlocked);
+                if (cell == HomesMenuLayout.Cell.HOME) {
                     setItem(homeSlot, homeItem(viewer, bed, names.get(i), homes.get(names.get(i)), homes));
                     setItem(buttonSlot, filler);
-                } else if (i < unlocked) {
+                } else if (cell == HomesMenuLayout.Cell.SET) {
                     setItem(homeSlot, filler);
                     setItem(buttonSlot, new MenuItem(set, 1, (short) 1, text(viewer, "set.name"),
                             text(viewer, "set.lore")) {

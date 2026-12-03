@@ -1000,67 +1000,105 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
     private synchronized void syncFeatureRuntime() {
         PluginManager pluginManager = getServer().getPluginManager();
         chatSettings = ChatSettings.load(configService, languages == null ? null : languages.defaultCode());
-        boolean chatEnabled = configService.isEnabled("chat");
-        boolean bankEnabled = configService.isEnabled("bank");
-        if (chatListener == null) {
-            if (chatEnabled || bankEnabled) {
-                chatListener = new ChatListener(chatEnabled, bankEnabled);
-                pluginManager.registerEvents(chatListener, this);
-            }
-        } else if (chatListener.chatEnabled() != chatEnabled || chatListener.bankEnabled() != bankEnabled) {
-            HandlerList.unregisterAll(chatListener);
-            chatListener = null;
-            if (chatEnabled || bankEnabled) {
-                chatListener = new ChatListener(chatEnabled, bankEnabled);
-                pluginManager.registerEvents(chatListener, this);
-            }
-        }
-
-        boolean claimFlagsEnabled = claimFlags != null && claimFlags.enabled();
-        if (claimFlagsEnabled && !claimFlagsListenerRegistered) {
-            claimFlags.load();
-            pluginManager.registerEvents(claimFlags, this);
-            claimFlagsListenerRegistered = true;
-        } else if (!claimFlagsEnabled && claimFlagsListenerRegistered) {
-            HandlerList.unregisterAll(claimFlags);
-            claimFlagsListenerRegistered = false;
-        }
-
-        // Claim protection only matters while claiming is enabled.
-        boolean claimsEnabled = configService.isEnabled("claims");
-        if (claimsEnabled && !claimsListenerRegistered && chunkProtectionListener != null) {
-            pluginManager.registerEvents(chunkProtectionListener, this);
-            claimsListenerRegistered = true;
-        } else if (!claimsEnabled && claimsListenerRegistered) {
-            HandlerList.unregisterAll(chunkProtectionListener);
-            claimsListenerRegistered = false;
-        }
-
-        boolean eventsEnabled = configService.isEnabled("events");
-        if (eventsEnabled && clanEventListener == null) {
-            clanEventListener = new ClanEventListener();
-            pluginManager.registerEvents(clanEventListener, this);
-        } else if (!eventsEnabled && clanEventListener != null) {
-            HandlerList.unregisterAll(clanEventListener);
-            clanEventListener = null;
-        }
+        syncChatListener(pluginManager);
+        syncClaimFlagsListener(pluginManager);
+        syncClaimProtectionListener(pluginManager);
+        syncClanEventListener(pluginManager);
         if (clanEventScheduler != null) {
             clanEventScheduler.cancel();
-            if (eventsEnabled) {
+            if (configService.isEnabled("events")) {
                 clanEventScheduler.runTimer();
             }
         }
+        syncUpgradesListener(pluginManager);
+        syncTasks();
+    }
 
+    private void syncChatListener(PluginManager pluginManager) {
+        boolean chatEnabled = configService.isEnabled("chat");
+        boolean bankEnabled = configService.isEnabled("bank");
+        boolean hasListener = chatListener != null;
+        FeatureSync.Action action = FeatureSync.chat(hasListener,
+                hasListener && chatListener.chatEnabled(), hasListener && chatListener.bankEnabled(),
+                chatEnabled, bankEnabled);
+        if (action == FeatureSync.Action.UNREGISTER || action == FeatureSync.Action.REBUILD) {
+            HandlerList.unregisterAll(chatListener);
+            chatListener = null;
+        }
+        if (action == FeatureSync.Action.REGISTER || action == FeatureSync.Action.REBUILD) {
+            chatListener = new ChatListener(chatEnabled, bankEnabled);
+            pluginManager.registerEvents(chatListener, this);
+        }
+    }
+
+    private void syncClaimFlagsListener(PluginManager pluginManager) {
+        boolean enabled = claimFlags != null && claimFlags.enabled();
+        switch (FeatureSync.decide(enabled, claimFlagsListenerRegistered)) {
+            case REGISTER:
+                claimFlags.load();
+                pluginManager.registerEvents(claimFlags, this);
+                claimFlagsListenerRegistered = true;
+                break;
+            case UNREGISTER:
+                HandlerList.unregisterAll(claimFlags);
+                claimFlagsListenerRegistered = false;
+                break;
+            default:
+                break;
+        }
+    }
+
+    /** Claim protection only matters while claiming is enabled. */
+    private void syncClaimProtectionListener(PluginManager pluginManager) {
+        boolean wanted = configService.isEnabled("claims") && chunkProtectionListener != null;
+        switch (FeatureSync.decide(wanted, claimsListenerRegistered)) {
+            case REGISTER:
+                pluginManager.registerEvents(chunkProtectionListener, this);
+                claimsListenerRegistered = true;
+                break;
+            case UNREGISTER:
+                HandlerList.unregisterAll(chunkProtectionListener);
+                claimsListenerRegistered = false;
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void syncClanEventListener(PluginManager pluginManager) {
+        switch (FeatureSync.decide(configService.isEnabled("events"), clanEventListener != null)) {
+            case REGISTER:
+                clanEventListener = new ClanEventListener();
+                pluginManager.registerEvents(clanEventListener, this);
+                break;
+            case UNREGISTER:
+                HandlerList.unregisterAll(clanEventListener);
+                clanEventListener = null;
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void syncUpgradesListener(PluginManager pluginManager) {
         boolean upgradesEnabled = configService.isEnabled("upgrades")
                 && (upgradesService == null || upgradesService.isEnabled());
-        if (upgradesEnabled && !upgradesListenerRegistered && upgradesService != null) {
-            pluginManager.registerEvents(upgradesService, this);
-            upgradesListenerRegistered = true;
-        } else if (!upgradesEnabled && upgradesListenerRegistered) {
-            HandlerList.unregisterAll(upgradesService);
-            upgradesListenerRegistered = false;
+        switch (FeatureSync.decide(upgradesEnabled && upgradesService != null, upgradesListenerRegistered)) {
+            case REGISTER:
+                pluginManager.registerEvents(upgradesService, this);
+                upgradesListenerRegistered = true;
+                break;
+            case UNREGISTER:
+                HandlerList.unregisterAll(upgradesService);
+                upgradesListenerRegistered = false;
+                break;
+            default:
+                break;
         }
+    }
 
+    /** Starts or stops the periodic tasks whose feature toggles changed. */
+    private void syncTasks() {
         if (configService.isEnabled("perks")) {
             tasks.start(PERK_TASK, () -> {
                 PerkTask perk = new PerkTask();
@@ -1070,14 +1108,12 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
         } else {
             tasks.stop(PERK_TASK);
         }
-
         // The task itself checks inactive.enabled and inactive.days each day, so it can stay registered.
         tasks.start(INACTIVE_TASK, () -> {
             com.arkflame.mineclans.tasks.InactiveMemberTask inactive = new com.arkflame.mineclans.tasks.InactiveMemberTask();
             inactive.register();
             return inactive::cancel;
         });
-
         if (configService.isEnabled("buffs")) {
             tasks.start(BUFF_EXPIRE_TASK, () -> {
                 BuffExpireTask buffs = new BuffExpireTask();
@@ -1087,13 +1123,11 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
         } else {
             tasks.stop(BUFF_EXPIRE_TASK);
         }
-
         if (configService.isEnabled("power")) {
             tasks.start(POWER_TASK, PowerTask::start);
         } else {
             tasks.stop(POWER_TASK);
         }
-
         if (configService.isEnabled("claims")) {
             tasks.start(PARTICLE_TASK, () -> ClaimedChunksParticleTask.start(ClaimedChunksParticleTask.CHECK_PERIOD_TICKS));
         } else {
