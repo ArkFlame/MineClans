@@ -10,6 +10,7 @@ import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
+import com.arkflame.mineclans.services.LanguageService;
 
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -99,9 +100,17 @@ public class DynmapIntegration implements Listener {
         }
     }
 
-    /** Marker text comes from the server-default catalog; Dynmap marker sets are shared by every viewer. */
+    /**
+     * Marker text comes from the default language's catalog (language.yml). Dynmap marker sets are shared by
+     * every viewer, so no single player's language applies; the default catalog is the only correct choice.
+     */
+    static ConfigWrapper defaultCatalog(MineClans clans) {
+        LanguageService languages = clans.getLanguages();
+        return languages == null ? clans.getMessages() : languages.messages((UUID) null);
+    }
+
     private String text(String key) {
-        ConfigWrapper messages = plugin instanceof MineClans ? ((MineClans) plugin).getMessages() : null;
+        ConfigWrapper messages = plugin instanceof MineClans ? defaultCatalog((MineClans) plugin) : null;
         return messages == null ? key : messages.getText(key);
     }
 

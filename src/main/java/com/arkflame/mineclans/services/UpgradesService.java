@@ -26,6 +26,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.api.events.BankTransactionEvent;
 import com.arkflame.mineclans.api.events.EventDispatcher;
 import com.arkflame.mineclans.api.events.UpgradeEvent;
 import com.arkflame.mineclans.models.Faction;
@@ -40,6 +41,7 @@ public class UpgradesService implements Listener {
     private volatile boolean enabled;
     private volatile int baseMembers;
     private volatile Map<UpgradeType, List<Tier>> tiers = new EnumMap<>(UpgradeType.class);
+    private volatile PaymentSource paymentSource = PaymentSource.PLAYER;
     private final UpgradeRefundQueue refunds;
     private final Function<Player, Wallet> wallets;
 
@@ -64,7 +66,44 @@ public class UpgradesService implements Listener {
         // Publish the whole table at once so readers on other threads never see a half-built track.
         baseMembers = definitions.baseMembers;
         tiers = definitions.tiers;
+        paymentSource = definitions.paymentSource;
         enabled = definitions.enabled;
+    }
+
+    /**
+     * Whose money pays the money part of an upgrade. {@code PLAYER} charges the leader's Vault wallet and is the
+     * default; {@code BANK} charges the clan bank; {@code BOTH} uses the bank when it covers the cost and the
+     * wallet otherwise.
+     */
+    public enum PaymentSource {
+        PLAYER, BANK, BOTH;
+
+        static PaymentSource parse(Object value) {
+            if (value == null) return PLAYER;
+            for (PaymentSource source : values()) {
+                if (source.name().equalsIgnoreCase(String.valueOf(value).trim())) return source;
+            }
+            throw new IllegalArgumentException("payment-source must be player, bank or both: " + value);
+        }
+    }
+
+    /** The account a single purchase's money is taken from. {@code NONE} means nothing can pay it. */
+    enum Funds { NONE, WALLET, BANK }
+
+    /** Pure rule for {@link PaymentSource}: picks the account that pays {@code money} for this buyer. */
+    static Funds chooseFunds(PaymentSource source, boolean leader, boolean bankPermitted, double bankBalance, double money) {
+        if (money <= 0) return Funds.NONE;
+        boolean bankCovers = bankPermitted && bankBalance >= money;
+        switch (source) {
+            case BANK:
+                return bankCovers ? Funds.BANK : Funds.NONE;
+            case BOTH:
+                if (bankCovers) return Funds.BANK;
+                return leader ? Funds.WALLET : Funds.NONE;
+            case PLAYER:
+            default:
+                return leader ? Funds.WALLET : Funds.NONE;
+        }
     }
 
     /**
@@ -87,20 +126,32 @@ public class UpgradesService implements Listener {
             }
             parsed.put(type, levels);
         }
+        PaymentSource source = PaymentSource.PLAYER;
+        try {
+            source = PaymentSource.parse(config.get("payment-source"));
+        } catch (IllegalArgumentException exception) {
+            warnings.accept("Invalid MineClans upgrades " + exception.getMessage() + "; using player");
+        }
         return new Definitions(config.getBoolean("enabled", true),
-                Math.max(1, config.getInt("base_member_cap", 5)), parsed);
+                Math.max(1, config.getInt("base_member_cap", 5)), parsed, source);
     }
 
     public static final class Definitions {
         public final boolean enabled;
         public final int baseMembers;
         public final Map<UpgradeType, List<Tier>> tiers;
+        public final PaymentSource paymentSource;
 
-        Definitions(boolean enabled, int baseMembers, Map<UpgradeType, List<Tier>> tiers) {
+        Definitions(boolean enabled, int baseMembers, Map<UpgradeType, List<Tier>> tiers, PaymentSource paymentSource) {
             this.enabled = enabled;
             this.baseMembers = baseMembers;
             this.tiers = tiers;
+            this.paymentSource = paymentSource;
         }
+    }
+
+    public PaymentSource paymentSource() {
+        return paymentSource;
     }
 
     /**
@@ -240,9 +291,35 @@ public class UpgradesService implements Listener {
     }
 
     public List<Requirement> canUpgrade(Faction faction, Player leader, Tier tier) {
-        Wallet wallet = tier.money > 0 ? wallets.apply(leader) : null;
-        return canUpgrade(tier, faction.getMembers().size(), faction.getKills(),
-                wallet == null ? null : wallet.balance(), Facts.listOf(storage(leader)));
+        boolean leaderOfClan = isLeader(faction, leader);
+        boolean bankPermitted = canUseBank(faction, leader);
+        Funds funds = chooseFunds(paymentSource, leaderOfClan, bankPermitted, faction.getBalance(), tier.money);
+        Double balance;
+        if (paymentSource == PaymentSource.BANK) {
+            balance = bankPermitted ? faction.getBalance() : null;
+        } else if (funds == Funds.BANK) {
+            balance = faction.getBalance();
+        } else {
+            Wallet wallet = tier.money > 0 && leaderOfClan ? wallets.apply(leader) : null;
+            balance = wallet == null ? null : wallet.balance();
+        }
+        return canUpgrade(tier, faction.getMembers().size(), faction.getKills(), balance,
+                Facts.listOf(storage(leader)));
+    }
+
+    /**
+     * Whether this player may spend clan bank money on upgrades: a clan member whose role holds the
+     * {@code withdraw} permission in RolesService (leaders always do, officers by default).
+     */
+    public boolean canUseBank(Faction faction, Player player) {
+        FactionPlayer profile = plugin.getAPI().getFactionPlayer(player);
+        RolesService roles = plugin.getRolesService();
+        return profile != null && profile.getFaction() == faction && roles != null && roles.can(profile, "withdraw");
+    }
+
+    /** Whether the player may open the purchase flow: the clan leader, or a bank-permitted member when the bank can pay. */
+    public boolean canPurchase(Faction faction, Player player) {
+        return isLeader(faction, player) || paymentSource != PaymentSource.PLAYER && canUseBank(faction, player);
     }
 
     static List<Requirement> canUpgrade(Tier tier, int members, int kills, Double balance, List<Facts> stacks) {
@@ -297,7 +374,7 @@ public class UpgradesService implements Listener {
     }
 
     private void purchase(Faction faction, Player player, UpgradeType type, Tier requested, Runnable refresh) {
-        if (!enabled || !player.hasPermission(PERMISSION) || !isLeader(faction, player)) {
+        if (!enabled || !player.hasPermission(PERMISSION) || !canPurchase(faction, player)) {
             player.sendMessage(plugin.getMessages(player).getText("features.upgrades.leader-only"));
             plugin.getSounds().playUpgradeFail(player);
             return;
@@ -322,16 +399,24 @@ public class UpgradesService implements Listener {
         Wallet wallet = null;
         List<ItemStack> taken = new ArrayList<>();
         boolean charged = false;
+        boolean chargedBank = false;
         // A clan level upgrade point waives the money requirement of one tier.
         ClanLevelService levels = plugin.getClanLevelService();
         boolean paidWithPoint = tier.money > 0 && levels != null && levels.upgradePoints(faction) > 0;
+        boolean bankPermitted = canUseBank(faction, player);
+        boolean leaderOfClan = isLeader(faction, player);
         try {
-            wallet = tier.money > 0 && !paidWithPoint ? wallets.apply(player) : null;
+            Funds funds = paidWithPoint ? Funds.NONE
+                    : chooseFunds(paymentSource, leaderOfClan, bankPermitted, faction.getBalance(), tier.money);
+            wallet = funds == Funds.WALLET ? wallets.apply(player) : null;
             ItemStack[] contents = storage(player);
-            if (canUpgrade(tier, faction.getMembers().size(), faction.getKills(),
-                    paidWithPoint ? Double.valueOf(tier.money) : wallet == null ? null : wallet.balance(),
+            Double balance = paidWithPoint ? Double.valueOf(tier.money)
+                    : funds == Funds.BANK ? Double.valueOf(faction.getBalance())
+                    : wallet == null ? null : wallet.balance();
+            if (canUpgrade(tier, faction.getMembers().size(), faction.getKills(), balance,
                     Facts.listOf(contents)).stream().anyMatch(r -> !r.passed)
-                    || tier.money > 0 && !paidWithPoint && !(charged = wallet.withdraw(tier.money))) {
+                    || funds == Funds.BANK && !(chargedBank = chargeBank(faction, player, tier.money))
+                    || funds == Funds.WALLET && tier.money > 0 && !(charged = wallet.withdraw(tier.money))) {
                 faction.endUpgrade();
                 player.sendMessage(plugin.getMessages(player).getText("features.upgrades.declined"));
                 plugin.getSounds().playUpgradeFail(player);
@@ -341,12 +426,14 @@ public class UpgradesService implements Listener {
             takeItems(player.getInventory(), charged ? storage(player) : contents, tier.items, taken);
         } catch (RuntimeException error) {
             faction.endUpgrade();
+            if (chargedBank) returnToBank(faction, player, tier.money);
             refund(player, charged ? wallet : null, tier.money, taken);
             plugin.getLogger().log(Level.WARNING, "MineClans upgrade payment failed", error);
             return;
         }
 
         Wallet paidFrom = charged ? wallet : null;
+        final boolean paidFromBank = chargedBank;
         CompletableFuture<Boolean> write;
         try {
             write = plugin.getDatabaseExecutor().supply(() -> {
@@ -371,6 +458,7 @@ public class UpgradesService implements Listener {
             });
         } catch (RejectedExecutionException error) {
             faction.endUpgrade();
+            if (paidFromBank) returnToBank(faction, player, tier.money);
             refund(player, paidFrom, tier.money, taken);
             return;
         }
@@ -386,7 +474,9 @@ public class UpgradesService implements Listener {
                 return;
             }
             if (error != null) plugin.getLogger().log(Level.WARNING, "MineClans upgrade save failed", error);
-            storeRefund(player, factionId, UpgradeRefund.Funds.WALLET, paidFrom == null ? 0 : tier.money, taken);
+            boolean moneyCharged = paidFrom != null || paidFromBank;
+            storeRefund(player, factionId, paidFromBank ? UpgradeRefund.Funds.CLAN_BANK : UpgradeRefund.Funds.WALLET,
+                    moneyCharged ? tier.money : 0, taken);
             plugin.getSchedulerProvider().runTaskForEntity(player, () -> {
                 if (!player.isOnline()) return;
                 player.sendMessage(plugin.getMessages(player).getText("features.upgrades.not-saved"));
@@ -473,9 +563,11 @@ public class UpgradesService implements Listener {
             if (bank == null || !plugin.getFactionManager().deposit(refund.factionId, refund.money)) return false;
             try {
                 plugin.getFactionManager().saveFactionToDatabase(bank);
+                plugin.getRedisProvider().deposit(refund.factionId, refund.money);
             } catch (RuntimeException error) {
                 plugin.getLogger().log(Level.WARNING, "MineClans could not save the clan bank after a refund", error);
             }
+            recordBank(refund.factionId, player.getUniqueId(), player.getName(), "refund", refund.money);
         } else if (refund.money > 0) {
             wallet = wallets.apply(player);
             if (wallet == null) return false; // Vault is unavailable: write the refund back for a later join.
@@ -520,6 +612,55 @@ public class UpgradesService implements Listener {
         }
         if (wallet != null && !wallet.deposit(money)) {
             plugin.getLogger().severe("MineClans could not refund " + money + " to " + player.getUniqueId());
+        }
+    }
+
+    /**
+     * Takes the tier's money from the clan bank on the player's thread. Fires a cancellable
+     * {@link BankTransactionEvent} first and writes a banklog row. Returns false, with nothing moved,
+     * when the event is cancelled or the bank cannot cover the amount.
+     */
+    private boolean chargeBank(Faction faction, Player player, double money) {
+        if (EventDispatcher.fireCancellable(
+                new BankTransactionEvent(player, faction, BankTransactionEvent.Action.WITHDRAW, money))) {
+            return false;
+        }
+        if (!plugin.getFactionManager().withdraw(faction.getId(), money)) return false;
+        // The money has moved, so a bookkeeping failure below must not undo the charge or refund the buyer twice.
+        try {
+            plugin.getFactionManager().saveFactionToDatabase(faction);
+            plugin.getRedisProvider().withdraw(faction.getId(), money);
+        } catch (RuntimeException error) {
+            plugin.getLogger().log(Level.WARNING, "MineClans could not save the clan bank after an upgrade", error);
+        }
+        recordBank(faction.getId(), player.getUniqueId(), player.getName(), "upgrade", money);
+        return true;
+    }
+
+    /** Puts back money a bank-paid upgrade took, when the purchase fails before it is saved. */
+    private void returnToBank(Faction faction, Player player, double money) {
+        if (!plugin.getFactionManager().deposit(faction.getId(), money)) {
+            plugin.getLogger().severe("MineClans could not return " + money + " to the clan bank of " + faction.getId());
+            return;
+        }
+        plugin.getFactionManager().saveFactionToDatabase(faction);
+        plugin.getRedisProvider().deposit(faction.getId(), money);
+        recordBank(faction.getId(), player.getUniqueId(), player.getName(), "refund", money);
+    }
+
+    /** Appends one banklog row on the database thread. No-op when banklog is disabled. */
+    private void recordBank(UUID factionId, UUID playerId, String playerName, String action, double amount) {
+        if (plugin.getConfigService() == null || !plugin.getConfigService().isEnabled("banklog")) return;
+        long now = System.currentTimeMillis();
+        try {
+            plugin.getDatabaseExecutor().run(() -> plugin.getDatabaseProvider().getBankLogDAO()
+                    .insert(factionId, playerId, playerName, action, amount, now))
+                    .exceptionally(error -> {
+                        plugin.getLogger().log(Level.WARNING, "MineClans could not record a bank entry", error);
+                        return null;
+                    });
+        } catch (RejectedExecutionException error) {
+            plugin.getLogger().log(Level.WARNING, "MineClans could not record a bank entry", error);
         }
     }
 

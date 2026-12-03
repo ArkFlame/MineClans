@@ -67,6 +67,67 @@ public class UpgradesServiceTest {
     }
 
     @Test
+    public void bundledFileDefaultsToPlayerPaymentAndAcceptsEveryMode() throws Exception {
+        try (InputStreamReader reader = new InputStreamReader(
+                getClass().getResourceAsStream("/upgrades.yml"), StandardCharsets.UTF_8)) {
+            YamlConfiguration config = new YamlConfiguration();
+            config.load(reader);
+            List<String> warnings = new ArrayList<>();
+            assertEquals(UpgradesService.PaymentSource.PLAYER,
+                    UpgradesService.parse(config, warnings::add).paymentSource);
+            assertTrue(warnings.isEmpty());
+
+            for (String mode : new String[] {"bank", "BOTH", " player "}) {
+                config.set("payment-source", mode);
+                assertEquals(UpgradesService.PaymentSource.valueOf(mode.trim().toUpperCase()),
+                        UpgradesService.parse(config, warnings::add).paymentSource);
+            }
+            assertTrue(warnings.isEmpty());
+        }
+    }
+
+    @Test
+    public void unknownPaymentSourceWarnsAndFallsBackToPlayer() throws Exception {
+        YamlConfiguration config = new YamlConfiguration();
+        config.set("payment-source", "clan");
+        List<String> warnings = new ArrayList<>();
+        UpgradesService.Definitions definitions = UpgradesService.parse(config, warnings::add);
+
+        assertEquals(UpgradesService.PaymentSource.PLAYER, definitions.paymentSource);
+        assertEquals(1, warnings.size());
+        assertTrue(warnings.get(0).contains("payment-source"));
+    }
+
+    @Test
+    public void bankPaymentIsChosenOnlyWhenTheBankCanPayAndTheBuyerMayUseIt() {
+        // Player mode keeps the old rule: only the leader pays from the wallet.
+        assertEquals(UpgradesService.Funds.WALLET, UpgradesService.chooseFunds(
+                UpgradesService.PaymentSource.PLAYER, true, true, 0, 1000));
+        assertEquals(UpgradesService.Funds.NONE, UpgradesService.chooseFunds(
+                UpgradesService.PaymentSource.PLAYER, false, true, 5000, 1000));
+
+        // Bank mode never touches the wallet and never falls back to it.
+        assertEquals(UpgradesService.Funds.BANK, UpgradesService.chooseFunds(
+                UpgradesService.PaymentSource.BANK, false, true, 1000, 1000));
+        assertEquals(UpgradesService.Funds.NONE, UpgradesService.chooseFunds(
+                UpgradesService.PaymentSource.BANK, true, true, 999.99, 1000));
+        assertEquals(UpgradesService.Funds.NONE, UpgradesService.chooseFunds(
+                UpgradesService.PaymentSource.BANK, true, false, 5000, 1000));
+
+        // Both: bank when it covers the cost, otherwise the leader's wallet, never a non-leader's wallet.
+        assertEquals(UpgradesService.Funds.BANK, UpgradesService.chooseFunds(
+                UpgradesService.PaymentSource.BOTH, false, true, 1000, 1000));
+        assertEquals(UpgradesService.Funds.WALLET, UpgradesService.chooseFunds(
+                UpgradesService.PaymentSource.BOTH, true, true, 10, 1000));
+        assertEquals(UpgradesService.Funds.NONE, UpgradesService.chooseFunds(
+                UpgradesService.PaymentSource.BOTH, false, true, 10, 1000));
+
+        // A waived or free tier never moves money.
+        assertEquals(UpgradesService.Funds.NONE, UpgradesService.chooseFunds(
+                UpgradesService.PaymentSource.BANK, true, true, 5000, 0));
+    }
+
+    @Test
     public void aBrokenLevelTruncatesOnlyThatUpgradeAndWarns() throws Exception {
         try (InputStreamReader reader = new InputStreamReader(
                 getClass().getResourceAsStream("/upgrades.yml"), StandardCharsets.UTF_8)) {

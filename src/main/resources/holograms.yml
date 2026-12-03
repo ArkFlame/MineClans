@@ -10,10 +10,12 @@ distance: 2.5
 offset: 0.0
 # Show the hologram when a player enters a claim (false disables the automatic display).
 show-on-claim-enter: false
-# Lines shown by the hologram. Placeholders: {faction}, {owner}, {members}, {online},
-# {power}, {max_power}, {claims} and {upgrades}.
-lines:
-  - '&6{faction}'
-  - '&eOwner: &f{owner} &7| &eOnline: &f{online}'
-  - '&ePower: &f{power} &7| &eClaims: &f{claims}'
-  - '&eUpgrades: &f{upgrades}'
+# Lines shown by the hologram. Leave this key out to use the translated defaults: each viewer
+# gets holograms.default-lines in their own language (lang/en.yml, lang/es.yml).
+# Set it to write your own text instead; it then applies to every language.
+# Placeholders: {faction}, {owner}, {members}, {online}, {power}, {max_power}, {claims} and {upgrades}.
+# lines:
+#   - '&6{faction}'
+#   - '&eOwner: &f{owner} &7| &eOnline: &f{online}'
+#   - '&ePower: &f{power} &7| &eClaims: &f{claims}'
+#   - '&eUpgrades: &f{upgrades}'

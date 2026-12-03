@@ -88,6 +88,7 @@ public class HologramServiceTest {
         YamlConfiguration config = defaults("holograms.yml");
         config.set("distance", -4.0);
         config.set("duration-ticks", 0);
+        config.set("lines", Arrays.asList("&6{faction}", "a", "b", "c"));
 
         HologramService.Display display = HologramService.parse(config, Collections.<String>emptyList());
 
@@ -95,6 +96,52 @@ public class HologramServiceTest {
         assertEquals(2.0, display.distance, 0);
         assertEquals(1, display.durationTicks);
         assertEquals(4, display.templates.size());
+    }
+
+    @Test
+    public void bundledFileLeavesLinesToTheViewerLanguage() throws Exception {
+        YamlConfiguration config = defaults("holograms.yml");
+
+        assertFalse("bundled holograms.yml must not pin English lines", config.contains("lines"));
+    }
+
+    @Test
+    public void eachViewerGetsTheDefaultLinesOfTheirOwnCatalog() throws Exception {
+        Map<String, List<String>> english = new HashMap<>();
+        english.put("holograms.default-lines", Arrays.asList("&6{faction}", "&eOwner: {owner}"));
+        Map<String, List<String>> spanish = new HashMap<>();
+        spanish.put("holograms.default-lines", Arrays.asList("&6{faction}", "&eLíder: {owner}"));
+
+        assertEquals("&eOwner: {owner}", HologramService.linesFor(null, english::get).get(1));
+        assertEquals("&eLíder: {owner}", HologramService.linesFor(null, spanish::get).get(1));
+        // A viewer whose catalog lacks the key sees nothing rather than another language.
+        assertTrue(HologramService.linesFor(null, key -> null).isEmpty());
+        // Owner-written lines override every catalog.
+        assertEquals(Arrays.asList("custom"), HologramService.linesFor(Arrays.asList("custom"), spanish::get));
+    }
+
+    @Test
+    public void everyCatalogDefinesTheSameHologramPlaceholders() throws Exception {
+        List<String> english = catalogLines("lang/en.yml");
+        List<String> spanish = catalogLines("lang/es.yml");
+
+        assertEquals(english.size(), spanish.size());
+        for (String template : english) {
+            assertTrue(template, template.contains("{faction}"));
+        }
+        for (String template : spanish) {
+            assertTrue(template, template.contains("{faction}"));
+        }
+        assertEquals(catalogLines("messages.yml"), english);
+    }
+
+    private static List<String> catalogLines(String resource) throws Exception {
+        try (java.io.InputStreamReader reader = new java.io.InputStreamReader(
+                HologramServiceTest.class.getClassLoader().getResourceAsStream(resource), "UTF-8")) {
+            YamlConfiguration yaml = new YamlConfiguration();
+            yaml.load(reader);
+            return yaml.getStringList("holograms.default-lines");
+        }
     }
 
     @Test
