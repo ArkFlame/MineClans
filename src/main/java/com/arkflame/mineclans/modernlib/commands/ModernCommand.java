@@ -1,5 +1,6 @@
 package com.arkflame.mineclans.modernlib.commands;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -45,8 +46,26 @@ public abstract class ModernCommand extends Command implements CommandExecutor, 
 
     @Override
     public boolean execute(CommandSender sender, String label, String[] args) {
-        onCommand(sender, new ModernArguments(label, args));
+        onCommand(sender, new ModernArguments(label, dropBlankTokens(args)));
         return true;
+    }
+
+    /**
+     * Bukkit splits the raw command line on single spaces, so "/f  create x"
+     * arrives as ["", "create", "x"]. Blank tokens are removed here so the
+     * subcommand name is always the first real token.
+     */
+    static String[] dropBlankTokens(String[] args) {
+        if (args == null) {
+            return new String[0];
+        }
+        List<String> kept = new ArrayList<>(args.length);
+        for (String arg : args) {
+            if (arg != null && !arg.trim().isEmpty()) {
+                kept.add(arg);
+            }
+        }
+        return kept.toArray(new String[0]);
     }
 
     // Implement this method in your own class to define logic

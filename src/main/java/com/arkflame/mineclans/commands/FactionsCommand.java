@@ -161,6 +161,12 @@ public class FactionsCommand extends ModernCommand {
         }
     }
 
+    /** Localised message text, or the raw key when no plugin instance exists (unit tests). */
+    private static String text(CommandSender sender, String key) {
+        MineClans plugin = MineClans.getInstance();
+        return plugin == null ? key : plugin.getMessages(sender).getText(key);
+    }
+
     public static Map<String, String> helpUsages(CommandSender sender) {
         Map<String, String> usages = new LinkedHashMap<>();
         COMMANDS.forEach((name, command) -> {
@@ -201,11 +207,25 @@ public class FactionsCommand extends ModernCommand {
                     if (feature.enabled()) suggestions.add(feature.name);
                 }
             }
-        } else if (args.length == 2) {
+        } else {
             String first = args[0].toLowerCase(Locale.ROOT);
             Subcommand command = COMMANDS.get(first);
-            if (command != null && command.isVisible(sender)) {
+            if (args.length == 2 && command != null && command.isVisible(sender)) {
                 switch (command.name) {
+                    case "chat":
+                        suggestions.addAll(Arrays.asList("f", "a", "t", "public"));
+                        break;
+                    case "list":
+                    case "claims":
+                    case "help":
+                    case "audit":
+                        for (int page = 1; page <= 5; page++) {
+                            suggestions.add(String.valueOf(page));
+                        }
+                        if ("audit".equals(command.name)) {
+                            suggestions.add("disbanded");
+                        }
+                        break;
                     case "events":
                         if (sender.hasPermission("mineclans.events.start")) suggestions.add("start");
                         if (sender.hasPermission("mineclans.events.end")) suggestions.add("end");
@@ -242,23 +262,26 @@ public class FactionsCommand extends ModernCommand {
                 }
             }
             if (sender instanceof Player) {
+                // Everything after the feature name is passed on, so feature
+                // arguments at any depth (e.g. /f roles set <rank>) complete.
+                String[] rest = Arrays.copyOfRange(args, 1, args.length);
                 for (FeatureCommand feature : features) {
                     if (feature.name.equalsIgnoreCase(first) && feature.enabled()) {
-                        suggestions.addAll(feature.complete((Player) sender, new String[] {args[1]}));
+                        suggestions.addAll(feature.complete((Player) sender, rest));
                     }
                 }
             }
             MineClans plugin = MineClans.getInstance();
-            if (plugin != null && command != null
+            if (args.length == 2 && plugin != null && command != null
                     && (command.arguments.equals("<faction>") || command.name.equals("who")
                             || command.name.equals("members"))) {
                 suggestions.addAll(plugin.getFactionManager().getCachedNames());
             }
-        } else {
-            return Collections.emptyList();
         }
+        MineClans upgradesPlugin = MineClans.getInstance();
         if (args.length == 1 && sender instanceof Player && sender.hasPermission(UpgradesService.PERMISSION)
-                && MineClans.getInstance().getUpgradesService().isEnabled()
+                && upgradesPlugin != null && upgradesPlugin.getUpgradesService() != null
+                && upgradesPlugin.getUpgradesService().isEnabled()
                 && "upgrades".startsWith(args[0].toLowerCase(Locale.ROOT)) && !suggestions.contains("upgrades")) {
             suggestions.add("upgrades");
         }
@@ -283,7 +306,7 @@ public class FactionsCommand extends ModernCommand {
             return;
         }
         if (!(sender instanceof Player)) {
-            sender.sendMessage(MineClans.getInstance().getMessages(sender).getText("factions.no-console"));
+            sender.sendMessage(text(sender, "factions.no-console"));
             return;
         }
         Player player = (Player) sender;
@@ -307,9 +330,9 @@ public class FactionsCommand extends ModernCommand {
         if (command == null) {
             FactionsHelpCommand.onCommand(sender, 1);
         } else if (command.permission != null && !sender.hasPermission(command.permission)) {
-            sender.sendMessage(MineClans.getInstance().getMessages(sender).getText("features.no-permission"));
+            sender.sendMessage(text(sender, "features.no-permission"));
         } else if (!command.isEnabled()) {
-            sender.sendMessage(MineClans.getInstance().getMessages(sender).getText("features.disabled"));
+            sender.sendMessage(text(sender, "features.disabled"));
         } else {
             MineClans.runForEntity(player, () -> command.run.accept(player, args));
         }

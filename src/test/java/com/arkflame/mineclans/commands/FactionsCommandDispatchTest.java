@@ -1,0 +1,236 @@
+package com.arkflame.mineclans.commands;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+import org.junit.Test;
+
+import com.arkflame.mineclans.modernlib.commands.ModernArguments;
+
+/**
+ * Table-driven dispatch and tab-completion checks for {@link FactionsCommand}.
+ * Runs without a live plugin instance: every path that needs MineClans state
+ * is either guarded to a null-safe fallback or excluded and noted below.
+ */
+public class FactionsCommandDispatchTest {
+    private static final String NO_CONSOLE = "factions.no-console";
+    private static final String[] LABELS = {"mineclans", "f", "c", "clans", "clan", "guilds", "guild", "factions"};
+    /** Argument shapes: none, one, many. */
+    private static final String[][] SHAPES = {{}, {"x"}, {"alpha", "beta", "gamma"}};
+    /** Unusual tokens: blank, unicode, non-breaking space, mixed case. */
+    private static final String[] ODD_TOKENS = {"", "   ", "玉家", "a b", "CREATE", "ß"};
+
+    @Test
+    public void everyRegisteredSubcommandAndAliasDispatchesWithAnyArity() throws Exception {
+        FactionsCommand command = new FactionsCommand();
+        for (String name : registeredNames()) {
+            // "help" renders paginated text that needs the live localisation service;
+            // it is covered by helpUsagesListEveryVisibleSubcommand instead.
+            if (name.equals("help")) continue;
+            for (String label : LABELS) {
+                for (String[] shape : SHAPES) {
+                    List<String> console = new ArrayList<>();
+                    command.execute(fakeSender(false, false, console), label, withName(name, shape));
+                    assertEquals("console must always get the no-console message: " + name,
+                            Arrays.asList(NO_CONSOLE), console);
+                    for (String odd : ODD_TOKENS) {
+                        List<String> sent = new ArrayList<>();
+                        command.execute(fakeSender(true, true, sent), label, withName(name, odd));
+                        assertTrue("unexpected output for " + name + " with odd token", sent.size() <= 1);
+                    }
+                    List<String> player = new ArrayList<>();
+                    command.execute(fakeSender(true, true, player), label, withName(name, shape));
+                    assertTrue("player output must be empty or a single notice: " + name, player.size() <= 1);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void unpermittedPlayerGetsNoticeOrNothingNeverAnException() throws Exception {
+        FactionsCommand command = new FactionsCommand();
+        Set<String> notices = new HashSet<>(Arrays.asList("features.no-permission", "features.disabled"));
+        for (String name : registeredNames()) {
+            if (name.equals("help")) continue;
+            List<String> sent = new ArrayList<>();
+            command.execute(fakeSender(true, false, sent), "c", new String[] {name, "x"});
+            for (String message : sent) {
+                assertTrue(name + " leaked: " + message, notices.contains(message));
+            }
+        }
+    }
+
+    @Test
+    public void labelNeverChangesWhatIsDispatched() throws Exception {
+        // Regression for the original /c bug: the label must not become a subcommand.
+        AtomicReference<ModernArguments> seen = new AtomicReference<>();
+        FactionsCommand capturing = new FactionsCommand() {
+            @Override
+            public void onCommand(CommandSender sender, ModernArguments args) {
+                seen.set(args);
+            }
+        };
+        for (String label : LABELS) {
+            capturing.execute(fakeSender(true, true, new ArrayList<>()), label, new String[] {"create", "Alpha"});
+            assertEquals(label, seen.get().getLabel());
+            assertArrayEquals(new String[] {"create", "Alpha"}, seen.get().getArgs());
+        }
+    }
+
+    @Test
+    public void blankAndUnicodeTokensAreNormalisedBeforeDispatch() {
+        AtomicReference<ModernArguments> seen = new AtomicReference<>();
+        FactionsCommand capturing = new FactionsCommand() {
+            @Override
+            public void onCommand(CommandSender sender, ModernArguments args) {
+                seen.set(args);
+            }
+        };
+        capturing.execute(fakeSender(true, true, new ArrayList<>()), "f",
+                new String[] {"", "  ", "create", "玉家"});
+        assertArrayEquals(new String[] {"create", "玉家"}, seen.get().getArgs());
+        capturing.execute(fakeSender(true, true, new ArrayList<>()), "f", null);
+        assertEquals(0, seen.get().getArgs().length);
+    }
+
+    @Test
+    public void unknownSubcommandIsNotAnExceptionForConsole() {
+        List<String> console = new ArrayList<>();
+        new FactionsCommand().execute(fakeSender(false, true, console), "f", new String[] {"nonsense-xyz"});
+        assertEquals(Arrays.asList(NO_CONSOLE), console);
+    }
+
+    @Test
+    public void tabCompletesEveryRegisteredNameByPrefix() throws Exception {
+        FactionsCommand command = new FactionsCommand();
+        Player player = fakePlayer(true);
+        for (String name : registeredNames()) {
+            List<String> suggestions = command.tabComplete(player, "f", new String[] {name});
+            if (name.equals("upgrades")) {
+                // Upgrades is gated on its service, which needs the live plugin.
+                assertFalse("upgrades must be filtered when the service is unavailable",
+                        suggestions.contains(name));
+            } else {
+                assertTrue("missing completion for " + name + " in " + suggestions, suggestions.contains(name));
+            }
+        }
+        assertTrue(command.tabComplete(player, "f", new String[] {"CRE"}).contains("create"));
+        assertTrue(command.tabComplete(player, "f", new String[] {"玉"}).isEmpty());
+    }
+
+    @Test
+    public void tabCompletionIsPermissionFiltered() throws Exception {
+        FactionsCommand command = new FactionsCommand();
+        List<String> open = command.tabComplete(fakePlayer(false), "f", new String[] {""});
+        for (String gated : Arrays.asList("god", "fly", "delete", "cooldown", "reload")) {
+            assertFalse(gated + " must not be offered without permission", open.contains(gated));
+        }
+        assertTrue(open.contains("list"));
+        assertTrue(command.tabComplete(fakePlayer(false), "f", new String[] {"events", ""}).isEmpty());
+        assertEquals(Arrays.asList("end", "start"),
+                command.tabComplete(fakePlayer(true), "f", new String[] {"events", ""}));
+    }
+
+    @Test
+    public void chatChannelsAreCompleted() {
+        List<String> channels = new FactionsCommand().tabComplete(fakePlayer(true), "f", new String[] {"chat", ""});
+        assertEquals(new TreeSet<>(Arrays.asList("a", "f", "public", "t")), new TreeSet<>(channels));
+    }
+
+    @Test
+    public void pageNumbersAreCompletedForPagedCommands() {
+        FactionsCommand command = new FactionsCommand();
+        for (String paged : Arrays.asList("list", "claims", "help", "audit")) {
+            List<String> pages = command.tabComplete(fakePlayer(true), "f", new String[] {paged, ""});
+            for (int page = 1; page <= 5; page++) {
+                assertTrue(paged + " must offer page " + page, pages.contains(String.valueOf(page)));
+            }
+        }
+        assertTrue(command.tabComplete(fakePlayer(true), "f", new String[] {"audit", ""}).contains("disbanded"));
+    }
+
+    @Test
+    public void extraArgumentsCompleteToNothingAndDoNotThrow() {
+        FactionsCommand command = new FactionsCommand();
+        assertTrue(command.tabComplete(fakePlayer(true), "f", new String[] {"create", "a", "b"}).isEmpty());
+    }
+
+    @Test
+    public void consoleOnlyGetsHelpInCompletion() {
+        List<String> console = new FactionsCommand().tabComplete(fakeSender(false, false, new ArrayList<>()), "f",
+                new String[] {""});
+        assertEquals(Arrays.asList("help"), console);
+    }
+
+    @Test
+    public void helpUsagesListEveryVisibleSubcommand() throws Exception {
+        Map<String, String> usages = FactionsCommand.helpUsages(fakePlayer(true));
+        assertEquals("/f create <name>", usages.get("create"));
+        assertEquals("/f chat [f|a|t|public]", usages.get("chat"));
+        assertNotNull(usages.get("help"));
+        assertFalse("god needs mineclans.god and must be hidden", usages.containsKey("god"));
+        for (String key : usages.keySet()) {
+            assertTrue("usage must start with /f: " + key, usages.get(key).startsWith("/f "));
+        }
+    }
+
+    private static String[] withName(String name, String... rest) {
+        String[] out = new String[rest.length + 1];
+        out[0] = name;
+        System.arraycopy(rest, 0, out, 1, rest.length);
+        return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Set<String> registeredNames() throws Exception {
+        Field field = FactionsCommand.class.getDeclaredField("COMMANDS");
+        field.setAccessible(true);
+        return new TreeSet<>(((Map<String, ?>) field.get(null)).keySet());
+    }
+
+    private static Player fakePlayer(boolean permitted) {
+        return (Player) fakeSender(true, permitted, new ArrayList<>());
+    }
+
+    /** Proxy sender: records plain-text messages and answers permission checks with a fixed value. */
+    private static CommandSender fakeSender(boolean player, boolean permitted, List<String> sink) {
+        Class<?>[] interfaces = player ? new Class<?>[] {Player.class} : new Class<?>[] {CommandSender.class};
+        return (CommandSender) Proxy.newProxyInstance(FactionsCommandDispatchTest.class.getClassLoader(), interfaces,
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "hasPermission":
+                        case "isOp":
+                            return permitted;
+                        case "sendMessage":
+                            if (args[0] instanceof String) sink.add((String) args[0]);
+                            return null;
+                        case "getName":
+                            return "tester";
+                        case "hashCode":
+                            return System.identityHashCode(proxy);
+                        case "equals":
+                            return proxy == args[0];
+                        case "toString":
+                            return "fake-sender";
+                        default:
+                            return method.getReturnType() == boolean.class ? Boolean.FALSE : null;
+                    }
+                });
+    }
+}
