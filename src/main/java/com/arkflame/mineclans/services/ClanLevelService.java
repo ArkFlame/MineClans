@@ -218,7 +218,9 @@ public class ClanLevelService {
                 snapshot.pendingXp = 0;
             }
             plugin.getDatabaseExecutor().run(() -> applyExperience(faction, id, amount)).exceptionally(error -> {
-                snapshot.pendingXp += amount;
+                synchronized (snapshot) {
+                    snapshot.pendingXp += amount;
+                }
                 plugin.getLogger().log(Level.WARNING, "Could not save clan experience for " + id, error);
                 return null;
             });
