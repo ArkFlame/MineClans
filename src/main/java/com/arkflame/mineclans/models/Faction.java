@@ -301,12 +301,29 @@ public class Faction {
         this.members.add(member);
         // Make sure member is on faction
         FactionPlayer factionPlayer = MineClans.getInstance().getFactionPlayerManager().getOrLoad(member);
-        if (factionPlayer != null && factionPlayer.getFaction() != this) {
-            factionPlayer.setFaction(this);
+        if (factionPlayer != null) {
+            if (factionPlayer.getFaction() != this) {
+                factionPlayer.setFaction(this);
+            }
+        } else {
+            // Server thread: the profile loads asynchronously, so apply membership once it arrives
+            applyMembershipWhenLoaded(member);
         }
         maxPowerCache = -1;
         updateScore();
         updatePower();
+    }
+
+    private void applyMembershipWhenLoaded(UUID member) {
+        UUID id = this.id;
+        MineClans.getInstance().getFactionPlayerManager().preloadAsync(member)
+                .thenAccept(loaded -> {
+                    // Only claim a profile that has no clan yet; a removed or re-joined member is left alone
+                    if (loaded != null && members.contains(member) && loaded.claimFactionIfUnset(id)) {
+                        MineClans.getInstance().getFactionPlayerManager().saveAsync(loaded);
+                    }
+                })
+                .exceptionally(error -> null);
     }
 
     public void removeMember(UUID member) {

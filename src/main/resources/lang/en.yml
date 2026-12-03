@@ -751,7 +751,7 @@ features:
     failed: "&cCould not process chunk %x%, %z%."
     no-permission: "&cYour clan role does not allow %permission%."
   extras:
-    usage: "&eUsage: /f <delhome|motd [text]|ban <player>|unban <player>>"
+    usage: "&eUsage: /f <delhome|motd [text]|ban <player>|unban <player>"
     delhome-no-permission: "&cYou must be a co-leader to delete the clan home."
     delhome-done: "&aClan home deleted."
     ban-usage: "&eUsage: /f ban <player>"

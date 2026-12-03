@@ -113,6 +113,25 @@ public class FactionPlayer {
         }
     }
 
+    /**
+     * Assigns a clan only when this profile currently has none. Used when a
+     * membership was granted before the profile finished loading.
+     *
+     * @return true if the clan was assigned
+     */
+    public synchronized boolean claimFactionIfUnset(UUID newFactionId) {
+        if (newFactionId == null || this.factionId != null) {
+            return false;
+        }
+        this.factionId = newFactionId;
+        return true;
+    }
+
+    /** Raw stored clan id, without any faction lookup or cleanup. */
+    UUID getFactionIdRaw() {
+        return factionId;
+    }
+
     private UUID getFactionId() {
         // Faction stopped existing
         if (factionId != null && MineClans.getInstance().getFactionManager().getFaction(factionId) == null

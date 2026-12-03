@@ -751,7 +751,7 @@ features:
     failed: "&cNo se pudo procesar el chunk %x%, %z%."
     no-permission: "&cTu rol en el clan no permite %permission%."
   extras:
-    usage: "&eUso: /f <delhome|motd [texto]|ban <jugador>|unban <jugador>>"
+    usage: "&eUso: /f <delhome|motd [texto]|ban <jugador>|unban <jugador>"
     delhome-no-permission: "&cDebes ser co-lider para eliminar el hogar del clan."
     delhome-done: "&aHogar del clan eliminado."
     ban-usage: "&eUso: /f ban <jugador>"
