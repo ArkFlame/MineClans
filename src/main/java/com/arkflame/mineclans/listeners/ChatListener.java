@@ -15,6 +15,13 @@ import com.arkflame.mineclans.menus.EnteringType;
 import com.arkflame.mineclans.models.FactionPlayer;
 
 public class ChatListener implements Listener {
+    private final boolean chatEnabled;
+    private final boolean bankEnabled;
+
+    public ChatListener(boolean chatEnabled, boolean bankEnabled) {
+        this.chatEnabled = chatEnabled;
+        this.bankEnabled = bankEnabled;
+    }
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.LOW)
     public void onPlayerChat(AsyncPlayerChatEvent event) {
@@ -24,13 +31,13 @@ public class ChatListener implements Listener {
 
         if (factionPlayer != null) {
             // Check if the player has chat enabled for faction communication
-            if (factionPlayer.getChatMode() == ToggleChatState.FACTION) {
+            if (chatEnabled && factionPlayer.getChatMode() == ToggleChatState.FACTION) {
                 if (MineClans.getInstance().getAPI().sendFactionMessage(player, message)
                         .getState() == FactionChatState.SUCCESS) {
                     event.setCancelled(true); // Cancel the default chat event
                     return;
                 }
-            } else if (factionPlayer.getChatMode() == ToggleChatState.ALLIANCE) {
+            } else if (chatEnabled && factionPlayer.getChatMode() == ToggleChatState.ALLIANCE) {
                 if (MineClans.getInstance().getAPI().sendAllianceMessage(player, message).getState() == FactionChatState.SUCCESS) {
                     event.setCancelled(true); // Cancel the default chat event
                     return;
@@ -38,7 +45,7 @@ public class ChatListener implements Listener {
             }
 
             // Check for an active entering type for deposit/withdraw within 30 seconds
-            EnteringType enteringType = factionPlayer.getEnteringTypeIfValid();
+            EnteringType enteringType = bankEnabled ? factionPlayer.getEnteringTypeIfValid() : null;
             if (enteringType != null) {
                 event.setCancelled(true); // Cancel chat input as we are handling it here
 

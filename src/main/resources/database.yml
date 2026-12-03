@@ -1,0 +1,26 @@
+# Storage backend: SQLITE for a single server or MYSQL for shared network storage.
+type: SQLITE
+# Prefix for MineClans SQL table names.
+table-prefix: mineclans
+# Local storage options (used when type is SQLITE).
+sqlite:
+  # Database filename relative to the MineClans data directory.
+  file: mineclans.db
+# Shared storage options (used when type is MYSQL).
+mysql:
+  # MySQL server hostname or IP address.
+  host: localhost
+  # MySQL server port.
+  port: 3306
+  # MySQL database name.
+  database: mineclans
+  # MySQL login name.
+  username: root
+  # MySQL login password.
+  password: ""
+  # Whether to use TLS for the connection.
+  use-ssl: false
+  # Maximum connections in the pool.
+  pool-size: 10
+  # Optional full JDBC URL; overrides host, port, database and TLS options.
+  url: ""

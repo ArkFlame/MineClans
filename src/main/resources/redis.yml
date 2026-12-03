@@ -1,0 +1,18 @@
+# Enable cross-server faction updates via Redis.
+enabled: true
+# Redis server hostname or IP address.
+host: "localhost"
+# Redis server port.
+port: 6379
+# Whether to use TLS for the connection.
+ssl: false
+# Redis publish/subscribe channel for faction updates.
+channel: "mineclansUpdates"
+# Optional Redis authentication.
+auth:
+  # Enable authentication.
+  enabled: false
+  # Redis login name, if required.
+  username: ""
+  # Redis login password.
+  password: ""
