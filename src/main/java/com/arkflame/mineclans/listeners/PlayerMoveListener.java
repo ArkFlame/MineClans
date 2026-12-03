@@ -37,20 +37,13 @@ public class PlayerMoveListener implements Listener {
             Location startLocation = teleportScheduler.getStartLocation(player);
             if (startLocation != null) {
                 // Check if the player moved more than 1 block from the starting location
-                if (startLocation.distance(event.getTo()) > 1.0) {
+                if (startLocation.getWorld() != event.getTo().getWorld()
+                        || startLocation.distanceSquared(event.getTo()) > 1.0) {
                     ConfigWrapper messages = MineClans.getInstance().getMessages();
-                    String basePath = "factions.home.";
                     teleportScheduler.cancelTeleport(player);
-                    player.sendMessage(messages.getText(basePath + "cancelled"));
+                    player.sendMessage(messages.getText("factions.home.cancelled"));
                 }
             }
-        }
-
-        if (event.getFrom().getBlockX() == event.getTo().getBlockX()
-                && event.getFrom().getBlockY() == event.getTo().getBlockY()
-                && event.getFrom().getBlockZ() == event.getTo().getBlockZ()
-                && event.getFrom().getWorld() == event.getTo().getWorld()) {
-            return;
         }
 
         int fromX = event.getFrom().getBlockX() >> 4;

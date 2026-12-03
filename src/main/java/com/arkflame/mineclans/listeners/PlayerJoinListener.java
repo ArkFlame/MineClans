@@ -47,8 +47,9 @@ public class PlayerJoinListener implements Listener {
         UUID id = player.getUniqueId();
         String name = player.getName();
         MineClans mineClans = MineClans.getInstance();
+        factionPlayerManager.markOnline(id);
 
-        factionPlayerManager.preloadAsync(id).whenCompleteAsync((factionPlayer, throwable) -> {
+        factionPlayerManager.preloadAsync(id).whenComplete((factionPlayer, throwable) -> {
             if (throwable != null) {
                 Throwable cause = throwable instanceof CompletionException && throwable.getCause() != null
                         ? throwable.getCause()
@@ -58,15 +59,20 @@ public class PlayerJoinListener implements Listener {
                 return;
             }
 
-            if (factionPlayer.getJoinDate() == null) {
-                factionPlayer.setJoinDate(new Date());
-            }
-            factionPlayer.setLastActive(new Date());
-            factionPlayer.setName(name);
-
-            Faction faction = mineClans.getAPI().getFaction(player);
-            MineClans.runForEntity(player, () -> applyJoinState(player, mineClans, factionPlayer, faction));
-        }, mineClans.getDatabaseExecutor().getExecutor());
+            Faction faction = factionPlayer.getFactionIfCached();
+            MineClans.runForEntity(player, () -> {
+                if (!player.isOnline() || factionPlayerManager.getIfCached(id) != factionPlayer) {
+                    return;
+                }
+                Date now = new Date();
+                if (factionPlayer.getJoinDate() == null) {
+                    factionPlayer.setJoinDate(now);
+                }
+                factionPlayer.setLastActive(now);
+                factionPlayerManager.updateName(id, name);
+                applyJoinState(player, mineClans, factionPlayer, faction);
+            });
+        });
     }
 
     private void applyJoinState(Player player, MineClans mineClans, FactionPlayer factionPlayer, Faction faction) {

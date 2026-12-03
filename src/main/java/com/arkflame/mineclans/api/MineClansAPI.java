@@ -1,5 +1,8 @@
 package com.arkflame.mineclans.api;
 
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
 import java.util.regex.Pattern;
@@ -933,19 +936,49 @@ public class MineClansAPI {
     }
 
     public void updatePower(FactionPlayer player, double amount, boolean publishUpdate) {
-        if (player != null) {
-            boolean changed = player.setPower(player.getPower() + amount);
-            if (changed) {
-                if (publishUpdate) {
-                    factionPlayerManager.save(player);
-                    redisProvider.updatePower(player.getPlayerId(), amount);
-                }
-                Faction faction = player.getFaction();
-                if (faction != null) {
-                    faction.updatePower();
+        if (applyPower(player, amount, publishUpdate)) {
+            Faction faction = player.getFaction();
+            if (faction != null) {
+                faction.updatePower();
+            }
+        }
+    }
+
+    public void regeneratePower(Map<FactionPlayer, Double> updates) {
+        Set<Faction> changedFactions = new HashSet<>();
+        for (Map.Entry<FactionPlayer, Double> entry : updates.entrySet()) {
+            FactionPlayer player = entry.getKey();
+            double amount = entry.getValue();
+            if (player.addPower(amount)) {
+                try {
+                    savePower(player, amount);
+                    Faction faction = player.getFaction();
+                    if (faction != null) {
+                        changedFactions.add(faction);
+                    }
+                } catch (RuntimeException error) {
+                    MineClans.getInstance().getLogger().log(Level.WARNING, "Could not save regenerated power", error);
                 }
             }
         }
+        for (Faction faction : changedFactions) {
+            faction.updatePower();
+        }
+    }
+
+    private boolean applyPower(FactionPlayer player, double amount, boolean publishUpdate) {
+        if (player == null || !player.addPower(amount)) {
+            return false;
+        }
+        if (publishUpdate) {
+            savePower(player, amount);
+        }
+        return true;
+    }
+
+    private void savePower(FactionPlayer player, double amount) {
+        factionPlayerManager.save(player);
+        redisProvider.updatePower(player.getPlayerId(), amount);
     }
 
     public void updatePower(Player player, double amount, boolean publishUpdate) {

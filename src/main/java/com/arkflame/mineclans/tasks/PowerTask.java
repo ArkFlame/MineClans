@@ -2,6 +2,10 @@ package com.arkflame.mineclans.tasks;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -14,44 +18,49 @@ public class PowerTask implements Runnable {
     private static final double POWER_PER_HOUR = 4; // Power to give per hour
 
     public static double getPowerPerUpdate(Player player) {
+        FactionPlayer factionPlayer = MineClans.getInstance().getFactionPlayerManager().getIfCached(player.getUniqueId());
+        return getPowerPerUpdate(player, factionPlayer);
+    }
+
+    private static double getPowerPerUpdate(Player player, FactionPlayer factionPlayer) {
         double rankMultiplier = MineClans.getInstance().getPowerMultiplier(player);
-        double negativeMultiplier = hasNegativePower(player) ? 2 : 1;
+        double negativeMultiplier = factionPlayer != null && factionPlayer.getPower() < 0 ? 2 : 1;
         double multiplier = (double) POWER_UPDATE_INTERVAL / 20 / 60 / 60;
         return POWER_PER_HOUR * multiplier * rankMultiplier * negativeMultiplier;
     }
 
-    private static boolean hasNegativePower(Player player) {
-        FactionPlayer factionPlayer = MineClans.getInstance().getAPI().getFactionPlayer(player);
-        return factionPlayer != null && factionPlayer.getPower() < 0;
-    }
-
     @Override
     public void run() {
-        List<Player> players = new ArrayList<>(Bukkit.getOnlinePlayers());
-        for (Player player : players) {
-            if (player == null || !player.isOnline()) {
-                continue;
-            }
-            MineClans.runForEntity(player, () -> {
-                if (!player.isOnline()) {
-                    return;
+        MineClans plugin = MineClans.getInstance();
+        Map<FactionPlayer, Double> updates = new ConcurrentHashMap<>();
+        List<CompletableFuture<?>> checks = new ArrayList<>();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            checks.add(plugin.getSchedulerProvider().callSyncForEntity(player, () -> {
+                if (player.isOnline()) {
+                    FactionPlayer factionPlayer = plugin.getFactionPlayerManager().getIfCached(player.getUniqueId());
+                    if (factionPlayer != null) {
+                        updates.put(factionPlayer, getPowerPerUpdate(player, factionPlayer));
+                    }
                 }
-                // Permission checks and the cached player lookup happen on the owning
-                // region; the database save and Redis publish stay off the region thread.
-                double amount = getPowerPerUpdate(player);
-                FactionPlayer factionPlayer = MineClans.getInstance().getAPI().getFactionPlayer(player);
-                if (factionPlayer == null) {
-                    return;
-                }
-                MineClans.runAsync(() -> MineClans.getInstance().getAPI().updatePower(factionPlayer, amount, true));
-            });
+                return null;
+            }).exceptionally(error -> {
+                plugin.getLogger().log(Level.WARNING, "Could not check player power regeneration", error);
+                return null;
+            }));
         }
+        CompletableFuture.allOf(checks.toArray(new CompletableFuture<?>[0])).thenCompose(ignored ->
+                updates.isEmpty() ? CompletableFuture.completedFuture(null)
+                        : plugin.getDatabaseExecutor().run(() -> plugin.getAPI().regeneratePower(updates)))
+                .exceptionally(error -> {
+                    plugin.getLogger().log(Level.WARNING, "Could not save power regeneration", error);
+                    return null;
+                });
     }
 
     public static void start() {
         if (MineClans.scheduler() == null) {
             return;
         }
-        MineClans.scheduler().runTaskTimerAsync(new PowerTask(), POWER_UPDATE_INTERVAL, POWER_UPDATE_INTERVAL);
+        MineClans.scheduler().runTaskTimer(new PowerTask(), POWER_UPDATE_INTERVAL, POWER_UPDATE_INTERVAL);
     }
 }

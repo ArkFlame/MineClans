@@ -90,6 +90,7 @@ public class TeleportScheduler {
      */
     public void stop() {
         stopTask();
+        teleportMap.clear();
     }
 
     // Start the repeating task to check and process scheduled teleports
@@ -102,9 +103,12 @@ public class TeleportScheduler {
             long currentTime = System.currentTimeMillis();
             teleportMap.forEach((uuid, teleportTask) -> {
                 if (currentTime >= teleportTask.getScheduledTime()) {
-                    teleportMap.remove(uuid); // Remove after teleporting
                     Player player = teleportTask.getPlayer();
-                    MineClans.runForEntity(player, teleportTask::perform);
+                    MineClans.runForEntity(player, () -> {
+                        if (teleportMap.remove(uuid, teleportTask)) {
+                            teleportTask.perform();
+                        }
+                    });
                 }
             });
         }, 20L, 20L); // Runs every second (20 ticks)

@@ -6,23 +6,21 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.menu.FactionsClaimsInventoryMenu;
-import com.arkflame.mineclans.modernlib.utils.ChatColors;
+import com.arkflame.mineclans.utils.InventoryUtil;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class FactionsClaimsMenuListener implements Listener {
-    private final MineClans plugin;
     private final Map<UUID, FactionsClaimsInventoryMenu> openMenus;
 
     public FactionsClaimsMenuListener(MineClans plugin) {
-        this.plugin = plugin;
         this.openMenus = new ConcurrentHashMap<>();
 
         // Register listener with the plugin
@@ -57,7 +55,7 @@ public class FactionsClaimsMenuListener implements Listener {
 
         // Check if player has an open claims menu
         FactionsClaimsInventoryMenu menu = openMenus.get(player.getUniqueId());
-        if (menu == null) {
+        if (menu == null || !menu.owns(InventoryUtil.getTopInventory(player))) {
             return;
         }
 
@@ -69,8 +67,7 @@ public class FactionsClaimsMenuListener implements Listener {
             }
 
             // Prevent taking items from the menu
-            if (event.getView().getTitle().contains(ChatColors
-                    .color(plugin.getMessages().getText("factions.claims.menu.title", "Claims").split("%")[0]))) {
+            if (menu.owns(inventory)) {
                 event.setCancelled(true);
 
                 // Handle the click in the menu
@@ -92,7 +89,7 @@ public class FactionsClaimsMenuListener implements Listener {
 
         // Check if player has an open claims menu
         FactionsClaimsInventoryMenu menu = openMenus.get(player.getUniqueId());
-        if (menu == null) {
+        if (menu == null || !menu.owns(InventoryUtil.getTopInventory(player))) {
             return;
         }
 
@@ -111,9 +108,20 @@ public class FactionsClaimsMenuListener implements Listener {
         Player player = (Player) event.getPlayer();
 
         // Remove the menu from active menus when closed
-        if (openMenus.containsKey(player.getUniqueId())) {
-            unregisterMenu(player);
+        UUID id = player.getUniqueId();
+        FactionsClaimsInventoryMenu menu = openMenus.get(id);
+        if (menu != null && menu.owns(event.getInventory())) {
+            openMenus.remove(id, menu);
         }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        unregisterMenu(event.getPlayer());
+    }
+
+    public void clear() {
+        openMenus.clear();
     }
 
     public boolean hasMenu(Player player) {

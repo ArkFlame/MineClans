@@ -86,6 +86,9 @@ import net.milkbowl.vault.economy.Economy;
 public class MineClans extends JavaPlugin {
     private static MineClans instance;
     private ConfigService configService;
+    private Runnable unregisterPlaceholders;
+    private double[] powerMultipliers;
+    private String[] powerMultiplierPermissions;
     private static volatile boolean fullyEnabled = false;
     private static String serverId;
 
@@ -485,6 +488,14 @@ public class MineClans extends JavaPlugin {
             return;
         }
         config = new ConfigWrapper(this, getConfig());
+        List<Double> multipliers = config.getDoubleList("power_multipliers");
+        multipliers.sort(Collections.reverseOrder());
+        powerMultipliers = new double[multipliers.size()];
+        powerMultiplierPermissions = new String[multipliers.size()];
+        for (int i = 0; i < multipliers.size(); i++) {
+            powerMultipliers[i] = multipliers.get(i);
+            powerMultiplierPermissions[i] = "mineclans.power-multiplier." + powerMultipliers[i];
+        }
         messages = new ConfigWrapper(this, "messages.yml").saveDefault().load();
         holograms = new HologramService(this, schedulerProvider);
         sounds = new SoundUtil(this);
@@ -599,8 +610,18 @@ public class MineClans extends JavaPlugin {
 
         if (pluginManager.getPlugin("PlaceholderAPI") != null) {
             runSync(() -> {
-                new FactionsPlaceholder(this).register();
-                new MineClansPlaceholder(this).register();
+                FactionsPlaceholder factionsPlaceholder = new FactionsPlaceholder(this);
+                MineClansPlaceholder mineClansPlaceholder = new MineClansPlaceholder(this);
+                boolean factionsRegistered = factionsPlaceholder.register();
+                boolean mineClansRegistered = mineClansPlaceholder.register();
+                unregisterPlaceholders = () -> {
+                    if (factionsRegistered) {
+                        factionsPlaceholder.unregister();
+                    }
+                    if (mineClansRegistered) {
+                        mineClansPlaceholder.unregister();
+                    }
+                };
             });
         }
 
@@ -654,13 +675,32 @@ public class MineClans extends JavaPlugin {
     public void onDisable() {
         fullyEnabled = false;
         HandlerList.unregisterAll(this);
+        if (unregisterPlaceholders != null) {
+            unregisterPlaceholders.run();
+            unregisterPlaceholders = null;
+        }
+        if (claimsMenuListener != null) {
+            claimsMenuListener.clear();
+        }
+        if (teleportScheduler != null) {
+            teleportScheduler.stop();
+        }
+
+        SchedulerProvider provider = schedulerProvider;
+        if (provider != null) {
+            provider.cancelTasks();
+        }
 
         if (redisProvider != null) {
-            redisProvider.shutdown();
+            redisProvider.stopReceiving();
         }
 
         if (databaseExecutor != null) {
             databaseExecutor.shutdown();
+        }
+
+        if (redisProvider != null) {
+            redisProvider.shutdown();
         }
 
         if (databaseProvider != null) {
@@ -686,10 +726,6 @@ public class MineClans extends JavaPlugin {
             }
         }
 
-        SchedulerProvider provider = schedulerProvider;
-        if (provider != null) {
-            provider.cancelTasks();
-        }
     }
 
     public FactionBenefitsManager getFactionBenefitsManager() {
@@ -705,14 +741,9 @@ public class MineClans extends JavaPlugin {
     }
 
     public double getPowerMultiplier(Player player) {
-        List<Double> multipliers = config.getDoubleList("power_multipliers");
-        if (multipliers == null || multipliers.isEmpty()) {
-            return 1.0;
-        }
-        Collections.sort(multipliers, Collections.reverseOrder());
-        for (double multiplier : multipliers) {
-            if (player.hasPermission("mineclans.power-multiplier." + multiplier)) {
-                return multiplier;
+        for (int i = 0; i < powerMultipliers.length; i++) {
+            if (player.hasPermission(powerMultiplierPermissions[i])) {
+                return powerMultipliers[i];
             }
         }
         return 1.0;

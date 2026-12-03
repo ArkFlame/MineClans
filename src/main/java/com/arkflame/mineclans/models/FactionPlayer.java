@@ -20,19 +20,19 @@ import java.util.List;
 
 public class FactionPlayer {
     private UUID playerId;
-    private UUID factionId;
-    private String name;
+    private volatile UUID factionId;
+    private volatile String name;
     private Date joinDate;
     private Date lastActive;
     private int kills = 0;
     private int deaths = 0;
-    private ToggleChatResult.ToggleChatState chat = ToggleChatState.DISABLED;
+    private volatile ToggleChatResult.ToggleChatState chat = ToggleChatState.DISABLED;
     private Collection<UUID> killedPlayers = new HashSet<>();
     private EnteringType enteringType = EnteringType.DEPOSIT;
     private long enteringTime = 0;
     private long lastHomeRequest = 0;
-    private double power = 1;
-    private int maxPower = 10;
+    private volatile double power = 1;
+    private volatile int maxPower = 10;
 
     // Rank Benefits
     // Enabled by commands, effectively applied or not if condition is met
@@ -67,10 +67,11 @@ public class FactionPlayer {
     }
 
     public Faction getFaction() {
-        if (factionId == null) {
+        UUID id = factionId;
+        if (id == null) {
             return null;
         }
-        Faction faction = MineClans.getInstance().getFactionManager().getFaction(factionId);
+        Faction faction = MineClans.getInstance().getFactionManager().getFaction(id);
         // Faction stopped existing
         if (faction == null) {
             if (MineClans.isServerTickThread()) {
@@ -85,6 +86,18 @@ public class FactionPlayer {
             return null;
         }
         return faction;
+    }
+
+    public Faction getFactionIfCached() {
+        UUID id = factionId;
+        if (id == null) {
+            return null;
+        }
+        Faction faction = MineClans.getInstance().getFactionManager().getFactionIfCached(id);
+        if (faction == null) {
+            MineClans.getInstance().getFactionManager().preloadFactionAsync(id);
+        }
+        return faction != null && faction.isMember(playerId) ? faction : null;
     }
 
     public void setFaction(Faction faction) {
@@ -156,13 +169,11 @@ public class FactionPlayer {
         this.kills = kills;
     }
 
-    public boolean addKill(UUID killedPlayerId) {
-        // If player is already killed by this player, return false
-        if (killedPlayers.contains(killedPlayerId)) {
+    public synchronized boolean addKill(UUID killedPlayerId) {
+        if (!killedPlayers.add(killedPlayerId)) {
             return false;
         }
 
-        killedPlayers.add(killedPlayerId);
         kills++;
 
         return true;
@@ -242,7 +253,11 @@ public class FactionPlayer {
         return power;
     }
 
-    public boolean setPower(double power) {
+    public synchronized boolean addPower(double amount) {
+        return setPower(power + amount);
+    }
+
+    public synchronized boolean setPower(double power) {
         double oldPower = this.power;
         this.power = power;
         if (this.power > this.maxPower) {

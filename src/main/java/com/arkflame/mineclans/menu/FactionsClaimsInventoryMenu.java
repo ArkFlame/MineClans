@@ -56,6 +56,10 @@ public class FactionsClaimsInventoryMenu {
         });
     }
 
+    public boolean owns(Inventory inventory) {
+        return menu == inventory;
+    }
+
     /**
      * Open the claims menu for the player
      */

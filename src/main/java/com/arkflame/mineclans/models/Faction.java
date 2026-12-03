@@ -87,7 +87,7 @@ public class Faction {
     private double score = 0;
 
     // Power
-    private int power = 0;
+    private volatile int power = 0;
 
     private volatile boolean receivedSubDuringUpdate = false;
     private volatile boolean editingChest = false;
@@ -609,13 +609,14 @@ public class Faction {
     }
 
     public void updatePower() {
-        power = 0;
+        int total = 0;
         for (UUID uuid : getMembers()) {
             FactionPlayer player = MineClans.getInstance().getAPI().getFactionPlayer(uuid);
             if (player != null) {
-                power += player.getPower();
+                total += player.getPower();
             }
         }
+        power = total;
     }
 
     public int getMaxPower() {

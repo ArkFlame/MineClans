@@ -1,8 +1,8 @@
 package com.arkflame.mineclans.listeners;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.bukkit.ChatColor;
 import org.bukkit.block.Block;
@@ -21,6 +21,7 @@ import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerBucketFillEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.ChunkCoordinate;
@@ -37,12 +38,17 @@ public class ChunkProtectionListener implements Listener {
     private final MineClans plugin;
     private final ClaimedChunks claimedChunks;
 
-    private final Map<UUID, Long> protectionMessageCooldowns = new HashMap<>();
+    private final Map<UUID, Long> protectionMessageCooldowns = new ConcurrentHashMap<>();
     private static final long PROTECTION_MESSAGE_COOLDOWN_MS = 5000; // 5 seconds
 
     public ChunkProtectionListener(MineClans plugin) {
         this.plugin = plugin;
         this.claimedChunks = plugin.getClaimedChunks();
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        protectionMessageCooldowns.remove(event.getPlayer().getUniqueId());
     }
 
     /**
@@ -71,12 +77,6 @@ public class ChunkProtectionListener implements Listener {
         String worldName = block.getWorld().getName();
         String serverName = MineClans.getServerId();
 
-        // Check if the chunk is claimed
-        if (!claimedChunks.isChunkClaimed(chunkX, chunkZ, worldName, serverName)) {
-            return true; // Not claimed, allow action
-        }
-
-        // Get chunk owner
         UUID claimingFactionId = claimedChunks.getClaimingFactionId(chunkX, chunkZ, worldName, serverName);
         if (claimingFactionId == null) {
             return true; // No owner found, allow action

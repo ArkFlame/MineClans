@@ -21,12 +21,12 @@ import java.nio.file.Files;
 public class ConfigWrapper {
     private final Plugin plugin;
 
-    private ConfigurationSection config = null;
+    private volatile ConfigurationSection config = null;
     private String path = null;
     private String fileName = null;
 
     // This will store all text that contains color
-    private Map<String, String> colorTextMap = new HashMap<>();
+    private final Map<String, String> colorTextMap = new HashMap<>();
 
     public ConfigWrapper(Plugin plugin, ConfigurationSection config) {
         this.plugin = plugin;
@@ -76,7 +76,7 @@ public class ConfigWrapper {
         return load();
     }
 
-    public ConfigWrapper load() {
+    public synchronized ConfigWrapper load() {
         if (path != null) {
             try {
                 colorTextMap.clear();
@@ -134,14 +134,13 @@ public class ConfigWrapper {
         return textList;
     }
 
-    public String getText(String key) {
-        String text;
-        if (colorTextMap.containsKey(key)) {
-            text = colorTextMap.get(key);
-        } else {
-            text = getString(key);
-            text = text.replace("%prefix%", getString("prefix"));
-            text = ChatColors.color(text);
+    public synchronized String getText(String key) {
+        String text = colorTextMap.get(key);
+        if (text != null) {
+            return text;
+        }
+        text = ChatColors.color(getString(key).replace("%prefix%", getString("prefix")));
+        if (config != null && config.isString(key)) {
             colorTextMap.put(key, text);
         }
         return text;

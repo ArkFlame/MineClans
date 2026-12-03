@@ -1,6 +1,7 @@
 package com.arkflame.mineclans.listeners;
 
 import java.util.UUID;
+import java.util.logging.Level;
 
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
@@ -23,19 +24,22 @@ public class PlayerQuitListener implements Listener {
     @EventHandler
     public void onPlayerQuit(final PlayerQuitEvent event) {
         Player player = event.getPlayer();
-        UUID id = event.getPlayer().getUniqueId();
+        UUID id = player.getUniqueId();
+        MineClans plugin = MineClans.getInstance();
+        plugin.getTeleportScheduler().cancelTeleport(player);
         FactionPlayer factionPlayer = factionPlayerManager.getIfCached(id);
         Faction faction = factionPlayer != null ? factionPlayer.getFaction() : null;
-        if (faction != null && player != null) {
+        if (faction != null) {
             Location rallyPoint = faction.getRallyPoint();
             if (rallyPoint != null) {
-                MineClans.getInstance().getProtocolLibHook().removeFakeBeacon(player);
+                plugin.getProtocolLibHook().removeFakeBeacon(player);
             }
             faction.removeEffects(player);
         }
-        MineClans.runAsync(() -> {
-            factionPlayerManager.updateLastActive(id);
-            factionPlayerManager.save(id);
+        factionPlayerManager.saveOnQuit(id).whenComplete((ignored, error) -> {
+            if (error != null) {
+                plugin.getLogger().log(Level.WARNING, "Failed to save departing player " + id, error);
+            }
         });
     }
 }

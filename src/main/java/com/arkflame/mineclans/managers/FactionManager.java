@@ -365,8 +365,12 @@ public class FactionManager {
     public void sendFactionMessage(Faction faction, String message) {
         faction.getMembers().forEach(memberId -> {
             Player member = MineClans.getInstance().getServer().getPlayer(memberId);
-            if (member != null && member.isOnline()) {
-                MineClans.runForEntity(member, () -> member.sendMessage(message));
+            if (member != null) {
+                MineClans.runForEntity(member, () -> {
+                    if (member.isOnline()) {
+                        member.sendMessage(message);
+                    }
+                });
             }
         });
     }
@@ -385,15 +389,7 @@ public class FactionManager {
                     continue;
                 }
 
-                // Only proceed if the faction exists and has online members
-                if (relatedFaction.hasOnlineMembers()) {
-                    relatedFaction.getMembers().forEach(memberId -> {
-                        Player member = MineClans.getInstance().getServer().getPlayer(memberId);
-                        if (member != null && member.isOnline()) {
-                            MineClans.runForEntity(member, () -> member.sendMessage(message));
-                        }
-                    });
-                }
+                sendFactionMessage(relatedFaction, message);
             }
         }
     }

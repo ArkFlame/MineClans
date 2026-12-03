@@ -90,10 +90,10 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
 
             FactionPlayer factionPlayer = plugin.getFactionPlayerManager().getIfCached(onlinePlayer.getUniqueId());
             if (factionPlayer == null) {
-                plugin.getFactionPlayerManager().preloadAsync(onlinePlayer.getUniqueId());
+                plugin.getFactionPlayerManager().preloadPlayerAsync(onlinePlayer.getUniqueId());
                 return NONE;
             }
-            Faction faction = factionPlayer.getFaction();
+            Faction faction = factionPlayer.getFactionIfCached();
 
             if (faction == null) {
                 return NONE;
@@ -124,7 +124,7 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
                     FactionPlayer owner = plugin.getFactionPlayerManager().getIfCached(faction.getOwner());
                     if (owner == null) {
                         if (faction.getOwner() != null) {
-                            plugin.getFactionPlayerManager().preloadAsync(faction.getOwner());
+                            plugin.getFactionPlayerManager().preloadPlayerAsync(faction.getOwner());
                         }
                         return NONE;
                     }
@@ -157,13 +157,13 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
             FactionPlayer viewerPlayer = viewer == null ? null
                     : plugin.getFactionPlayerManager().getIfCached(viewer.getUniqueId());
             if (targetPlayer == null) {
-                plugin.getFactionPlayerManager().preloadAsync(target.getUniqueId());
+                plugin.getFactionPlayerManager().preloadPlayerAsync(target.getUniqueId());
             }
             if (viewerPlayer == null && viewer != null) {
-                plugin.getFactionPlayerManager().preloadAsync(viewer.getUniqueId());
+                plugin.getFactionPlayerManager().preloadPlayerAsync(viewer.getUniqueId());
             }
-            Faction faction = targetPlayer == null ? null : targetPlayer.getFaction();
-            Faction viewerFaction = viewerPlayer == null ? null : viewerPlayer.getFaction();
+            Faction faction = targetPlayer == null ? null : targetPlayer.getFactionIfCached();
+            Faction viewerFaction = viewerPlayer == null ? null : viewerPlayer.getFactionIfCached();
             switch (identifier) {
                 case "prefix": {
                     if (faction == null) {
