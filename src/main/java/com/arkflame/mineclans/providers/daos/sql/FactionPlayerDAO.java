@@ -52,7 +52,7 @@ public class FactionPlayerDAO {
                 "deaths INT NOT NULL DEFAULT 0," +
                 "power DOUBLE NOT NULL DEFAULT 1," +
                 "max_power INT NOT NULL DEFAULT 10," +
-                "name VARCHAR(16) NULL," +
+                "name VARCHAR(16) NULL" +
                 // name_lower and its index are added by DatabaseMigrationRunner.migratePlayerNameLowerV1,
                 // which also covers tables created before the column existed.
                 provider.getDialect().inlineIndexes(
