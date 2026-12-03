@@ -1,5 +1,6 @@
 package com.arkflame.mineclans.listeners;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -53,7 +54,6 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 
 import com.arkflame.mineclans.MineClans;
-import com.arkflame.mineclans.claims.ClaimRules;
 import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.models.Faction;
@@ -132,36 +132,32 @@ public class ChunkProtectionListener implements Listener {
      * @param player     The player attempting the action
      * @param block      The block being affected
      * @param event      The event that can be cancelled
-     * @param actionType Description of the action for the error message
+     * @param action     The player action, which also selects the denial message
      * @return true if the action should be allowed, false if it should be blocked
      */
-    private boolean canPlayerModifyInChunk(Player player, Block block, Cancellable event, String actionType) {
+    private boolean canPlayerModifyInChunk(Player player, Block block, Cancellable event,
+            ProtectionRules.Action action) {
         if (player == null || block == null) {
             return true;
         }
 
-        // Allow operators to bypass protection
-        if (player.isOp()) {
+        UUID claimingFactionId = ownerOf(block);
+        // Wilderness and operators need no faction lookup
+        if (claimingFactionId == null || player.isOp()) {
             return true;
         }
 
-        UUID claimingFactionId = ownerOf(block);
-        if (claimingFactionId == null) {
-            return true; // No owner found, allow action
-        }
-
-        // Get player's faction
+        // Only the owning clan's members stand as OWN; every other clan and clanless players are denied
         UUID playerFactionId = getPlayerFactionId(player.getUniqueId());
-
-        // If player belongs to the claiming faction, allow action
-        if (playerFactionId != null && playerFactionId.equals(claimingFactionId)) {
+        ProtectionRules.Relation relation = ProtectionRules.relationOf(claimingFactionId, playerFactionId, null);
+        if (ProtectionRules.playerMayAct(relation, false)) {
             return true;
         }
 
         // Otherwise, cancel the event and notify the player
         if (event != null) {
             event.setCancelled(true);
-            sendProtectionMessage(player, claimingFactionId, actionType);
+            sendProtectionMessage(player, claimingFactionId, ProtectionRules.reasonKey(action));
         }
         return false;
     }
@@ -207,10 +203,17 @@ public class ChunkProtectionListener implements Listener {
     }
 
     private boolean protectsMob(Entity entity) {
-        if (entity instanceof ArmorStand) {
-            return protectArmorStands;
+        return ProtectionRules.entityGuarded(mobKind(entity), protectAnimals, protectArmorStands);
+    }
+
+    private static ProtectionRules.MobKind mobKind(Entity entity) {
+        if (!(entity instanceof LivingEntity)) {
+            return ProtectionRules.MobKind.NON_LIVING;
         }
-        return entity instanceof Animals && protectAnimals;
+        if (entity instanceof ArmorStand) {
+            return ProtectionRules.MobKind.ARMOR_STAND;
+        }
+        return entity instanceof Animals ? ProtectionRules.MobKind.ANIMAL : ProtectionRules.MobKind.OTHER_LIVING;
     }
 
     /**
@@ -264,22 +267,22 @@ public class ChunkProtectionListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockBreak(BlockBreakEvent event) {
-        canPlayerModifyInChunk(event.getPlayer(), event.getBlock(), event, "factions.action.break_blocks");
+        canPlayerModifyInChunk(event.getPlayer(), event.getBlock(), event, ProtectionRules.Action.BREAK_BLOCKS);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent event) {
-        canPlayerModifyInChunk(event.getPlayer(), event.getBlock(), event, "factions.action.place_blocks");
+        canPlayerModifyInChunk(event.getPlayer(), event.getBlock(), event, ProtectionRules.Action.PLACE_BLOCKS);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBucketEmpty(PlayerBucketEmptyEvent event) {
-        canPlayerModifyInChunk(event.getPlayer(), event.getBlockClicked(), event, "factions.action.use_buckets");
+        canPlayerModifyInChunk(event.getPlayer(), event.getBlockClicked(), event, ProtectionRules.Action.USE_BUCKETS);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBucketFill(PlayerBucketFillEvent event) {
-        canPlayerModifyInChunk(event.getPlayer(), event.getBlockClicked(), event, "factions.action.use_buckets");
+        canPlayerModifyInChunk(event.getPlayer(), event.getBlockClicked(), event, ProtectionRules.Action.USE_BUCKETS);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -287,7 +290,7 @@ public class ChunkProtectionListener implements Listener {
         // Farmland is trampled by players jumping on it (a physical action)
         if (protectFarmland && event.getAction() == Action.PHYSICAL && event.getClickedBlock() != null
                 && event.getClickedBlock().getType() == Material.FARMLAND) {
-            canPlayerModifyInChunk(event.getPlayer(), event.getClickedBlock(), event, "factions.action.break_blocks");
+            canPlayerModifyInChunk(event.getPlayer(), event.getClickedBlock(), event, ProtectionRules.Action.BREAK_BLOCKS);
         }
 
         // Skip if not right-clicking a block
@@ -299,7 +302,7 @@ public class ChunkProtectionListener implements Listener {
         if (!Materials.interactables.contains(block.getType())) {
             return;
         }
-        canPlayerModifyInChunk(event.getPlayer(), block, event, "factions.action.interact_blocks");
+        canPlayerModifyInChunk(event.getPlayer(), block, event, ProtectionRules.Action.INTERACT_BLOCKS);
         if (block != null && event.isCancelled()) {
             MineClans.runForEntity(event.getPlayer(), () -> {
                 if (event.getPlayer().isOnline()) {
@@ -319,7 +322,7 @@ public class ChunkProtectionListener implements Listener {
             return;
 
         Block block = entity.getLocation().getBlock();
-        canPlayerModifyInChunk(event.getPlayer(), block, event, "factions.action.interact_entities");
+        canPlayerModifyInChunk(event.getPlayer(), block, event, ProtectionRules.Action.INTERACT_ENTITIES);
     }
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
@@ -340,7 +343,7 @@ public class ChunkProtectionListener implements Listener {
             return;
 
         Block block = target.getLocation().getBlock();
-        canPlayerModifyInChunk(player, block, event, "factions.action.damage_entities");
+        canPlayerModifyInChunk(player, block, event, ProtectionRules.Action.DAMAGE_ENTITIES);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -350,7 +353,7 @@ public class ChunkProtectionListener implements Listener {
         Player player = playerSource(event.getAttacker());
         if (player != null) {
             canPlayerModifyInChunk(player, event.getVehicle().getLocation().getBlock(), event,
-                    "factions.action.damage_entities");
+                    ProtectionRules.Action.DAMAGE_ENTITIES);
         }
     }
 
@@ -361,7 +364,7 @@ public class ChunkProtectionListener implements Listener {
         Player player = playerSource(event.getAttacker());
         if (player != null) {
             canPlayerModifyInChunk(player, event.getVehicle().getLocation().getBlock(), event,
-                    "factions.action.damage_entities");
+                    ProtectionRules.Action.DAMAGE_ENTITIES);
         }
     }
 
@@ -372,7 +375,7 @@ public class ChunkProtectionListener implements Listener {
         Block block = event.getEntity().getLocation().getBlock();
         Player player = playerSource(event.getRemover());
         if (player != null) {
-            canPlayerModifyInChunk(player, block, event, "factions.action.break_blocks");
+            canPlayerModifyInChunk(player, block, event, ProtectionRules.Action.BREAK_BLOCKS);
         } else if (isClaimed(block)) {
             // Mobs, arrows from mobs and other non-player removers may not break claimed frames
             event.setCancelled(true);
@@ -393,73 +396,68 @@ public class ChunkProtectionListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onHangingPlace(HangingPlaceEvent event) {
         if (protectHangings) {
-            canPlayerModifyInChunk(event.getPlayer(), event.getBlock(), event, "factions.action.place_blocks");
+            canPlayerModifyInChunk(event.getPlayer(), event.getBlock(), event, ProtectionRules.Action.PLACE_BLOCKS);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityExplode(EntityExplodeEvent event) {
-        if (protectExplosions) {
-            event.blockList().removeIf(this::isClaimed);
-        }
+        // Only blocks inside claimed cells are spared; wilderness blocks still break
+        event.blockList().removeIf(block -> ProtectionRules.explosionSpares(protectExplosions, ownerOf(block)));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockExplode(BlockExplodeEvent event) {
         // Beds and respawn anchors explode through this event
-        if (protectExplosions) {
-            event.blockList().removeIf(this::isClaimed);
-        }
+        event.blockList().removeIf(block -> ProtectionRules.explosionSpares(protectExplosions, ownerOf(block)));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onPistonExtend(BlockPistonExtendEvent event) {
-        if (protectPistons && pistonCrossesClaims(event.getBlock(), event.getDirection(), event.getBlocks())) {
+        if (pistonBlocked(event.getBlock(), event.getDirection(), event.getBlocks())) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onPistonRetract(BlockPistonRetractEvent event) {
-        if (protectPistons && pistonCrossesClaims(event.getBlock(), event.getDirection(), event.getBlocks())) {
+        if (pistonBlocked(event.getBlock(), event.getDirection(), event.getBlocks())) {
             event.setCancelled(true);
         }
     }
 
-    /** True when the piston, its head cell or any moved block touches a cell owned by another clan. */
-    private boolean pistonCrossesClaims(Block piston, BlockFace direction, List<Block> moved) {
-        UUID owner = ownerOf(piston);
-        if (ClaimRules.isForeign(owner, ownerOf(piston.getRelative(direction)))) {
-            return true;
-        }
+    /** True when the piston, its head cell or any moved block crosses into a cell owned by another clan. */
+    private boolean pistonBlocked(Block piston, BlockFace direction, List<Block> moved) {
+        List<UUID> movedOwners = new ArrayList<>(moved.size());
+        List<UUID> destinationOwners = new ArrayList<>(moved.size());
         for (Block block : moved) {
-            if (ClaimRules.isForeign(owner, ownerOf(block))
-                    || ClaimRules.isForeign(owner, ownerOf(block.getRelative(direction)))) {
-                return true;
-            }
+            movedOwners.add(ownerOf(block));
+            destinationOwners.add(ownerOf(block.getRelative(direction)));
         }
-        return false;
+        return ProtectionRules.pistonBlocked(protectPistons, ownerOf(piston),
+                ownerOf(piston.getRelative(direction)), movedOwners, destinationOwners);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onBlockFromTo(BlockFromToEvent event) {
         // Fluids may not flow from one owner's land into another owner's claim.
         // Flowing out of a claim into the wilderness is allowed.
-        if (protectFluids && ClaimRules.isForeign(ownerOf(event.getBlock()), ownerOf(event.getToBlock()))) {
+        if (ProtectionRules.fluidBlocked(protectFluids, ownerOf(event.getBlock()), ownerOf(event.getToBlock()))) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockSpread(BlockSpreadEvent event) {
-        if (protectFire && event.getNewState().getType() == Material.FIRE && isClaimed(event.getBlock())) {
+        if (event.getNewState().getType() == Material.FIRE
+                && ProtectionRules.claimedCellProtected(protectFire, ownerOf(event.getBlock()))) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockBurn(BlockBurnEvent event) {
-        if (protectFire && isClaimed(event.getBlock())) {
+        if (ProtectionRules.claimedCellProtected(protectFire, ownerOf(event.getBlock()))) {
             event.setCancelled(true);
         }
     }
@@ -469,32 +467,28 @@ public class ChunkProtectionListener implements Listener {
         if (!protectFire)
             return;
         if (event.getPlayer() != null) {
-            canPlayerModifyInChunk(event.getPlayer(), event.getBlock(), event, "factions.action.place_blocks");
-        } else if (isClaimed(event.getBlock())) {
+            canPlayerModifyInChunk(event.getPlayer(), event.getBlock(), event, ProtectionRules.Action.PLACE_BLOCKS);
+        } else if (ProtectionRules.claimedCellProtected(true, ownerOf(event.getBlock()))) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDispense(BlockDispenseEvent event) {
-        if (!protectDispensers)
-            return;
         Block dispenser = event.getBlock();
         if (!(dispenser.getBlockData() instanceof Directional))
             return;
         Block target = dispenser.getRelative(((Directional) dispenser.getBlockData()).getFacing());
-        if (!ClaimRules.sameOwner(ownerOf(dispenser), ownerOf(target))) {
+        if (ProtectionRules.transferBlocked(protectDispensers, ownerOf(dispenser), ownerOf(target))) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onInventoryMove(InventoryMoveItemEvent event) {
-        if (!protectHoppers)
-            return;
         Block source = blockOf(event.getSource());
         Block destination = blockOf(event.getDestination());
-        if (!ClaimRules.sameOwner(ownerOf(source), ownerOf(destination))) {
+        if (ProtectionRules.transferBlocked(protectHoppers, ownerOf(source), ownerOf(destination))) {
             event.setCancelled(true);
         }
     }
@@ -502,8 +496,8 @@ public class ChunkProtectionListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityChangeBlock(EntityChangeBlockEvent event) {
         // Mobs and projectiles trampling farmland (players are handled in onPlayerInteract)
-        if (protectFarmland && !(event.getEntity() instanceof Player)
-                && event.getBlock().getType() == Material.FARMLAND && isClaimed(event.getBlock())) {
+        if (!(event.getEntity() instanceof Player) && event.getBlock().getType() == Material.FARMLAND
+                && ProtectionRules.claimedCellProtected(protectFarmland, ownerOf(event.getBlock()))) {
             event.setCancelled(true);
         }
     }
@@ -514,7 +508,7 @@ public class ChunkProtectionListener implements Listener {
             return;
         String cause = event.getCause().name();
         if ("ENDER_PEARL".equals(cause) || "CHORUS_FRUIT".equals(cause)) {
-            canPlayerModifyInChunk(event.getPlayer(), event.getTo().getBlock(), event, "factions.action.enter_claims");
+            canPlayerModifyInChunk(event.getPlayer(), event.getTo().getBlock(), event, ProtectionRules.Action.ENTER_CLAIMS);
         }
     }
 }
