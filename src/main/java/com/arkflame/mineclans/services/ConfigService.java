@@ -36,7 +36,12 @@ public final class ConfigService {
                 "redis.ssl", "ssl", "redis.channel", "channel", "redis.auth", "auth");
         route("chat", "chat.enabled", "enabled");
         route("chest", "chest.enabled", "enabled");
-        route("claims", "claims.enabled", "enabled", "claims.warmup", "warmup");
+        route("claims", "claims.enabled", "enabled", "claims.warmup", "warmup",
+                "claims.border-particles-enabled", "border-particles-enabled",
+                "claims.particle-density", "particle-density",
+                "claims.view-distance-chunks", "view-distance-chunks",
+                "claims.max-points-per-player", "max-points-per-player",
+                "claims.particle-refresh-ticks", "particle-refresh-ticks");
         route("power", "power.enabled", "enabled", "max_power_permissions", "max-power-permissions",
                 "power_multipliers", "power-multipliers");
         route("bank", "bank.enabled", "enabled", "menus.personal_bank", "personal-bank-menu",

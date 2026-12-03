@@ -5,3 +5,18 @@ warmup: 10
 # Overclaim rule. false: a clan can be raided only at negative power.
 # true: a clan can be raided when its power is below its number of claimed chunks.
 overclaim-when-power-below-claims: false
+# Claim border particles shown to players who have map view on.
+# false: no border particles are drawn for anyone.
+border-particles-enabled: true
+# Particles per block along each border edge. 0.5 means one every two blocks.
+# Clamped to 0.0625 (one per edge) through 1.0 (one per block).
+particle-density: 0.5
+# Chunks around the player that get borders drawn. 1 means the 3x3 area.
+# Clamped to 0 through 4.
+view-distance-chunks: 1
+# Upper bound on particle spawns per player per redraw. Each border sample is spawned
+# on 3 height layers, so 400 allows about 133 samples.
+max-points-per-player: 400
+# Redraw a viewer's borders at least this often, in ticks (20 = 1 second). A viewer who
+# changes chunk is redrawn at the next check, within about half a second.
+particle-refresh-ticks: 20
