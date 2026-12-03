@@ -159,6 +159,26 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
                     return String.valueOf(faction.getBalance());
                 case "members":
                     return String.valueOf(faction.getMembers().size());
+                case "level":
+                    return Integer.toString(plugin.getClanLevelService().level(faction));
+                case "level_xp":
+                    return Long.toString(plugin.getClanLevelService().experience(faction));
+                case "level_next":
+                    return Long.toString(plugin.getClanLevelService().nextLevelExperience(faction));
+                case "upgrade_points":
+                    return Integer.toString(plugin.getClanLevelService().upgradePoints(faction));
+                case "quests_completed": {
+                    int completed = 0;
+                    for (com.arkflame.mineclans.services.QuestService.Quest quest
+                            : plugin.getQuestService().quests()) {
+                        if (plugin.getQuestService().completed(faction, quest)) {
+                            completed++;
+                        }
+                    }
+                    return Integer.toString(completed);
+                }
+                case "perks_active":
+                    return Integer.toString(plugin.getPerkService().owned(faction).size());
                 case "focus_name":
                     return focusedFaction == null ? "" : focusedFaction.getDisplayName();
                 case "focus_online":
@@ -167,6 +187,26 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
                     break;
             }
 
+            if (identifier.startsWith("quest_progress_")) {
+                String id = identifier.substring("quest_progress_".length());
+                for (com.arkflame.mineclans.services.QuestService.Quest quest
+                        : plugin.getQuestService().quests()) {
+                    if (quest.id.equalsIgnoreCase(id)) {
+                        return Integer.toString(plugin.getQuestService().progress(faction, quest));
+                    }
+                }
+                return NONE;
+            }
+            if (identifier.startsWith("quest_target_")) {
+                String id = identifier.substring("quest_target_".length());
+                for (com.arkflame.mineclans.services.QuestService.Quest quest
+                        : plugin.getQuestService().quests()) {
+                    if (quest.id.equalsIgnoreCase(id)) {
+                        return Integer.toString(quest.target);
+                    }
+                }
+                return NONE;
+            }
             if (identifier.startsWith("upgrade_")) {
                 UpgradeType type = upgradeType(identifier.substring("upgrade_".length()));
                 if (type != null) {

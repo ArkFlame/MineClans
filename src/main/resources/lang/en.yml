@@ -574,3 +574,15 @@ features:
     disabled: "&cClaim borders are disabled on this server."
     enabled: "&aClaim borders enabled."
     turned-off: "&7Claim borders disabled."
+  quests:
+    usage: "&eUsage: /f quests"
+    completed: "&aQuest complete: &f%quest% &7(reward: %reward%)"
+  perks:
+    usage: "&eUsage: /f perks [buy <perk>]"
+    missing: "&cUnknown perk: %perk%"
+    leader-only: "&cOnly the clan leader can buy perks."
+    no-money: "&cYour clan bank does not have enough money for that perk."
+    purchased: "&aPurchased perk %perk% for %minutes% minutes."
+  levels:
+    info: "&eClan level &f%level% &7(&f%xp% &7XP, next at &f%next%&7), upgrade points: &f%points%"
+    reached: "&aYour clan reached level %level%! &7(+%points% upgrade points)"

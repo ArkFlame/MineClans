@@ -302,12 +302,16 @@ public class UpgradesService implements Listener {
         Wallet wallet = null;
         List<ItemStack> taken = new ArrayList<>();
         boolean charged = false;
+        // A clan level upgrade point waives the money requirement of one tier.
+        ClanLevelService levels = plugin.getClanLevelService();
+        boolean paidWithPoint = tier.money > 0 && levels != null && levels.upgradePoints(faction) > 0;
         try {
-            wallet = tier.money > 0 ? wallets.apply(player) : null;
+            wallet = tier.money > 0 && !paidWithPoint ? wallets.apply(player) : null;
             ItemStack[] contents = storage(player);
             if (canUpgrade(tier, faction.getMembers().size(), faction.getKills(),
-                    wallet == null ? null : wallet.balance(), countItems(contents)).stream().anyMatch(r -> !r.passed)
-                    || tier.money > 0 && !(charged = wallet.withdraw(tier.money))) {
+                    paidWithPoint ? Double.valueOf(tier.money) : wallet == null ? null : wallet.balance(),
+                    countItems(contents)).stream().anyMatch(r -> !r.passed)
+                    || tier.money > 0 && !paidWithPoint && !(charged = wallet.withdraw(tier.money))) {
                 faction.endUpgrade();
                 player.sendMessage("§cMineClans: Upgrade requirements are not met or payment was declined.");
                 refresh.run();
@@ -325,7 +329,13 @@ public class UpgradesService implements Listener {
         CompletableFuture<Boolean> write;
         try {
             write = plugin.getDatabaseExecutor().supply(() -> {
+                // Charge the point only once the tier row actually advanced, so
+                // a lost race never consumes a point for nothing.
+                boolean spentPoint = paidWithPoint;
                 boolean applied = plugin.getDatabaseProvider().getUpgradeDAO().advance(factionId, playerId, type, expected);
+                if (applied && spentPoint) {
+                    levels.spendPoints(faction, 1);
+                }
                 if (applied) faction.setUpgradeLevel(type, expected + 1);
                 else faction.mergeUpgradeLevels(plugin.getDatabaseProvider().getUpgradeDAO().load(factionId));
                 return applied;

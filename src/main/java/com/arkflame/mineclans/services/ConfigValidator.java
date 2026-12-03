@@ -87,10 +87,95 @@ public final class ConfigValidator {
             case "invite-expiry":
                 positiveNumber(config, defaults, file, "duration-minutes", 1440, issues);
                 break;
+            case "quests":
+                validateQuests(config, defaults, file, issues);
+                break;
+            case "perks":
+                validatePerks(config, defaults, file, issues);
+                break;
+            case "levels":
+                positiveNumber(config, defaults, file, "xp.player-kill", 10, issues);
+                positiveNumber(config, defaults, file, "xp.block-mine", 1, issues);
+                positiveNumber(config, defaults, file, "xp.quest", 25, issues);
+                break;
+            case "webhook":
+                nonNegativeNumber(config, defaults, file, "rate-limit-seconds", 2, issues);
+                positiveNumber(config, defaults, file, "queue-limit", 64, issues);
+                positiveNumber(config, defaults, file, "timeout-seconds", 5, issues);
+                break;
             default:
                 break;
         }
         return issues;
+    }
+
+    private static void validateQuests(YamlConfiguration config, ConfigurationSection defaults, String file,
+            List<Issue> issues) {
+        for (String section : new String[] {"daily", "weekly"}) {
+            ConfigurationSection quests = config.getConfigurationSection(section);
+            if (quests == null) {
+                continue;
+            }
+            for (String id : quests.getKeys(false)) {
+                String path = section + "." + id;
+                Object type = config.get(path + ".type");
+                if (type != null && !"block-mine".equals(String.valueOf(type))
+                        && !"player-kill".equals(String.valueOf(type))
+                        && !"deposit-money".equals(String.valueOf(type))) {
+                    issue(config, defaults, file, path + ".type", "unknown quest type '" + type + "'", null, issues);
+                }
+                positiveNumber(config, defaults, file, path + ".target", 1, issues);
+                nonNegativeNumber(config, defaults, file, path + ".rewards.money", 0, issues);
+                nonNegativeNumber(config, defaults, file, path + ".rewards.xp", 0, issues);
+                nonNegativeNumber(config, defaults, file, path + ".rewards.points", 0, issues);
+            }
+        }
+    }
+
+    private static void validatePerks(YamlConfiguration config, ConfigurationSection defaults, String file,
+            List<Issue> issues) {
+        ConfigurationSection perks = config.getConfigurationSection("perks");
+        if (perks == null) {
+            return;
+        }
+        for (String key : perks.getKeys(false)) {
+            String path = "perks." + key;
+            Object material = config.get(path + ".material");
+            if (material != null && Material.matchMaterial(String.valueOf(material)) == null) {
+                issue(config, defaults, file, path + ".material", "unknown material '" + material + "'", null, issues);
+            }
+            nonNegativeNumber(config, defaults, file, path + ".price", 0, issues);
+            positiveNumber(config, defaults, file, path + ".duration-minutes", 60, issues);
+            Object effects = config.get(path + ".effects");
+            if (effects instanceof List) {
+                int index = 0;
+                for (Object effect : (List<?>) effects) {
+                    if (!validPerkEffect(effect)) {
+                        issue(config, defaults, file, path + ".effects." + index,
+                                "expected TYPE,AMPLIFIER, got '" + effect + "'", null, issues);
+                    }
+                    index++;
+                }
+            } else if (effects != null) {
+                issue(config, defaults, file, path + ".effects", "expected a list", null, issues);
+            }
+        }
+        positiveNumber(config, defaults, file, "apply-interval-seconds", 5, issues);
+    }
+
+    private static boolean validPerkEffect(Object value) {
+        if (value == null) {
+            return false;
+        }
+        String[] parts = String.valueOf(value).split(",");
+        if (parts.length < 2 || parts[0].trim().isEmpty()) {
+            return false;
+        }
+        try {
+            return Integer.parseInt(parts[1].trim()) >= 0;
+        } catch (NumberFormatException exception) {
+            return false;
+        }
     }
 
     private static void validateDatabase(YamlConfiguration config, ConfigurationSection defaults, String file,

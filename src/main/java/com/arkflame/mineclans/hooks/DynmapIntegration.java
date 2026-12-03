@@ -1,6 +1,7 @@
 package com.arkflame.mineclans.hooks;
 
 import org.dynmap.DynmapAPI;
+import com.arkflame.mineclans.enums.RelationType;
 import org.dynmap.markers.AreaMarker;
 import org.dynmap.markers.MarkerAPI;
 import org.dynmap.markers.MarkerSet;
@@ -20,6 +21,7 @@ import java.util.logging.Level;
 
 public class DynmapIntegration implements Listener {
     private final static int MARKER_FILL_COLOR = 0x00FF00;
+    private final static int MARKER_LINE_COLOR = 0x00AA00;
     private final static String MARKER_KEY = "mineclans.claims";
     private final JavaPlugin plugin;
     private DynmapAPI dynmap;
@@ -87,11 +89,50 @@ public class DynmapIntegration implements Listener {
             marker = createMarker(x, z, worldName, markerId, factionName);
         }
         if (marker != null) {
-            marker.setFillStyle(0.5, MARKER_FILL_COLOR);
-            marker.setLineStyle(1, 1, MARKER_FILL_COLOR);
+            int color = MARKER_FILL_COLOR;
+            marker.setFillStyle(0.5, color);
+            marker.setLineStyle(1, 1, color);
             marker.setDescription("<div>Clan: " + factionName + "</div>" +
                     "<div>Power: " + faction.getPower() + "/" + faction.getMaxPower() + "</div>" +
                     "<div>Owner: " + faction.getOwnerName() + "</div>");
+        }
+    }
+
+    /**
+     * Colour used for a claim belonging to a faction with the given relation
+     * to the viewer. Dynmap marker sets are global, so callers that need a
+     * viewer-specific colour pass the relation explicitly; the default
+     * {@link #updateFactionClaim(int, int, String, UUID)} keeps the neutral
+     * green and matches the previous behaviour.
+     */
+    public static int relationColor(RelationType relation) {
+        if (relation == null) {
+            return MARKER_FILL_COLOR;
+        }
+        switch (relation) {
+            case ALLY:
+                return 0x33CCFF;
+            case ENEMY:
+                return 0xCC3333;
+            case SAME_FACTION:
+                return 0x33CC33;
+            case NEUTRAL:
+            default:
+                return MARKER_FILL_COLOR;
+        }
+    }
+
+    /** Re-styles a claim marker for a viewer-relative relation. */
+    public void styleFactionClaim(int x, int z, String worldName, RelationType relation) {
+        if (!isDynmapEnabled()) {
+            return;
+        }
+        String markerId = "faction_" + x + "_" + z + "_" + worldName;
+        AreaMarker marker = factionMarkers.findAreaMarker(markerId);
+        if (marker != null) {
+            int color = relationColor(relation);
+            marker.setFillStyle(0.5, color);
+            marker.setLineStyle(1, 1, color);
         }
     }
 

@@ -1,0 +1,34 @@
+# Allow clan leaders to buy temporary potion perks with clan bank money.
+enabled: true
+# Seconds between re-applying purchased perk effects inside clan claims.
+apply-interval-seconds: 5
+perks:
+  swiftness:
+    name: "Swiftness"
+    material: SUGAR
+    price: 500
+    duration-minutes: 60
+    effects:
+      - "SPEED,1"
+  strength:
+    name: "Strength"
+    material: BLAZE_POWDER
+    price: 750
+    duration-minutes: 60
+    effects:
+      - "INCREASE_DAMAGE,0"
+  resilience:
+    name: "Resilience"
+    material: IRON_CHESTPLATE
+    price: 1000
+    duration-minutes: 60
+    effects:
+      - "DAMAGE_RESISTANCE,0"
+      - "FIRE_RESISTANCE,0"
+  night-vision:
+    name: "Night Vision"
+    material: GOLDEN_CARROT
+    price: 300
+    duration-minutes: 120
+    effects:
+      - "NIGHT_VISION,0"

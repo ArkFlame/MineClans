@@ -1,0 +1,34 @@
+# Allow clans to earn experience and levels that feed the upgrade system.
+enabled: true
+# Experience granted for each action.
+xp:
+  player-kill: 10
+  block-mine: 1
+  quest: 25
+# Level thresholds and the rewards granted on reaching them.
+levels:
+  1:
+    required-xp: 100
+    member-bonus: 1
+    upgrade-points: 1
+    money: 250
+  2:
+    required-xp: 400
+    member-bonus: 1
+    upgrade-points: 2
+    money: 750
+  3:
+    required-xp: 1000
+    member-bonus: 1
+    upgrade-points: 3
+    money: 1500
+  4:
+    required-xp: 2500
+    member-bonus: 2
+    upgrade-points: 4
+    money: 3000
+  5:
+    required-xp: 5000
+    member-bonus: 2
+    upgrade-points: 5
+    money: 5000

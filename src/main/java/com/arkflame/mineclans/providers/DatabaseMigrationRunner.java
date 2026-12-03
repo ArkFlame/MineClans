@@ -39,6 +39,21 @@ public class DatabaseMigrationRunner {
             provider.getFactionDAO().createFeatureTable();
             migrationDao.markMigrationApplied(featuresMigration, "faction feature settings table created");
         }
+        String questMigration = "2026_12_03_faction_quests_v1";
+        if (!migrationDao.isMigrationApplied(questMigration)) {
+            provider.getQuestDAO().createTable();
+            migrationDao.markMigrationApplied(questMigration, "faction quest progress table created");
+        }
+        String perkMigration = "2026_12_03_faction_perks_v1";
+        if (!migrationDao.isMigrationApplied(perkMigration)) {
+            provider.getPerkDAO().createTable();
+            migrationDao.markMigrationApplied(perkMigration, "faction perks table created");
+        }
+        String progressMigration = "2026_12_03_faction_progress_v1";
+        if (!migrationDao.isMigrationApplied(progressMigration)) {
+            provider.getClanProgressDAO().createTable();
+            migrationDao.markMigrationApplied(progressMigration, "faction level progress table created");
+        }
     }
 
     private void migratePlayersUuidKeyV2() {

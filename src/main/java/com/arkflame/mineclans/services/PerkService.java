@@ -1,0 +1,280 @@
+package com.arkflame.mineclans.services;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
+
+import org.bukkit.Material;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.entity.Player;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+
+import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.enums.Rank;
+import com.arkflame.mineclans.models.ChunkCoordinate;
+import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.models.FactionPlayer;
+import com.arkflame.mineclans.providers.daos.sql.PerkDAO;
+
+/**
+ * Clan shop-lite: leaders buy temporary potion perks with clan bank money. The
+ * effects are only applied while a member stands inside their own claims.
+ */
+public class PerkService {
+    public static final String FEATURE = "perks";
+
+    public static final class Perk {
+        public final String key;
+        public final String name;
+        public final Material material;
+        public final double price;
+        public final long durationMillis;
+        public final List<PotionEffect> effects;
+
+        Perk(String key, String name, Material material, double price, long durationMillis,
+                List<PotionEffect> effects) {
+            this.key = key;
+            this.name = name;
+            this.material = material;
+            this.price = price;
+            this.durationMillis = durationMillis;
+            this.effects = effects;
+        }
+    }
+
+    private final MineClans plugin;
+    private final Map<String, Perk> perks = new LinkedHashMap<>();
+    private final Map<UUID, Map<String, Long>> active = new ConcurrentHashMap<>();
+    private volatile boolean enabled;
+
+    public PerkService(MineClans plugin) {
+        this.plugin = plugin;
+        reload();
+    }
+
+    public synchronized void reload() {
+        ConfigService configs = plugin.getConfigService();
+        enabled = configs == null || configs.isEnabled(FEATURE);
+        perks.clear();
+        ConfigurationSection section = configs == null ? null : configs.getSection(FEATURE, "perks");
+        if (section == null) {
+            return;
+        }
+        for (String key : section.getKeys(false)) {
+            Perk perk = parse(key, section.getConfigurationSection(key));
+            if (perk != null) {
+                perks.put(key.toLowerCase(Locale.ROOT), perk);
+            }
+        }
+    }
+
+    private Perk parse(String key, ConfigurationSection section) {
+        if (section == null) {
+            return null;
+        }
+        Material material = Material.matchMaterial(section.getString("material", "POTION"));
+        if (material == null || material == Material.AIR) {
+            plugin.getLogger().warning("Ignoring perk " + key + ": unknown material");
+            return null;
+        }
+        List<PotionEffect> effects = new ArrayList<>();
+        for (String entry : section.getStringList("effects")) {
+            String[] parts = entry.split(",");
+            if (parts.length < 2) {
+                continue;
+            }
+            PotionEffectType type = PotionEffectType.getByName(parts[0].trim().toUpperCase(Locale.ROOT));
+            if (type == null) {
+                plugin.getLogger().warning("Ignoring perk effect " + parts[0] + " on " + key);
+                continue;
+            }
+            int amplifier;
+            try {
+                amplifier = Math.max(0, Integer.parseInt(parts[1].trim()));
+            } catch (NumberFormatException ignored) {
+                amplifier = 0;
+            }
+            // Duration is refreshed continuously while inside claims.
+            effects.add(new PotionEffect(type, 20 * 15, amplifier, true, false));
+        }
+        if (effects.isEmpty()) {
+            return null;
+        }
+        return new Perk(key.toLowerCase(Locale.ROOT), section.getString("name", key), material,
+                Math.max(0, section.getDouble("price", 0)),
+                Math.max(1, section.getInt("duration-minutes", 60)) * 60_000L, effects);
+    }
+
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    public List<Perk> perks() {
+        return new ArrayList<>(perks.values());
+    }
+
+    public Perk perk(String key) {
+        return key == null ? null : perks.get(key.toLowerCase(Locale.ROOT));
+    }
+
+    /** Loads a clan's active perks; called when a leader opens the menu. */
+    public void load(Faction faction) {
+        if (!enabled || faction == null) {
+            return;
+        }
+        UUID id = faction.getId();
+        if (active.containsKey(id)) {
+            return;
+        }
+        plugin.getDatabaseExecutor().run(() -> active.put(id, plugin.getDatabaseProvider().getPerkDAO().load(id)))
+                .exceptionally(error -> {
+                    plugin.getLogger().log(Level.WARNING, "Could not load perks for " + id, error);
+                    return null;
+                });
+    }
+
+    public boolean owns(Faction faction, Perk perk) {
+        if (faction == null || perk == null) {
+            return false;
+        }
+        Map<String, Long> owned = active.get(faction.getId());
+        Long expires = owned == null ? null : owned.get(perk.key);
+        return expires != null && expires > System.currentTimeMillis();
+    }
+
+    /** Remaining minutes rounded up, or 0 when not owned. */
+    public long remainingMinutes(Faction faction, Perk perk) {
+        if (faction == null || perk == null) {
+            return 0;
+        }
+        Map<String, Long> owned = active.get(faction.getId());
+        Long expires = owned == null ? null : owned.get(perk.key);
+        long left = expires == null ? 0 : expires - System.currentTimeMillis();
+        return left <= 0 ? 0 : (left + 59_999L) / 60_000L;
+    }
+
+    public void purchase(Faction faction, Player player, Perk perk, Runnable refresh) {
+        if (!enabled || faction == null || player == null || perk == null) {
+            return;
+        }
+        FactionPlayer profile = plugin.getFactionPlayerManager().getIfCached(player.getUniqueId());
+        if (profile == null || !profile.getRank().isEqualOrHigherThan(Rank.LEADER)
+                || !player.getUniqueId().equals(faction.getOwner())) {
+            player.sendMessage(plugin.getMessages(player).getText("features.perks.leader-only"));
+            return;
+        }
+        UUID id = faction.getId();
+        plugin.getDatabaseExecutor().run(() -> {
+            if (faction.getBalance() < perk.price) {
+                if (player.isOnline()) {
+                    MineClans.runForEntity(player, () -> player.sendMessage(
+                            plugin.getMessages(player).getText("features.perks.no-money")));
+                }
+                return;
+            }
+            if (!plugin.getFactionManager().withdraw(id, perk.price)) {
+                if (player.isOnline()) {
+                    MineClans.runForEntity(player, () -> player.sendMessage(
+                            plugin.getMessages(player).getText("features.perks.no-money")));
+                }
+                return;
+            }
+            plugin.getFactionManager().saveFactionToDatabase(faction);
+            long expires = System.currentTimeMillis() + perk.durationMillis;
+            plugin.getDatabaseProvider().getPerkDAO().save(id, perk.key, expires);
+            active.computeIfAbsent(id, ignored -> new ConcurrentHashMap<>()).put(perk.key, expires);
+            if (player.isOnline()) {
+                MineClans.runForEntity(player, () -> {
+                    player.sendMessage(plugin.getMessages(player).getText("features.perks.purchased",
+                            "%perk%", perk.name, "%minutes%", Long.toString(perk.durationMillis / 60_000L)));
+                    if (refresh != null) {
+                        refresh.run();
+                    }
+                });
+            }
+        }).exceptionally(error -> {
+            plugin.getLogger().log(Level.WARNING, "Could not purchase perk " + perk.key + " for " + id, error);
+            return null;
+        });
+    }
+
+    /**
+     * Re-applies owned perk effects for a member standing in their own claim.
+     * Called from the repeating benefits task, so it must stay cheap.
+     */
+    public void apply(FactionPlayer profile, Player player) {
+        if (!enabled || profile == null || player == null) {
+            return;
+        }
+        Faction faction = profile.getFactionIfCached();
+        if (faction == null) {
+            return;
+        }
+        Map<String, Long> owned = active.get(faction.getId());
+        if (owned == null) {
+            // Nothing loaded yet (for example after a restart); load once so
+            // members standing in their claims still receive owned perks.
+            load(faction);
+            return;
+        }
+        if (owned.isEmpty()) {
+            return;
+        }
+        ChunkCoordinate claim = plugin.getClaimedChunks().getChunkAt(player.getLocation().getBlockX() >> 4,
+                player.getLocation().getBlockZ() >> 4, player.getLocation().getWorld().getName());
+        if (claim == null || !faction.getId().equals(claim.getFactionId())) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        boolean changed = false;
+        for (Map.Entry<String, Long> entry : owned.entrySet()) {
+            if (entry.getValue() <= now) {
+                owned.remove(entry.getKey(), entry.getValue());
+                changed = true;
+                continue;
+            }
+            Perk perk = perks.get(entry.getKey());
+            if (perk == null) {
+                continue;
+            }
+            for (PotionEffect effect : perk.effects) {
+                if (!hasStronger(player, effect)) {
+                    player.addPotionEffect(effect, true);
+                }
+            }
+        }
+        if (changed && owned.isEmpty()) {
+            active.remove(faction.getId(), owned);
+        }
+    }
+
+    /** Legacy-safe check for an equal or stronger effect already applied. */
+    private boolean hasStronger(Player player, PotionEffect effect) {
+        for (PotionEffect current : player.getActivePotionEffects()) {
+            if (current.getType().equals(effect.getType()) && current.getAmplifier() >= effect.getAmplifier()
+                    && current.getDuration() > 40) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public Map<String, Long> owned(Faction faction) {
+        Map<String, Long> owned = faction == null ? null : active.get(faction.getId());
+        return owned == null ? new LinkedHashMap<>() : new LinkedHashMap<>(owned);
+    }
+
+    public void forget(UUID factionId) {
+        active.remove(factionId);
+    }
+
+    public void clear() {
+        active.clear();
+    }
+}

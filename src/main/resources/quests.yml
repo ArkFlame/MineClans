@@ -1,0 +1,74 @@
+# Allow clans to complete daily and weekly quests for shared rewards.
+enabled: true
+# Daily quests reset at midnight UTC; weekly quests reset on Monday.
+daily:
+  mine-100:
+    name: "Stonecutter"
+    description: "Mine 100 blocks as a clan."
+    type: block-mine
+    target: 100
+    rewards:
+      money: 250
+      xp: 25
+      points: 1
+      items:
+        - material: IRON_INGOT
+          amount: 4
+  kill-5:
+    name: "First Blood"
+    description: "Defeat 5 enemy clan members."
+    type: player-kill
+    target: 5
+    rewards:
+      money: 500
+      xp: 40
+      points: 1
+  deposit-1000:
+    name: "War Chest"
+    description: "Deposit 1,000 into the clan bank."
+    type: deposit-money
+    target: 1000
+    rewards:
+      money: 300
+      xp: 30
+      points: 1
+      power: 2
+weekly:
+  mine-1000:
+    name: "Deep Delving"
+    description: "Mine 1,000 blocks as a clan this week."
+    type: block-mine
+    target: 1000
+    rewards:
+      money: 2500
+      xp: 200
+      points: 3
+      power: 5
+      items:
+        - material: DIAMOND
+          amount: 4
+  kill-25:
+    name: "Clan Warfare"
+    description: "Defeat 25 enemy clan members this week."
+    type: player-kill
+    target: 25
+    rewards:
+      money: 4000
+      xp: 300
+      points: 4
+      power: 8
+      items:
+        - material: GOLDEN_APPLE
+          amount: 4
+  deposit-10000:
+    name: "Treasury"
+    description: "Deposit 10,000 into the clan bank this week."
+    type: deposit-money
+    target: 10000
+    rewards:
+      money: 2000
+      xp: 250
+      points: 3
+      items:
+        - material: GOLD_INGOT
+          amount: 16

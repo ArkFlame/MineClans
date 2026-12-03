@@ -194,6 +194,9 @@ public class FactionBenefitsManager {
         if (factionPlayer == null) {
             return;
         }
+        if (MineClans.getInstance().getPerkService() != null) {
+            MineClans.getInstance().getPerkService().apply(factionPlayer, player);
+        }
         if (factionPlayer.isGodMode() || factionPlayer.isFlying()) {
             ConfigWrapper messages = MineClans.getInstance().getMessages(player);
             boolean canUseRankBenefits = canUseRankBenefits(factionPlayer, player);

@@ -223,6 +223,9 @@ public class FactionManager {
     public void removeFactionFromDatabase(Faction faction) {
         databaseExecutor.runOrInline(() -> {
             MineClans.getInstance().getDatabaseProvider().getScoreDAO().removeFaction(faction.getId());
+            MineClans.getInstance().getDatabaseProvider().getQuestDAO().delete(faction.getId());
+            MineClans.getInstance().getDatabaseProvider().getPerkDAO().delete(faction.getId());
+            MineClans.getInstance().getDatabaseProvider().getClanProgressDAO().delete(faction.getId());
             MineClans.getInstance().getDatabaseProvider().getFactionDAO().disbandFaction(faction);
             faction.disbandFaction();
         });
@@ -236,6 +239,18 @@ public class FactionManager {
         factionCacheByName.remove(factionName, faction);
         factionCacheByID.remove(factionId, faction);
         savedScores.remove(factionId);
+        MineClans plugin = MineClans.getInstance();
+        if (plugin != null) {
+            if (plugin.getQuestService() != null) {
+                plugin.getQuestService().forget(factionId);
+            }
+            if (plugin.getPerkService() != null) {
+                plugin.getPerkService().forget(factionId);
+            }
+            if (plugin.getClanLevelService() != null) {
+                plugin.getClanLevelService().forget(factionId);
+            }
+        }
     }
 
     // Create a new faction

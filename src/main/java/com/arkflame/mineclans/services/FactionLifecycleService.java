@@ -130,6 +130,9 @@ public class FactionLifecycleService {
 
         provider.getFactionDAO().removeFaction(factionId);
         provider.getUpgradeDAO().delete(factionId);
+        provider.getQuestDAO().delete(factionId);
+        provider.getPerkDAO().delete(factionId);
+        provider.getClanProgressDAO().delete(factionId);
     }
 
     public CompletableFuture<Void> joinFaction(UUID playerId, UUID factionId) {

@@ -46,6 +46,10 @@ public final class ConfigService {
         route("leaderboard");
         route("invite-expiry");
         route("upgrades");
+        route("quests");
+        route("perks");
+        route("levels");
+        route("webhook");
         route("holograms");
         route("sounds");
         route("border-effects");

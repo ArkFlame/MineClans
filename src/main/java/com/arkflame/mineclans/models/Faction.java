@@ -26,6 +26,7 @@ import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.services.InviteExpiry;
+import com.arkflame.mineclans.services.ClanLevelService;
 import com.arkflame.mineclans.services.UpgradeType;
 import com.arkflame.mineclans.services.UpgradesService;
 import com.arkflame.mineclans.utils.Titles;
@@ -425,7 +426,16 @@ public class Faction {
 
     public int getMemberCap() {
         UpgradesService service = upgrades();
-        return service == null ? Integer.MAX_VALUE : service.memberCap(this);
+        int base = service == null ? Integer.MAX_VALUE : service.memberCap(this);
+        if (base == Integer.MAX_VALUE) {
+            return Integer.MAX_VALUE;
+        }
+        ClanLevelService levels = MineClans.getInstance() == null ? null
+                : MineClans.getInstance().getClanLevelService();
+        if (levels == null) {
+            return base;
+        }
+        return (int) Math.min(Integer.MAX_VALUE, (long) base + levels.memberBonus(this));
     }
 
     public UUID getFocusedFaction() {

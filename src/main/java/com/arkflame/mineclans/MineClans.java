@@ -81,6 +81,13 @@ import com.arkflame.mineclans.scheduler.SchedulerProviderFactory;
 import com.arkflame.mineclans.holograms.HologramService;
 import com.arkflame.mineclans.utils.SoundUtil;
 import com.arkflame.mineclans.tasks.BuffExpireTask;
+import com.arkflame.mineclans.tasks.PerkTask;
+import com.arkflame.mineclans.services.ClanLevelService;
+import com.arkflame.mineclans.services.PerkService;
+import com.arkflame.mineclans.services.QuestService;
+import com.arkflame.mineclans.services.WebhookService;
+import com.arkflame.mineclans.listeners.QuestListener;
+import com.arkflame.mineclans.listeners.WebhookListener;
 import com.arkflame.mineclans.tasks.ClaimedChunksParticleTask;
 import com.arkflame.mineclans.tasks.FactionBenefitsTask;
 import com.arkflame.mineclans.tasks.PowerTask;
@@ -114,6 +121,9 @@ public class MineClans extends JavaPlugin {
         private final String schemaMigrations;
         private final String playerJoins;
         private final String markerPreferences;
+        private final String questProgress;
+        private final String perks;
+        private final String progress;
 
         private SqlTableNames(String prefix) {
             this.factions = prefix + "_factions";
@@ -128,6 +138,9 @@ public class MineClans extends JavaPlugin {
             this.schemaMigrations = prefix + "_schema_migrations";
             this.playerJoins = prefix + "_player_joins";
             this.markerPreferences = prefix + "_marker_preferences";
+            this.questProgress = prefix + "_quest_progress";
+            this.perks = prefix + "_perks";
+            this.progress = prefix + "_progress";
         }
 
         public static SqlTableNames fromPrefix(String prefix) {
@@ -149,6 +162,9 @@ public class MineClans extends JavaPlugin {
         public String getSchemaMigrations() { return schemaMigrations; }
         public String getPlayerJoins() { return playerJoins; }
         public String getMarkerPreferences() { return markerPreferences; }
+        public String getQuestProgress() { return questProgress; }
+        public String getPerks() { return perks; }
+        public String getProgress() { return progress; }
     }
 
     public static SqlTableNames getSqlTableNames() {
@@ -321,6 +337,30 @@ public class MineClans extends JavaPlugin {
 
     public UpgradesService getUpgradesService() {
         return upgradesService;
+    }
+
+    private ClanLevelService clanLevelService;
+    private QuestService questService;
+    private PerkService perkService;
+    private WebhookService webhookService;
+    private PerkTask perkTask;
+    private QuestListener questListener;
+    private WebhookListener webhookListener;
+
+    public ClanLevelService getClanLevelService() {
+        return clanLevelService;
+    }
+
+    public QuestService getQuestService() {
+        return questService;
+    }
+
+    public PerkService getPerkService() {
+        return perkService;
+    }
+
+    public WebhookService getWebhookService() {
+        return webhookService;
     }
     private DatabaseProvider databaseProvider = null;
 
@@ -591,6 +631,10 @@ public class MineClans extends JavaPlugin {
 
         api = new MineClansAPI(factionManager, factionPlayerManager, databaseProvider, redisProvider);
         upgradesService = new UpgradesService(this);
+        clanLevelService = new ClanLevelService(this);
+        questService = new QuestService(this);
+        perkService = new PerkService(this);
+        webhookService = new WebhookService(this);
 
         clanEventManager = new ClanEventManager(this);
         clanEventScheduler = new ClanEventScheduler(config.getInt("events.interval"),
@@ -631,6 +675,10 @@ public class MineClans extends JavaPlugin {
         pluginManager.registerEvents(new MenuListener(), this);
         pluginManager.registerEvents(dynmapIntegration, this);
         pluginManager.registerEvents(new FactionBenefitsListener(), this);
+        questListener = new QuestListener();
+        webhookListener = new WebhookListener();
+        pluginManager.registerEvents(questListener, this);
+        pluginManager.registerEvents(webhookListener, this);
 
         claimsMenuListener = new FactionsClaimsMenuListener(this);
 
@@ -718,6 +766,18 @@ public class MineClans extends JavaPlugin {
         }
         if (upgradesService != null) {
             upgradesService.reload();
+        }
+        if (clanLevelService != null) {
+            clanLevelService.reload();
+        }
+        if (questService != null) {
+            questService.reload();
+        }
+        if (perkService != null) {
+            perkService.reload();
+        }
+        if (webhookService != null) {
+            webhookService.reload();
         }
         if (holograms != null) {
             holograms.reload();
@@ -820,6 +880,14 @@ public class MineClans extends JavaPlugin {
             upgradesListenerRegistered = false;
         }
 
+        if (configService.isEnabled("perks") && perkTask == null) {
+            perkTask = new PerkTask();
+            perkTask.register();
+        } else if (!configService.isEnabled("perks") && perkTask != null) {
+            perkTask.cancel();
+            perkTask = null;
+        }
+
         if (configService.isEnabled("buffs") && buffExpireTask == null) {
             buffExpireTask = new BuffExpireTask();
             buffExpireTask.register();
@@ -860,6 +928,12 @@ public class MineClans extends JavaPlugin {
                 return "power";
             case "buff":
                 return "buffs";
+            case "quests":
+                return "quests";
+            case "perks":
+                return "perks";
+            case "level":
+                return "levels";
             case "bank":
             case "deposit":
             case "d":
@@ -917,6 +991,13 @@ public class MineClans extends JavaPlugin {
         }
         if (benefitsTask != null) {
             benefitsTask.cancel();
+        }
+        if (perkTask != null) {
+            perkTask.cancel();
+            perkTask = null;
+        }
+        if (webhookService != null) {
+            webhookService.shutdown();
         }
 
         SchedulerProvider provider = schedulerProvider;

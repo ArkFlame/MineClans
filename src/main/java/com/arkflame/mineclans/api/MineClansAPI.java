@@ -15,6 +15,8 @@ import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.menus.FactionChestPage;
 import com.arkflame.mineclans.api.events.ClaimEvent;
 import com.arkflame.mineclans.api.events.EventDispatcher;
+import com.arkflame.mineclans.services.QuestService;
+import com.arkflame.mineclans.hooks.WorldGuardReflectionUtil;
 import com.arkflame.mineclans.api.events.FactionCreateEvent;
 import com.arkflame.mineclans.api.events.FactionDisbandEvent;
 import com.arkflame.mineclans.api.events.MemberJoinEvent;
@@ -617,6 +619,10 @@ public class MineClansAPI {
 
         factionManager.updateFactionRelation(faction.getId(), otherFactionId, relationName);
         provider.getRelationsDAO().insertOrUpdateRelation(factionId, otherFactionId, relationName);
+        if (relationType == RelationType.ENEMY && MineClans.getInstance().getWebhookService() != null) {
+            MineClans.getInstance().getWebhookService().clanWar(faction.getName(), otherFaction.getName(),
+                    player == null ? null : player.getName());
+        }
 
         // Send update to redis
         redisProvider.updateRelation(factionId, otherFactionId, relationType);
@@ -1022,6 +1028,10 @@ public class MineClansAPI {
         // Save to database
         factionManager.saveFactionToDatabase(faction);
         redisProvider.deposit(faction.getId(), amount);
+        QuestService quests = MineClans.getInstance().getQuestService();
+        if (quests != null) {
+            quests.addProgress(faction, "deposit-money", (int) Math.min(Integer.MAX_VALUE, Math.floor(amount)));
+        }
         return new DepositResult(DepositResultType.SUCCESS, amount); // Deposit successful
     }
 
@@ -1391,6 +1401,12 @@ public class MineClansAPI {
         Faction faction = getFaction(claimingFaction);
         if (faction != null && EventDispatcher.fireCancellable(
                 new ClaimEvent(player, faction, x, z, worldName, ClaimEvent.Action.CLAIM))) {
+            return ClaimResult.CANCELLED;
+        }
+        // Soft WorldGuard dependency: refuse claims that overlap a protected region.
+        WorldGuardReflectionUtil worldGuard = MineClans.getInstance().getWorldGuardIntegration();
+        if (worldGuard != null && worldGuard.isEnabled()
+                && worldGuard.chunkOverlapsRegion(x, z, worldName)) {
             return ClaimResult.CANCELLED;
         }
         ClaimedChunks claims = getClaimedChunks();
