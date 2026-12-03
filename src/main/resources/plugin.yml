@@ -13,3 +13,7 @@ commands:
     description: Faction commands
     usage: /<command> [args]
     aliases: [f, c, clans, clan, guilds, guild]
+permissions:
+  mineclans.chatspy:
+    description: Toggle read-only spying on faction and alliance chat
+    default: op

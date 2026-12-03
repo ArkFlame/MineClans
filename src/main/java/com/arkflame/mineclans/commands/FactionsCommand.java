@@ -176,6 +176,15 @@ public class FactionsCommand extends ModernCommand {
                 case "delete":
                     FactionsDeleteCommand.onCommand(player, args);
                     break;
+                case "chatspy":
+                    FactionsChatSpyCommand.onCommand(player);
+                    break;
+                case "seen":
+                    FactionsSeenCommand.onCommand(player, args);
+                    break;
+                case "claiminfo":
+                    FactionsClaimInfoCommand.onCommand(player);
+                    break;
                 default:
                     FactionsHelpCommand.onCommand(sender, 1);
                     break;

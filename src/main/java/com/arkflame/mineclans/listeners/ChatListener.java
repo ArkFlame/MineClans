@@ -12,6 +12,7 @@ import com.arkflame.mineclans.api.results.ToggleChatResult.ToggleChatState;
 import com.arkflame.mineclans.commands.subcommands.FactionsDepositCommand;
 import com.arkflame.mineclans.commands.subcommands.FactionsWithdrawCommand;
 import com.arkflame.mineclans.menus.EnteringType;
+import com.arkflame.mineclans.managers.ChatSpyManager;
 import com.arkflame.mineclans.models.FactionPlayer;
 
 public class ChatListener implements Listener {
@@ -27,11 +28,13 @@ public class ChatListener implements Listener {
             if (factionPlayer.getChatMode() == ToggleChatState.FACTION) {
                 if (MineClans.getInstance().getAPI().sendFactionMessage(player, message)
                         .getState() == FactionChatState.SUCCESS) {
+                    ChatSpyManager.getInstance().notifySpies(player, MineClans.getInstance().getAPI().getFaction(player), false, message);
                     event.setCancelled(true); // Cancel the default chat event
                     return;
                 }
             } else if (factionPlayer.getChatMode() == ToggleChatState.ALLIANCE) {
                 if (MineClans.getInstance().getAPI().sendAllianceMessage(player, message).getState() == FactionChatState.SUCCESS) {
+                    ChatSpyManager.getInstance().notifySpies(player, MineClans.getInstance().getAPI().getFaction(player), true, message);
                     event.setCancelled(true); // Cancel the default chat event
                     return;
                 }
