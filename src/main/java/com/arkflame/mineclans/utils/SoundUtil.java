@@ -4,6 +4,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.Predicate;
 import org.bukkit.Sound;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
@@ -17,6 +18,7 @@ public final class SoundUtil {
     private static final String[] LEVEL_UP = {"ENTITY_PLAYER_LEVELUP", "LEVEL_UP"};
     private static final String[] VILLAGER_NO = {"ENTITY_VILLAGER_NO", "VILLAGER_NO"};
     private static final String[] ORB = {"ENTITY_EXPERIENCE_ORB_PICKUP", "ORB_PICKUP"};
+    private static final String[][] ALIAS_GROUPS = {PLING, CLICK, LEVEL_UP, VILLAGER_NO, ORB};
     private static final ConcurrentMap<String, Optional<Sound>> SOUNDS = new ConcurrentHashMap<>();
     private final Plugin plugin;
     private Cue info;
@@ -124,22 +126,33 @@ public final class SoundUtil {
     }
 
     private static Optional<Sound> findSound(String name) {
-        Sound exact = soundField(name);
-        if (exact != null) {
-            return Optional.of(exact);
+        String found = resolveName(name, candidate -> soundField(candidate) != null);
+        return found == null ? Optional.empty() : Optional.ofNullable(soundField(found));
+    }
+
+    /**
+     * Picks the first name that the running Bukkit API knows. The requested name
+     * wins when present; otherwise the alias group it belongs to is tried in
+     * order. Returns {@code null} when nothing matches, and never throws.
+     */
+    static String resolveName(String name, Predicate<String> present) {
+        if (name == null) {
+            return null;
         }
-        for (String[] aliases : new String[][] {PLING, CLICK, LEVEL_UP, VILLAGER_NO, ORB}) {
+        if (present.test(name)) {
+            return name;
+        }
+        for (String[] aliases : ALIAS_GROUPS) {
             if (!contains(aliases, name)) {
                 continue;
             }
             for (String candidate : aliases) {
-                Sound sound = candidate.equals(name) ? null : soundField(candidate);
-                if (sound != null) {
-                    return Optional.of(sound);
+                if (!candidate.equals(name) && present.test(candidate)) {
+                    return candidate;
                 }
             }
         }
-        return Optional.empty();
+        return null;
     }
 
     private static boolean contains(String[] names, String name) {

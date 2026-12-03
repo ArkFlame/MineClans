@@ -52,6 +52,38 @@ public class HologramServiceTest {
         assertEquals(4, display.templates.size());
     }
 
+    @Test
+    public void placesHologramAtDistanceTowardChunkCentre() {
+        // Player at block (5, 5) in chunk (0, 0); centre is (8, 8), so the offset is diagonal.
+        double[] target = HologramService.frontOfEye(5.0, 5.0, 0f, 5, 5, 2.5);
+        double step = 2.5 / Math.sqrt(2.0);
+        assertEquals(5.0 + step, target[0], 1e-9);
+        assertEquals(5.0 + step, target[1], 1e-9);
+    }
+
+    @Test
+    public void placementKeepsExactDistanceForNegativeChunks() {
+        // Block -1 lives in chunk -1, whose centre is x = -8.
+        double eyeX = -1.5;
+        double eyeZ = -1.5;
+        double[] target = HologramService.frontOfEye(eyeX, eyeZ, 0f, -1, -1, 2.5);
+        double dx = target[0] - eyeX;
+        double dz = target[1] - eyeZ;
+        assertEquals(2.5, Math.sqrt(dx * dx + dz * dz), 1e-9);
+        assertTrue(dx < 0 && dz < 0);
+    }
+
+    @Test
+    public void standingOnChunkCentreUsesYawNotPitch() {
+        // Yaw 0 faces +Z, yaw 90 faces -X (Bukkit convention).
+        double[] south = HologramService.frontOfEye(8.0, 8.0, 0f, 8, 8, 2.5);
+        assertEquals(8.0, south[0], 1e-9);
+        assertEquals(10.5, south[1], 1e-9);
+        double[] west = HologramService.frontOfEye(8.0, 8.0, 90f, 8, 8, 2.5);
+        assertEquals(5.5, west[0], 1e-9);
+        assertEquals(8.0, west[1], 1e-9);
+    }
+
     private static YamlConfiguration defaults(String name) throws Exception {
         try (java.io.InputStreamReader reader = new java.io.InputStreamReader(
                 HologramServiceTest.class.getResourceAsStream("/" + name),

@@ -65,9 +65,7 @@ final class FancyHologramsBackend implements HologramBackend {
         try {
             addViewer.invoke(null, hologram, player.getUniqueId());
             add.invoke(manager, hologram);
-            if (scheduler.isOwnedByCurrentRegion(player)) {
-                updateViewer.invoke(hologram, player);
-            }
+            HologramBackend.onViewerRegion(scheduler, player, () -> updateViewer.invoke(hologram, player));
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             try {
                 cleanup.run();

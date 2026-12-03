@@ -14,7 +14,6 @@ import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.util.Vector;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.scheduler.SchedulerProvider;
@@ -176,17 +175,30 @@ public final class HologramService {
 
     /** Places the hologram at eye height in front of the player, toward the chunk center. */
     private Location placement(Player player, Location eye) {
-        Location chunkCenter = new Location(eye.getWorld(), (player.getLocation().getBlockX() >> 4) * 16 + 8,
-                eye.getY(), (player.getLocation().getBlockZ() >> 4) * 16 + 8);
-        Vector direction = chunkCenter.toVector().subtract(eye.toVector());
-        if (direction.lengthSquared() < 0.0001) {
-            direction = eye.getDirection();
-        } else {
-            direction = direction.normalize();
+        Location feet = player.getLocation();
+        double[] xz = frontOfEye(eye.getX(), eye.getZ(), eye.getYaw(), feet.getBlockX(), feet.getBlockZ(), distance);
+        return new Location(eye.getWorld(), xz[0], eye.getY() + offset, xz[1]);
+    }
+
+    /**
+     * Horizontal point {@code distance} blocks from the eye toward the centre of
+     * the player's chunk. Standing exactly on that centre, the yaw decides the
+     * direction. Pitch is ignored so looking up or down never shortens the offset.
+     */
+    static double[] frontOfEye(double eyeX, double eyeZ, float yawDegrees, int blockX, int blockZ,
+            double distance) {
+        double centerX = Math.floorDiv(blockX, 16) * 16 + 8.0;
+        double centerZ = Math.floorDiv(blockZ, 16) * 16 + 8.0;
+        double dx = centerX - eyeX;
+        double dz = centerZ - eyeZ;
+        double length = Math.sqrt(dx * dx + dz * dz);
+        if (length < 0.0001) {
+            double yaw = Math.toRadians(yawDegrees);
+            dx = -Math.sin(yaw);
+            dz = Math.cos(yaw);
+            length = 1.0;
         }
-        Location target = eye.clone().add(direction.multiply(distance));
-        target.setY(eye.getY() + offset);
-        return target;
+        return new double[] {eyeX + dx / length * distance, eyeZ + dz / length * distance};
     }
 
     static List<String> format(List<String> templates, Faction faction) {
@@ -253,7 +265,8 @@ public final class HologramService {
                 handle = scheduler.runTaskLaterForLocation(target, cleanup, durationTicks);
             }
             if (handle == null) {
-                active.remove(playerId, cleanup);
+                // No task will ever remove it, so remove the hologram now.
+                cleanup.run();
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             plugin.getLogger().log(Level.WARNING, "Could not show clan hologram", error);
