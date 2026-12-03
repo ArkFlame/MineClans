@@ -26,7 +26,12 @@ public abstract class FeatureCommand {
     }
 
     public boolean enabled() {
-        return plugin.getConfigService().isEnabled(feature);
+        return enabled(plugin.getConfigService(), feature);
+    }
+
+    /** Feature gates are read from ConfigService so tests can assert them directly. */
+    public static boolean enabled(com.arkflame.mineclans.services.ConfigService configs, String feature) {
+        return configs != null && configs.isEnabled(feature);
     }
 
     public abstract void execute(Player player, String[] args);

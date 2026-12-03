@@ -220,6 +220,7 @@ factions:
       claimflags: "Muestra o edita las protecciones de tu territorio"
       top: "Mira la clasificación de puntuación de clanes"
       inviteexpiry: "Muestra cuánto duran las nuevas invitaciones"
+      reload: "Recarga la configuración de MineClans"
       enemy: "Declara enemiga a otra facción"
       neutral: "Establece una relación neutral con otra facción"
       ally: "Forma una alianza con otra facción"
@@ -510,6 +511,11 @@ features:
   no-clan: "&cYou must be in a clan."
   no-permission: "&cYou must be a clan moderator or leader."
   error: "&cMineClans could not complete that operation."
+  reload:
+    success: "&aConfiguración de MineClans recargada%warnings%."
+    warnings: " con %count% advertencia(s) en el registro del servidor"
+    no-permission: "&cNo tienes permiso para recargar MineClans."
+    failed: "&cMineClans no pudo recargar su configuración; revisa el registro del servidor."
   description:
     usage: "&eUsage: /f description [show [clan]|set <text>|clear]"
     not-found: "&cClan not found."

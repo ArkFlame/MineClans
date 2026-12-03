@@ -20,14 +20,19 @@ public class ClanEventManager {
     }
 
     private void loadConfiguration() {
+        eventConfigs.clear();
         FileConfiguration config = plugin.getConfig();
         if (!config.getBoolean("events.enabled")) {
             return;
         }
         plugin.saveDefaultConfig();
 
+        ConfigurationSection section = config.getConfigurationSection("events.custom-events");
+        if (section == null) {
+            return;
+        }
         this.eventConfigs
-                .putAll(config.getConfigurationSection("events.custom-events").getValues(false).entrySet().stream()
+                .putAll(section.getValues(false).entrySet().stream()
                         .collect(Collectors.toMap(
                                 Map.Entry::getKey,
                                 e -> {
@@ -61,6 +66,11 @@ public class ClanEventManager {
 
     public Map<String, EventConfig> getEventConfigs() {
         return eventConfigs;
+    }
+
+    /** Re-reads events.yml; invalid objective names are skipped by the parser. */
+    public void reload() {
+        loadConfiguration();
     }
 
     public void startEvent(String eventName) {

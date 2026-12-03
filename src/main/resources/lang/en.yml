@@ -219,6 +219,7 @@ factions:
       claimflags: "Show or edit protections for your claimed land"
       top: "Browse the clan score leaderboard"
       inviteexpiry: "Show how long new invitations last"
+      reload: "Reload MineClans configuration"
       chest: "Access your faction’s chest"
       enemy: "Declare another faction as enemy"
       neutral: "Set relation to another faction as neutral"
@@ -510,6 +511,11 @@ features:
   no-clan: "&cYou must be in a clan."
   no-permission: "&cYou must be a clan moderator or leader."
   error: "&cMineClans could not complete that operation."
+  reload:
+    success: "&aMineClans configuration reloaded%warnings%."
+    warnings: " with %count% warning(s) in the server log"
+    no-permission: "&cYou do not have permission to reload MineClans."
+    failed: "&cMineClans could not reload its configuration; see the server log."
   description:
     usage: "&eUsage: /f description [show [clan]|set <text>|clear]"
     not-found: "&cClan not found."

@@ -116,11 +116,11 @@ public class ClaimedChunksParticleTask {
         }
     }
 
-    public static void start(long interval) {
+    public static com.arkflame.mineclans.scheduler.ScheduledTaskHandle start(long interval) {
         if (MineClans.scheduler() == null) {
-            return;
+            return com.arkflame.mineclans.scheduler.ScheduledTaskHandle.noop();
         }
         ClaimedChunksParticleTask task = new ClaimedChunksParticleTask();
-        MineClans.scheduler().runTaskTimer(task::tick, 0L, interval);
+        return MineClans.scheduler().runTaskTimer(task::tick, 0L, interval);
     }
 }

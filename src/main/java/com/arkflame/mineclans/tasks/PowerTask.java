@@ -57,10 +57,10 @@ public class PowerTask implements Runnable {
                 });
     }
 
-    public static void start() {
+    public static com.arkflame.mineclans.scheduler.ScheduledTaskHandle start() {
         if (MineClans.scheduler() == null) {
-            return;
+            return com.arkflame.mineclans.scheduler.ScheduledTaskHandle.noop();
         }
-        MineClans.scheduler().runTaskTimer(new PowerTask(), POWER_UPDATE_INTERVAL, POWER_UPDATE_INTERVAL);
+        return MineClans.scheduler().runTaskTimer(new PowerTask(), POWER_UPDATE_INTERVAL, POWER_UPDATE_INTERVAL);
     }
 }

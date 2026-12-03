@@ -4,10 +4,14 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
@@ -41,6 +45,9 @@ public final class ConfigService {
         route("claim-flags");
         route("leaderboard");
         route("invite-expiry");
+        route("upgrades");
+        route("holograms");
+        route("sounds");
     }
 
     private static void route(String feature, String... paths) {
@@ -51,15 +58,28 @@ public final class ConfigService {
         PATHS.put(feature, mappings);
     }
 
+    private final File directory;
+    private final Function<String, InputStream> resources;
+    private final Logger logger;
     private final Map<String, YamlConfiguration> configs = new LinkedHashMap<>();
-    private final YamlConfiguration compatibility = new YamlConfiguration();
+    private final Map<String, YamlConfiguration> defaults = new LinkedHashMap<>();
+    private final List<ConfigValidator.Issue> issues = new ArrayList<>();
+    private YamlConfiguration compatibility = new YamlConfiguration();
 
     public ConfigService(JavaPlugin plugin) throws IOException, InvalidConfigurationException {
-        this(plugin.getDataFolder(), plugin::getResource);
+        this(plugin.getDataFolder(), plugin::getResource, plugin.getLogger());
     }
 
     ConfigService(File directory, Function<String, InputStream> resources)
             throws IOException, InvalidConfigurationException {
+        this(directory, resources, null);
+    }
+
+    ConfigService(File directory, Function<String, InputStream> resources, Logger logger)
+            throws IOException, InvalidConfigurationException {
+        this.directory = directory;
+        this.resources = resources;
+        this.logger = logger;
         Files.createDirectories(directory.toPath());
         File legacyFile = new File(directory, "config.yml");
         File backup = new File(directory, "config.yml.bak");
@@ -72,14 +92,7 @@ public final class ConfigService {
             String name = feature.getKey();
             String filename = name + ".yml";
             File file = new File(directory, filename);
-            if (!file.exists()) {
-                try (InputStream defaults = resources.apply(filename)) {
-                    if (defaults == null) {
-                        throw new IOException("Missing bundled configuration: " + filename);
-                    }
-                    Files.copy(defaults, file.toPath());
-                }
-            }
+            ensureFile(filename, file);
 
             YamlConfiguration config = load(file);
             boolean changed = false;
@@ -101,13 +114,107 @@ public final class ConfigService {
             if (changed) {
                 config.save(file);
             }
+            validate(name, config, defaults(filename));
             configs.put(name, config);
-            for (Map.Entry<String, String> path : feature.getValue().entrySet()) {
-                copy(config, path.getValue(), compatibility, path.getKey());
-            }
         }
         if (legacy != null) {
             Files.move(legacyFile.toPath(), backup.toPath());
+        }
+        rebuildCompatibility();
+    }
+
+    private void ensureFile(String filename, File file) throws IOException {
+        if (!file.exists()) {
+            try (InputStream resource = resources.apply(filename)) {
+                if (resource == null) {
+                    throw new IOException("Missing bundled configuration: " + filename);
+                }
+                Files.copy(resource, file.toPath());
+            }
+        }
+    }
+
+    /**
+     * Reloads every per-feature file from disk and re-validates it. Invalid
+     * values are reported through {@link #getIssues()} and replaced with the
+     * bundled defaults in memory; loading never throws.
+     */
+    public synchronized List<ConfigValidator.Issue> reload() {
+        issues.clear();
+        for (Map.Entry<String, Map<String, String>> feature : PATHS.entrySet()) {
+            String name = feature.getKey();
+            String filename = name + ".yml";
+            File file = new File(directory, filename);
+            YamlConfiguration config;
+            try {
+                ensureFile(filename, file);
+                config = load(file);
+            } catch (IOException | InvalidConfigurationException exception) {
+                if (logger != null) {
+                    logger.log(Level.WARNING, "MineClans could not reload " + filename
+                            + "; keeping the previous values", exception);
+                }
+                continue;
+            }
+            validate(name, config, defaults(filename));
+            configs.put(name, config);
+        }
+        rebuildCompatibility();
+        return new ArrayList<>(issues);
+    }
+
+    private void validate(String name, YamlConfiguration config, YamlConfiguration defaults) {
+        List<ConfigValidator.Issue> found;
+        try {
+            found = ConfigValidator.validate(name + ".yml", config, defaults);
+        } catch (RuntimeException exception) {
+            if (logger != null) {
+                logger.log(Level.WARNING, "MineClans could not validate " + name + ".yml; keeping it as-is",
+                        exception);
+            }
+            return;
+        }
+        for (ConfigValidator.Issue issue : found) {
+            issues.add(issue);
+            if (logger != null) {
+                logger.warning("MineClans config: " + issue);
+            }
+        }
+    }
+
+    private YamlConfiguration defaults(String filename) {
+        YamlConfiguration cached = defaults.get(filename);
+        if (cached != null) {
+            return cached;
+        }
+        try (InputStream resource = resources.apply(filename)) {
+            if (resource == null) {
+                return null;
+            }
+            YamlConfiguration config = new YamlConfiguration();
+            config.load(new java.io.InputStreamReader(resource, java.nio.charset.StandardCharsets.UTF_8));
+            defaults.put(filename, config);
+            return config;
+        } catch (IOException | InvalidConfigurationException exception) {
+            if (logger != null) {
+                logger.log(Level.WARNING, "Could not read bundled defaults for " + filename, exception);
+            }
+            return null;
+        }
+    }
+
+    private void rebuildCompatibility() {
+        for (String key : compatibility.getKeys(false)) {
+            compatibility.set(key, null);
+        }
+        for (Map.Entry<String, Map<String, String>> feature : PATHS.entrySet()) {
+            YamlConfiguration config = configs.get(feature.getKey());
+            if (config == null) {
+                continue;
+            }
+            for (Map.Entry<String, String> path : feature.getValue().entrySet()) {
+                copy(config, path.getValue(), compatibility, path.getKey());
+            }
         }
     }
 
@@ -156,6 +263,40 @@ public final class ConfigService {
     public boolean isEnabled(String feature) {
         YamlConfiguration config = configs.get(feature);
         return config != null && config.getBoolean("enabled", true);
+    }
+
+    public boolean getBoolean(String feature, String path, boolean fallback) {
+        YamlConfiguration config = configs.get(feature);
+        return config == null ? fallback : config.getBoolean(path, fallback);
+    }
+
+    public int getInt(String feature, String path, int fallback) {
+        YamlConfiguration config = configs.get(feature);
+        return config == null ? fallback : config.getInt(path, fallback);
+    }
+
+    public long getLong(String feature, String path, long fallback) {
+        YamlConfiguration config = configs.get(feature);
+        return config == null ? fallback : config.getLong(path, fallback);
+    }
+
+    public double getDouble(String feature, String path, double fallback) {
+        YamlConfiguration config = configs.get(feature);
+        return config == null ? fallback : config.getDouble(path, fallback);
+    }
+
+    public List<String> getStringList(String feature, String path) {
+        YamlConfiguration config = configs.get(feature);
+        return config == null ? new ArrayList<String>() : config.getStringList(path);
+    }
+
+    public ConfigurationSection getSection(String feature, String path) {
+        YamlConfiguration config = configs.get(feature);
+        return config == null ? null : config.getConfigurationSection(path);
+    }
+
+    public List<ConfigValidator.Issue> getIssues() {
+        return new ArrayList<>(issues);
     }
 
     public FileConfiguration compatibilityView() {

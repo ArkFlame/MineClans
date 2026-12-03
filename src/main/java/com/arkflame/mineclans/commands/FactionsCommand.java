@@ -64,6 +64,10 @@ public class FactionsCommand extends ModernCommand {
                 && "upgrades".startsWith(args[0].toLowerCase(Locale.ROOT)) && !suggestions.contains("upgrades")) {
             suggestions.add("upgrades");
         }
+        if (args.length == 1 && sender.hasPermission("mineclans.admin")
+                && "reload".startsWith(args[0].toLowerCase(Locale.ROOT)) && !suggestions.contains("reload")) {
+            suggestions.add("reload");
+        }
         if (args.length == 1 && sender instanceof Player && languages != null && languages.isEnabled()
                 && "lang".startsWith(args[0].toLowerCase(Locale.ROOT)) && !suggestions.contains("lang")) {
             suggestions.add("lang");
