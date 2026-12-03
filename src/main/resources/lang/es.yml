@@ -648,17 +648,17 @@ features:
     warmup: "&eTeletransportando en %seconds% segundos. No te muevas."
     arrived: "&aBienvenido al hogar %home%."
   quests:
-    usage: "&eUsage: /f quests"
-    completed: "&aQuest complete: &f%quest% &7(reward: %reward%)"
+    usage: "&eUso: /f quests"
+    completed: "&aMisión completada: &f%quest% &7(recompensa: %reward%)"
   perks:
-    usage: "&eUsage: /f perks [buy <perk>]"
-    missing: "&cUnknown perk: %perk%"
-    leader-only: "&cOnly the clan leader can buy perks."
-    no-money: "&cYour clan bank does not have enough money for that perk."
-    purchased: "&aPurchased perk %perk% for %minutes% minutes."
+    usage: "&eUso: /f perks [buy <ventaja>]"
+    missing: "&cVentaja desconocida: %perk%"
+    leader-only: "&cSolo el líder del clan puede comprar ventajas."
+    no-money: "&cEl banco del clan no tiene dinero suficiente para esa ventaja."
+    purchased: "&aVentaja %perk% comprada por %minutes% minutos."
   levels:
-    info: "&eClan level &f%level% &7(&f%xp% &7XP, next at &f%next%&7), upgrade points: &f%points%"
-    reached: "&aYour clan reached level %level%! &7(+%points% upgrade points)"
+    info: "&eNivel de clan &f%level% &7(&f%xp% &7XP, siguiente en &f%next%&7), puntos de mejora: &f%points%"
+    reached: "&a¡Tu clan alcanzó el nivel %level%! &7(+%points% puntos de mejora)"
   warps:
     usage: "&eUsage: /f warp [list|go <name>|set <name>|delete <name>]"
     no-permission: "&cTu rol en el clan no permite usar warps."
