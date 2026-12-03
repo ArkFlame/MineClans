@@ -991,7 +991,7 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
             particleTask.cancel();
             particleTask = null;
         } else if (configService.isEnabled("claims") && particleTask == null) {
-            particleTask = ClaimedChunksParticleTask.start(20L);
+            particleTask = ClaimedChunksParticleTask.start(ClaimedChunksParticleTask.CHECK_PERIOD_TICKS);
         }
     }
 

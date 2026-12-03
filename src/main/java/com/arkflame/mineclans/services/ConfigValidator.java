@@ -62,6 +62,10 @@ public final class ConfigValidator {
                 break;
             case "claims":
                 nonNegativeNumber(config, defaults, file, "warmup", 10, issues);
+                positiveNumber(config, defaults, file, "particle-density", 0.5, issues);
+                positiveNumber(config, defaults, file, "view-distance-chunks", 1, issues);
+                positiveNumber(config, defaults, file, "max-points-per-player", 400, issues);
+                positiveNumber(config, defaults, file, "particle-refresh-ticks", 20, issues);
                 break;
             case "power":
                 positiveNumberList(config, defaults, file, "max-power-permissions", issues);
