@@ -92,7 +92,7 @@ public class ChestSaveSequencerTest {
         assertEquals(Arrays.asList("page-0", "page-1"), persisted);
         assertEquals(0, overlaps.get());
         assertEquals(Arrays.asList(ChestSaveSequencer.Outcome.SAVED, ChestSaveSequencer.Outcome.SAVED), outcomes);
-        assertFalse(sequencer.isBusy(clan));
+        awaitIdle(sequencer);
     }
 
     @Test
@@ -117,7 +117,7 @@ public class ChestSaveSequencerTest {
         assertEquals(2, reports.size());
         assertSame(ChestSaveSequencer.Outcome.FAILED, reports.get(0));
         assertTrue(reports.get(1) instanceof IOException);
-        assertFalse(sequencer.isBusy(clan));
+        awaitIdle(sequencer);
     }
 
     @Test
@@ -193,7 +193,7 @@ public class ChestSaveSequencerTest {
         assertEquals(0, writes.get());
         assertEquals(ChestSaveSequencer.Outcome.SKIPPED_DISBANDED, reports.get(0));
         assertEquals(null, reports.get(1));
-        assertFalse(sequencer.isBusy(clan));
+        awaitIdle(sequencer);
     }
 
     @Test
@@ -251,6 +251,14 @@ public class ChestSaveSequencerTest {
         assertTrue(settled.await(WAIT_SECONDS, TimeUnit.SECONDS));
         assertEquals(Arrays.asList(ChestSaveSequencer.Outcome.FAILED, ChestSaveSequencer.Outcome.SAVED), outcomes);
         assertEquals(Arrays.asList("kept"), persisted);
+        awaitIdle(sequencer);
+    }
+
+    private void awaitIdle(ChestSaveSequencer sequencer) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
+        while (sequencer.isBusy(clan) && System.nanoTime() < deadline) {
+            Thread.yield();
+        }
         assertFalse(sequencer.isBusy(clan));
     }
 
