@@ -1,26 +1,46 @@
 package com.arkflame.mineclans.managers;
 
+import java.util.Collections;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import org.bukkit.entity.Player;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.Relation;
 import com.arkflame.mineclans.providers.DatabaseExecutor;
+import com.arkflame.mineclans.utils.FactionNamingUtil;
 import com.arkflame.mineclans.utils.LocationData;
 
 public class FactionManager {
+    /**
+     * Upper bound for the faction caches. A public server can grow the caches
+     * without limit because every lookup by name/ID inserts a new faction, so
+     * idle clans without online members or claims are evicted past this size.
+     */
+    private static final int MAX_CACHED_FACTIONS = 4096;
+    /** Entries inspected per eviction sweep to keep the cost bounded. */
+    private static final int MAX_EVICTION_SCAN = 64;
     // Cache for factions by Name
     private Map<String, Faction> factionCacheByName = new ConcurrentHashMap<>();
     // Cache for factions by ID
     private Map<UUID, Faction> factionCacheByID = new ConcurrentHashMap<>();
+    /**
+     * Last score written per faction. Mutations that do not change the score
+     * (renames, homes, ranks, relations) skip the extra score upsert and the
+     * leaderboard position query.
+     */
+    private final Map<UUID, Double> savedScores = new ConcurrentHashMap<>();
     private final Set<String> pendingNames = ConcurrentHashMap.newKeySet();
     private final Set<UUID> pendingIds = ConcurrentHashMap.newKeySet();
     private final DatabaseExecutor databaseExecutor;
@@ -35,10 +55,10 @@ public class FactionManager {
         this.serverThreadCheck = serverThreadCheck;
     }
 
-    public Faction cache(Faction faction) {
+    public synchronized Faction cache(Faction faction) {
         if (faction != null) {
             if (faction.getName() != null) {
-                String key = faction.getName().toLowerCase();
+                String key = faction.getName();
                 pendingNames.remove(key);
                 factionCacheByName.put(key, faction);
             }
@@ -46,8 +66,41 @@ public class FactionManager {
                 pendingIds.remove(faction.getId());
                 factionCacheByID.put(faction.getId(), faction);
             }
+            evictIfOversized();
         }
         return faction;
+    }
+
+    /**
+     * Drops idle clans once the cache exceeds its bound. Factions with online
+     * members or claimed chunks are kept because both are hot lookups. Only a
+     * small batch is inspected per insert so the cost stays bounded even when
+     * every cached faction is currently active.
+     */
+    private void evictIfOversized() {
+        int excess = factionCacheByID.size() - MAX_CACHED_FACTIONS;
+        if (excess <= 0) {
+            return;
+        }
+        MineClans plugin = MineClans.getInstance();
+        ClaimedChunks claims = plugin == null ? null : plugin.getClaimedChunks();
+        int inspected = 0;
+        java.util.Iterator<Map.Entry<UUID, Faction>> iterator = factionCacheByID.entrySet().iterator();
+        while (iterator.hasNext() && excess > 0 && inspected < MAX_EVICTION_SCAN) {
+            inspected++;
+            Faction cached = iterator.next().getValue();
+            // Claims are a plain map lookup, unlike Bukkit.getPlayer which is not
+            // safe from the database threads that call cache().
+            if (claims != null && claims.getClaimedChunkCount(cached.getId()) > 0) {
+                continue;
+            }
+            iterator.remove();
+            if (cached.getName() != null) {
+                factionCacheByName.remove(cached.getName(), cached);
+            }
+            savedScores.remove(cached.getId());
+            excess--;
+        }
     }
 
     // Get faction from cache or load from database
@@ -55,7 +108,7 @@ public class FactionManager {
         if (name == null) {
             return null;
         }
-        name = name.toLowerCase();
+        name = name.toLowerCase(Locale.ROOT);
         // Check cache first
         Faction faction = factionCacheByName.get(name);
         if (faction != null) {
@@ -101,18 +154,22 @@ public class FactionManager {
         if (name == null) {
             return null;
         }
-        return factionCacheByName.get(name.toLowerCase());
+        return factionCacheByName.get(name.toLowerCase(Locale.ROOT));
     }
 
     public Faction getFactionIfCached(UUID id) {
         return id == null ? null : factionCacheByID.get(id);
     }
 
+    public Set<String> getCachedNames() {
+        return Collections.unmodifiableSet(factionCacheByName.keySet());
+    }
+
     public void preloadFactionAsync(String name) {
         if (name == null || databaseExecutor == null) {
             return;
         }
-        String key = name.toLowerCase();
+        String key = name.toLowerCase(Locale.ROOT);
         if (!pendingNames.add(key)) {
             return;
         }
@@ -153,7 +210,12 @@ public class FactionManager {
     public void saveFactionToDatabase(Faction faction) {
         databaseExecutor.runOrInline(() -> {
             MineClans.getInstance().getDatabaseProvider().getFactionDAO().insertOrUpdateFaction(faction);
-            MineClans.getInstance().getScoreManager().updateScore(faction.getId(), faction.getScore());
+            UUID factionId = faction.getId();
+            double score = faction.getScore();
+            Double previous = savedScores.put(factionId, score);
+            if (previous == null || Double.compare(previous, score) != 0) {
+                MineClans.getInstance().getScoreManager().updateScore(factionId, score);
+            }
         });
     }
 
@@ -161,6 +223,9 @@ public class FactionManager {
     public void removeFactionFromDatabase(Faction faction) {
         databaseExecutor.runOrInline(() -> {
             MineClans.getInstance().getDatabaseProvider().getScoreDAO().removeFaction(faction.getId());
+            MineClans.getInstance().getDatabaseProvider().getQuestDAO().delete(faction.getId());
+            MineClans.getInstance().getDatabaseProvider().getPerkDAO().delete(faction.getId());
+            MineClans.getInstance().getDatabaseProvider().getClanProgressDAO().delete(faction.getId());
             MineClans.getInstance().getDatabaseProvider().getFactionDAO().disbandFaction(faction);
             faction.disbandFaction();
         });
@@ -173,6 +238,19 @@ public class FactionManager {
         faction.disbandFaction();
         factionCacheByName.remove(factionName, faction);
         factionCacheByID.remove(factionId, faction);
+        savedScores.remove(factionId);
+        MineClans plugin = MineClans.getInstance();
+        if (plugin != null) {
+            if (plugin.getQuestService() != null) {
+                plugin.getQuestService().forget(factionId);
+            }
+            if (plugin.getPerkService() != null) {
+                plugin.getPerkService().forget(factionId);
+            }
+            if (plugin.getClanLevelService() != null) {
+                plugin.getClanLevelService().forget(factionId);
+            }
+        }
     }
 
     // Create a new faction
@@ -181,7 +259,11 @@ public class FactionManager {
     }
 
     // Create a new faction
-    public Faction createFaction(UUID playerId, String factionName, UUID factionId) {
+    public synchronized Faction createFaction(UUID playerId, String factionName, UUID factionId) {
+        FactionNamingUtil.checkName(factionName);
+        if (getFactionIfCached(factionName) != null || getFactionIfCached(factionId) != null) {
+            return null;
+        }
         Faction newFaction = new Faction(factionId, playerId, factionName, factionName);
         cache(newFaction);
         return newFaction;
@@ -190,6 +272,8 @@ public class FactionManager {
     // Clear all factions from cache
     public void clearFactions() {
         factionCacheByName.clear();
+        factionCacheByID.clear();
+        savedScores.clear();
     }
 
     // Add a player to a faction
@@ -250,9 +334,13 @@ public class FactionManager {
 
     // Add an invitation to join a faction
     public void invitePlayerToFaction(UUID factionId, UUID playerId) {
+        invitePlayerToFaction(factionId, playerId, 0);
+    }
+
+    public void invitePlayerToFaction(UUID factionId, UUID playerId, long deadline) {
         Faction faction = getFaction(factionId);
         if (faction != null) {
-            faction.invitePlayer(playerId);
+            faction.invitePlayer(playerId, deadline);
         }
     }
 
@@ -271,17 +359,18 @@ public class FactionManager {
         }
     }
 
-    public void updateFactionName(UUID factionId, String newName) {
+    public synchronized boolean updateFactionName(UUID factionId, String newName) {
+        FactionNamingUtil.checkName(newName);
         Faction faction = getFaction(factionId);
-        if (faction != null) {
-            Faction existingFaction = getFaction(newName);
-            if (existingFaction == null) {
-                faction.setRenameCooldown();
-                factionCacheByName.remove(faction.getName());
-                faction.setName(newName);
-                cache(faction);
-            }
+        if (faction == null || getFactionIfCached(newName) != null) {
+            return false;
         }
+        String oldName = faction.getName();
+        faction.setName(newName);
+        faction.setRenameCooldown();
+        factionCacheByName.remove(oldName, faction);
+        cache(faction);
+        return true;
     }
 
     public void updateFactionDisplayName(UUID factionId, String displayName) {
@@ -319,10 +408,18 @@ public class FactionManager {
 
         if (relationFrom1To2 == RelationType.ENEMY || relationFrom2To1 == RelationType.ENEMY) {
             return RelationType.ENEMY;
-        } else if (relationFrom1To2 == RelationType.NEUTRAL && relationFrom2To1 == RelationType.NEUTRAL) {
-            return RelationType.NEUTRAL;
-        } else if (relationFrom1To2 == RelationType.ALLY && relationFrom2To1 == RelationType.ALLY) {
+        }
+        if (relationFrom1To2 == RelationType.ALLY && relationFrom2To1 == RelationType.ALLY) {
             return RelationType.ALLY;
+        }
+        if (relationFrom1To2 == RelationType.TRUCE && relationFrom2To1 == RelationType.TRUCE) {
+            return RelationType.TRUCE;
+        }
+        if (relationFrom1To2 == RelationType.TRUCE || relationFrom2To1 == RelationType.TRUCE) {
+            return RelationType.TRUCE;
+        }
+        if (relationFrom1To2 == RelationType.NEUTRAL && relationFrom2To1 == RelationType.NEUTRAL) {
+            return RelationType.NEUTRAL;
         }
 
         return RelationType.NEUTRAL; // Default relation if no specific relation is found
@@ -341,37 +438,52 @@ public class FactionManager {
     }
 
     public boolean deposit(UUID factionId, double amount) {
-        Faction faction = getFaction(factionId);
-        if (faction != null) {
-            double currentBalance = faction.getBalance();
-            double newBalance = currentBalance + amount;
-            faction.setBalance(newBalance);
-            return true;
-        }
-        return false;
+        return changeBalance(factionId, amount, true);
     }
 
     public boolean withdraw(UUID factionId, double amount) {
+        return changeBalance(factionId, amount, false);
+    }
+
+    private boolean changeBalance(UUID factionId, double amount, boolean deposit) {
+        if (!Double.isFinite(amount) || amount <= 0) {
+            return false;
+        }
         Faction faction = getFaction(factionId);
-        if (faction != null) {
+        if (faction == null) {
+            return false;
+        }
+        synchronized (faction) {
             double currentBalance = faction.getBalance();
-            double newBalance = currentBalance - amount;
+            double newBalance = currentBalance + (deposit ? amount : -amount);
+            if (!Double.isFinite(newBalance) || newBalance < 0 || newBalance == currentBalance) {
+                return false;
+            }
             faction.setBalance(newBalance);
             return true;
         }
-        return false;
     }
 
     public void sendFactionMessage(Faction faction, String message) {
-        faction.getMembers().forEach(memberId -> {
-            Player member = MineClans.getInstance().getServer().getPlayer(memberId);
-            if (member != null && member.isOnline()) {
-                MineClans.runForEntity(member, () -> member.sendMessage(message));
-            }
-        });
+        faction.sendMessage(message);
     }
 
     public void sendAllianceMessage(Faction faction, String message) {
+        forEachAlliedFaction(faction, ally -> ally.sendMessage(message));
+    }
+
+    public void sendLocalizedChat(Faction faction, String senderName, String message, boolean alliance) {
+        Consumer<Player> send = player -> {
+            String key = alliance ? "factions.chat.prefix_alliance" : "factions.chat.prefix";
+            String prefix = MineClans.getInstance().getMessages(player).getText(key,
+                    "%player%", senderName, "%faction%", faction.getDisplayName());
+            ChatColors.sendMessage(player, prefix + message);
+        };
+        faction.forEachOnlinePlayer(send);
+        if (alliance) forEachAlliedFaction(faction, ally -> ally.forEachOnlinePlayer(send));
+    }
+
+    private void forEachAlliedFaction(Faction faction, Consumer<Faction> action) {
         Map<UUID, Relation> relations = faction.getRelations();
         for (Map.Entry<UUID, Relation> entry : relations.entrySet()) {
             UUID relatedFactionId = entry.getKey();
@@ -385,15 +497,7 @@ public class FactionManager {
                     continue;
                 }
 
-                // Only proceed if the faction exists and has online members
-                if (relatedFaction.hasOnlineMembers()) {
-                    relatedFaction.getMembers().forEach(memberId -> {
-                        Player member = MineClans.getInstance().getServer().getPlayer(memberId);
-                        if (member != null && member.isOnline()) {
-                            MineClans.runForEntity(member, () -> member.sendMessage(message));
-                        }
-                    });
-                }
+                action.accept(relatedFaction);
             }
         }
     }

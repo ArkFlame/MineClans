@@ -1,0 +1,6 @@
+# Enable periodic player power recovery and clan power commands.
+enabled: true
+# Maximum power tiers granted by mineclans.power.<tier>.
+max-power-permissions: [15, 20, 25, 30, 40]
+# Power recovery multipliers granted by mineclans.power-multiplier.<multiplier>.
+power-multipliers: [2, 3, 4, 5, 6]

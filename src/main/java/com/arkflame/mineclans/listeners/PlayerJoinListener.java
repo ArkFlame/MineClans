@@ -12,6 +12,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 
+
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.results.HomeResult;
 import com.arkflame.mineclans.buff.ActiveBuff;
@@ -37,7 +39,7 @@ public class PlayerJoinListener implements Listener {
         } catch (CompletionException exception) {
             Throwable cause = exception.getCause() != null ? exception.getCause() : exception;
             MineClans.getInstance().getLogger().log(Level.WARNING,
-                    "Failed to preload faction player for " + id + " (" + name + ")", cause);
+                    "Failed to preload clan player for " + id + " (" + name + ")", cause);
         }
     }
 
@@ -47,26 +49,38 @@ public class PlayerJoinListener implements Listener {
         UUID id = player.getUniqueId();
         String name = player.getName();
         MineClans mineClans = MineClans.getInstance();
+        factionPlayerManager.markOnline(id);
+        mineClans.getLanguages().detect(player);
+        if (mineClans.getLanguages().shouldDetect()) {
+            MineClans.runForEntityLater(player, () -> {
+                if (player.isOnline()) mineClans.getLanguages().detect(player);
+            }, 20L);
+        }
 
-        factionPlayerManager.preloadAsync(id).whenCompleteAsync((factionPlayer, throwable) -> {
+        factionPlayerManager.preloadAsync(id).whenComplete((factionPlayer, throwable) -> {
             if (throwable != null) {
                 Throwable cause = throwable instanceof CompletionException && throwable.getCause() != null
                         ? throwable.getCause()
                         : throwable;
                 mineClans.getLogger().log(Level.WARNING,
-                        "Failed to preload faction player for " + id + " (" + name + ")", cause);
+                        "Failed to preload clan player for " + id + " (" + name + ")", cause);
                 return;
             }
 
-            if (factionPlayer.getJoinDate() == null) {
-                factionPlayer.setJoinDate(new Date());
-            }
-            factionPlayer.setLastActive(new Date());
-            factionPlayer.setName(name);
-
-            Faction faction = mineClans.getAPI().getFaction(player);
-            MineClans.runForEntity(player, () -> applyJoinState(player, mineClans, factionPlayer, faction));
-        }, mineClans.getDatabaseExecutor().getExecutor());
+            Faction faction = factionPlayer.getFactionIfCached();
+            MineClans.runForEntity(player, () -> {
+                if (!player.isOnline() || factionPlayerManager.getIfCached(id) != factionPlayer) {
+                    return;
+                }
+                Date now = new Date();
+                if (factionPlayer.getJoinDate() == null) {
+                    factionPlayer.setJoinDate(now);
+                }
+                factionPlayer.setLastActive(now);
+                factionPlayerManager.updateName(id, name);
+                applyJoinState(player, mineClans, factionPlayer, faction);
+            });
+        });
     }
 
     private void applyJoinState(Player player, MineClans mineClans, FactionPlayer factionPlayer, Faction faction) {
@@ -80,13 +94,15 @@ public class PlayerJoinListener implements Listener {
         }
 
         if (factionPlayer.updateMaxPower()) {
+            // The clan power cap is derived from member caps, so invalidate it.
+            faction.invalidateMaxPower();
             factionPlayerManager.saveAsync(factionPlayer).whenComplete((ignored, throwable) -> {
                 if (throwable != null) {
                     Throwable cause = throwable instanceof CompletionException && throwable.getCause() != null
                             ? throwable.getCause()
                             : throwable;
                     mineClans.getLogger().log(Level.WARNING,
-                            "Failed to save faction player for " + factionPlayer.getPlayerId(), cause);
+                            "Failed to save clan player for " + factionPlayer.getPlayerId(), cause);
                 }
             });
         }
@@ -98,11 +114,11 @@ public class PlayerJoinListener implements Listener {
             }
         }
         // Show faction announcement
-        ConfigWrapper messages = mineClans.getMessages();
+        ConfigWrapper messages = mineClans.getMessages(player);
         String announcement = faction.getAnnouncement();
         if (announcement != null) {
             String joinAnnouncementMessage = messages.getText("factions.announcement.join");
-            player.sendMessage(
+            ChatColors.sendMessage(player,
                     joinAnnouncementMessage.replace("%announcement%", announcement));
         }
         // Teleport to home

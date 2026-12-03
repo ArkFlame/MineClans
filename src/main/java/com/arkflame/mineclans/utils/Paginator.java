@@ -3,7 +3,6 @@ package com.arkflame.mineclans.utils;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 
 public class Paginator<T> {
@@ -20,13 +19,11 @@ public class Paginator<T> {
     }
 
     public Collection<T> getPage(int pageNumber) {
-        int startIndex = (pageNumber - 1) * itemsPerPage;
-        int endIndex = Math.min(startIndex + itemsPerPage, items.size());
-        
-        if (startIndex >= items.size() || pageNumber < 1) {
-            return Collections.emptySet();
+        if (pageNumber < 1 || pageNumber > getTotalPages()) {
+            return Collections.emptyList();
         }
-        
-        return new HashSet<>(items.subList(startIndex, endIndex));
+        int startIndex = (pageNumber - 1) * itemsPerPage;
+        int endIndex = startIndex + Math.min(itemsPerPage, items.size() - startIndex);
+        return new ArrayList<>(items.subList(startIndex, endIndex));
     }
 }

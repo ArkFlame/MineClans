@@ -1,8 +1,8 @@
 package com.arkflame.mineclans.listeners;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -10,23 +10,31 @@ import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.projectiles.ProjectileSource;
-import org.bukkit.Bukkit;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.models.Faction;
 
 public class FactionFriendlyFireListener implements Listener {
-    private static long FRIENDLY_FIRE_MESSAGE_COOLDOWN = 10000;
-    private Map<UUID, Long> lastMessageCooldowns = new HashMap<>();
+    private static final long FRIENDLY_FIRE_MESSAGE_COOLDOWN = 10000;
+    private final Map<UUID, Long> lastMessageCooldowns = new ConcurrentHashMap<>();
 
     public boolean updateLastMessageCooldown(Entity entity) {
-        if (lastMessageCooldowns.containsKey(entity.getUniqueId())) {
-            return System.currentTimeMillis() - lastMessageCooldowns.get(entity.getUniqueId()) < FRIENDLY_FIRE_MESSAGE_COOLDOWN;
+        UUID id = entity.getUniqueId();
+        Long previous = lastMessageCooldowns.get(id);
+        long now = System.currentTimeMillis();
+        if (previous == null) {
+            return lastMessageCooldowns.putIfAbsent(id, now) != null;
         }
-        lastMessageCooldowns.put(entity.getUniqueId(), System.currentTimeMillis());
-        return false;
+        return now - previous < FRIENDLY_FIRE_MESSAGE_COOLDOWN || !lastMessageCooldowns.replace(id, previous, now);
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        lastMessageCooldowns.remove(event.getPlayer().getUniqueId());
     }
 
     @EventHandler(ignoreCancelled = true, priority = org.bukkit.event.EventPriority.LOW)
@@ -55,11 +63,18 @@ public class FactionFriendlyFireListener implements Listener {
             return;
         }
         RelationType relation = MineClans.getInstance().getFactionManager().getEffectiveRelation(attackerFaction, entityFaction);
-        if ((relation == RelationType.ALLY || relation == RelationType.SAME_FACTION) && !attackerFaction.isFriendlyFire()) {
+        boolean allow = relation == RelationType.SAME_FACTION ? attackerFaction.isFriendlyFire()
+                : MineClans.getInstance().getRelationsService() == null
+                        || MineClans.getInstance().getRelationsService().friendlyFireAllowed(relation);
+        if (!allow) {
             event.setCancelled(true);
-            if (!updateLastMessageCooldown(entity)) {
-                damager.sendMessage(MineClans.getInstance().getMessages().getText("factions.friendly_fire.cannot_attack"));
-            }
+            Entity attacker = damager;
+            MineClans.runForEntity(attacker, () -> {
+                if (!updateLastMessageCooldown(attacker)) {
+                    ChatColors.sendMessage(attacker, MineClans.getInstance().getMessages(attacker)
+                            .getText("factions.friendly_fire.cannot_attack"));
+                }
+            });
         }
     }
 }

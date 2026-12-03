@@ -1,0 +1,4 @@
+# ASCII claim map shown with /f map.
+enabled: true
+# Width and height of the map in chunks (odd numbers keep you centered).
+size: 11

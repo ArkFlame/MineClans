@@ -27,10 +27,10 @@ public class ClanEventScheduler {
     private long eventFinishTime = 0;
 
     // Interval in minutes
-    private final int interval;
+    private int interval;
 
     // Time limit in minutes
-    private final int timeLimit;
+    private int timeLimit;
 
     // Task reference for canceling if needed
     private ScheduledTaskHandle eventTask;
@@ -39,6 +39,12 @@ public class ClanEventScheduler {
         this.interval = interval;
         this.timeLimit = timeLimit;
         runTimer();
+    }
+
+    /** Applies reloaded timings; the running timer picks them up on its next tick. */
+    public synchronized void reload(int interval, int timeLimit) {
+        this.interval = interval;
+        this.timeLimit = timeLimit;
     }
 
     public void updateNextEventTime() {

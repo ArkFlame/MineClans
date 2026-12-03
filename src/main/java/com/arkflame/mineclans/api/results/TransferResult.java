@@ -8,6 +8,7 @@ public class TransferResult {
         NULL_NAME,
         NO_FACTION,
         NOT_OWNER,
+        SAME_OWNER,
         MEMBER_NOT_FOUND
     }
 

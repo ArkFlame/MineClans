@@ -10,9 +10,9 @@
 
     <!-- Plugin Information -->
     <name>MineClans</name>
-    <description>This plugin was made using the Spigot Boilerplate by ArkFlame Development</description>
+    <description>Clans, claims, ranks, chat, warps and progression for Bukkit servers</description>
     <version>1.2.1</version>
-    <url>https://github.com/arkflame/Spigot-Boilerplate</url>
+    <url>https://github.com/arkflame/MineClans</url>
 
     <properties>
         <author>ArkFlame Development</author>
@@ -22,6 +22,10 @@
 
     <!-- External repositories -->
     <repositories>
+        <repository>
+            <id>codemc-releases</id>
+            <url>https://repo.codemc.io/repository/maven-releases/</url>
+        </repository>
         <repository>
             <id>spigot-repo</id>
             <url>https://hub.spigotmc.org/nexus/content/repositories/snapshots/</url>
@@ -50,6 +54,12 @@
 
     <!-- Dependencies imports -->
     <dependencies>
+        <dependency>
+            <groupId>com.github.retrooper</groupId>
+            <artifactId>packetevents-api</artifactId>
+            <version>2.14.0</version>
+            <scope>provided</scope>
+        </dependency>
         <dependency>
             <groupId>com.zaxxer</groupId>
             <artifactId>HikariCP</artifactId>

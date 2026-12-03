@@ -5,10 +5,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -21,12 +21,14 @@ import java.nio.file.Files;
 public class ConfigWrapper {
     private final Plugin plugin;
 
-    private ConfigurationSection config = null;
+    private volatile ConfigurationSection config = null;
     private String path = null;
     private String fileName = null;
 
     // This will store all text that contains color
-    private Map<String, String> colorTextMap = new HashMap<>();
+    private final Map<String, String> colorTextMap = new ConcurrentHashMap<>();
+    // Text with %prefix% already substituted, before color codes
+    private final Map<String, String> baseTextMap = new ConcurrentHashMap<>();
 
     public ConfigWrapper(Plugin plugin, ConfigurationSection config) {
         this.plugin = plugin;
@@ -76,10 +78,11 @@ public class ConfigWrapper {
         return load();
     }
 
-    public ConfigWrapper load() {
+    public synchronized ConfigWrapper load() {
         if (path != null) {
             try {
                 colorTextMap.clear();
+                baseTextMap.clear();
                 this.config = YamlConfiguration.loadConfiguration(new File(path));
             } catch (IllegalArgumentException ex) {
                 ex.printStackTrace();
@@ -135,14 +138,29 @@ public class ConfigWrapper {
     }
 
     public String getText(String key) {
-        String text;
-        if (colorTextMap.containsKey(key)) {
-            text = colorTextMap.get(key);
-        } else {
-            text = getString(key);
-            text = text.replace("%prefix%", getString("prefix"));
-            text = ChatColors.color(text);
+        String text = colorTextMap.get(key);
+        if (text != null) {
+            return text;
+        }
+        text = ChatColors.color(baseText(key));
+        if (config != null && config.isString(key)) {
             colorTextMap.put(key, text);
+        }
+        return text;
+    }
+
+    /**
+     * Returns the raw text with {@code %prefix%} substituted but without color
+     * codes, so placeholder variants do not repeat both string operations.
+     */
+    private String baseText(String key) {
+        String text = baseTextMap.get(key);
+        if (text != null) {
+            return text;
+        }
+        text = getString(key).replace("%prefix%", getString("prefix"));
+        if (config != null && config.isString(key)) {
+            baseTextMap.put(key, text);
         }
         return text;
     }
@@ -157,13 +175,8 @@ public class ConfigWrapper {
     }
 
     public String getText(String key, String... placeholders) {
-        String text = getText(key);
-    
-        for (int i = 0; i < placeholders.length; i += 2) {
-            text = replacePlaceholders(text, placeholders);
-        }
-    
-        return text;
+        if (placeholders.length == 0) return getText(key);
+        return ChatColors.color(replacePlaceholders(baseText(key), placeholders));
     }    
 
     private String replacePlaceholders(String text, String... placeholders) {
@@ -182,7 +195,8 @@ public class ConfigWrapper {
     public String getString(String key, String def) {
         if (!isLoaded())
             return "undefined";
-        return config.getString(key, def);
+        String value = config.getString(key);
+        return value == null ? def : value;
     }
 
     public int getInt(String key, int def) {

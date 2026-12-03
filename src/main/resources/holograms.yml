@@ -1,0 +1,19 @@
+# Show a short clan information hologram to players who enter a claim or run /f info.
+enabled: true
+# How long the hologram stays visible, in ticks (20 ticks = 1 second).
+duration-ticks: 100
+# Minimum number of seconds between two holograms for the same player.
+throttle-seconds: 5
+# Distance in blocks in front of the player's eyes, toward the chunk center.
+distance: 2.5
+# Vertical offset in blocks relative to the player's eyes.
+offset: 0.0
+# Show the hologram when a player enters a claim (false disables the automatic display).
+show-on-claim-enter: false
+# Lines shown by the hologram. Placeholders: {faction}, {owner}, {members}, {online},
+# {power}, {max_power}, {claims} and {upgrades}.
+lines:
+  - '&6{faction}'
+  - '&eOwner: &f{owner} &7| &eOnline: &f{online}'
+  - '&ePower: &f{power} &7| &eClaims: &f{claims}'
+  - '&eUpgrades: &f{upgrades}'

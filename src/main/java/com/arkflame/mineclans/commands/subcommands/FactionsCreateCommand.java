@@ -2,6 +2,7 @@ package com.arkflame.mineclans.commands.subcommands;
 
 import org.bukkit.entity.Player;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.results.CreateResult;
 import com.arkflame.mineclans.api.results.CreateResult.CreateResultState;
@@ -9,19 +10,20 @@ import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.utils.Titles;
+import com.arkflame.mineclans.utils.FactionNamingUtil;
 import com.arkflame.mineclans.utils.MelodyUtil;
 import com.arkflame.mineclans.utils.MelodyUtil.Melody;
 
 public class FactionsCreateCommand {
     public static void onCommand(Player player, ModernArguments args) {
-        ConfigWrapper messages = MineClans.getInstance().getMessages();
+        ConfigWrapper messages = MineClans.getInstance().getMessages(player);
         MineClans mineClans = MineClans.getInstance();
         String basePath = "factions.create."; 
         String rawName = args.getText(1);
         
         // 1. Check if null or empty first
         if (rawName == null || rawName.trim().isEmpty()) {
-            player.sendMessage(messages.getText(basePath + "usage"));
+            ChatColors.sendMessage(player, messages.getText(basePath + "usage"));
             return;
         }
 
@@ -29,16 +31,13 @@ public class FactionsCreateCommand {
         String factionName = rawName.trim();
 
         // 3. Length check (Specific error message is good UX)
-        if (factionName.length() > 8) {
-            player.sendMessage(messages.getText(basePath + "name_too_long"));
+        if (factionName.length() > FactionNamingUtil.MAX_LENGTH) {
+            ChatColors.sendMessage(player, messages.getText(basePath + "name_too_long"));
             return;
         }
 
-        // 4. Regex check 
-        // Removed the space to prevent command issues. 
-        // Matches letters, numbers, underscores, and hyphens.
-        if (!factionName.matches("^[A-Za-z0-9_\\-]+$")) { 
-            player.sendMessage(messages.getText(basePath + "invalid_characters"));
+        if (!FactionNamingUtil.hasValidCharacters(factionName)) {
+            ChatColors.sendMessage(player, messages.getText(basePath + "invalid_characters"));
             return;
         }
 
@@ -48,13 +47,13 @@ public class FactionsCreateCommand {
 
         switch (state) {
             case ALREADY_HAVE_FACTION:
-                player.sendMessage(messages.getText(basePath + "already_have_faction"));
+                ChatColors.sendMessage(player, messages.getText(basePath + "already_have_faction"));
                 break;
             case FACTION_EXISTS:
-                player.sendMessage(messages.getText(basePath + "faction_exists"));
+                ChatColors.sendMessage(player, messages.getText(basePath + "faction_exists"));
                 break;
             case NULL_NAME:
-                player.sendMessage(messages.getText(basePath + "usage"));
+                ChatColors.sendMessage(player, messages.getText(basePath + "usage"));
                 break;
             case SUCCESS:
                 Titles.sendTitle(player,
@@ -62,13 +61,16 @@ public class FactionsCreateCommand {
                         messages.getText("factions.create.subtitle").replace("%faction%", faction.getDisplayName()),
                         10, 20, 10);
                 MelodyUtil.playMelody(MineClans.getInstance(), player, Melody.FACTION_CREATE_MELODY);
-                player.sendMessage(messages.getText(basePath + "success").replace("%faction%", factionName));
+                ChatColors.sendMessage(player, messages.getText(basePath + "success").replace("%faction%", factionName));
                 break;
             case ERROR:
-                player.sendMessage(messages.getText(basePath + "error"));
+                ChatColors.sendMessage(player, messages.getText(basePath + "error"));
+                break;
+            case CANCELLED:
+                ChatColors.sendMessage(player, messages.getText(basePath + "cancelled"));
                 break;
             case INVALID_NAME:
-                player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "invalid_name"));
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "invalid_name"));
                 break;
             default:
                 break;

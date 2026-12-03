@@ -32,7 +32,7 @@ public class BuffItem extends MenuItem {
                     return;
                 }
             }
-            ConfigWrapper messages = MineClans.getInstance().getMessages();
+            ConfigWrapper messages = MineClans.getInstance().getMessages(player);
             String msg = messages.getString("factions.buffs.activated");
             if (price > 0) {
                 msg = msg
@@ -43,11 +43,11 @@ public class BuffItem extends MenuItem {
                 msg = msg.replace("%activated_price%", "");
             }
             msg = msg.replace("%buff%", buff.getDisplayName());
-            player.sendMessage(ChatColors.color(msg));
+            ChatColors.sendMessage(player, ChatColors.color(msg));
 
             Faction faction = MineClans.getInstance().getAPI().getFaction(player);
             if (faction == null) {
-                player.sendMessage(MineClans.getInstance().getMessages().getText("factions.buffs.no_faction"));
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText("factions.buffs.no_faction"));
                 return;
             }
             buff.giveEffects(faction);

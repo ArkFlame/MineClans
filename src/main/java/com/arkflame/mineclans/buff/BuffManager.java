@@ -31,9 +31,17 @@ public class BuffManager {
         loadBuffs();
     }
 
+    /** Swaps in a freshly loaded configuration and rebuilds the shop. */
+    public void reload(ConfigWrapper config) {
+        if (config != null) {
+            this.config = config;
+        }
+        loadBuffs();
+    }
+
     private void loadBuffs() {
         buffs.clear();
-        if (config.contains("buffs.custom-buffs")) {
+        if (config == null || !config.contains("buffs.custom-buffs")) {
             for (String buffName : config.getConfigurationSection("buffs.custom-buffs").getKeys(false)) {
                 String path = "buffs.custom-buffs." + buffName;
 

@@ -27,5 +27,6 @@ public class DisbandResult {
         SUCCESS,
         NO_PERMISSION,
         NO_FACTION,
+        CANCELLED,
     }
 }

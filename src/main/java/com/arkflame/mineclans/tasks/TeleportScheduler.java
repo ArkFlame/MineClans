@@ -3,6 +3,7 @@ package com.arkflame.mineclans.tasks;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.scheduler.ScheduledTaskHandle;
 import com.arkflame.mineclans.utils.LocationData;
@@ -30,7 +31,16 @@ public class TeleportScheduler {
      * @param delayInSeconds the delay before teleporting
      */
     public void schedule(Player player, LocationData locationData, int delayInSeconds) {
-        if (player == null || locationData == null)
+        if (locationData == null)
+            return;
+        scheduleAction(player, delayInSeconds, () -> {
+            locationData.teleport(player);
+            player.sendMessage(MineClans.getInstance().getMessages().getText("factions.teleport.success"));
+        });
+    }
+
+    public void scheduleAction(Player player, int delayInSeconds, Runnable action) {
+        if (player == null)
             return;
         MineClans.runForEntity(player, () -> {
             if (!player.isOnline()) {
@@ -41,7 +51,7 @@ public class TeleportScheduler {
             Location startLocation = player.getLocation();
 
             // Replace old teleport if exists
-            teleportMap.put(playerId, new TeleportTask(player, locationData, scheduledTime, startLocation));
+            teleportMap.put(playerId, new TeleportTask(player, action, scheduledTime, startLocation));
         });
     }
 
@@ -90,6 +100,7 @@ public class TeleportScheduler {
      */
     public void stop() {
         stopTask();
+        teleportMap.clear();
     }
 
     // Start the repeating task to check and process scheduled teleports
@@ -101,10 +112,20 @@ public class TeleportScheduler {
         task = MineClans.scheduler().runTaskTimerAsync(() -> {
             long currentTime = System.currentTimeMillis();
             teleportMap.forEach((uuid, teleportTask) -> {
-                if (currentTime >= teleportTask.getScheduledTime()) {
-                    teleportMap.remove(uuid); // Remove after teleporting
+                if (currentTime < teleportTask.getScheduledTime()) {
+                    Player waiting = teleportTask.getPlayer();
+                    if (waiting != null && waiting.isOnline() && MineClans.getInstance().getSounds() != null) {
+                        MineClans.runForEntity(waiting,
+                                () -> MineClans.getInstance().getSounds().playTeleportCountdown(waiting));
+                    }
+                }
+                if (currentTime >= teleportTask.getScheduledTime() && teleportMap.remove(uuid, teleportTask)) {
                     Player player = teleportTask.getPlayer();
-                    MineClans.runForEntity(player, teleportTask::perform);
+                    MineClans.runForEntity(player, () -> {
+                        if (teleportMap.remove(uuid, teleportTask)) {
+                            teleportTask.perform();
+                        }
+                    });
                 }
             });
         }, 20L, 20L); // Runs every second (20 ticks)
@@ -113,23 +134,19 @@ public class TeleportScheduler {
     // Inner class to hold teleport data
     private static class TeleportTask {
         private final Player player;
-        private final LocationData locationData;
+        private final Runnable action;
         private final long scheduledTime;
         private final Location startLocation;
 
-        public TeleportTask(Player player, LocationData locationData, long scheduledTime, Location startLocation) {
+        public TeleportTask(Player player, Runnable action, long scheduledTime, Location startLocation) {
             this.player = player;
-            this.locationData = locationData;
+            this.action = action;
             this.scheduledTime = scheduledTime;
             this.startLocation = startLocation;
         }
 
         public Player getPlayer() {
             return player;
-        }
-
-        public LocationData getLocationData() {
-            return locationData;
         }
 
         public long getScheduledTime() {
@@ -142,9 +159,7 @@ public class TeleportScheduler {
 
         public void perform() {
             if (player != null && player.isOnline()) {
-                String basePath = "factions.teleport.";
-                locationData.teleport(player);
-                player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "success"));
+                action.run();
             }
         }
     }

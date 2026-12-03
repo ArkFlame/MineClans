@@ -415,7 +415,12 @@ public final class FoliaSchedulerProvider implements SchedulerProvider {
         if (isOwnedByCurrentRegion(entity)) {
             complete(future, task);
         } else {
-            runTaskForEntity(entity, () -> complete(future, task));
+            Object scheduler = entityScheduler(entity);
+            Runnable retired = () -> future.complete(null);
+            if (scheduler == null || invoke(entityRun, scheduler, plugin,
+                    consumer(() -> complete(future, task)), retiredTask(retired)) == null) {
+                retired.run();
+            }
         }
         return future;
     }

@@ -1,0 +1,2 @@
+# Allow clan moderators and leaders to change claim flags with /f claimflags.
+enabled: true

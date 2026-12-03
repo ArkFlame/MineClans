@@ -18,18 +18,31 @@ public class ClaimedChunks {
     private final ClaimedChunksDAO claimedChunksDAO;
 
     public ClaimedChunks(ClaimedChunksDAO claimedChunksDAO) {
+        this(claimedChunksDAO, true);
+    }
+
+    /**
+     * @param claimedChunksDAO persistence layer
+     * @param loadNow when false the caller must invoke {@link #loadAllClaimedChunks()}
+     *                off the main thread before claims are queried
+     */
+    public ClaimedChunks(ClaimedChunksDAO claimedChunksDAO, boolean loadNow) {
         this.claimedChunksDAO = claimedChunksDAO;
         this.factionChunkMap = new FactionChunkMap();
         this.worldChunkMap = new WorldChunkMap();
-        loadAllClaimedChunks();
+        if (loadNow) {
+            loadAllClaimedChunks();
+        }
     }
 
-    private void claim(UUID factionId, Set<ChunkCoordinate> chunks) {
+    private void claim(UUID factionId, Set<ChunkCoordinate> chunks, boolean updateDynmap) {
         factionChunkMap.addChunks(factionId, chunks);
         for (ChunkCoordinate chunk : chunks) {
             if (chunk.getServerName().equals(MineClans.getServerId())) {
                 worldChunkMap.addChunk(chunk);
-                MineClans.getInstance().getDynmapIntegration().updateFactionClaim(chunk, factionId);
+                if (updateDynmap) {
+                    MineClans.getInstance().getDynmapIntegration().updateFactionClaim(chunk, factionId);
+                }
             }
         }
     }
@@ -53,9 +66,10 @@ public class ClaimedChunks {
         // Load all chunks from the database
         Map<UUID, Set<ChunkCoordinate>> allChunks = claimedChunksDAO.getAllClaimedChunks();
 
-        // Populate the data structures
+        // Populate the data structures. Dynmap is refreshed separately from the
+        // main thread because Dynmap's API is not safe to call from here.
         for (Map.Entry<UUID, Set<ChunkCoordinate>> entry : allChunks.entrySet()) {
-            claim(entry.getKey(), entry.getValue());
+            claim(entry.getKey(), entry.getValue(), false);
         }
     }
 
@@ -65,10 +79,10 @@ public class ClaimedChunks {
      * @param factionId The faction ID to load chunks for
      */
     public void loadClaimedChunks(UUID factionId) {
-        claim(factionId, claimedChunksDAO.getClaimedChunks(factionId));
+        claim(factionId, claimedChunksDAO.getClaimedChunks(factionId), true);
     }
 
-    public void claimChunk(UUID claimingFaction, int x, int z, String worldName, String serverName,
+    public synchronized void claimChunk(UUID claimingFaction, int x, int z, String worldName, String serverName,
             boolean publishUpdate) {
         unclaimChunk(x, z, worldName, publishUpdate);
 
@@ -92,7 +106,7 @@ public class ClaimedChunks {
         return unclaimChunk(x, z, worldName, serverName, publishUpdate);
     }
 
-    public boolean unclaimChunk(int x, int z, String worldName, String serverName, boolean publishUpdate) {
+    public synchronized boolean unclaimChunk(int x, int z, String worldName, String serverName, boolean publishUpdate) {
         ChunkCoordinate chunk = getChunkAt(x, z, worldName, serverName);
         if (chunk == null) {
             return false;
@@ -111,10 +125,16 @@ public class ClaimedChunks {
         return true;
     }
 
-    public void unclaimAllChunks(UUID factionId) {
+    public synchronized boolean unclaimOwnedChunk(UUID factionId, int x, int z, String worldName) {
+        return factionId.equals(getClaimingFactionId(x, z, worldName)) && unclaimChunk(x, z, worldName, true);
+    }
+
+    public synchronized void unclaimAllChunks(UUID factionId) {
         Set<ChunkCoordinate> chunks = factionChunkMap.getChunks(factionId);
-        if (chunks != null) {
-            for (ChunkCoordinate chunk : chunks) {
+        for (ChunkCoordinate chunk : chunks) {
+            if (!chunk.getServerName().equals(MineClans.getServerId())) {
+                factionChunkMap.removeChunk(factionId, chunk);
+            } else {
                 unclaimChunk(chunk.getX(), chunk.getZ(), chunk.getWorldName(), chunk.getServerName(), false);
             }
         }
@@ -136,9 +156,6 @@ public class ClaimedChunks {
     }
 
     public ChunkCoordinate getChunkAt(int x, int z, String worldName, String serverName) {
-        if (!isChunkClaimed(x, z, worldName, serverName)) {
-            return null;
-        }
         return worldChunkMap.getChunk(x, z, worldName, serverName);
     }
 

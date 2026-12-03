@@ -1,0 +1,6 @@
+# Automatically claim or unclaim chunks as players walk into them.
+enabled: true
+# Seconds between automatic actions for the same player (0 disables the cooldown).
+cooldown-seconds: 2
+# Only auto-claim chunks adjacent to existing clan claims.
+require-adjacent: false

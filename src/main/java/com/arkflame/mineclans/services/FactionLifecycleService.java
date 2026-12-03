@@ -9,8 +9,15 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.api.events.EventDispatcher;
+import com.arkflame.mineclans.api.events.FactionDisbandEvent;
+import com.arkflame.mineclans.api.events.MemberJoinEvent;
+import com.arkflame.mineclans.api.events.MemberLeaveEvent;
 import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.managers.FactionManager;
@@ -60,7 +67,12 @@ public class FactionLifecycleService {
         return CompletableFuture.supplyAsync(() -> {
             Faction faction = factionManager.getFaction(factionName);
             if (faction == null) {
-                return AdminDeleteResult.error("Faction not found: " + factionName);
+                return AdminDeleteResult.error("Clan not found: " + factionName);
+            }
+
+            Player actor = actorId == null ? null : Bukkit.getPlayer(actorId);
+            if (EventDispatcher.fireCancellable(new FactionDisbandEvent(actor, faction, true))) {
+                return AdminDeleteResult.error("Disband cancelled by a plugin");
             }
 
             try {
@@ -102,9 +114,8 @@ public class FactionLifecycleService {
         scoreDAO.deleteScore(factionId);
 
         Collection<UUID> memberIds = memberDAO.getMembers(factionId);
-        for (UUID memberId : memberIds) {
-            ranksDAO.deleteRank(memberId);
-        }
+        // deleteRanksByFaction already removes every rank row of the clan, so the
+        // per-member delete would only duplicate the same work.
         ranksDAO.deleteRanksByFaction(factionId);
 
         invitedDAO.removeInvitedMembers(factionId);
@@ -118,6 +129,10 @@ public class FactionLifecycleService {
         }
 
         provider.getFactionDAO().removeFaction(factionId);
+        provider.getUpgradeDAO().delete(factionId);
+        provider.getQuestDAO().delete(factionId);
+        provider.getPerkDAO().delete(factionId);
+        provider.getClanProgressDAO().delete(factionId);
     }
 
     public CompletableFuture<Void> joinFaction(UUID playerId, UUID factionId) {
@@ -126,12 +141,12 @@ public class FactionLifecycleService {
                 FactionPlayerDAO playerDAO = provider.getFactionPlayerDAO();
                 MemberDAO memberDAO = provider.getMemberDAO();
                 FactionJoinHistoryDAO joinHistoryDAO = provider.getFactionJoinHistoryDAO();
-
-                provider.withTransaction(conn -> {
-                    playerDAO.updateFactionId(playerId, Optional.of(factionId));
-                    memberDAO.addMember(factionId, playerId);
-                    return null;
-                });
+                Faction faction = factionManager.getFaction(factionId);
+                if (faction == null) return;
+                Player joining = Bukkit.getPlayer(playerId);
+                if (EventDispatcher.fireCancellable(new MemberJoinEvent(joining, faction))) return;
+                if (!memberDAO.addMemberBelowCap(factionId, playerId, faction.getMemberCap())) return;
+                playerDAO.updateFactionId(playerId, Optional.of(factionId));
 
                 FactionPlayer factionPlayer = factionPlayerManager.getOrLoad(playerId);
                 String playerName = factionPlayer != null ? factionPlayer.getName() : "unknown";
@@ -139,8 +154,7 @@ public class FactionLifecycleService {
                 joinHistoryDAO.recordJoin(UUID.randomUUID(), factionId, playerId, playerName, serverName);
 
                 MineClans.runSync(() -> {
-                    Faction faction = factionManager.getFaction(factionId);
-                    if (faction != null) {
+                    if (factionManager.getFaction(factionId) == faction) {
                         faction.addMember(playerId);
                         if (redisProvider != null) {
                             redisProvider.addPlayer(factionId, playerId);
@@ -157,7 +171,7 @@ public class FactionLifecycleService {
         return CompletableFuture.runAsync(() -> {
             try {
                 Faction faction = factionManager.getFaction(factionId);
-                if (faction == null) {
+                if (faction == null || !faction.isMember(playerId)) {
                     return;
                 }
 
@@ -184,6 +198,7 @@ public class FactionLifecycleService {
                         redisProvider.removePlayer(factionId, playerId);
                     }
                 });
+                EventDispatcher.fire(new MemberLeaveEvent(Bukkit.getPlayer(playerId), faction, false));
             } catch (Exception e) {
                 MineClans.getInstance().getLogger().severe("Leave faction failed: " + e.getMessage());
             }
@@ -194,12 +209,14 @@ public class FactionLifecycleService {
         return CompletableFuture.runAsync(() -> {
             try {
                 Faction faction = factionManager.getFaction(factionId);
-                if (faction == null) {
+                if (faction == null || !faction.isMember(actorId) || !faction.isMember(targetId)
+                        || faction.getRank(actorId).isLowerThan(Rank.MODERATOR)
+                        || faction.getRank(targetId).isEqualOrHigherThan(faction.getRank(actorId))) {
                     return;
                 }
 
                 FactionMembershipPolicy.PolicyResult result = policy.evaluate(
-                        actorId, faction.getOwner(), faction.getMembers().size(),
+                        targetId, faction.getOwner(), faction.getMembers().size(),
                         FactionMembershipPolicy.Operation.KICK);
 
                 if (result != FactionMembershipPolicy.PolicyResult.ALLOWED) {
@@ -221,6 +238,7 @@ public class FactionLifecycleService {
                         redisProvider.removePlayer(factionId, targetId);
                     }
                 });
+                EventDispatcher.fire(new MemberLeaveEvent(Bukkit.getPlayer(targetId), faction, true));
             } catch (Exception e) {
                 MineClans.getInstance().getLogger().severe("Kick player failed: " + e.getMessage());
             }
@@ -266,6 +284,11 @@ public class FactionLifecycleService {
                         FactionMembershipPolicy.Operation.DISBAND);
 
                 if (result != FactionMembershipPolicy.PolicyResult.ALLOWED) {
+                    return;
+                }
+
+                if (EventDispatcher.fireCancellable(
+                        new FactionDisbandEvent(Bukkit.getPlayer(actorId), faction, false))) {
                     return;
                 }
 

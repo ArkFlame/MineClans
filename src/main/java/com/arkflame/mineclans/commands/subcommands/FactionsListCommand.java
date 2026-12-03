@@ -6,6 +6,7 @@ import java.util.stream.Collectors;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
@@ -17,7 +18,7 @@ public class FactionsListCommand {
     private static final int FACTIONS_PER_PAGE = 10;
 
     public static void onCommand(Player player, ModernArguments args) {
-        ConfigWrapper messages = MineClans.getInstance().getMessages();
+        ConfigWrapper messages = MineClans.getInstance().getMessages(player);
 
         // Get the page number from arguments, default to page 1 if not provided
         int page = 1;
@@ -50,13 +51,13 @@ public class FactionsListCommand {
 
         // Validate page number
         if (page < 1 || page > totalPages) {
-            player.sendMessage(messages.getText("factions.list.invalid_page")
+            ChatColors.sendMessage(player, messages.getText("factions.list.invalid_page")
                     .replace("%max_page%", String.valueOf(totalPages)));
             return;
         }
 
         // Display header
-        player.sendMessage(messages.getText("factions.list.header")
+        ChatColors.sendMessage(player, messages.getText("factions.list.header")
                 .replace("%current_page%", String.valueOf(page))
                 .replace("%total_pages%", String.valueOf(totalPages)));
 
@@ -69,7 +70,7 @@ public class FactionsListCommand {
             int power = faction.getPower();
             int maxPower = faction.getMaxPower();
 
-            player.sendMessage(messages.getText("factions.list.entry")
+            ChatColors.sendMessage(player, messages.getText("factions.list.entry")
                     .replace("%faction%", faction.getDisplayName())
                     .replace("%online%", String.valueOf(onlineCount))
                     .replace("%total%", String.valueOf(totalMembers))
@@ -80,7 +81,7 @@ public class FactionsListCommand {
 
         // Display footer
         if (totalPages > 1) {
-            player.sendMessage(messages.getText("factions.list.footer")
+            ChatColors.sendMessage(player, messages.getText("factions.list.footer")
                     .replace("%current_page%", String.valueOf(page))
                     .replace("%total_pages%", String.valueOf(totalPages))
                     .replace("%command%", "/f list"));

@@ -1,5 +1,7 @@
 package com.arkflame.mineclans.models;
 
+import java.util.Locale;
+
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -8,20 +10,25 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
-import org.bukkit.inventory.ItemStack;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.buff.ActiveBuff;
 import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
+import com.arkflame.mineclans.services.InviteExpiry;
+import com.arkflame.mineclans.services.ClanLevelService;
+import com.arkflame.mineclans.services.UpgradeType;
+import com.arkflame.mineclans.services.UpgradesService;
 import com.arkflame.mineclans.utils.Titles;
 import com.arkflame.mineclans.utils.FactionNamingUtil;
 import com.arkflame.mineclans.utils.LocationData;
@@ -31,7 +38,7 @@ import com.arkflame.mineclans.utils.MelodyUtil.Melody;
 
 import net.md_5.bungee.api.ChatColor;
 
-public class Faction implements InventoryHolder {
+public class Faction {
     // The ID
     private UUID id;
 
@@ -42,7 +49,7 @@ public class Faction implements InventoryHolder {
     private UUID owner;
 
     // Invited members
-    private Collection<UUID> invited = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Long> invited = new ConcurrentHashMap<>();
 
     // Friendly fire
     private boolean friendlyFire = false;
@@ -57,7 +64,7 @@ public class Faction implements InventoryHolder {
     private String name;
 
     // Faction balance (economy integration)
-    private double balance;
+    private volatile double balance;
 
     // Faction relations
     private Map<UUID, Relation> relations = new ConcurrentHashMap<>(); // UUID -> Relation
@@ -69,7 +76,9 @@ public class Faction implements InventoryHolder {
     private Map<UUID, Rank> ranks = new ConcurrentHashMap<>(); // UUID -> rank
 
     // Chest Inventory
-    private Inventory chestInventory;
+    private final Map<Integer, String> chestPages = new ConcurrentHashMap<>();
+    private final Map<UpgradeType, Integer> upgradeLevels = new ConcurrentHashMap<>();
+    private final AtomicBoolean upgrading = new AtomicBoolean();
 
     // Focused Faction
     private UUID focusedFaction = null;
@@ -85,10 +94,12 @@ public class Faction implements InventoryHolder {
     private double score = 0;
 
     // Power
-    private int power = 0;
+    private volatile int power = 0;
+    // Cached max power; invalidated whenever members or upgrades change
+    private volatile int maxPowerCache = -1;
 
-    private boolean receivedSubDuringUpdate = false;
-    private boolean editingChest = false;
+    private volatile boolean receivedSubDuringUpdate = false;
+    private volatile boolean editingChest = false;
 
     // Active Buffs
     private Collection<ActiveBuff> activeBuffs = ConcurrentHashMap.newKeySet();
@@ -109,7 +120,7 @@ public class Faction implements InventoryHolder {
     private Location rally = null;
 
     public Faction(String name) {
-        this.name = name.toLowerCase();
+        this.name = name.toLowerCase(Locale.ROOT);
         this.displayName = name;
     }
 
@@ -120,14 +131,14 @@ public class Faction implements InventoryHolder {
     public Faction(UUID id, UUID owner, String name, String displayName) {
         this.id = id;
         this.owner = owner;
-        this.name = name.toLowerCase();
+        this.name = name.toLowerCase(Locale.ROOT);
         this.displayName = displayName;
     }
 
     public Faction setup(UUID id, UUID owner, String name, String displayName) {
         this.id = id;
         this.owner = owner;
-        this.name = name.toLowerCase();
+        this.name = name.toLowerCase(Locale.ROOT);
         this.displayName = displayName;
         return this;
     }
@@ -145,7 +156,16 @@ public class Faction implements InventoryHolder {
     }
 
     public Collection<UUID> getInvited() {
-        return invited;
+        long now = System.currentTimeMillis();
+        Collection<UUID> active = new ArrayList<>();
+        invited.forEach((id, deadline) -> {
+            if (InviteExpiry.active(deadline, now)) {
+                active.add(id);
+            } else {
+                invited.remove(id, deadline);
+            }
+        });
+        return active;
     }
 
     public boolean isFriendlyFire() {
@@ -172,13 +192,13 @@ public class Faction implements InventoryHolder {
     }
 
     public void setDisplayName(String displayName) {
-        String strippedName = ChatColor.stripColor(displayName).toLowerCase().trim();
-        if (!strippedName.equals(name.toLowerCase())) {
+        String strippedName = ChatColor.stripColor(displayName).toLowerCase(Locale.ROOT).trim();
+        if (!strippedName.equals(name)) {
             throw new IllegalArgumentException(
-                    "Invalid faction displayname: " + strippedName + " - " + name.toLowerCase());
+                    "Invalid clan displayname: " + strippedName + " - " + name);
         }
         if (displayName.length() < 3 || displayName.length() > 32) {
-            throw new IllegalArgumentException("Invalid faction name");
+            throw new IllegalArgumentException("Invalid clan name");
         }
         this.displayName = displayName;
     }
@@ -187,20 +207,23 @@ public class Faction implements InventoryHolder {
         if (name == null) {
             return "Loading";
         }
-        return name.toLowerCase();
+        return name;
     }
 
     public void setName(String name) {
         FactionNamingUtil.checkName(name);
         this.displayName = name;
-        this.name = name.toLowerCase();
+        this.name = name.toLowerCase(Locale.ROOT);
     }
 
     public double getBalance() {
         return balance;
     }
 
-    public void setBalance(double balance) {
+    public synchronized void setBalance(double balance) {
+        if (!Double.isFinite(balance) || balance < 0) {
+            return;
+        }
         this.balance = balance;
         updateScore();
     }
@@ -263,7 +286,11 @@ public class Faction implements InventoryHolder {
     }
 
     public void invitePlayer(UUID id) {
-        this.invited.add(id);
+        invitePlayer(id, 0);
+    }
+
+    public void invitePlayer(UUID id, long deadline) {
+        this.invited.put(id, deadline);
     }
 
     public void uninvitePlayer(UUID id) {
@@ -277,12 +304,14 @@ public class Faction implements InventoryHolder {
         if (factionPlayer != null && factionPlayer.getFaction() != this) {
             factionPlayer.setFaction(this);
         }
+        maxPowerCache = -1;
         updateScore();
         updatePower();
     }
 
     public void removeMember(UUID member) {
         this.members.remove(member);
+        maxPowerCache = -1;
         updateScore();
         updatePower();
     }
@@ -292,7 +321,13 @@ public class Faction implements InventoryHolder {
     }
 
     public void setInvited(Collection<UUID> invited) {
-        this.invited = invited;
+        this.invited.clear();
+        invited.forEach(this::invitePlayer);
+    }
+
+    public void setInvitations(Map<UUID, Long> invited) {
+        this.invited.clear();
+        this.invited.putAll(invited);
     }
 
     public void disbandFaction() {
@@ -301,7 +336,11 @@ public class Faction implements InventoryHolder {
         this.relations.clear();
         this.chestPermissions.clear();
         this.ranks.clear();
+        this.upgradeLevels.clear();
+        this.chestPages.clear();
         this.balance = 0;
+        this.power = 0;
+        this.maxPowerCache = -1;
     }
 
     public UUID getId() {
@@ -323,28 +362,80 @@ public class Faction implements InventoryHolder {
         return onlineMembers;
     }
 
+    /**
+     * @return the number of members currently online without allocating a list
+     */
+    public int getOnlineMemberCount() {
+        int count = 0;
+        for (UUID memberId : members) {
+            Player player = Bukkit.getPlayer(memberId);
+            if (player != null && player.isOnline()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     public void setRanks(Map<UUID, Rank> ranks) {
         this.ranks = ranks;
     }
 
-    public Inventory getChest() {
-        if (chestInventory == null) {
-            chestInventory = Bukkit.createInventory(this, 27, "Faction Chest");
-        }
-
-        return chestInventory;
+    public String getChestPage(int page) {
+        return chestPages.get(page);
     }
 
-    public void setChest(Inventory chestInventory) {
-        if (this.chestInventory != null) {
-            this.chestInventory.clear();
-            ItemStack[] items = chestInventory.getContents();
-            for (int i = 0; i < items.length; i++) {
-                this.chestInventory.setItem(i, items[i]);
-            }
-        } else {
-            this.chestInventory = chestInventory;
+    public void setChestPage(int page, String data) {
+        if (data == null) chestPages.remove(page);
+        else chestPages.put(page, data);
+    }
+
+    public int getUpgradeLevel(UpgradeType type) {
+        return upgradeLevels.getOrDefault(type, 0);
+    }
+
+    public void setUpgradeLevel(UpgradeType type, int level) {
+        upgradeLevels.merge(type, Math.max(0, level), Math::max);
+        maxPowerCache = -1;
+    }
+
+    public void mergeUpgradeLevels(Map<UpgradeType, Integer> levels) {
+        levels.forEach(this::setUpgradeLevel);
+    }
+
+    public boolean beginUpgrade() {
+        return upgrading.compareAndSet(false, true);
+    }
+
+    public void endUpgrade() {
+        upgrading.set(false);
+    }
+
+    private UpgradesService upgrades() {
+        MineClans plugin = MineClans.getInstance();
+        return plugin == null ? null : plugin.getUpgradesService();
+    }
+
+    private int upgradeEffect(UpgradeType type) {
+        UpgradesService service = upgrades();
+        return service == null ? 0 : service.effect(this, type);
+    }
+
+    public int getChestPageCount() {
+        return Math.max(1, upgradeEffect(UpgradeType.CHEST_PAGES));
+    }
+
+    public int getMemberCap() {
+        UpgradesService service = upgrades();
+        int base = service == null ? Integer.MAX_VALUE : service.memberCap(this);
+        if (base == Integer.MAX_VALUE) {
+            return Integer.MAX_VALUE;
         }
+        ClanLevelService levels = MineClans.getInstance() == null ? null
+                : MineClans.getInstance().getClanLevelService();
+        if (levels == null) {
+            return base;
+        }
+        return (int) Math.min(Integer.MAX_VALUE, (long) base + levels.memberBonus(this));
     }
 
     public UUID getFocusedFaction() {
@@ -405,11 +496,6 @@ public class Faction implements InventoryHolder {
         return score;
     }
 
-    @Override
-    public Inventory getInventory() {
-        return chestInventory;
-    }
-
     public double getScore() {
         return this.score;
     }
@@ -467,9 +553,18 @@ public class Faction implements InventoryHolder {
         return open;
     }
 
+    /**
+     * {@link SimpleDateFormat} is not thread-safe, so each thread gets its own
+     * instance instead of allocating one per call.
+     */
+    private static final ThreadLocal<SimpleDateFormat> CREATION_DATE_FORMAT = ThreadLocal
+            .withInitial(() -> new SimpleDateFormat("yyyy-MM-dd HH:mm:ss"));
+
     public String getCreationDate() {
-        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
-        return sdf.format(creationDate);
+        if (creationDate == null) {
+            return "";
+        }
+        return CREATION_DATE_FORMAT.get().format(creationDate);
     }
 
     public String getAnnouncement() {
@@ -530,17 +625,31 @@ public class Faction implements InventoryHolder {
     }
 
     public void sendMessage(String msg) {
-        for (UUID uuid : getOnlineMembers()) {
-            Player player1 = Bukkit.getPlayer(uuid);
-            if (player1 == null || !player1.isOnline()) {
+        forEachOnlinePlayer(player -> ChatColors.sendMessage(player, msg));
+    }
+
+    public void sendLocalizedMessage(String key, Object... placeholders) {
+        forEachOnlinePlayer(player -> ChatColors.sendMessage(player,
+                MineClans.getInstance().getMessages(player).getText(key, placeholders)));
+    }
+
+    public void forEachOnlinePlayer(Consumer<Player> action) {
+        for (UUID uuid : getMembers()) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player == null) {
                 continue;
             }
-            MineClans.runForEntity(player1, () -> player1.sendMessage(msg));
+            MineClans.runForEntity(player, () -> {
+                if (player.isOnline()) {
+                    action.accept(player);
+                }
+            });
         }
     }
 
     public boolean isInvited(Player player) {
-        return getInvited().contains(player.getUniqueId());
+        Long deadline = invited.get(player.getUniqueId());
+        return deadline != null && InviteExpiry.active(deadline, System.currentTimeMillis());
     }
 
     public boolean isEditingChest() {
@@ -558,17 +667,11 @@ public class Faction implements InventoryHolder {
     // Send message, title, melody
     public void sendMessageTitleMelody(String message, String title, String subtitle, int fadeIn, int stay, int fadeOut,
             Melody melody) {
-        for (UUID uuid : getOnlineMembers()) {
-            Player otherPlayer = Bukkit.getPlayer(uuid);
-            if (otherPlayer == null || !otherPlayer.isOnline()) {
-                continue;
-            }
-            MineClans.runForEntity(otherPlayer, () -> {
-                otherPlayer.sendMessage(message);
-                Titles.sendTitle(otherPlayer, title, subtitle, fadeIn, stay, fadeOut);
-                MelodyUtil.playMelody(MineClans.getInstance(), otherPlayer, melody);
-            });
-        }
+        forEachOnlinePlayer(player -> {
+            ChatColors.sendMessage(player, message);
+            Titles.sendTitle(player, title, subtitle, fadeIn, stay, fadeOut);
+            MelodyUtil.playMelody(MineClans.getInstance(), player, melody);
+        });
     }
 
     public void setEditingChest(boolean b) {
@@ -580,28 +683,47 @@ public class Faction implements InventoryHolder {
     }
 
     public int getClaimLimit() {
-        return Math.min(40, power);
+        return (int) Math.min(40L + upgradeEffect(UpgradeType.POWER_CAP), power);
     }
 
     public void updatePower() {
-        power = 0;
+        int total = 0;
         for (UUID uuid : getMembers()) {
             FactionPlayer player = MineClans.getInstance().getAPI().getFactionPlayer(uuid);
             if (player != null) {
-                power += player.getPower();
+                total += player.getPower();
             }
         }
+        power = total;
+    }
+
+    /**
+     * Invalidates the cached maximum power; call after member power caps change.
+     */
+    public void invalidateMaxPower() {
+        maxPowerCache = -1;
     }
 
     public int getMaxPower() {
+        int cached = maxPowerCache;
+        if (cached >= 0) {
+            return cached;
+        }
         int maxPower = 0;
         for (UUID uuid : getMembers()) {
             FactionPlayer player = MineClans.getInstance().getAPI().getFactionPlayer(uuid);
             if (player != null) {
                 maxPower += player.getMaxPower();
+            } else {
+                // A member profile is still unloaded, so the sum would be too low.
+                // Return the current estimate without caching it.
+                return (int) Math.min(Integer.MAX_VALUE,
+                        (long) maxPower + upgradeEffect(UpgradeType.POWER_CAP));
             }
         }
-        return maxPower;
+        int result = (int) Math.min(Integer.MAX_VALUE, (long) maxPower + upgradeEffect(UpgradeType.POWER_CAP));
+        maxPowerCache = result;
+        return result;
     }
 
     public boolean canBeRaided() {

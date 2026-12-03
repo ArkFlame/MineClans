@@ -3,9 +3,12 @@ package com.arkflame.mineclans.providers.daos.sql;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.providers.DatabaseProvider;
 import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
@@ -13,7 +16,8 @@ import com.arkflame.mineclans.utils.LocationData;
 import com.arkflame.mineclans.utils.LocationUtil;
 
 public class FactionDAO {
-    private final static String TABLE_NAME = "mineclans_factions";
+    static final String TABLE_NAME = "mineclans_factions";
+    private final String featureTable;
 
     protected final String CREATE_FACTIONS_TABLE_QUERY;
 
@@ -37,6 +41,7 @@ public class FactionDAO {
 
     public FactionDAO(DatabaseProvider provider) {
         this.provider = provider;
+        this.featureTable = MineClans.getSqlTableNames().getFactions() + "_features";
         this.CREATE_FACTIONS_TABLE_QUERY = "CREATE TABLE IF NOT EXISTS " + TABLE_NAME + " (" +
                 "faction_id CHAR(36) PRIMARY KEY," +
                 "owner_id CHAR(36) NOT NULL," +
@@ -63,6 +68,71 @@ public class FactionDAO {
         provider.executeUpdateQuery(CREATE_FACTIONS_TABLE_QUERY);
     }
 
+    public void createFeatureTable() {
+        provider.executeUpdateQuery("CREATE TABLE IF NOT EXISTS " + featureTable +
+                " (faction_id CHAR(36) NOT NULL, feature VARCHAR(24) NOT NULL," +
+                " setting_key VARCHAR(24) NOT NULL, setting_value TEXT NOT NULL," +
+                " PRIMARY KEY (faction_id, feature, setting_key))");
+    }
+
+    public Map<String, String> getFeatures(UUID faction, String feature) {
+        Map<String, String> settings = new LinkedHashMap<>();
+        provider.executeSelectQuery("SELECT setting_key, setting_value FROM " + featureTable +
+                " WHERE faction_id = ? AND feature = ? ORDER BY setting_key", new ResultSetProcessor() {
+                    @Override
+                    public void run(ResultSet rows) throws SQLException {
+                        while (rows.next()) {
+                            settings.put(rows.getString(1), rows.getString(2));
+                        }
+                    }
+                }, faction, feature);
+        return settings;
+    }
+
+    public void loadFeatures(String feature, java.util.function.BiConsumer<UUID, String> consumer) {
+        provider.executeSelectQuery("SELECT faction_id, setting_key FROM " + featureTable +
+                " WHERE feature = ?", new ResultSetProcessor() {
+                    @Override
+                    public void run(ResultSet rows) throws SQLException {
+                        while (rows.next()) {
+                            consumer.accept(UUID.fromString(rows.getString(1)), rows.getString(2));
+                        }
+                    }
+                }, feature);
+    }
+
+    public void loadFeatureValues(String feature,
+            java.util.function.BiConsumer<UUID, Map.Entry<String, String>> consumer) {
+        provider.executeSelectQuery("SELECT faction_id, setting_key, setting_value FROM " + featureTable +
+                " WHERE feature = ?", new ResultSetProcessor() {
+                    @Override
+                    public void run(ResultSet rows) throws SQLException {
+                        while (rows.next()) {
+                            consumer.accept(UUID.fromString(rows.getString(1)),
+                                    new java.util.AbstractMap.SimpleImmutableEntry<>(
+                                            rows.getString(2), rows.getString(3)));
+                        }
+                    }
+                }, feature);
+    }
+
+    public boolean setFeature(UUID faction, String feature, String key, String value) {
+        if (value == null) {
+            return provider.executeUpdateQuery("DELETE FROM " + featureTable +
+                    " WHERE faction_id = ? AND feature = ? AND setting_key = ?", faction, feature, key) > 0;
+        }
+        return provider.executeUpdateQuery("INSERT INTO " + featureTable +
+                " (faction_id, feature, setting_key, setting_value) SELECT faction_id, ?, ?, ? FROM " + TABLE_NAME +
+                " WHERE faction_id = ? " +
+                provider.getDialect().upsertClause("faction_id, feature, setting_key", "setting_value"),
+                feature, key, value, faction) > 0;
+    }
+
+    public void clearFeature(UUID faction, String feature) {
+        provider.executeUpdateQuery("DELETE FROM " + featureTable +
+                " WHERE faction_id = ? AND feature = ?", faction, feature);
+    }
+
     public void removeFactionByName(String name) {
         provider.executeUpdateQuery(DELETE_FACTION_BY_NAME_QUERY, name);
     }
@@ -86,6 +156,12 @@ public class FactionDAO {
 
     public void removeFaction(UUID factionId) {
         provider.executeUpdateQuery(DELETE_FACTION_BY_ID_QUERY, factionId);
+        provider.executeUpdateQuery("DELETE FROM " + featureTable + " WHERE faction_id = ?", factionId);
+    }
+
+    public void clearHome(UUID factionId) {
+        provider.executeUpdateQuery("UPDATE " + TABLE_NAME + " SET home = NULL WHERE faction_id = ?",
+                factionId.toString());
     }
 
     public void updateOwner(UUID factionId, UUID newOwnerId) {
@@ -97,6 +173,16 @@ public class FactionDAO {
         provider.getInvitedDAO().removeInvitedMembers(faction.getId());
         provider.getRelationsDAO().removeRelationsById(faction.getId());
         removeFaction(faction.getId());
+        provider.getUpgradeDAO().delete(faction.getId());
+        provider.getChestDAO().deleteFactionChest(faction.getId());
+    }
+
+    String lockOwner(java.sql.Connection connection, UUID factionId) {
+        provider.executeUpdate(connection, "lock faction",
+                "UPDATE " + TABLE_NAME + " SET owner_id = owner_id WHERE faction_id = ?", factionId);
+        return provider.executeQuery(connection, "read faction owner",
+                "SELECT owner_id FROM " + TABLE_NAME + " WHERE faction_id = ?",
+                rows -> rows.next() ? rows.getString(1) : null, factionId);
     }
 
     private boolean extractFactionFromResultSet(ResultSet resultSet, Faction faction) throws SQLException {
@@ -126,11 +212,12 @@ public class FactionDAO {
             faction.setDiscord(discord);
 
             faction.setMembers(provider.getMemberDAO().getMembers(id));
-            faction.setInvited(provider.getInvitedDAO().getInvitedMembers(id));
+            faction.setInvitations(provider.getInvitedDAO().getActiveInvites(id));
             faction.setRelations(provider.getRelationsDAO().getRelationsByFactionId(id));
             faction.setRanks(provider.getRanksDAO().getAllRanks());
 
-            faction.setChest(provider.getChestDAO().loadFactionChest(faction));
+            provider.getChestDAO().loadPages(id).forEach(faction::setChestPage);
+            faction.mergeUpgradeLevels(provider.getUpgradeDAO().load(id));
 
             faction.setKills(kills);
 

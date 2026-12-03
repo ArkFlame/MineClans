@@ -1,10 +1,13 @@
 package com.arkflame.mineclans.providers.daos.sql;
 
+import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.providers.DatabaseProvider;
 import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 public class ScoreDAO {
@@ -55,6 +58,47 @@ public class ScoreDAO {
                     }
                 }, factionId.toString());
         return score[0];
+    }
+
+    public List<String[]> getTop(int limit, int offset) {
+        return getTop("score", limit, offset);
+    }
+
+    /**
+     * @param sort one of score, power, kills or balance. Anything else falls back
+     *             to score so the value is safe to interpolate into SQL.
+     */
+    public List<String[]> getTop(String sort, int limit, int offset) {
+        String column;
+        switch (sort == null ? "score" : sort.toLowerCase(java.util.Locale.ROOT)) {
+            case "power":
+                column = "COALESCE((SELECT SUM(p.power) FROM " + MineClans.getSqlTableNames().getPlayers()
+                        + " p JOIN " + MineClans.getSqlTableNames().getMembers()
+                        + " m ON m.member_id = p.player_id WHERE m.faction_id = f.faction_id), 0)";
+                break;
+            case "kills":
+                column = "COALESCE(f.kills, 0)";
+                break;
+            case "balance":
+                column = "COALESCE(f.balance, 0)";
+                break;
+            default:
+                column = "s.score";
+                break;
+        }
+        List<String[]> entries = new ArrayList<>();
+        provider.executeSelectQuery("SELECT f.name, " + column + ", COALESCE(f.kills, 0) FROM mineclans_score s JOIN "
+                + FactionDAO.TABLE_NAME + " f ON s.faction_id = f.faction_id"
+                + " ORDER BY " + column + " DESC, s.faction_id ASC LIMIT ? OFFSET ?", new ResultSetProcessor() {
+                    @Override
+                    public void run(ResultSet rows) throws SQLException {
+                        while (rows.next()) {
+                            entries.add(new String[]{rows.getString(1), Double.toString(rows.getDouble(2)),
+                                    Integer.toString(rows.getInt(3))});
+                        }
+                    }
+                }, limit, offset);
+        return entries;
     }
 
     public void updateFactionScore(UUID factionId, double score) {

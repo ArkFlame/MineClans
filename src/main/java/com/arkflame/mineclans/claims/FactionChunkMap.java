@@ -76,7 +76,9 @@ public class FactionChunkMap {
      * @return A set of claimed chunks
      */
     public Set<ChunkCoordinate> getChunks(UUID factionId) {
-        return chunksByFaction.getOrDefault(factionId, ConcurrentHashMap.newKeySet());
+        Set<ChunkCoordinate> chunks = chunksByFaction.get(factionId);
+        // Avoid allocating a throwaway set for every unclaimed faction lookup.
+        return chunks == null ? java.util.Collections.emptySet() : chunks;
     }
     
     /**
@@ -86,7 +88,8 @@ public class FactionChunkMap {
      * @return The number of claimed chunks
      */
     public int getChunkCount(UUID factionId) {
-        return getChunks(factionId).size();
+        Set<ChunkCoordinate> chunks = chunksByFaction.get(factionId);
+        return chunks == null ? 0 : chunks.size();
     }
     
     /**

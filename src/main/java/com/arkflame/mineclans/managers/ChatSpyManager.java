@@ -9,7 +9,6 @@ import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
-import com.arkflame.mineclans.modernlib.utils.ChatColors;
 
 /**
  * Tracks which staff members are spying on faction and alliance chat.
@@ -65,11 +64,11 @@ public final class ChatSpyManager {
             return;
         }
         MineClans mineClans = MineClans.getInstance();
-        String text = ChatColors.color(mineClans.getMessages().getText("factions.chatspy.format")
-                .replace("%type%", alliance ? "ALLIANCE" : "FACTION")
-                .replace("%faction%", senderFaction.getDisplayName())
-                .replace("%player%", sender.getName())
-                .replace("%message%", message));
+        String text = mineClans.getMessages().getText("features.chatspy.format",
+                "%type%", alliance ? "ALLIANCE" : "FACTION",
+                "%faction%", senderFaction.getDisplayName(),
+                "%player%", sender.getName(),
+                "%message%", message);
 
         UUID senderFactionId = senderFaction.getId();
         for (Player spy : Bukkit.getOnlinePlayers()) {

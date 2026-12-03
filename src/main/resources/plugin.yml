@@ -7,13 +7,37 @@ url: ${url}
 api-version: 1.13
 api: 1.13
 folia-supported: true
-softdepend: [ PlaceholderAPI, Vault, Dynmap, WorldGuard, PacketEvents ]
+softdepend: [ PlaceholderAPI, Vault, Dynmap, WorldGuard, packetevents, DecentHolograms, FancyHolograms ]
 commands:
-  factions:
-    description: Faction commands
-    usage: /<command> [args]
-    aliases: [f, c, clans, clan, guilds, guild]
+  mineclans:
+    description: MineClans commands
+    usage: /<command> help
+    aliases: [f, c, clans, clan, guilds, guild, factions]
 permissions:
+  mineclans.upgrades:
+    description: View MineClans clan upgrades and purchase them as clan leader
+    default: true
+  mineclans.autoclaim:
+    description: Toggle automatic claiming and unclaiming of chunks
+    default: true
+  mineclans.relations:
+    description: Manage clan relations
+    default: true
+  mineclans.roles:
+    description: View and edit per-role clan permissions
+    default: true
+  mineclans.map:
+    description: Show the ASCII claim map
+    default: true
   mineclans.chatspy:
     description: Toggle read-only spying on faction and alliance chat
+    default: op
+  mineclans.extras:
+    description: Use the extra clan commands such as motd and ban
+    default: true
+  mineclans.borders:
+    description: Toggle the client-side claim border view
+    default: true
+  mineclans.admin:
+    description: Reload MineClans configuration
     default: op

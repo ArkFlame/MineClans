@@ -4,89 +4,124 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.modernlib.menus.Menu;
 import com.arkflame.mineclans.modernlib.menus.items.MenuItem;
-import com.arkflame.mineclans.modernlib.utils.Sounds;
 import com.arkflame.mineclans.utils.NumberUtil;
 
 import net.milkbowl.vault.economy.Economy;
 
 public class PersonalBankMenu extends Menu {
-    public PersonalBankMenu(Player player) {
-        super(MineClans.getInstance().getConfig().getString("menus.personal_bank.title", "Personal Bank"), 4);
-        Menu menu = this;
-        // Setting the Deposit and Withdraw buttons
-        setItem(11, new MenuItem(Material.CHEST, 1, (short) 0, getConfigString("menus.personal_bank.deposit.name"),
-                getConfigString("menus.personal_bank.deposit.lore")) {
-            @Override
-            public void onClick(Player player, int slot) {
-                new DepositWithdrawMenu(player, EnteringType.DEPOSIT, menu).openInventory(player);
-                Sounds.play(player, 1.0F, 1.0F, "CLICK", "UI_BUTTON_CLICK");
-            }
-        });
+    private final Player player;
+    private final MenuConfig config;
 
-        setItem(15, new MenuItem(Material.HOPPER, 1, (short) 0, getConfigString("menus.personal_bank.withdraw.name"),
-                getConfigString("menus.personal_bank.withdraw.lore")) {
-            @Override
-            public void onClick(Player player, int slot) {
-                new DepositWithdrawMenu(player, EnteringType.WITHDRAWAL, menu).openInventory(player);
-                Sounds.play(player, 1.0F, 1.0F, "CLICK", "UI_BUTTON_CLICK");
-            }
-        });
+    public PersonalBankMenu(Player player) {
+        super(getTitle(player, "menus.personal_bank.title", "Personal Bank"),
+                MenuConfig.load(MineClans.getInstance(), "bank").rows(4));
+        this.player = player;
+        this.config = MenuConfig.load(MineClans.getInstance(), "bank");
+        Menu menu = this;
+        border();
+        // Setting the Deposit and Withdraw buttons
+        setItem(config.number("deposit-slot", 11),
+                new MenuItem(config.material("deposit-material", "CHEST"), 1, (short) 0,
+                        getConfigString("menus.personal_bank.deposit.name"),
+                        getConfigString("menus.personal_bank.deposit.lore")) {
+                    @Override
+                    public void onClick(Player player, int slot) {
+                        new DepositWithdrawMenu(player, EnteringType.DEPOSIT, menu).openInventory(player);
+                    }
+                });
+
+        setItem(config.number("balance-slot", 13),
+                new MenuItem(config.material("balance-material", "GOLD_INGOT"), 1, (short) 0,
+                        getConfigString("menus.personal_bank.balance.name"), balanceLore()));
+
+        setItem(config.number("withdraw-slot", 15),
+                new MenuItem(config.material("withdraw-material", "HOPPER"), 1, (short) 0,
+                        getConfigString("menus.personal_bank.withdraw.name"),
+                        getConfigString("menus.personal_bank.withdraw.lore")) {
+                    @Override
+                    public void onClick(Player player, int slot) {
+                        new DepositWithdrawMenu(player, EnteringType.WITHDRAWAL, menu).openInventory(player);
+                    }
+                });
 
         // Set the close button
-        setItem(31, new MenuItem(Material.BARRIER, 1, (short) 0, getConfigString("menus.personal_bank.close.name"),
-                getConfigString("menus.personal_bank.close.lore")) {
-            @Override
-            public void onClick(Player player, int slot) {
-                player.closeInventory();
-                Sounds.play(player, 1.0F, 1.0F, "CLICK", "UI_BUTTON_CLICK");
-            }
-        });
+        setItem(config.number("close-slot", 31),
+                new MenuItem(config.material("close-material", "BARRIER"), 1, (short) 0,
+                        getConfigString("menus.personal_bank.close.name"),
+                        getConfigString("menus.personal_bank.close.lore")) {
+                    @Override
+                    public void onClick(Player player, int slot) {
+                        player.closeInventory();
+                    }
+                });
 
-        // Set background stained glass
-        setBackground(Material.getMaterial("STAINED_GLASS_PANE"), (short) 7, " ");
+        MineClans.getInstance().getSounds().playMenuOpen(player);
+    }
+
+    private void border() {
+        Material pane = config.material("border-material", "GRAY_STAINED_GLASS_PANE", "STAINED_GLASS_PANE");
+        setBackground(pane, config.data("border-data", (short) 7), " ");
+    }
+
+    private java.util.List<String> balanceLore() {
+        java.util.List<String> lore = new java.util.ArrayList<>();
+        lore.add(getConfigString("menus.personal_bank.balance.lore"));
+        Faction faction = MineClans.getInstance().getAPI().getFaction(player);
+        lore.add(getConfigString("menus.personal_bank.balance.value")
+                .replace("%balance%", NumberUtil.formatBalance(faction == null ? 0 : faction.getBalance())));
+        return lore;
     }
 
     private String getConfigString(String path) {
-        return MineClans.getInstance().getMessages().getString(path);
+        return MineClans.getInstance().getMessages(player).getString(path);
+    }
+
+    static String getTitle(Player player, String path, String fallback) {
+        MineClans plugin = MineClans.getInstance();
+        return plugin.getLanguages().isEnabled() ? plugin.getMessages(player).getString(path)
+                : plugin.getConfig().getString(path, fallback);
     }
 }
 
 class DepositWithdrawMenu extends Menu {
     private final Player player;
     private final EnteringType enteringType;
+    private final MenuConfig config;
 
     public DepositWithdrawMenu(Player player, EnteringType enteringType, Menu oldMenu) {
-        super(MineClans.getInstance().getConfig().getString(
+        super(PersonalBankMenu.getTitle(player,
                 enteringType == EnteringType.DEPOSIT ? "menus.deposit_withdraw.deposit.title"
                         : "menus.deposit_withdraw.withdraw.title",
-                enteringType == EnteringType.DEPOSIT ? "Deposit" : "Withdraw"), 4); // 4 rows menu
+                enteringType == EnteringType.DEPOSIT ? "Deposit" : "Withdraw"), 4);
         this.player = player;
         this.enteringType = enteringType;
+        this.config = MenuConfig.load(MineClans.getInstance(), "bank");
 
-        // Set deposit/withdraw specific items
         if (enteringType == EnteringType.DEPOSIT) {
             setDepositItems();
         } else {
             setWithdrawItems();
         }
 
-        // Set the close button
-        setItem(31, new MenuItem(Material.ARROW, 1, (short) 0, getConfigString("menus.personal_bank.close.name"),
-                getConfigString("menus.personal_bank.close.lore")) {
-            @Override
-            public void onClick(Player player, int slot) {
-                oldMenu.openInventory(player);
-                Sounds.play(player, 1.0F, 1.0F, "CLICK", "UI_BUTTON_CLICK");
-            }
-        });
+        setItem(config.number("close-slot", 31),
+                new MenuItem(config.material("back-material", "ARROW"), 1, (short) 0,
+                        getConfigString("menus.personal_bank.back.name"),
+                        getConfigString("menus.personal_bank.back.lore")) {
+                    @Override
+                    public void onClick(Player player, int slot) {
+                        oldMenu.openInventory(player);
+                    }
+                });
 
-        // Set background stained glass
-        setBackground(Material.getMaterial("STAINED_GLASS_PANE"), (short) 7, " ");
+        Material pane = config.material("border-material", "GRAY_STAINED_GLASS_PANE", "STAINED_GLASS_PANE");
+        setBackground(pane, config.data("border-data", (short) 7), " ");
+        MineClans.getInstance().getSounds().playMenuOpen(player);
     }
 
     private void setDepositItems() {
@@ -94,7 +129,6 @@ class DepositWithdrawMenu extends Menu {
         setItem(13, new PercentageItem(enteringType, "menus.deposit_withdraw.deposit.percentages.50"));
         setItem(15, new PercentageItem(enteringType, "menus.deposit_withdraw.deposit.percentages.100"));
 
-        // Add specific amount button
         setItem(29,
                 new MenuItem(Material.PAPER, 1, (short) 0,
                         getConfigString("menus.deposit_withdraw.deposit.specific.name"),
@@ -102,7 +136,6 @@ class DepositWithdrawMenu extends Menu {
                     @Override
                     public void onClick(Player player, int slot) {
                         handleSpecificAmount();
-                        Sounds.play(player, 1.0F, 1.0F, "CLICK", "UI_BUTTON_CLICK");
                     }
                 });
     }
@@ -112,7 +145,6 @@ class DepositWithdrawMenu extends Menu {
         setItem(13, new PercentageItem(enteringType, "menus.deposit_withdraw.withdraw.percentages.50"));
         setItem(15, new PercentageItem(enteringType, "menus.deposit_withdraw.withdraw.percentages.100"));
 
-        // Add specific amount button
         setItem(29,
                 new MenuItem(Material.PAPER, 1, (short) 0,
                         getConfigString("menus.deposit_withdraw.withdraw.specific.name"),
@@ -120,13 +152,12 @@ class DepositWithdrawMenu extends Menu {
                     @Override
                     public void onClick(Player player, int slot) {
                         handleSpecificAmount();
-                        Sounds.play(player, 1.0F, 1.0F, "CLICK", "UI_BUTTON_CLICK");
                     }
                 });
     }
 
     private String getConfigString(String path) {
-        return MineClans.getInstance().getMessages().getString(path);
+        return MineClans.getInstance().getMessages(player).getString(path);
     }
 
     private void handleSpecificAmount() {
@@ -134,21 +165,22 @@ class DepositWithdrawMenu extends Menu {
 
         player.closeInventory();
         if (factionPlayer == null) {
-            player.sendMessage(MineClans.getInstance().getMessages().getText("factions.bank.no_faction"));
+            ChatColors.sendMessage(player,
+                    MineClans.getInstance().getMessages(player).getText("factions.bank.no_faction"));
             return;
         }
-        player.sendMessage(MineClans.getInstance().getMessages().getText("factions.bank.type_amount"));
+        ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText("factions.bank.type_amount"));
 
         MineClans.runForEntityLater(player, () -> {
             if (player.isOnline()) {
-                player.sendMessage(MineClans.getInstance().getMessages().getText("factions.bank.expired"));
+                ChatColors.sendMessage(player,
+                        MineClans.getInstance().getMessages(player).getText("factions.bank.expired"));
             }
-        }, 20 * 30); // 30 seconds timeout
+        }, 20 * 30);
 
-        factionPlayer.setEnteringAmount(enteringType); // Set deposit or withdraw based on user choice
+        factionPlayer.setEnteringAmount(enteringType);
     }
 
-    // Class for percentage items
     private class PercentageItem extends MenuItem {
         private final EnteringType enteringType;
         private final int percentage;
@@ -165,24 +197,26 @@ class DepositWithdrawMenu extends Menu {
         public void onClick(Player player, int slot) {
             Faction faction = MineClans.getInstance().getAPI().getFaction(player);
             if (faction == null) {
-                player.sendMessage(MineClans.getInstance().getMessages().getText("factions.bank.no_faction"));
+                ChatColors.sendMessage(player,
+                        MineClans.getInstance().getMessages(player).getText("factions.bank.no_faction"));
             } else if (enteringType == EnteringType.DEPOSIT) {
                 Economy economy = MineClans.getInstance().getVaultEconomy();
                 double balance = economy.getBalance(player);
                 double amount = balance * (percentage / 100.0);
-                MineClans.getInstance().getAPI().deposit(player, amount); // Deposit into faction's bank
-                player.sendMessage(MineClans.getInstance().getMessages().getText("factions.deposit.success_menu")
-                        .replace("%amount%", NumberUtil.formatBalance(amount))
-                        .replace("%percentage%", String.valueOf(percentage)));
+                MineClans.getInstance().getAPI().deposit(player, amount);
+                ChatColors.sendMessage(player,
+                        MineClans.getInstance().getMessages(player).getText("factions.deposit.success_menu")
+                                .replace("%amount%", NumberUtil.formatBalance(amount))
+                                .replace("%percentage%", String.valueOf(percentage)));
             } else {
                 double balance = faction.getBalance();
                 double amount = balance * (percentage / 100.0);
-                MineClans.getInstance().getAPI().withdraw(player, amount); // Withdraw from faction's bank
-                player.sendMessage(MineClans.getInstance().getMessages().getText("factions.withdraw.success_menu")
-                        .replace("%amount%", NumberUtil.formatBalance(amount))
-                        .replace("%percentage%", String.valueOf(percentage)));
+                MineClans.getInstance().getAPI().withdraw(player, amount);
+                ChatColors.sendMessage(player,
+                        MineClans.getInstance().getMessages(player).getText("factions.withdraw.success_menu")
+                                .replace("%amount%", NumberUtil.formatBalance(amount))
+                                .replace("%percentage%", String.valueOf(percentage)));
             }
-            Sounds.play(player, 1.0F, 1.0F, "CLICK", "UI_BUTTON_CLICK");
         }
     }
 }

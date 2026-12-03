@@ -11,6 +11,7 @@ import java.util.logging.Logger;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.providers.daos.sql.ChestDAO;
+import com.arkflame.mineclans.providers.daos.sql.UpgradeDAO;
 import com.arkflame.mineclans.providers.daos.sql.ClaimedChunksDAO;
 import com.arkflame.mineclans.providers.daos.sql.FactionDAO;
 import com.arkflame.mineclans.providers.daos.sql.FactionJoinHistoryDAO;
@@ -20,6 +21,9 @@ import com.arkflame.mineclans.providers.daos.sql.MemberDAO;
 import com.arkflame.mineclans.providers.daos.sql.MarkerPreferenceDAO;
 import com.arkflame.mineclans.providers.daos.sql.RanksDAO;
 import com.arkflame.mineclans.providers.daos.sql.RelationsDAO;
+import com.arkflame.mineclans.providers.daos.sql.QuestDAO;
+import com.arkflame.mineclans.providers.daos.sql.PerkDAO;
+import com.arkflame.mineclans.providers.daos.sql.ClanProgressDAO;
 import com.arkflame.mineclans.providers.daos.sql.ScoreDAO;
 import com.arkflame.mineclans.providers.dialect.MySqlDialect;
 import com.arkflame.mineclans.providers.dialect.SqlDialect;
@@ -34,6 +38,7 @@ public class DatabaseProvider {
     private HikariDataSource dataSource = null;
 
     private ChestDAO chestDAO;
+    private final UpgradeDAO upgradeDAO;
     private FactionDAO factionDAO;
     private FactionPlayerDAO factionPlayerDAO;
     private InvitedDAO invitedDAO;
@@ -44,6 +49,9 @@ public class DatabaseProvider {
     private ClaimedChunksDAO claimedChunksDAO;
     private FactionJoinHistoryDAO factionJoinHistoryDAO;
     private MarkerPreferenceDAO markerPreferenceDAO;
+    private QuestDAO questDAO;
+    private PerkDAO perkDAO;
+    private ClanProgressDAO clanProgressDAO;
 
     private boolean connected = false;
     private final DatabaseSettings settings;
@@ -58,6 +66,7 @@ public class DatabaseProvider {
         this.dialect = settings.getType().isSqlite() ? new SqliteDialect() : new MySqlDialect();
 
         chestDAO = new ChestDAO(this);
+        upgradeDAO = new UpgradeDAO(this);
         factionDAO = new FactionDAO(this);
         factionPlayerDAO = new FactionPlayerDAO(this);
         invitedDAO = new InvitedDAO(this);
@@ -68,6 +77,9 @@ public class DatabaseProvider {
         claimedChunksDAO = new ClaimedChunksDAO(this);
         factionJoinHistoryDAO = new FactionJoinHistoryDAO(this);
         markerPreferenceDAO = new MarkerPreferenceDAO(this);
+        questDAO = new QuestDAO(this);
+        perkDAO = new PerkDAO(this);
+        clanProgressDAO = new ClanProgressDAO(this);
 
         generateHikariConfig();
 
@@ -116,6 +128,10 @@ public class DatabaseProvider {
 
     public ChestDAO getChestDAO() {
         return chestDAO;
+    }
+
+    public UpgradeDAO getUpgradeDAO() {
+        return upgradeDAO;
     }
 
     public FactionDAO getFactionDAO() {
@@ -174,11 +190,19 @@ public class DatabaseProvider {
         memberDAO.createTable();
         factionDAO.createTable();
         invitedDAO.createTable();
+        try {
+            runner.migrateInviteExpiry();
+        } catch (SQLException e) {
+            throw new DatabaseException("Invite expiry migration", e.getMessage(), e);
+        }
         relationsDAO.createTable();
         ranksDAO.createTable();
         factionPlayerDAO.createTable();
         scoreDAO.createTable();
         claimedChunksDAO.createTable();
+        questDAO.createTable();
+        perkDAO.createTable();
+        clanProgressDAO.createTable();
     }
 
     public void initialize() {
@@ -326,6 +350,18 @@ public class DatabaseProvider {
 
     public MarkerPreferenceDAO getMarkerPreferenceDAO() {
         return markerPreferenceDAO;
+    }
+
+    public QuestDAO getQuestDAO() {
+        return questDAO;
+    }
+
+    public PerkDAO getPerkDAO() {
+        return perkDAO;
+    }
+
+    public ClanProgressDAO getClanProgressDAO() {
+        return clanProgressDAO;
     }
 
     public DatabaseExecutor getDatabaseExecutor() {

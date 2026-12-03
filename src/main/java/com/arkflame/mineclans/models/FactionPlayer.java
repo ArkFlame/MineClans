@@ -7,6 +7,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.configuration.Configuration;
 import org.bukkit.entity.Player;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.results.ToggleChatResult;
 import com.arkflame.mineclans.api.results.ToggleChatResult.ToggleChatState;
@@ -20,19 +21,19 @@ import java.util.List;
 
 public class FactionPlayer {
     private UUID playerId;
-    private UUID factionId;
-    private String name;
+    private volatile UUID factionId;
+    private volatile String name;
     private Date joinDate;
     private Date lastActive;
     private int kills = 0;
     private int deaths = 0;
-    private ToggleChatResult.ToggleChatState chat = ToggleChatState.DISABLED;
+    private volatile ToggleChatResult.ToggleChatState chat = ToggleChatState.DISABLED;
     private Collection<UUID> killedPlayers = new HashSet<>();
     private EnteringType enteringType = EnteringType.DEPOSIT;
     private long enteringTime = 0;
     private long lastHomeRequest = 0;
-    private double power = 1;
-    private int maxPower = 10;
+    private volatile double power = 1;
+    private volatile int maxPower = 10;
 
     // Rank Benefits
     // Enabled by commands, effectively applied or not if condition is met
@@ -67,10 +68,11 @@ public class FactionPlayer {
     }
 
     public Faction getFaction() {
-        if (factionId == null) {
+        UUID id = factionId;
+        if (id == null) {
             return null;
         }
-        Faction faction = MineClans.getInstance().getFactionManager().getFaction(factionId);
+        Faction faction = MineClans.getInstance().getFactionManager().getFaction(id);
         // Faction stopped existing
         if (faction == null) {
             if (MineClans.isServerTickThread()) {
@@ -85,6 +87,18 @@ public class FactionPlayer {
             return null;
         }
         return faction;
+    }
+
+    public Faction getFactionIfCached() {
+        UUID id = factionId;
+        if (id == null) {
+            return null;
+        }
+        Faction faction = MineClans.getInstance().getFactionManager().getFactionIfCached(id);
+        if (faction == null) {
+            MineClans.getInstance().getFactionManager().preloadFactionAsync(id);
+        }
+        return faction != null && faction.isMember(playerId) ? faction : null;
     }
 
     public void setFaction(Faction faction) {
@@ -156,13 +170,11 @@ public class FactionPlayer {
         this.kills = kills;
     }
 
-    public boolean addKill(UUID killedPlayerId) {
-        // If player is already killed by this player, return false
-        if (killedPlayers.contains(killedPlayerId)) {
+    public synchronized boolean addKill(UUID killedPlayerId) {
+        if (!killedPlayers.add(killedPlayerId)) {
             return false;
         }
 
-        killedPlayers.add(killedPlayerId);
         kills++;
 
         return true;
@@ -210,7 +222,15 @@ public class FactionPlayer {
     public void sendMessage(String msg) {
         Player player = getPlayer();
         if (player != null) {
-            MineClans.runForEntity(player, () -> player.sendMessage(msg));
+            MineClans.runForEntity(player, () -> ChatColors.sendMessage(player, msg));
+        }
+    }
+
+    public void sendLocalizedMessage(String key, String... placeholders) {
+        Player player = getPlayer();
+        if (player != null) {
+            MineClans.runForEntity(player, () -> ChatColors.sendMessage(player,
+                    MineClans.getInstance().getMessages(player).getText(key, placeholders)));
         }
     }
 
@@ -242,7 +262,14 @@ public class FactionPlayer {
         return power;
     }
 
-    public boolean setPower(double power) {
+    public synchronized boolean addPower(double amount) {
+        return setPower(power + amount);
+    }
+
+    public synchronized boolean setPower(double power) {
+        if (!Double.isFinite(power)) {
+            return false;
+        }
         double oldPower = this.power;
         this.power = power;
         if (this.power > this.maxPower) {
@@ -263,6 +290,14 @@ public class FactionPlayer {
 
     public void setMaxPower(int maxPower) {
         this.maxPower = maxPower;
+        UUID id = factionId;
+        // Plain cache lookup: resolving the faction here would trigger a load
+        // while the player profile itself is still being read from SQL.
+        Faction faction = id == null ? null
+                : MineClans.getInstance().getFactionManager().getFactionIfCached(id);
+        if (faction != null) {
+            faction.invalidateMaxPower();
+        }
     }
 
     public boolean updateMaxPower() {

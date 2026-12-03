@@ -7,24 +7,42 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
+import java.lang.reflect.Proxy;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
 
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.bukkit.entity.Player;
+import org.bukkit.configuration.file.YamlConfiguration;
 
+import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.enums.Rank;
+import com.arkflame.mineclans.api.MineClansAPI;
+import com.arkflame.mineclans.api.results.ClaimResult;
+import com.arkflame.mineclans.api.results.OpenChestResult.OpenChestResultType;
+import com.arkflame.mineclans.api.results.TransferResult.TransferResultState;
+import com.arkflame.mineclans.api.results.KickResult.KickResultType;
+import com.arkflame.mineclans.api.results.UninviteResult.UninviteResultState;
+import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionJoinRecord;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.models.Relation;
+import com.arkflame.mineclans.managers.FactionPlayerManager;
+import com.arkflame.mineclans.managers.FactionManager;
+import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.providers.dialect.MySqlDialect;
 import com.arkflame.mineclans.providers.dialect.SqliteDialect;
+import com.arkflame.mineclans.providers.redis.RedisProvider;
+import com.arkflame.mineclans.services.UpgradeType;
 
 public class SqliteStorageTest {
     private File tempDir;
@@ -74,6 +92,212 @@ public class SqliteStorageTest {
     }
 
     @Test
+    public void factionFeatureSettingsUpsertAndDeleteWithTheirFaction() {
+        Faction faction = newFaction("alpha");
+        UUID id = faction.getId();
+        provider.getFactionDAO().insertOrUpdateFaction(faction);
+        assertTrue(provider.getFactionDAO().setFeature(id, "description", "text", "Before"));
+        assertTrue(provider.getFactionDAO().setFeature(id, "description", "text", "After"));
+        assertTrue(provider.getFactionDAO().setFeature(id, "warps", "north", "world,1,2,3,4,5,local"));
+        assertEquals("After", provider.getFactionDAO().getFeatures(id, "description").get("text"));
+        assertEquals(1, provider.getFactionDAO().getFeatures(id, "warps").size());
+        provider.getFactionDAO().removeFaction(id);
+        assertTrue(provider.getFactionDAO().getFeatures(id, "warps").isEmpty());
+        assertFalse(provider.getFactionDAO().setFeature(id, "description", "text", "No clan"));
+    }
+
+    @Test
+    public void inviteExpiryMigrationPreservesLegacyRowsAndCanRunTwice() throws Exception {
+        UUID faction = UUID.randomUUID();
+        UUID member = UUID.randomUUID();
+        provider.executeUpdateQuery("DROP TABLE mineclans_invited");
+        provider.executeUpdateQuery("CREATE TABLE mineclans_invited (faction_id CHAR(36) NOT NULL,"
+                + " member_id CHAR(36) NOT NULL, PRIMARY KEY (faction_id, member_id))");
+        provider.executeUpdateQuery("INSERT INTO mineclans_invited VALUES (?, ?)", faction, member);
+        provider.executeUpdateQuery("DELETE FROM " + MineClans.getSqlTableNames().getSchemaMigrations()
+                + " WHERE migration_id = ?", "2026_12_03_invite_expiry_v1");
+        DatabaseMigrationRunner runner = new DatabaseMigrationRunner(provider, Logger.getLogger("MineClansTest"));
+        runner.migrateInviteExpiry();
+        runner.migrateInviteExpiry();
+        assertEquals(Long.valueOf(0), provider.getInvitedDAO().getActiveInvites(faction).get(member));
+    }
+
+    @Test
+    public void expiredInvitesAreExcludedFromBothSidesAndCanBeRenewed() {
+        UUID faction = UUID.randomUUID();
+        UUID member = UUID.randomUUID();
+        provider.getInvitedDAO().addInvitedMember(faction, member, 1);
+        assertFalse(provider.getInvitedDAO().isMemberInvited(faction, member));
+        assertTrue(provider.getInvitedDAO().getInvitingFactions(member).isEmpty());
+        assertTrue(provider.getInvitedDAO().getActiveInvites(faction).isEmpty());
+        provider.getInvitedDAO().addInvitedMember(faction, member, Long.MAX_VALUE);
+        assertTrue(provider.getInvitedDAO().isMemberInvited(faction, member));
+        assertTrue(provider.getInvitedDAO().getInvitingFactions(member).contains(faction));
+        assertEquals(Long.valueOf(Long.MAX_VALUE), provider.getInvitedDAO().getActiveInvites(faction).get(member));
+    }
+
+    @Test
+    public void leaderboardBreaksTiesConsistentlyAndExcludesDeletedFactions() {
+        Faction first = new Faction(new UUID(0, 1), UUID.randomUUID(), "first", "First");
+        Faction second = new Faction(new UUID(0, 2), UUID.randomUUID(), "second", "Second");
+        provider.getFactionDAO().insertOrUpdateFaction(second);
+        provider.getFactionDAO().insertOrUpdateFaction(first);
+        provider.getScoreDAO().updateFactionScore(second.getId(), 10);
+        provider.getScoreDAO().updateFactionScore(first.getId(), 10);
+        provider.getScoreDAO().updateFactionScore(UUID.randomUUID(), 100);
+        assertEquals("first", provider.getScoreDAO().getTop(1, 0).get(0)[0]);
+        assertEquals("second", provider.getScoreDAO().getTop(1, 1).get(0)[0]);
+        assertTrue(provider.getScoreDAO().getTop(1, 2).isEmpty());
+    }
+
+    @Test
+    public void wildernessCanBeClaimedWithoutAnExistingOwner() {
+        ClaimedChunks claimedChunks = new ClaimedChunks(provider.getClaimedChunksDAO()) {
+            @Override
+            public ChunkCoordinate getChunkAt(int x, int z, String world, String server) {
+                return super.getChunkAt(x, z, world, "test");
+            }
+        };
+        UUID factionId = UUID.randomUUID();
+        Faction faction = new Faction(factionId) {
+            @Override
+            public int getClaimLimit() {
+                return 1;
+            }
+
+            @Override
+            public int getClaimedLandCount() {
+                return 0;
+            }
+        };
+        MineClansAPI api = new MineClansAPI(null, null, provider, null) {
+            @Override
+            public Faction getFaction(UUID id) {
+                return factionId.equals(id) ? faction : null;
+            }
+
+            @Override
+            public ClaimedChunks getClaimedChunks() {
+                return claimedChunks;
+            }
+        };
+        assertEquals(ClaimResult.SUCCESS, api.canBeClaimed(factionId, 0, 0, "world"));
+    }
+
+    @Test
+    public void unclaimAllEvictsRemoteClaimsFromTheFactionIndex() {
+        Faction owner = newFaction("silver");
+        provider.getFactionDAO().insertOrUpdateFaction(owner);
+        UUID faction = owner.getId();
+        provider.getClaimedChunksDAO().claimChunk(faction, 1, 2, "world", "remote");
+        ClaimedChunks claims = new ClaimedChunks(provider.getClaimedChunksDAO());
+        assertEquals(1, claims.getClaimedChunkCount(faction));
+        claims.unclaimAllChunks(faction);
+        assertEquals(0, claims.getClaimedChunkCount(faction));
+        assertTrue(provider.getClaimedChunksDAO().getClaimedChunks(faction).isEmpty());
+    }
+
+    @Test
+    public void repeatedJoinCannotReportANewMembership() {
+        Faction faction = newFaction("silver");
+        provider.getFactionDAO().insertOrUpdateFaction(faction);
+        UUID player = UUID.randomUUID();
+        assertTrue(provider.getMemberDAO().addMemberBelowCap(faction.getId(), player, 2));
+        assertFalse(provider.getMemberDAO().addMemberBelowCap(faction.getId(), player, 2));
+        assertEquals(1, provider.getMemberDAO().getMembers(faction.getId()).size());
+    }
+
+    @Test
+    public void chestRequiresALoadedFactionProfile() {
+        MineClansAPI api = new MineClansAPI(null, null, provider, null) {
+            @Override
+            public FactionPlayer getFactionPlayer(Player ignored) {
+                return null;
+            }
+        };
+        assertEquals(OpenChestResultType.NOT_IN_FACTION, api.openChest(null).getResultType());
+    }
+
+    @Test
+    public void ownerCannotLeaveWithAStaleRankOrTransferToThemself() {
+        Faction faction = newFaction("silver");
+        UUID owner = faction.getOwner();
+        FactionPlayer profile = new FactionPlayer(owner) {
+            @Override
+            public Faction getFaction() {
+                return faction;
+            }
+        };
+        faction.getMembers().add(owner);
+        faction.setRank(owner, Rank.RECRUIT);
+        FactionPlayerManager players = new FactionPlayerManager(executor) {
+            @Override
+            public FactionPlayer getOrLoad(UUID id) {
+                return profile;
+            }
+
+            @Override
+            public FactionPlayer getOrLoad(String name) {
+                return profile;
+            }
+        };
+        MineClansAPI api = new MineClansAPI(null, players, provider, null);
+        assertEquals(KickResultType.FACTION_OWNER, api.kick("owner").getState());
+        assertEquals(TransferResultState.SAME_OWNER, api.transfer(playerWithId(owner), "owner").getState());
+        faction.setOwner(UUID.randomUUID());
+        assertEquals(KickResultType.LAST_MEMBER, api.kick("owner").getState());
+        assertTrue(faction.isMember(owner));
+    }
+
+    @Test
+    public void uninviteRemovesAndPublishesTheInviteesIdNotTheActorsId() {
+        Faction faction = newFaction("silver");
+        provider.getFactionDAO().insertOrUpdateFaction(faction);
+        UUID owner = faction.getOwner();
+        UUID invitee = UUID.randomUUID();
+        faction.setRank(owner, Rank.LEADER);
+        faction.invitePlayer(invitee);
+        provider.getInvitedDAO().addInvitedMember(faction.getId(), invitee);
+        FactionManager factions = new FactionManager(executor);
+        factions.cache(faction);
+        FactionPlayer profile = new FactionPlayer(owner) {
+            @Override
+            public Faction getFaction() {
+                return faction;
+            }
+        };
+        FactionPlayerManager players = new FactionPlayerManager(executor) {
+            @Override
+            public FactionPlayer getOrLoad(UUID id) {
+                return profile;
+            }
+
+            @Override
+            public FactionPlayer getOrLoad(String name) {
+                return new FactionPlayer(invitee);
+            }
+        };
+        AtomicReference<UUID> published = new AtomicReference<>();
+        RedisProvider redis = new RedisProvider(factions, players, new ConfigWrapper(null, new YamlConfiguration()),
+                Logger.getLogger("MineClansTest")) {
+            @Override
+            public void uninvite(UUID factionId, UUID playerId) {
+                published.set(playerId);
+            }
+        };
+        MineClansAPI api = new MineClansAPI(factions, players, provider, redis);
+        assertEquals(UninviteResultState.SUCCESS, api.uninvite(playerWithId(owner), "invitee").getState());
+        assertFalse(faction.getInvited().contains(invitee));
+        assertFalse(provider.getInvitedDAO().getInvitedMembers(faction.getId()).contains(invitee));
+        assertEquals(invitee, published.get());
+    }
+
+    private static Player playerWithId(UUID id) {
+        return (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[] {Player.class},
+                (proxy, method, args) -> method.getName().equals("getUniqueId") ? id : null);
+    }
+
+    @Test
     public void factionUpsertUpdatesExistingRow() {
         UUID id = UUID.randomUUID();
         Faction faction = new Faction(id, UUID.randomUUID(), "alpha", "Alpha");
@@ -91,6 +315,61 @@ public class SqliteStorageTest {
     }
 
     @Test
+    public void upgradeLevelsPersistAndRejectStalePurchases() {
+        Faction faction = newFaction("upgrades");
+        provider.getFactionDAO().insertOrUpdateFaction(faction);
+        UUID id = faction.getId();
+        UpgradeType type = UpgradeType.CHEST_PAGES;
+        assertFalse(provider.getUpgradeDAO().advance(id, UUID.randomUUID(), type, 0));
+        assertTrue(provider.getUpgradeDAO().advance(id, faction.getOwner(), type, 0));
+        assertFalse(provider.getUpgradeDAO().advance(id, faction.getOwner(), type, 0));
+        assertTrue(provider.getUpgradeDAO().advance(id, faction.getOwner(), type, 1));
+        Faction loaded = new Faction(id);
+        assertTrue(provider.getFactionDAO().getFactionById(id, loaded));
+        assertEquals(2, loaded.getUpgradeLevel(type));
+        assertEquals(0, loaded.getUpgradeLevel(UpgradeType.POWER_CAP));
+    }
+
+    @Test
+    public void duplicateUpgradeRequestsCanOnlyAdvanceOneTier() {
+        Faction faction = newFaction("upgrades");
+        provider.getFactionDAO().insertOrUpdateFaction(faction);
+        UUID id = faction.getId();
+        UpgradeType type = UpgradeType.CHEST_PAGES;
+        CompletableFuture<Boolean> first = CompletableFuture.supplyAsync(
+                () -> provider.getUpgradeDAO().advance(id, faction.getOwner(), type, 0));
+        CompletableFuture<Boolean> second = CompletableFuture.supplyAsync(
+                () -> provider.getUpgradeDAO().advance(id, faction.getOwner(), type, 0));
+        assertTrue(first.join() ^ second.join());
+        assertEquals(Integer.valueOf(1), provider.getUpgradeDAO().load(id).get(type));
+    }
+
+    @Test
+    public void chestPagesPreserveLegacyPageAndKeepExtraPagesSeparate() {
+        UUID id = UUID.randomUUID();
+        provider.getChestDAO().saveFactionChest(id, "legacy");
+        provider.getChestDAO().savePage(id, 1, "second");
+        provider.getChestDAO().savePage(id, 2, "third");
+        provider.getChestDAO().savePage(id, 1, "second update");
+        assertEquals("legacy", provider.getChestDAO().loadPages(id).get(0));
+        assertEquals("second update", provider.getChestDAO().loadPages(id).get(1));
+        assertEquals("third", provider.getChestDAO().loadPages(id).get(2));
+        provider.getChestDAO().deleteFactionChest(id);
+        assertTrue(provider.getChestDAO().loadPages(id).isEmpty());
+    }
+
+    @Test
+    public void memberInsertRespectsCap() {
+        Faction faction = newFaction("membercap");
+        provider.getFactionDAO().insertOrUpdateFaction(faction);
+        UUID id = faction.getId();
+        assertTrue(provider.getMemberDAO().addMemberBelowCap(id, faction.getOwner(), 1));
+        assertFalse(provider.getMemberDAO().addMemberBelowCap(id, UUID.randomUUID(), 1));
+        assertTrue(provider.getMemberDAO().addMemberBelowCap(id, UUID.randomUUID(), 2));
+        assertEquals(2, provider.getMemberDAO().getMembers(id).size());
+    }
+
+    @Test
     public void factionPlayerUpsertUpdatesExistingRow() {
         UUID playerId = UUID.randomUUID();
         FactionPlayer player = new FactionPlayer(playerId);
@@ -98,7 +377,7 @@ public class SqliteStorageTest {
         player.setKills(3);
         player.setJoinDate(new Date(1_700_000_000_000L));
         player.setMaxPower(12);
-        player.setPower(4.0);
+        player.setPower(4.75);
         provider.getFactionPlayerDAO().insertOrUpdatePlayer(player);
 
         player.setName("Alex");
@@ -108,10 +387,31 @@ public class SqliteStorageTest {
         FactionPlayer loaded = provider.getFactionPlayerDAO().getPlayerById(playerId, new FactionPlayer(playerId));
         assertEquals("Alex", loaded.getName());
         assertEquals(9, loaded.getKills());
-        assertEquals(4.0, loaded.getPower(), 0.0001);
+        assertEquals(4.75, loaded.getPower(), 0.0001);
         assertEquals(12, loaded.getMaxPower(), 0.0001);
         assertNotNull(loaded.getJoinDate());
         assertNull(loaded.getFaction());
+    }
+
+    @Test
+    public void playerNameLookupIsCaseInsensitiveAndNeverCachesAnUnknownPlayer() {
+        UUID id = UUID.randomUUID();
+        FactionPlayer player = new FactionPlayer(id);
+        player.setName("Steve");
+        provider.getFactionPlayerDAO().insertOrUpdatePlayer(player);
+        FactionPlayerManager manager = new FactionPlayerManager(executor) {
+            @Override
+            public FactionPlayer loadFactionPlayerFromDatabase(String name, FactionPlayer target) {
+                return provider.getFactionPlayerDAO().getPlayerByName(name, target);
+            }
+        };
+        assertNull(manager.getOrLoad("missing"));
+        assertNull(manager.getIfCached("missing"));
+        assertEquals(id, manager.getOrLoad("sTEVE").getPlayerId());
+        assertEquals("Steve", manager.getIfCached("STEVE").getName());
+        manager.clearFactionPlayers();
+        assertNull(manager.getIfCached("Steve"));
+        assertNull(manager.getIfCached(id));
     }
 
     @Test

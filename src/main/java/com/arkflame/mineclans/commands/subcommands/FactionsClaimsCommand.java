@@ -2,12 +2,14 @@ package com.arkflame.mineclans.commands.subcommands;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.MineClansAPI;
 import com.arkflame.mineclans.menu.FactionsClaimsInventoryMenu;
+import com.arkflame.mineclans.menus.MenuConfig;
 import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
@@ -19,20 +21,29 @@ public class FactionsClaimsCommand {
     private static final String BASE_PATH = "factions.claims.";
     private static final int CLAIMS_PER_PAGE = 5;
 
+    static List<ChunkCoordinate> orderedClaims(Collection<ChunkCoordinate> claims) {
+        List<ChunkCoordinate> ordered = new ArrayList<>(claims);
+        ordered.sort(Comparator.comparing(ChunkCoordinate::getServerName)
+                .thenComparing(ChunkCoordinate::getWorldName)
+                .thenComparingInt(ChunkCoordinate::getX)
+                .thenComparingInt(ChunkCoordinate::getZ));
+        return ordered;
+    }
+
     public static void onCommand(Player player, ModernArguments args) {
         MineClans mineClans = MineClans.getInstance();
         MineClansAPI api = mineClans.getAPI();
-        ConfigWrapper messages = mineClans.getMessages();
+        ConfigWrapper messages = mineClans.getMessages(player);
 
         if (!mineClans.getCfg().getBoolean("claims.enabled", true)) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "disabled")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "disabled")));
             return;
         }
 
         // Check if player is in a faction
         Faction faction = api.getFaction(player);
         if (faction == null) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "not_in_faction")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "not_in_faction")));
             return;
         }
 
@@ -41,15 +52,18 @@ public class FactionsClaimsCommand {
         int totalClaims = claims.size();
 
         if (totalClaims == 0) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "no_claims")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "no_claims")));
             return;
         }
 
         // Convert set to list for indexed access
-        List<ChunkCoordinate> claimsList = new ArrayList<>(claims);
+        List<ChunkCoordinate> claimsList = orderedClaims(claims);
         
         // Check if we should use the GUI menu or console output
-        if (player.isConversing() || "true".equals(System.getProperty("mineclans.force_console_output"))) {
+        boolean menuEnabled = MenuConfig.globallyEnabled(mineClans)
+                && MenuConfig.load(mineClans, "claims").enabled(true);
+        if (!menuEnabled || args.hasArg(1) || player.isConversing()
+                || Boolean.getBoolean("mineclans.force_console_output")) {
             // Console-style text output (original functionality)
             showTextOutput(player, claimsList, faction, args, mineClans, messages);
         } else {
@@ -65,14 +79,7 @@ public class FactionsClaimsCommand {
     private static void showTextOutput(Player player, List<ChunkCoordinate> claimsList, Faction faction, 
             ModernArguments args, MineClans mineClans, ConfigWrapper messages) {
         // Get current page (default to 1 if not specified)
-        int page = 1;
-        if (args.hasArg(1)) {
-            try {
-                page = args.getNumber(1);
-            } catch (NumberFormatException e) {
-                // Invalid page number, default to 1
-            }
-        }
+        int page = args.hasArg(1) ? args.getNumber(1) : 1;
 
         // Create paginator
         Paginator<ChunkCoordinate> paginator = new Paginator<>(claimsList, CLAIMS_PER_PAGE);
@@ -80,7 +87,7 @@ public class FactionsClaimsCommand {
 
         // Validate page number
         if (page < 1 || page > maxPage) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "invalid_page")
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "invalid_page")
                     .replace("%max%", String.valueOf(maxPage))));
             return;
         }
@@ -113,23 +120,24 @@ public class FactionsClaimsCommand {
                 claimFormat = messages.getText(BASE_PATH + "chunk_format");
             }
 
+            String server = claim.getServerName();
             claimsOutput.append(ChatColors.color(claimFormat
                     .replace("%index%", String.valueOf(index))
                     .replace("%x%", String.valueOf(claim.getX()))
                     .replace("%z%", String.valueOf(claim.getZ()))
                     .replace("%world%", claim.getWorldName())
-                    .replace("%server%", claim.getServerName().substring(0, 5))))
+                    .replace("%server%", server.substring(0, Math.min(server.length(), 5)))))
                     .append("\n");
             index++;
         }
 
         // Send formatted message
-        player.sendMessage(header);
-        player.sendMessage(claimsOutput.toString());
+        ChatColors.sendMessage(player, header);
+        ChatColors.sendMessage(player, claimsOutput.toString());
 
         // Add footer with pagination help if there are multiple pages
         if (maxPage > 1) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "footer")
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "footer")
                     .replace("%command%", "/f claims")
                     .replace("%page%", String.valueOf(page))
                     .replace("%max_page%", String.valueOf(maxPage))));

@@ -1,0 +1,14 @@
+# Allow players to use the clan bank and make deposits or withdrawals.
+enabled: true
+# Personal bank inventory settings.
+personal-bank-menu:
+  # Inventory title.
+  title: "Personal Bank"
+# Amount selection inventory settings.
+deposit-withdraw-menu:
+  deposit:
+    # Inventory title in deposit mode.
+    title: "Deposit"
+  withdraw:
+    # Inventory title in withdrawal mode.
+    title: "Withdraw"

@@ -1,6 +1,5 @@
 package com.arkflame.mineclans.providers.redis;
 
-import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.managers.FactionManager;
@@ -10,26 +9,34 @@ import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.utils.LocationData;
 import com.arkflame.mineclans.utils.LocationUtil;
 
-import org.bukkit.plugin.Plugin;
-
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
 import redis.clients.jedis.JedisPoolConfig;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class RedisProvider {
-    private Plugin plugin = MineClans.getInstance();
-    private FactionManager factionManager;
-    private FactionPlayerManager factionPlayerManager;
+    private final FactionManager factionManager;
+    private final FactionPlayerManager factionPlayerManager;
     private final Logger logger;
     private final ConfigWrapper config;
     private final String channelName;
     private final String instanceId;
-    private boolean shutdown = false;
-    private JedisPool jedisPool;
+    private final ExecutorService subscriber;
+    private final ExecutorService publisher;
+    private volatile boolean stopping;
+    private volatile JedisPool jedisPool;
+    private Jedis subscription;
 
     public RedisProvider(FactionManager factionManager, FactionPlayerManager factionPlayerManager, ConfigWrapper config,
             Logger logger) {
@@ -41,12 +48,17 @@ public class RedisProvider {
         this.instanceId = UUID.randomUUID().toString();
 
         if (!config.getBoolean("redis.enabled")) {
+            subscriber = null;
+            publisher = null;
             logger.info("Redis is disabled in the configuration file. Buffs and locations wont synchronize.");
             return;
         }
 
         validateInputs(factionManager, config);
-        new Thread(this::subscribeToFactionUpdates).start();
+        publisher = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(1024),
+                task -> new Thread(task, "MineClans-RedisPublisher"));
+        subscriber = Executors.newSingleThreadExecutor(task -> new Thread(task, "MineClans-RedisSubscriber"));
+        subscriber.execute(this::subscribeToFactionUpdates);
     }
 
     private void validateInputs(FactionManager factionManager, ConfigWrapper config) {
@@ -55,18 +67,11 @@ public class RedisProvider {
         }
     }
 
-    public boolean isClosed() {
-        return jedisPool == null || jedisPool.isClosed();
-    }
-
-    public void initializeRedis() {
-        if (isClosed()) {
+    private void initializeRedis() {
+        if (jedisPool == null) {
             JedisPoolConfig poolConfig = new JedisPoolConfig();
-            poolConfig.setMaxTotal(128);
-            poolConfig.setMaxIdle(64);
-            poolConfig.setMinIdle(16);
-            poolConfig.setTestOnBorrow(true);
-            poolConfig.setTestOnReturn(true);
+            poolConfig.setMaxTotal(2);
+            poolConfig.setMaxIdle(2);
 
             String host = config.getString("redis.host");
             int port = config.getInt("redis.port");
@@ -92,53 +97,105 @@ public class RedisProvider {
         }
     }
 
-    public Jedis getResource() {
-        return jedisPool.getResource();
-    }
-
     private void subscribeToFactionUpdates() {
-        while (!shutdown && plugin.isEnabled()) {
+        while (!stopping) {
             try {
-                try {
-                    shutdown();
-                    shutdown = false;
-                    initializeRedis();
-
-                    try (Jedis sub = getResource()) {
-                        sub.subscribe(new FactionMessageSub(factionManager, factionPlayerManager, channelName, instanceId, logger), channelName);
+                initializeRedis();
+                try (Jedis sub = jedisPool.getResource()) {
+                    synchronized (this) {
+                        if (stopping) {
+                            return;
+                        }
+                        subscription = sub;
                     }
-                } catch (Exception e) {
-                    if (!shutdown) {
-                        logger.log(Level.SEVERE, "Cannot connect to redis. Please check your configuration files.", e);
+                    try {
+                        sub.subscribe(new FactionMessageSub(factionManager, factionPlayerManager, channelName, instanceId, logger), channelName);
+                    } finally {
+                        synchronized (this) {
+                            subscription = null;
+                        }
                     }
                 }
-                Thread.sleep(1000L);
             } catch (Exception e) {
-                e.printStackTrace();
+                if (!stopping) {
+                    logger.log(Level.SEVERE, "Cannot connect to Redis. Please check your configuration files.", e);
+                }
+            }
+            try {
+                Thread.sleep(1000L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
             }
         }
-        shutdown();
     }
 
     public void publishUpdate(String actionType, UUID id, String action, String... params) {
-        if (isClosed()) return;
-        try (Jedis pub = getResource()) {
-            if (id == null || action == null)
-                return;
-            StringBuilder message = new StringBuilder(instanceId).append(":").append(actionType).append(":")
-                    .append(action).append(":").append(id);
-            for (String param : params)
-                message.append(":").append(param);
-            pub.publish(channelName, message.toString());
-        } catch (Exception ex) {
-            ex.printStackTrace();
+        if (publisher == null || id == null || action == null) {
+            return;
+        }
+        try {
+            publisher.execute(() -> {
+                JedisPool pool = jedisPool;
+                if (pool == null) {
+                    return;
+                }
+                try (Jedis pub = pool.getResource()) {
+                    StringBuilder message = new StringBuilder(instanceId).append(":").append(actionType).append(":")
+                            .append(action).append(":").append(id);
+                    for (String param : params) {
+                        message.append(":").append(param);
+                    }
+                    pub.publish(channelName, message.toString());
+                } catch (Exception ex) {
+                    logger.log(Level.WARNING, "Could not publish a MineClans Redis update.", ex);
+                }
+            });
+        } catch (RejectedExecutionException ex) {
+            if (!stopping) {
+                logger.warning("MineClans Redis publisher queue is full; an update was skipped.");
+            }
         }
     }
 
+    public void stopReceiving() {
+        if (subscriber == null || stopping) {
+            return;
+        }
+        synchronized (this) {
+            stopping = true;
+            if (subscription != null) {
+                try {
+                    subscription.getClient().disconnect();
+                } catch (RuntimeException ex) {
+                    logger.log(Level.WARNING, "Could not close the MineClans Redis subscription.", ex);
+                }
+            }
+        }
+        subscriber.shutdownNow();
+        awaitTermination(subscriber);
+    }
+
     public void shutdown() {
-        this.shutdown = true;
+        stopReceiving();
+        if (publisher != null) {
+            publisher.shutdown();
+            awaitTermination(publisher);
+        }
         if (jedisPool != null) {
             jedisPool.close();
+        }
+    }
+
+    private void awaitTermination(ExecutorService executor) {
+        try {
+            if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
+                int dropped = executor.shutdownNow().size();
+                logger.warning("Timed out stopping a MineClans Redis worker; discarded " + dropped + " queued updates.");
+            }
+        } catch (InterruptedException ex) {
+            executor.shutdownNow();
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -167,7 +224,11 @@ public class RedisProvider {
     }
 
     public void invite(UUID factionId, UUID playerId) {
-        publishUpdate("faction", factionId, "invite", playerId.toString());
+        invite(factionId, playerId, 0);
+    }
+
+    public void invite(UUID factionId, UUID playerId, long deadline) {
+        publishUpdate("faction", factionId, "invite", playerId.toString(), Long.toString(deadline));
     }
 
     public void uninvite(UUID factionId, UUID playerId) {
@@ -188,6 +249,10 @@ public class RedisProvider {
 
     public void endChestUpdate(Faction faction, boolean updateChestContent) {
         publishUpdate("faction", faction.getId(), "endChestUpdate", String.valueOf(updateChestContent));
+    }
+
+    public void endChestUpdate(Faction faction, int page) {
+        publishUpdate("faction", faction.getId(), "endChestUpdate", "true", String.valueOf(page));
     }
 
     public void updateRelation(UUID factionId, UUID otherFactionId, RelationType relationType) {
@@ -220,6 +285,12 @@ public class RedisProvider {
 
     public void sendAllianceMessage(UUID factionId, String message) {
         publishUpdate("faction", factionId, "sendAllianceMessage", message);
+    }
+
+    public void sendLocalizedChat(UUID factionId, String sender, String message, boolean alliance) {
+        String encoded = Base64.getEncoder()
+                .encodeToString(message.getBytes(StandardCharsets.UTF_8));
+        publishUpdate("faction", factionId, "sendLocalizedChat", sender, Boolean.toString(alliance), encoded);
     }
 
     public void activateBuff(UUID factionId, String playerName, String buffName) {

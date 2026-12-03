@@ -3,6 +3,7 @@ package com.arkflame.mineclans.providers;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -19,27 +20,26 @@ public class DatabaseExecutor {
     }
 
     public <T> CompletableFuture<T> supply(java.util.concurrent.Callable<T> callable) {
-        return CompletableFuture.supplyAsync(() -> {
-            try {
-                return callable.call();
-            } catch (RuntimeException e) {
-                throw e;
-            } catch (Exception e) {
-                throw new java.util.concurrent.CompletionException(e);
-            }
-        }, executor);
+        CompletableFuture<T> result = new CompletableFuture<>();
+        try {
+            executor.execute(() -> {
+                try {
+                    result.complete(callable.call());
+                } catch (Throwable error) {
+                    result.completeExceptionally(error);
+                }
+            });
+        } catch (RejectedExecutionException error) {
+            result.completeExceptionally(error);
+        }
+        return result;
     }
 
     public CompletableFuture<Void> run(CheckedRunnable runnable) {
-        return CompletableFuture.runAsync(() -> {
-            try {
-                runnable.run();
-            } catch (RuntimeException e) {
-                throw e;
-            } catch (Exception e) {
-                throw new java.util.concurrent.CompletionException(e);
-            }
-        }, executor);
+        return supply(() -> {
+            runnable.run();
+            return null;
+        });
     }
 
     public boolean isDatabaseThread() {
@@ -80,12 +80,15 @@ public class DatabaseExecutor {
     public void shutdown() {
         if (shutdown.compareAndSet(false, true)) {
             executor.shutdown();
-            try {
-                if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
-                    executor.shutdownNow();
+            boolean interrupted = false;
+            while (!executor.isTerminated()) {
+                try {
+                    executor.awaitTermination(1, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    interrupted = true;
                 }
-            } catch (InterruptedException e) {
-                executor.shutdownNow();
+            }
+            if (interrupted) {
                 Thread.currentThread().interrupt();
             }
         }

@@ -1,0 +1,93 @@
+package com.arkflame.mineclans.menus;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+import org.bukkit.Material;
+import org.bukkit.entity.Player;
+
+import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.modernlib.menus.Menu;
+import com.arkflame.mineclans.modernlib.menus.items.MenuItem;
+import com.arkflame.mineclans.services.QuestService;
+import com.arkflame.mineclans.services.QuestService.Quest;
+
+/**
+ * Paginated menu showing every daily and weekly clan quest with its progress.
+ */
+public final class QuestsMenu extends Menu {
+    private static final int PAGE_SIZE = 21;
+
+    private final QuestService service;
+    private final Faction faction;
+    private int page;
+    private final Player viewer;
+
+    public QuestsMenu(QuestService service, Faction faction, int page) {
+        this(service, faction, null, page);
+    }
+
+    public QuestsMenu(QuestService service, Faction faction, Player viewer, int page) {
+        super("&8MineClans Quests", 6);
+        this.service = service;
+        this.faction = faction;
+        this.viewer = viewer;
+        this.page = Math.max(1, page);
+        render();
+    }
+
+    private void render() {
+        Material pane = Material.getMaterial("GRAY_STAINED_GLASS_PANE");
+        short data = 0;
+        if (pane == null) {
+            pane = Material.getMaterial("STAINED_GLASS_PANE");
+            data = 7;
+        }
+        for (int slot = 0; slot < getSize(); slot++) {
+            if (slot < 9 || slot >= 45 || slot % 9 == 0 || slot % 9 == 8) {
+                setItem(slot, new MenuItem(pane, 1, data, " "));
+            }
+        }
+        List<Quest> quests = service.quests();
+        int pages = Math.max(1, (quests.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+        if (page > pages) {
+            page = pages;
+        }
+        int start = (page - 1) * PAGE_SIZE;
+        for (int i = 0; i < PAGE_SIZE && start + i < quests.size(); i++) {
+            setItem(9 + i, icon(quests.get(start + i)));
+        }
+        setItem(48, nav(Material.getMaterial("ARROW"), "&ePrevious", page > 1, page - 1));
+        setItem(50, nav(Material.getMaterial("ARROW"), "&eNext", page < pages, page + 1));
+        setItem(49, new MenuItem(Material.getMaterial("BOOK"), 1, (short) 0, "&6Page " + page + "/" + pages));
+    }
+
+    private MenuItem nav(Material material, String name, boolean active, int target) {
+        MenuItem item = new MenuItem(material == null ? Material.PAPER : material, 1, (short) 0, name) {
+            @Override
+            public void onClick(Player player, int slot) {
+                if (active) {
+                    new QuestsMenu(service, faction, player, target).openInventory(player);
+                }
+            }
+        };
+        return item;
+    }
+
+    private MenuItem icon(Quest quest) {
+        List<String> lore = new ArrayList<>();
+        lore.add("&7" + quest.description);
+        int progress = service.progress(faction, quest);
+        lore.add("&7Progress: &f" + progress + "&7/&f" + quest.target);
+        lore.add(service.completed(faction, quest)
+                ? (service.rewarded(faction, quest) ? "&aReward claimed" : "&aCompleted")
+                : "&e" + quest.period.name().toLowerCase(Locale.ROOT));
+        if (quest.money > 0) lore.add("&6Reward: &f" + quest.money + " money");
+        if (quest.points > 0) lore.add("&bReward: &f" + quest.points + " upgrade points");
+        if (quest.xp > 0) lore.add("&dReward: &f" + quest.xp + " clan XP");
+        Material material = Material.getMaterial(quest.period == QuestService.Period.DAILY
+                ? "PAPER" : "BOOK");
+        return new MenuItem(material == null ? Material.PAPER : material, 1, (short) 0, "&6" + quest.name, lore);
+    }
+}

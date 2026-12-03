@@ -1,5 +1,7 @@
 package com.arkflame.mineclans.providers.redis;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Arrays;
 import java.util.UUID;
 import java.util.logging.Level;
@@ -82,15 +84,20 @@ public class FactionMessageSub extends JedisPubSub {
             factionManager.updateChunk(factionId, x, z, worldName, serverId, remove);
             return;
         }
+        if (parts[0].equalsIgnoreCase("refreshClaimFlags")) {
+            MineClans.getInstance().getClaimFlags().refresh(factionId);
+            return;
+        }
         Faction faction = factionManager.getFaction(factionId);
         if (faction == null)
             return;
 
         switch (parts[0]) {
             case "deposit":
+                factionManager.deposit(factionId, parseDouble(parts[2]));
+                break;
             case "withdraw":
-                double amount = parseDouble(parts[2]);
-                updateFactionBalance(faction, amount, parts[0].equals("deposit"));
+                factionManager.withdraw(factionId, parseDouble(parts[2]));
                 break;
             case "updateHome":
                 factionManager.updateHome(factionId, LocationUtil.parseLocationData(parts[2]));
@@ -99,7 +106,8 @@ public class FactionMessageSub extends JedisPubSub {
                 factionManager.updateFriendlyFire(factionId, Boolean.parseBoolean(parts[2]));
                 break;
             case "invite":
-                factionManager.invitePlayerToFaction(factionId, parseUUID(parts[2]));
+                factionManager.invitePlayerToFaction(factionId, parseUUID(parts[2]),
+                        parts.length > 3 ? Long.parseLong(parts[3]) : 0);
                 break;
             case "uninvite":
                 factionManager.uninvitePlayerFromFaction(factionId, parseUUID(parts[2]));
@@ -120,13 +128,18 @@ public class FactionMessageSub extends JedisPubSub {
                 faction.setEditingChest(true);
                 faction.setReceivedSubDuringUpdate(true);
                 break;
+            case "upgradeLevels":
+                MineClans.getInstance().getDatabaseExecutor().run(() -> faction.mergeUpgradeLevels(
+                        MineClans.getInstance().getDatabaseProvider().getUpgradeDAO().load(faction.getId())));
+                break;
             case "endChestUpdate":
-                MineClans.runAsync(() -> {
+                MineClans.getInstance().getDatabaseExecutor().run(() -> {
                     try {
                         boolean updateChest = parts.length > 2 ? parts[2].equals("true") : false;
                         if (updateChest) {
-                            faction.setChest(
-                                    MineClans.getInstance().getDatabaseProvider().getChestDAO().loadFactionChest(faction));
+                            int page = parts.length > 3 ? Integer.parseInt(parts[3]) : 0;
+                            faction.setChestPage(page, MineClans.getInstance().getDatabaseProvider()
+                                    .getChestDAO().loadPages(faction.getId()).get(page));
                         }
                     } finally {
                         faction.setEditingChest(false);
@@ -160,6 +173,19 @@ public class FactionMessageSub extends JedisPubSub {
             case "sendAllianceMessage":
                 factionManager.sendAllianceMessage(faction, parts[2]);
                 break;
+            case "sendLocalizedChat":
+                if (parts.length >= 4) {
+                    String body;
+                    try {
+                        byte[] bytes = Base64.getDecoder().decode(parts.length > 4 ? parts[4] : "");
+                        body = new String(bytes, StandardCharsets.UTF_8);
+                    } catch (IllegalArgumentException exception) {
+                        logger.warning("Ignoring malformed localized clan chat");
+                        break;
+                    }
+                    factionManager.sendLocalizedChat(faction, parts[2], body, Boolean.parseBoolean(parts[3]));
+                }
+                break;
             case "activateBuff":
                 String playerName = parts[2];
                 String buffName = parts[3];
@@ -170,14 +196,8 @@ public class FactionMessageSub extends JedisPubSub {
                 }
                 break;
             default:
-                logger.warning("Unsupported faction action: " + parts[0]);
+                logger.warning("Unsupported clan action: " + parts[0]);
         }
-    }
-
-    private void updateFactionBalance(Faction faction, double amount, boolean isDeposit) {
-        factionManager.setFactionBalance(
-                faction.getId(),
-                faction.getBalance() + (isDeposit ? amount : -amount));
     }
 
     private void processPlayerUpdate(String[] parts) {
@@ -197,8 +217,8 @@ public class FactionMessageSub extends JedisPubSub {
                 factionPlayerManager.updateRank(playerId, Rank.valueOf(parts[2]));
                 break;
             case "requestHome":
-                if (player.isOnline()) {
-                    Player bukkitPlayer = player.getPlayer();
+                Player bukkitPlayer = player.isOnline() ? player.getPlayer() : null;
+                if (bukkitPlayer != null) {
                     HomeResult homeResult = MineClans.getInstance().getAPI().getHome(bukkitPlayer);
                     LocationData homeLocation = homeResult.getHomeLocation();
                     if (homeLocation != null) {

@@ -1,7 +1,10 @@
 package com.arkflame.mineclans;
 
+import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -12,12 +15,15 @@ import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Server;
+import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
-import org.bukkit.inventory.InventoryView;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -28,6 +34,8 @@ import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.commands.FactionsCommand;
 import com.arkflame.mineclans.events.ClanEventManager;
 import com.arkflame.mineclans.events.ClanEventScheduler;
+import com.arkflame.mineclans.effects.BorderService;
+import com.arkflame.mineclans.effects.GlowService;
 import com.arkflame.mineclans.hooks.DynmapIntegration;
 import com.arkflame.mineclans.hooks.FactionsPlaceholder;
 import com.arkflame.mineclans.hooks.MineClansPlaceholder;
@@ -47,6 +55,12 @@ import com.arkflame.mineclans.listeners.PlayerQuitListener;
 import com.arkflame.mineclans.listeners.PlayerTeleportListener;
 import com.arkflame.mineclans.managers.FactionBenefitsManager;
 import com.arkflame.mineclans.services.FactionLifecycleService;
+import com.arkflame.mineclans.services.ConfigService;
+import com.arkflame.mineclans.modernlib.commands.ModernArguments;
+import com.arkflame.mineclans.services.LanguageService;
+import com.arkflame.mineclans.services.RelationsService;
+import com.arkflame.mineclans.services.RolesService;
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.managers.FactionManager;
 import com.arkflame.mineclans.managers.FactionPlayerManager;
 import com.arkflame.mineclans.managers.LeaderboardManager;
@@ -58,10 +72,24 @@ import com.arkflame.mineclans.providers.DatabaseException;
 import com.arkflame.mineclans.providers.DatabaseExecutor;
 import com.arkflame.mineclans.providers.DatabaseProvider;
 import com.arkflame.mineclans.providers.DatabaseSettings;
+import com.arkflame.mineclans.services.UpgradesService;
+import com.arkflame.mineclans.menus.FactionChestPage;
+import com.arkflame.mineclans.menus.UpgradesMenu;
+import com.arkflame.mineclans.utils.InventoryUtil;
 import com.arkflame.mineclans.providers.redis.RedisProvider;
+import com.arkflame.mineclans.scheduler.ScheduledTaskHandle;
 import com.arkflame.mineclans.scheduler.SchedulerProvider;
 import com.arkflame.mineclans.scheduler.SchedulerProviderFactory;
+import com.arkflame.mineclans.holograms.HologramService;
+import com.arkflame.mineclans.utils.SoundUtil;
 import com.arkflame.mineclans.tasks.BuffExpireTask;
+import com.arkflame.mineclans.tasks.PerkTask;
+import com.arkflame.mineclans.services.ClanLevelService;
+import com.arkflame.mineclans.services.PerkService;
+import com.arkflame.mineclans.services.QuestService;
+import com.arkflame.mineclans.services.WebhookService;
+import com.arkflame.mineclans.listeners.QuestListener;
+import com.arkflame.mineclans.listeners.WebhookListener;
 import com.arkflame.mineclans.tasks.ClaimedChunksParticleTask;
 import com.arkflame.mineclans.tasks.FactionBenefitsTask;
 import com.arkflame.mineclans.tasks.PowerTask;
@@ -72,6 +100,10 @@ import net.milkbowl.vault.economy.Economy;
 
 public class MineClans extends JavaPlugin {
     private static MineClans instance;
+    private ConfigService configService;
+    private Runnable unregisterPlaceholders;
+    private double[] powerMultipliers;
+    private String[] powerMultiplierPermissions;
     private static volatile boolean fullyEnabled = false;
     private static String serverId;
 
@@ -91,6 +123,9 @@ public class MineClans extends JavaPlugin {
         private final String schemaMigrations;
         private final String playerJoins;
         private final String markerPreferences;
+        private final String questProgress;
+        private final String perks;
+        private final String progress;
 
         private SqlTableNames(String prefix) {
             this.factions = prefix + "_factions";
@@ -105,6 +140,9 @@ public class MineClans extends JavaPlugin {
             this.schemaMigrations = prefix + "_schema_migrations";
             this.playerJoins = prefix + "_player_joins";
             this.markerPreferences = prefix + "_marker_preferences";
+            this.questProgress = prefix + "_quest_progress";
+            this.perks = prefix + "_perks";
+            this.progress = prefix + "_progress";
         }
 
         public static SqlTableNames fromPrefix(String prefix) {
@@ -126,6 +164,9 @@ public class MineClans extends JavaPlugin {
         public String getSchemaMigrations() { return schemaMigrations; }
         public String getPlayerJoins() { return playerJoins; }
         public String getMarkerPreferences() { return markerPreferences; }
+        public String getQuestProgress() { return questProgress; }
+        public String getPerks() { return perks; }
+        public String getProgress() { return progress; }
     }
 
     public static SqlTableNames getSqlTableNames() {
@@ -291,8 +332,38 @@ public class MineClans extends JavaPlugin {
 
     private ConfigWrapper config;
     private ConfigWrapper messages;
+    private LanguageService languages;
 
     private DatabaseExecutor databaseExecutor;
+    private UpgradesService upgradesService;
+
+    public UpgradesService getUpgradesService() {
+        return upgradesService;
+    }
+
+    private ClanLevelService clanLevelService;
+    private QuestService questService;
+    private PerkService perkService;
+    private WebhookService webhookService;
+    private PerkTask perkTask;
+    private QuestListener questListener;
+    private WebhookListener webhookListener;
+
+    public ClanLevelService getClanLevelService() {
+        return clanLevelService;
+    }
+
+    public QuestService getQuestService() {
+        return questService;
+    }
+
+    public PerkService getPerkService() {
+        return perkService;
+    }
+
+    public WebhookService getWebhookService() {
+        return webhookService;
+    }
     private DatabaseProvider databaseProvider = null;
 
     private FactionManager factionManager;
@@ -301,6 +372,28 @@ public class MineClans extends JavaPlugin {
     private MineClansAPI api;
 
     private FactionsCommand factionsCommand;
+    private com.arkflame.mineclans.features.ClaimFlagsFeature claimFlags;
+
+    public com.arkflame.mineclans.features.ClaimFlagsFeature getClaimFlags() {
+        return claimFlags;
+    }
+
+    private RelationsService relationsService;
+    private RolesService rolesService;
+    private com.arkflame.mineclans.features.AutoClaimFeature autoClaim;
+    private com.arkflame.mineclans.features.ExtrasFeature extras;
+
+    public RelationsService getRelationsService() {
+        return relationsService;
+    }
+
+    public RolesService getRolesService() {
+        return rolesService;
+    }
+
+    public com.arkflame.mineclans.features.AutoClaimFeature getAutoClaim() {
+        return autoClaim;
+    }
 
     private Economy economy;
 
@@ -333,13 +426,55 @@ public class MineClans extends JavaPlugin {
     private ProtocolLibHook protocolLibHook;
 
     private SchedulerProvider schedulerProvider;
+    private HologramService holograms;
+    private SoundUtil sounds;
+    private BuffExpireTask buffExpireTask;
+    private ScheduledTaskHandle particleTask;
+    private ScheduledTaskHandle powerTask;
+    private ChatListener chatListener;
+    private ClanEventListener clanEventListener;
+    private boolean claimFlagsListenerRegistered;
+    private boolean upgradesListenerRegistered;
+    private ChunkProtectionListener chunkProtectionListener;
+    private boolean claimsListenerRegistered;
+    private BorderService borders;
+    private GlowService glow;
+
+    public HologramService getHolograms() {
+        return holograms;
+    }
+
+    public BorderService getBorders() {
+        return borders;
+    }
+
+    public GlowService getGlow() {
+        return glow;
+    }
+
+    public SoundUtil getSounds() {
+        return sounds;
+    }
 
     public ConfigWrapper getCfg() {
         return config;
     }
 
+    @Override
+    public FileConfiguration getConfig() {
+        return configService == null ? super.getConfig() : configService.compatibilityView();
+    }
+
     public ConfigWrapper getMessages() {
-        return messages;
+        return getMessages(null);
+    }
+
+    public ConfigWrapper getMessages(CommandSender recipient) {
+        return languages == null ? messages : languages.messages(recipient);
+    }
+
+    public LanguageService getLanguages() {
+        return languages;
     }
 
     public DatabaseProvider getDatabaseProvider() {
@@ -442,12 +577,34 @@ public class MineClans extends JavaPlugin {
         Server server = getServer();
         this.schedulerProvider = new SchedulerProviderFactory(this, server).create();
         setInstance(this);
+        ChatColors.configureServerVersion();
 
-        config = new ConfigWrapper(this, "config.yml").saveDefault().load();
+        try {
+            configService = new ConfigService(this);
+        } catch (IOException | InvalidConfigurationException e) {
+            logger.log(Level.SEVERE, "Could not load or migrate MineClans configuration", e);
+            server.getPluginManager().disablePlugin(this);
+            return;
+        }
+        config = new ConfigWrapper(this, getConfig());
+        cacheHotConfig();
         messages = new ConfigWrapper(this, "messages.yml").saveDefault().load();
-
-        config.set("serverId", MineClans.serverId = config.getString("serverId", UUID.randomUUID().toString()));
-        config.save();
+        try (java.io.InputStream defaults = getResource("messages.yml")) {
+            if (defaults != null) {
+                ((YamlConfiguration) messages.getConfig()).setDefaults(YamlConfiguration.loadConfiguration(
+                        new java.io.InputStreamReader(defaults, java.nio.charset.StandardCharsets.UTF_8)));
+            }
+        } catch (IOException e) {
+            logger.log(Level.WARNING, "Could not close bundled messages", e);
+        }
+        holograms = new HologramService(this, schedulerProvider);
+        sounds = new SoundUtil(this);
+        borders = new BorderService(this);
+        glow = new GlowService(this);
+        borders.start();
+        glow.start();
+        languages = new LanguageService(this, messages);
+        serverId = config.getString("serverId");
 
         String tablePrefix = config.getString("database.table-prefix",
                 config.getString("mysql.table-prefix", DEFAULT_SQL_TABLE_PREFIX));
@@ -474,7 +631,7 @@ public class MineClans extends JavaPlugin {
             if (settings != null) {
                 logger.severe("Storage: " + settings.getDescription());
             }
-            logger.severe("Check the 'database' section in config.yml.");
+            logger.severe("Check database.yml.");
             logger.severe("=============== DATABASE CONNECTION ERROR ================");
             server.getPluginManager().disablePlugin(this);
             return;
@@ -487,26 +644,41 @@ public class MineClans extends JavaPlugin {
 
         factionManager = new FactionManager(databaseExecutor);
         factionPlayerManager = new FactionPlayerManager(databaseExecutor);
-
+        claimFlags = new com.arkflame.mineclans.features.ClaimFlagsFeature(this);
+        relationsService = new RelationsService(this);
+        rolesService = new RolesService(this);
+        autoClaim = new com.arkflame.mineclans.features.AutoClaimFeature(this);
+        extras = new com.arkflame.mineclans.features.ExtrasFeature(this);
+        if (rolesService.enabled()) {
+            rolesService.load();
+        }
         redisProvider = new RedisProvider(factionManager, factionPlayerManager, config, logger);
 
         api = new MineClansAPI(factionManager, factionPlayerManager, databaseProvider, redisProvider);
+        upgradesService = new UpgradesService(this);
+        clanLevelService = new ClanLevelService(this);
+        questService = new QuestService(this);
+        perkService = new PerkService(this);
+        webhookService = new WebhookService(this);
 
         clanEventManager = new ClanEventManager(this);
         clanEventScheduler = new ClanEventScheduler(config.getInt("events.interval"),
                 config.getInt("events.time-limit"));
         leaderboardManager = new LeaderboardManager(databaseExecutor, databaseProvider.getScoreDAO());
         scoreManager = new ScoreManager(databaseProvider.getScoreDAO(), leaderboardManager);
-        buffManager = new BuffManager(config);
+        boolean buffsEnabled = configService.isEnabled("buffs");
+        buffManager = new BuffManager(buffsEnabled ? config : new ConfigWrapper(this, new YamlConfiguration()));
         bungeeUtil = new BungeeUtil(this);
         teleportScheduler = new TeleportScheduler();
-        claimedChunks = new ClaimedChunks(databaseProvider.getClaimedChunksDAO());
+        // The load is deferred so the initial SELECT never runs on the main thread.
+        claimedChunks = new ClaimedChunks(databaseProvider.getClaimedChunksDAO(), false);
         factionLifecycleService = new FactionLifecycleService(databaseExecutor, databaseProvider, factionManager,
                 factionPlayerManager, redisProvider, claimedChunks, leaderboardManager);
 
-        // Warm the faction cache for every claim owner so tick-thread claim
-        // lookups stay in memory, then refresh dynmap markers once loaded.
+        // Load every claim, then warm the faction cache for each claim owner so
+        // tick-thread claim lookups stay in memory, then refresh dynmap markers.
         databaseExecutor.run(() -> {
+            claimedChunks.loadAllClaimedChunks();
             for (UUID id : claimedChunks.getClaimedFactionIds()) {
                 factionManager.getFaction(id);
             }
@@ -517,9 +689,14 @@ public class MineClans extends JavaPlugin {
         benefitsTask.register();
 
         PluginManager pluginManager = server.getPluginManager();
-        pluginManager.registerEvents(new ChatListener(), this);
-        pluginManager.registerEvents(new ChunkProtectionListener(this), this);
-        pluginManager.registerEvents(new ClanEventListener(), this);
+        chunkProtectionListener = new ChunkProtectionListener(this);
+        if (autoClaim.enabled()) {
+            pluginManager.registerEvents(autoClaim, this);
+pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.ClickTracker(), this);
+        }
+        if (extras.enabled()) {
+            pluginManager.registerEvents(extras, this);
+        }
         pluginManager.registerEvents(new FactionFriendlyFireListener(), this);
         pluginManager.registerEvents(new InventoryClickListener(), this);
         pluginManager.registerEvents(new PlayerJoinListener(factionPlayerManager), this);
@@ -528,25 +705,57 @@ public class MineClans extends JavaPlugin {
         pluginManager.registerEvents(new PlayerQuitListener(factionPlayerManager), this);
         pluginManager.registerEvents(new PlayerTeleportListener(), this);
         pluginManager.registerEvents(new MenuListener(), this);
-        pluginManager.registerEvents(dynmapIntegration, this);
+        if (getServer().getPluginManager().getPlugin("dynmap") != null) {
+            pluginManager.registerEvents(dynmapIntegration, this);
+        }
         pluginManager.registerEvents(new FactionBenefitsListener(), this);
+        questListener = new QuestListener();
+        webhookListener = new WebhookListener();
+        pluginManager.registerEvents(questListener, this);
+        pluginManager.registerEvents(webhookListener, this);
 
         claimsMenuListener = new FactionsClaimsMenuListener(this);
 
-        factionsCommand = new FactionsCommand();
+        factionsCommand = new FactionsCommand() {
+            @Override
+            public void onCommand(CommandSender sender, ModernArguments args) {
+                if (args.hasArg(0) && "reload".equalsIgnoreCase(args.getText(0))) {
+                    if (!sender.hasPermission("mineclans.admin")) {
+                        sender.sendMessage(getMessages(sender).getText("features.reload.no-permission"));
+                        return;
+                    }
+                    MineClans.this.reload(sender);
+                    return;
+                }
+                String feature = args.hasArg(0) ? commandFeature(args.getText(0)) : null;
+                if (feature != null && !configService.isEnabled(feature)) {
+                    sender.sendMessage(getMessages(sender).getText("features.disabled"));
+                    return;
+                }
+                super.onCommand(sender, args);
+            }
+        };
         factionsCommand.register(this);
 
         if (pluginManager.getPlugin("PlaceholderAPI") != null) {
             runSync(() -> {
-                new FactionsPlaceholder(this).register();
-                new MineClansPlaceholder(this).register();
+                FactionsPlaceholder factionsPlaceholder = new FactionsPlaceholder(this);
+                MineClansPlaceholder mineClansPlaceholder = new MineClansPlaceholder(this);
+                boolean factionsRegistered = factionsPlaceholder.register();
+                boolean mineClansRegistered = mineClansPlaceholder.register();
+                unregisterPlaceholders = () -> {
+                    if (factionsRegistered) {
+                        factionsPlaceholder.unregister();
+                    }
+                    if (mineClansRegistered) {
+                        mineClansPlaceholder.unregister();
+                    }
+                    mineClansPlaceholder.clear();
+                };
             });
         }
 
-        BuffExpireTask buffExpireTask = new BuffExpireTask();
-        buffExpireTask.register();
-        ClaimedChunksParticleTask.start(20L);
-        PowerTask.start();
+        syncFeatureRuntime();
 
         if (server.getPluginManager().getPlugin("Vault") != null) {
             if (!setupEconomy()) {
@@ -558,17 +767,306 @@ public class MineClans extends JavaPlugin {
         fullyEnabled = true;
     }
 
+    /**
+     * Reloads every configuration source, re-caches hot values and reconciles
+     * feature-gated listeners and tasks. Commands are never re-registered and
+     * unchanged listeners are left in place, so reloading repeatedly is safe.
+     */
+    public void reload(CommandSender sender) {
+        try {
+            configService.reload();
+        } catch (RuntimeException error) {
+            getLogger().log(Level.SEVERE, "MineClans could not reload its configuration", error);
+            if (sender != null) {
+                sender.sendMessage(messages.getText("features.reload.failed"));
+            }
+            return;
+        }
+        config = new ConfigWrapper(this, getConfig());
+        cacheHotConfig();
+        messages = new ConfigWrapper(this, "messages.yml").saveDefault().load();
+        try (java.io.InputStream defaults = getResource("messages.yml")) {
+            if (defaults != null) {
+                ((YamlConfiguration) messages.getConfig()).setDefaults(YamlConfiguration.loadConfiguration(
+                        new java.io.InputStreamReader(defaults, java.nio.charset.StandardCharsets.UTF_8)));
+            }
+        } catch (IOException e) {
+            getLogger().log(Level.WARNING, "Could not close bundled messages", e);
+        }
+        serverId = config.getString("serverId");
+        if (languages != null) {
+            languages.setLegacy(messages);
+            languages.reload();
+        }
+        if (upgradesService != null) {
+            upgradesService.reload();
+        }
+        if (clanLevelService != null) {
+            clanLevelService.reload();
+        }
+        if (questService != null) {
+            questService.reload();
+        }
+        if (perkService != null) {
+            perkService.reload();
+        }
+        if (webhookService != null) {
+            webhookService.reload();
+        }
+        if (holograms != null) {
+            holograms.reload();
+        }
+        if (sounds != null) {
+            sounds.reload();
+        }
+        if (buffManager != null) {
+            buffManager.reload(configService.isEnabled("buffs")
+                    ? config : new ConfigWrapper(this, new YamlConfiguration()));
+        }
+        if (clanEventManager != null) {
+            clanEventManager.reload();
+        }
+        if (clanEventScheduler != null) {
+            clanEventScheduler.reload(config.getInt("events.interval", 25),
+                    config.getInt("events.time-limit", 5));
+        }
+        syncFeatureRuntime();
+        if (sender != null) {
+            int issues = configService.getIssues().size();
+            String warnings = issues == 0 ? ""
+                    : messages.getText("features.reload.warnings", "%count%", Integer.toString(issues));
+            sender.sendMessage(messages.getText("features.reload.success", "%warnings%", warnings));
+        }
+    }
+
+    private void cacheHotConfig() {
+        List<Double> multipliers = new ArrayList<>(config.getDoubleList("power_multipliers"));
+        multipliers.sort(Collections.reverseOrder());
+        powerMultipliers = new double[multipliers.size()];
+        powerMultiplierPermissions = new String[multipliers.size()];
+        for (int i = 0; i < multipliers.size(); i++) {
+            powerMultipliers[i] = multipliers.get(i);
+            powerMultiplierPermissions[i] = "mineclans.power-multiplier." + powerMultipliers[i];
+        }
+    }
+
+    /** Adds or removes listeners and tasks whose feature toggles may have changed. */
+    private synchronized void syncFeatureRuntime() {
+        PluginManager pluginManager = getServer().getPluginManager();
+        boolean chatEnabled = configService.isEnabled("chat");
+        boolean bankEnabled = configService.isEnabled("bank");
+        if (chatListener == null) {
+            if (chatEnabled || bankEnabled) {
+                chatListener = new ChatListener(chatEnabled, bankEnabled);
+                pluginManager.registerEvents(chatListener, this);
+            }
+        } else if (chatListener.chatEnabled() != chatEnabled || chatListener.bankEnabled() != bankEnabled) {
+            HandlerList.unregisterAll(chatListener);
+            chatListener = null;
+            if (chatEnabled || bankEnabled) {
+                chatListener = new ChatListener(chatEnabled, bankEnabled);
+                pluginManager.registerEvents(chatListener, this);
+            }
+        }
+
+        boolean claimFlagsEnabled = claimFlags != null && claimFlags.enabled();
+        if (claimFlagsEnabled && !claimFlagsListenerRegistered) {
+            claimFlags.load();
+            pluginManager.registerEvents(claimFlags, this);
+            claimFlagsListenerRegistered = true;
+        } else if (!claimFlagsEnabled && claimFlagsListenerRegistered) {
+            HandlerList.unregisterAll(claimFlags);
+            claimFlagsListenerRegistered = false;
+        }
+
+        // Claim protection only matters while claiming is enabled.
+        boolean claimsEnabled = configService.isEnabled("claims");
+        if (claimsEnabled && !claimsListenerRegistered && chunkProtectionListener != null) {
+            pluginManager.registerEvents(chunkProtectionListener, this);
+            claimsListenerRegistered = true;
+        } else if (!claimsEnabled && claimsListenerRegistered) {
+            HandlerList.unregisterAll(chunkProtectionListener);
+            claimsListenerRegistered = false;
+        }
+
+        boolean eventsEnabled = configService.isEnabled("events");
+        if (eventsEnabled && clanEventListener == null) {
+            clanEventListener = new ClanEventListener();
+            pluginManager.registerEvents(clanEventListener, this);
+        } else if (!eventsEnabled && clanEventListener != null) {
+            HandlerList.unregisterAll(clanEventListener);
+            clanEventListener = null;
+        }
+        if (clanEventScheduler != null) {
+            clanEventScheduler.cancel();
+            if (eventsEnabled) {
+                clanEventScheduler.runTimer();
+            }
+        }
+
+        boolean upgradesEnabled = configService.isEnabled("upgrades")
+                && (upgradesService == null || upgradesService.isEnabled());
+        if (upgradesEnabled && !upgradesListenerRegistered && upgradesService != null) {
+            pluginManager.registerEvents(upgradesService, this);
+            upgradesListenerRegistered = true;
+        } else if (!upgradesEnabled && upgradesListenerRegistered) {
+            HandlerList.unregisterAll(upgradesService);
+            upgradesListenerRegistered = false;
+        }
+
+        if (configService.isEnabled("perks") && perkTask == null) {
+            perkTask = new PerkTask();
+            perkTask.register();
+        } else if (!configService.isEnabled("perks") && perkTask != null) {
+            perkTask.cancel();
+            perkTask = null;
+        }
+
+        if (configService.isEnabled("buffs") && buffExpireTask == null) {
+            buffExpireTask = new BuffExpireTask();
+            buffExpireTask.register();
+        } else if (!configService.isEnabled("buffs") && buffExpireTask != null) {
+            buffExpireTask.cancel();
+            buffExpireTask = null;
+        }
+
+        if (configService.isEnabled("power") && powerTask == null) {
+            powerTask = PowerTask.start();
+        } else if (!configService.isEnabled("power") && powerTask != null) {
+            powerTask.cancel();
+            powerTask = null;
+        }
+
+        if (!configService.isEnabled("claims") && particleTask != null) {
+            particleTask.cancel();
+            particleTask = null;
+        } else if (configService.isEnabled("claims") && particleTask == null) {
+            particleTask = ClaimedChunksParticleTask.start(20L);
+        }
+    }
+
+    public ConfigService getConfigService() {
+        return configService;
+    }
+
+    private static String commandFeature(String command) {
+        switch (command.toLowerCase(Locale.ROOT)) {
+            case "c":
+            case "chat":
+            case "tl":
+            case "telllocation":
+                return "chat";
+            case "chest":
+                return "chest";
+            case "power":
+                return "power";
+            case "buff":
+                return "buffs";
+            case "quests":
+                return "quests";
+            case "perks":
+                return "perks";
+            case "level":
+                return "levels";
+            case "bank":
+            case "deposit":
+            case "d":
+            case "withdraw":
+            case "w":
+                return "bank";
+            case "claim":
+            case "unclaim":
+            case "claims":
+            case "tpclaim":
+            case "claimtp":
+                return "claims";
+            default:
+                return null;
+        }
+    }
+
     @Override
     public void onDisable() {
         fullyEnabled = false;
         HandlerList.unregisterAll(this);
+        if (borders != null) {
+            borders.shutdown();
+        }
+        if (glow != null) {
+            glow.shutdown();
+        }
+        if (unregisterPlaceholders != null) {
+            unregisterPlaceholders.run();
+            unregisterPlaceholders = null;
+        }
+        if (claimsMenuListener != null) {
+            claimsMenuListener.clear();
+        }
+        if (buffExpireTask != null) {
+            buffExpireTask.cancel();
+            buffExpireTask = null;
+        }
+        if (particleTask != null) {
+            particleTask.cancel();
+            particleTask = null;
+        }
+        if (powerTask != null) {
+            powerTask.cancel();
+            powerTask = null;
+        }
+        if (benefitsManager != null) {
+            benefitsManager.clear();
+        }
+        if (teleportScheduler != null) {
+            teleportScheduler.stop();
+        }
+        if (clanEventScheduler != null) {
+            clanEventScheduler.cancel();
+        }
+        if (benefitsTask != null) {
+            benefitsTask.cancel();
+        }
+        if (perkTask != null) {
+            perkTask.cancel();
+            perkTask = null;
+        }
+        if (webhookService != null) {
+            webhookService.shutdown();
+        }
+
+        SchedulerProvider provider = schedulerProvider;
+        if (provider != null) {
+            provider.cancelTasks();
+        }
+
+        // Flush cached profiles before the database executor is shut down.
+        if (factionPlayerManager != null) {
+            for (Player player : getServer().getOnlinePlayers()) {
+                factionPlayerManager.save(player.getUniqueId());
+            }
+        }
+        if (languages != null) {
+            languages.close();
+        }
 
         if (redisProvider != null) {
-            redisProvider.shutdown();
+            redisProvider.stopReceiving();
+        }
+
+        if (holograms != null) {
+            holograms.shutdown();
+        }
+
+        if (protocolLibHook != null) {
+            protocolLibHook.cleanup();
         }
 
         if (databaseExecutor != null) {
             databaseExecutor.shutdown();
+        }
+
+        if (redisProvider != null) {
+            redisProvider.shutdown();
         }
 
         if (databaseProvider != null) {
@@ -579,30 +1077,21 @@ public class MineClans extends JavaPlugin {
             bungeeUtil.shutdown();
         }
 
-        if (protocolLibHook != null) {
-            protocolLibHook.cleanup();
+        if (buffManager != null) {
+            buffManager.getActiveBuffs().clear();
         }
 
         for (Player player : getServer().getOnlinePlayers()) {
-            InventoryView view = player.getOpenInventory();
-
-            if (view != null) {
-                Inventory inventory = view.getTopInventory();
-
+            if (schedulerProvider == null || !schedulerProvider.isFolia()
+                    || schedulerProvider.isOwnedByCurrentRegion(player)) {
+                Inventory inventory = InventoryUtil.getTopInventory(player);
                 if (inventory != null) {
-                    InventoryHolder inventoryHolder = inventory.getHolder();
-
-                    if (inventoryHolder instanceof Faction) {
-                        player.closeInventory();
-                    }
+                    InventoryHolder holder = inventory.getHolder();
+                    if (holder instanceof FactionChestPage || holder instanceof UpgradesMenu) player.closeInventory();
                 }
             }
         }
 
-        SchedulerProvider provider = schedulerProvider;
-        if (provider != null) {
-            provider.cancelTasks();
-        }
     }
 
     public FactionBenefitsManager getFactionBenefitsManager() {
@@ -618,14 +1107,9 @@ public class MineClans extends JavaPlugin {
     }
 
     public double getPowerMultiplier(Player player) {
-        List<Double> multipliers = config.getDoubleList("power_multipliers");
-        if (multipliers == null || multipliers.isEmpty()) {
-            return 1.0;
-        }
-        Collections.sort(multipliers, Collections.reverseOrder());
-        for (double multiplier : multipliers) {
-            if (player.hasPermission("mineclans.power-multiplier." + multiplier)) {
-                return multiplier;
+        for (int i = 0; i < powerMultipliers.length; i++) {
+            if (player.hasPermission(powerMultiplierPermissions[i])) {
+                return powerMultipliers[i];
             }
         }
         return 1.0;

@@ -1,0 +1,211 @@
+package com.arkflame.mineclans.features;
+
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.UUID;
+
+import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+
+import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.enums.Rank;
+import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.models.FactionPlayer;
+
+/**
+ * Extra clan commands that did not previously exist: /f delhome, /f ban,
+ * /f unban and /f motd. Bans and MOTDs are persisted in the faction feature
+ * table so they survive restarts and stay consistent with the other features.
+ */
+public final class ExtrasFeature extends FeatureCommand implements Listener {
+    private static final String BANS = "bans";
+    private static final String MOTD = "motd";
+
+    public ExtrasFeature(MineClans plugin) {
+        super(plugin, "extras", "extras");
+    }
+
+    public static ExtrasFeature get() {
+        return new ExtrasFeature(MineClans.getInstance());
+    }
+
+    @Override
+    public void execute(Player player, String[] args) {
+        if (!player.hasPermission("mineclans.extras")) {
+            send(player, "no-permission");
+            return;
+        }
+        if (args.length == 0) {
+            send(player, "extras.usage");
+            return;
+        }
+        run(player, args[0].toLowerCase(Locale.ROOT), Arrays.copyOfRange(args, 1, args.length));
+    }
+
+    public static void handle(Player player, String action, String[] args) {
+        ExtrasFeature feature = get();
+        if (!feature.enabled()) {
+            feature.disabled(player);
+            return;
+        }
+        if (!player.hasPermission("mineclans.extras")) {
+            feature.send(player, "no-permission");
+            return;
+        }
+        feature.run(player, action.toLowerCase(Locale.ROOT), args);
+    }
+
+    public static boolean isBanned(Faction faction, UUID playerId) {
+        if (faction == null || playerId == null) {
+            return false;
+        }
+        return MineClans.getInstance().getDatabaseProvider().getFactionDAO()
+                .getFeatures(faction.getId(), BANS).containsKey(playerId.toString());
+    }
+
+    private void run(Player player, String action, String[] args) {
+        switch (action) {
+            case "delhome":
+                delhome(player);
+                break;
+            case "ban":
+                ban(player, args);
+                break;
+            case "unban":
+                unban(player, args);
+                break;
+            case "motd":
+                motd(player, args);
+                break;
+            default:
+                send(player, "extras.usage");
+                break;
+        }
+    }
+
+    private void delhome(Player player) {
+        FactionPlayer member = member(player);
+        Faction own = member == null ? null : member.getFaction();
+        if (own == null) {
+            send(player, "no-clan");
+            return;
+        }
+        if (member.getRank().isLowerThan(Rank.COLEADER)) {
+            send(player, "extras.delhome-no-permission");
+            return;
+        }
+        query(player, () -> {
+            own.setHome(null);
+            dao().clearHome(own.getId());
+            plugin.getRedisProvider().updateHome(own.getId(), null);
+            return true;
+        }, ignored -> send(player, "extras.delhome-done"));
+    }
+
+    private void ban(Player player, String[] args) {
+        Faction own = faction(player, true);
+        if (own == null) {
+            return;
+        }
+        if (args.length != 1) {
+            send(player, "extras.ban-usage");
+            return;
+        }
+        OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        if (target == null || target.getUniqueId() == null) {
+            send(player, "extras.player-missing", "%player%", args[0]);
+            return;
+        }
+        UUID targetId = target.getUniqueId();
+        if (targetId.equals(player.getUniqueId()) || own.getOwner().equals(targetId)) {
+            send(player, "extras.ban-self");
+            return;
+        }
+        query(player, () -> {
+            dao().setFeature(own.getId(), BANS, targetId.toString(), args[0]);
+            return true;
+        }, ignored -> send(player, "extras.ban-done", "%player%", args[0]));
+    }
+
+    private void unban(Player player, String[] args) {
+        Faction own = faction(player, true);
+        if (own == null) {
+            return;
+        }
+        if (args.length != 1) {
+            send(player, "extras.ban-usage");
+            return;
+        }
+        OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        UUID targetId = target == null ? null : target.getUniqueId();
+        if (targetId == null) {
+            send(player, "extras.player-missing", "%player%", args[0]);
+            return;
+        }
+        query(player, () -> dao().setFeature(own.getId(), BANS, targetId.toString(), null),
+                ignored -> send(player, "extras.unban-done", "%player%", args[0]));
+    }
+
+    private void motd(Player player, String[] args) {
+        Faction own = faction(player, false);
+        if (own == null) {
+            return;
+        }
+        if (args.length == 0) {
+            query(player, () -> dao().getFeatures(own.getId(), MOTD).get("text"),
+                    value -> send(player, value == null ? "extras.motd-empty" : "extras.motd-show",
+                            "%motd%", value == null ? "" : value));
+            return;
+        }
+        FactionPlayer member = member(player);
+        if (member == null || member.getFaction() == null
+                || member.getRank().isLowerThan(Rank.MODERATOR)) {
+            send(player, "extras.no-permission");
+            return;
+        }
+        Object configured = plugin.getConfigService().get("extras", "motd-max-length");
+        int max = configured instanceof Number ? ((Number) configured).intValue() : 120;
+        String text = String.join(" ", args).trim();
+        if ("clear".equalsIgnoreCase(text)) {
+            text = null;
+        }
+        if (text != null && (text.isEmpty() || text.length() > max)) {
+            send(player, "extras.motd-invalid", "%max%", String.valueOf(max));
+            return;
+        }
+        final String value = text;
+        query(player, () -> {
+            dao().setFeature(own.getId(), MOTD, "text", value);
+            return true;
+        }, ignored -> send(player, value == null ? "extras.motd-cleared" : "extras.motd-saved",
+                "%motd%", value == null ? "" : value));
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        if (!enabled()) {
+            return;
+        }
+        Player player = event.getPlayer();
+        plugin.getFactionPlayerManager().preloadAsync(player.getUniqueId())
+                .thenAccept(member -> {
+                    Faction own = member == null ? null : member.getFactionIfCached();
+                    if (own == null) {
+                        return;
+                    }
+                    UUID factionId = own.getId();
+                    plugin.getDatabaseExecutor().supply(() -> dao().getFeatures(factionId, MOTD).get("text"))
+                            .thenAccept(value -> {
+                                if (value == null || !player.isOnline()) {
+                                    return;
+                                }
+                                MineClans.runForEntity(player,
+                                        () -> send(player, "extras.motd-join", "%motd%", value));
+                            });
+                }).exceptionally(error -> null);
+    }
+}

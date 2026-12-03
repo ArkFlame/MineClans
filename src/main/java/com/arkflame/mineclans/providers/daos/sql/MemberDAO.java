@@ -37,6 +37,24 @@ public class MemberDAO {
         provider.executeUpdateQuery(ADD_MEMBER_QUERY, factionId.toString(), memberId.toString());
     }
 
+    public boolean addMemberBelowCap(UUID factionId, UUID memberId, int cap) {
+        return provider.withTransaction(connection -> {
+            if (provider.getFactionDAO().lockOwner(connection, factionId) == null) return false;
+            boolean alreadyMember = provider.executeQuery(connection, "check faction membership",
+                    "SELECT member_id FROM mineclans_members WHERE faction_id = ? AND member_id = ?",
+                    ResultSet::next, factionId, memberId);
+            if (alreadyMember) return false;
+            int count = provider.executeQuery(connection, "count faction members",
+                    "SELECT COUNT(*) FROM mineclans_members WHERE faction_id = ?", rows -> {
+                        rows.next();
+                        return rows.getInt(1);
+                    }, factionId);
+            if (count >= cap) return false;
+            provider.executeUpdate(connection, "add faction member", ADD_MEMBER_QUERY, factionId, memberId);
+            return true;
+        });
+    }
+
     public void removeMember(UUID factionId, UUID memberId) {
         provider.executeUpdateQuery(
                 REMOVE_MEMBER_QUERY,

@@ -26,11 +26,11 @@ public class FactionsNearbyCommand {
 
     public static void onCommand(Player player, ModernArguments args) {
         MineClans mineClans = MineClans.getInstance();
-        ConfigWrapper messages = mineClans.getMessages();
+        ConfigWrapper messages = mineClans.getMessages(player);
 
         FactionPlayer factionPlayer = mineClans.getFactionPlayerManager().getOrLoad(player.getUniqueId());
         if (factionPlayer == null) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "error")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "error")));
             return;
         }
 
@@ -97,11 +97,11 @@ public class FactionsNearbyCommand {
         }
 
         if (playersByFaction.isEmpty()) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "no_players")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "no_players")));
             return;
         }
 
-        player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "header")
+        ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "header")
                 .replace("{radius}", String.valueOf(radius))));
 
         List<String> sortedFactionNames = new ArrayList<>(playersByFaction.keySet());
@@ -119,12 +119,13 @@ public class FactionsNearbyCommand {
             Faction faction = players.get(0).faction;
             String factionColor = getFactionColor(faction, playerFaction);
 
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "faction_header")
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "faction_header")
                     .replace("{faction}", factionColor + factionName)));
 
             for (NearbyPlayerInfo info : players) {
-                String distanceStr = String.format("%.1f", info.distance);
-                player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "player_entry")
+                // One decimal without String.format's formatter allocation
+                String distanceStr = String.valueOf(Math.round(info.distance * 10) / 10.0);
+                ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "player_entry")
                         .replace("{player}", info.playerName)
                         .replace("{distance}", distanceStr)));
             }

@@ -1,0 +1,3 @@
+# Lets players run /f claiminfo to see which clan owns the chunk they stand in,
+# that clan's relation to them, and its total member power.
+enabled: true

@@ -19,7 +19,7 @@ public class WorldChunkMap {
     /**
      * Clear all data from the map
      */
-    public void clear() {
+    public synchronized void clear() {
         chunkData.clear();
         allChunks.clear();
     }
@@ -29,17 +29,20 @@ public class WorldChunkMap {
      * 
      * @param chunk The chunk to add
      */
-    public void addChunk(ChunkCoordinate chunk) {
+    public synchronized void addChunk(ChunkCoordinate chunk) {
         String serverName = chunk.getServerName();
         String worldName = chunk.getWorldName();
         int x = chunk.getX();
         int z = chunk.getZ();
         
-        chunkData.computeIfAbsent(serverName, s -> new ConcurrentHashMap<>())
+        ChunkCoordinate replaced = chunkData.computeIfAbsent(serverName, s -> new ConcurrentHashMap<>())
                 .computeIfAbsent(worldName, w -> new ConcurrentHashMap<>())
                 .computeIfAbsent(x, xCoord -> new ConcurrentHashMap<>())
                 .put(z, chunk);
 
+        if (replaced != null) {
+            allChunks.remove(replaced);
+        }
         allChunks.add(chunk);
     }
     
@@ -49,7 +52,7 @@ public class WorldChunkMap {
      * @param chunk The chunk to remove
      * @return true if the chunk was removed, false otherwise
      */
-    public boolean removeChunk(ChunkCoordinate chunk) {
+    public synchronized boolean removeChunk(ChunkCoordinate chunk) {
         String serverName = chunk.getServerName();
         String worldName = chunk.getWorldName();
         int x = chunk.getX();
@@ -66,8 +69,7 @@ public class WorldChunkMap {
         if (zMap == null) return false;
         
         // Remove the chunk
-        ChunkCoordinate removed = zMap.remove(z);
-        boolean success = removed != null;
+        if (!zMap.remove(z, chunk)) return false;
         
         // Clean up empty maps
         if (zMap.isEmpty()) {
@@ -83,7 +85,7 @@ public class WorldChunkMap {
         // Remove from flat set
         allChunks.remove(chunk);
         
-        return success;
+        return true;
     }
     
     /**

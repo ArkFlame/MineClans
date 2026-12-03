@@ -1,0 +1,76 @@
+# Allow clan members to run recurring competitions; the winning clan earns rewards.
+enabled: true
+# Minutes between competitions.
+interval: 25
+# Maximum duration of a competition in minutes.
+time-limit: 5
+# Event identifiers and their competition definitions.
+custom-events:
+  diamond-mining-competition:
+    # Event title and objective description shown to players.
+    name: "Diamond Rush"
+    description: "Mine 50 diamonds before other clans to claim victory!"
+    # Objective types and required action counts.
+    objectives:
+      diamond_mine: 50
+    # Rewards for the first clan to finish.
+    rewards:
+      # Console commands; {player} is replaced with a clan member's name.
+      commands:
+        - "give {player} diamond_block 1"
+      # Amount deposited in the winning clan's bank.
+      deposit: 5
+  faction-warfare:
+    name: "Clan Warfare"
+    description: "Eliminate 25 enemy clan members to dominate the battlefield!"
+    objectives:
+      faction_kill: 25
+    rewards:
+      commands:
+        - "give {player} golden_apple 1"
+      deposit: 5
+  ore-extraction-challenge:
+    name: "Ore Extraction Race"
+    description: "Extract 500 blocks of ore faster than any other clan!"
+    objectives:
+      block_mine: 500
+    rewards:
+      commands:
+        - "give {player} emerald 1"
+      deposit: 5
+  monster-slaying-competition:
+    name: "Monster Hunt"
+    description: "Slay 250 mobs to prove your clan's combat prowess!"
+    objectives:
+      mob_kill: 250
+    rewards:
+      commands:
+        - "give {player} enchanted_golden_apple 1"
+      deposit: 5
+  bountiful-harvest-challenge:
+    name: "Bountiful Harvest"
+    description: "Harvest 1000 crops before other clans to reap the rewards!"
+    objectives:
+      crop_harvest: 1000
+    rewards:
+      commands:
+        - "give {player} pumpkin_pie 1"
+      deposit: 5
+  timber-felling-competition:
+    name: "Timber Felling Challenge"
+    description: "Gather 2000 logs faster than any other clan!"
+    objectives:
+      wood_mine: 2000
+    rewards:
+      commands:
+        - "give {player} dark_oak_log 1"
+      deposit: 5
+  anglers-tournament:
+    name: "Angler's Tournament"
+    description: "Catch 400 fish before your rivals to claim the title of master angler!"
+    objectives:
+      fishing: 400
+    rewards:
+      commands:
+        - "give {player} cooked_salmon 1"
+      deposit: 5

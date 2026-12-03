@@ -1,6 +1,7 @@
 package com.arkflame.mineclans.managers;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -12,6 +13,7 @@ import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.MineClansAPI;
+import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.commands.subcommands.FactionsFlyCommand;
 import com.arkflame.mineclans.commands.subcommands.FactionsGodCommand;
 import com.arkflame.mineclans.models.ChunkCoordinate;
@@ -22,15 +24,36 @@ import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.modernlib.utils.Players;
 
 public class FactionBenefitsManager {
+    /**
+     * A tracked chunk. The world is kept as the outer map key and the packed
+     * chunk coordinate as the inner key, so movement handling does not build a
+     * string for every nearby chunk lookup.
+     */
+    private static final class ChunkRef {
+        private final String worldName;
+        private final long key;
+
+        private ChunkRef(String worldName, long key) {
+            this.worldName = worldName;
+            this.key = key;
+        }
+    }
+
     private final MineClansAPI api;
 
-    private Map<String, Set<UUID>> playersInChunks = new ConcurrentHashMap<>();
-    private Map<UUID, String> playerChunks = new ConcurrentHashMap<>();
-    private ConfigWrapper messages;
+    private final Map<String, Map<Long, Set<UUID>>> playersInChunks = new ConcurrentHashMap<>();
+    private final Map<UUID, ChunkRef> playerChunks = new ConcurrentHashMap<>();
 
     public FactionBenefitsManager() {
         this.api = MineClans.getInstance().getAPI();
-        this.messages = MineClans.getInstance().getMessages();
+    }
+
+    /**
+     * Packed chunk key. Chunk coordinates fit in 26 bits each in practice, so a
+     * single long is enough for an in-memory index.
+     */
+    private static long chunkKey(int chunkX, int chunkZ) {
+        return ((long) chunkX << 32) | (chunkZ & 0xFFFFFFFFL);
     }
 
     public String getChunkKey(String worldName, int chunkX, int chunkZ) {
@@ -38,21 +61,34 @@ public class FactionBenefitsManager {
     }
 
     public Collection<UUID> getPlayersInChunk(String worldName, int chunkX, int chunkZ) {
-        String key = getChunkKey(worldName, chunkX, chunkZ);
-        return playersInChunks.getOrDefault(key, ConcurrentHashMap.newKeySet());
+        Map<Long, Set<UUID>> world = playersInChunks.get(worldName);
+        if (world == null) {
+            return Collections.emptyList();
+        }
+        Set<UUID> players = world.get(chunkKey(chunkX, chunkZ));
+        return players == null ? Collections.emptyList() : players;
     }
 
     public Collection<UUID> getNearbyPlayers(String worldName, int chunkX, int chunkZ, int radius) {
-        Collection<UUID> nearbyPlayers = ConcurrentHashMap.newKeySet();
+        Map<Long, Set<UUID>> world = playersInChunks.get(worldName);
+        if (world == null || world.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Set<UUID> nearbyPlayers = null;
         for (int x = -radius; x <= radius; x++) {
             for (int z = -radius; z <= radius; z++) {
-                String key = getChunkKey(worldName, chunkX + x, chunkZ + z);
-                if (playersInChunks.containsKey(key)) {
-                    nearbyPlayers.addAll(playersInChunks.get(key));
+                Set<UUID> players = world.get(chunkKey(chunkX + x, chunkZ + z));
+                if (players == null || players.isEmpty()) {
+                    continue;
                 }
+                if (nearbyPlayers == null) {
+                    // Allocated lazily: most lookups find no neighbours at all.
+                    nearbyPlayers = ConcurrentHashMap.newKeySet();
+                }
+                nearbyPlayers.addAll(players);
             }
         }
-        return nearbyPlayers;
+        return nearbyPlayers == null ? Collections.emptyList() : nearbyPlayers;
     }
 
     public Collection<UUID> getNearbyPlayers(Player player, int radius) {
@@ -62,24 +98,16 @@ public class FactionBenefitsManager {
     }
 
     public void setChunk(String worldName, int chunkX, int chunkZ, UUID playerId) {
-        String key = getChunkKey(worldName, chunkX, chunkZ);
-        // Remove from old chunks
-        if (playerChunks.containsKey(playerId)) {
-            playersInChunks.get(playerChunks.get(playerId)).remove(playerId);
-        }
-        // Add to new chunks
-        playersInChunks.computeIfAbsent(key, k -> ConcurrentHashMap.newKeySet()).add(playerId);
-        playerChunks.put(playerId, key);
+        removeFromCurrentChunk(playerId);
+        long key = chunkKey(chunkX, chunkZ);
+        playersInChunks.computeIfAbsent(worldName, k -> new ConcurrentHashMap<>())
+                .computeIfAbsent(key, k -> ConcurrentHashMap.newKeySet()).add(playerId);
+        playerChunks.put(playerId, new ChunkRef(worldName, key));
     }
 
     public void setChunk(Player player, Location to) {
         if (to == null) {
-            UUID playerId = player.getUniqueId();
-            // Remove from old chunks
-            if (playerChunks.containsKey(playerId)) {
-                playersInChunks.get(playerChunks.get(playerId)).remove(playerId);
-            }
-            playerChunks.remove(playerId);
+            removeFromCurrentChunk(player.getUniqueId());
             return;
         }
         int chunkX = to.getBlockX() >> 4;
@@ -88,12 +116,43 @@ public class FactionBenefitsManager {
         setChunk(worldName, chunkX, chunkZ, player.getUniqueId());
     }
 
-    private boolean isChunkClaimedBySameFaction(int chunkX, int chunkZ, String worldName, UUID factionId) {
-        if (!api.getClaimedChunks().isChunkClaimed(chunkX, chunkZ, worldName)) {
-            return false;
+    /**
+     * Removes a player from their chunk index and prunes empty world/chunk maps so
+     * the index cannot grow without bound on long-running servers.
+     */
+    private void removeFromCurrentChunk(UUID playerId) {
+        ChunkRef previous = playerChunks.remove(playerId);
+        if (previous == null) {
+            return;
         }
+        Map<Long, Set<UUID>> world = playersInChunks.get(previous.worldName);
+        if (world == null) {
+            return;
+        }
+        Set<UUID> players = world.get(previous.key);
+        if (players != null) {
+            players.remove(playerId);
+            if (players.isEmpty()) {
+                world.remove(previous.key, players);
+                if (world.isEmpty()) {
+                    playersInChunks.remove(previous.worldName, world);
+                }
+            }
+        }
+    }
 
-        ChunkCoordinate claim = api.getClaimedChunks().getChunkAt(chunkX, chunkZ, worldName);
+    /**
+     * Drops every tracked player so the plugin does not retain references after
+     * a reload or disable.
+     */
+    public void clear() {
+        playersInChunks.clear();
+        playerChunks.clear();
+    }
+
+    private boolean isChunkClaimedBySameFaction(int chunkX, int chunkZ, String worldName, UUID factionId) {
+        ClaimedChunks claims = api.getClaimedChunks();
+        ChunkCoordinate claim = claims.getChunkAt(chunkX, chunkZ, worldName);
         return claim != null && factionId.equals(claim.getFactionId());
     }
 
@@ -120,7 +179,7 @@ public class FactionBenefitsManager {
         }
         UUID playerId = player.getUniqueId();
         for (UUID playerInChunkId : playersInChunk) {
-            if (playerInChunkId != null && playerInChunkId != playerId) {
+            if (playerInChunkId != null && !playerInChunkId.equals(playerId)) {
                 if (!faction.isMember(playerInChunkId)) {
                     return false;
                 }
@@ -135,17 +194,21 @@ public class FactionBenefitsManager {
         if (factionPlayer == null) {
             return;
         }
+        if (MineClans.getInstance().getPerkService() != null) {
+            MineClans.getInstance().getPerkService().apply(factionPlayer, player);
+        }
         if (factionPlayer.isGodMode() || factionPlayer.isFlying()) {
+            ConfigWrapper messages = MineClans.getInstance().getMessages(player);
             boolean canUseRankBenefits = canUseRankBenefits(factionPlayer, player);
             if (factionPlayer.isGodMode()) {
                 boolean invulnerable = !canUseRankBenefits;
                 if (factionPlayer.canReceiveDamage() != invulnerable) {
                     factionPlayer.setCanReceiveDamage(invulnerable);
                     if (invulnerable) {
-                        player.sendMessage(
+                        ChatColors.sendMessage(player,
                                 ChatColors.color(messages.getText(FactionsGodCommand.BASE_PATH + "activated")));
                     } else {
-                        player.sendMessage(
+                        ChatColors.sendMessage(player,
                                 ChatColors.color(messages.getText(FactionsGodCommand.BASE_PATH + "deactivated")));
                     }
                 }
@@ -155,10 +218,10 @@ public class FactionBenefitsManager {
                 if (player.getAllowFlight() != canFly) {
                     Players.setFlying(player, canFly);
                     if (canFly) {
-                        player.sendMessage(
+                        ChatColors.sendMessage(player,
                                 ChatColors.color(messages.getText(FactionsFlyCommand.BASE_PATH + "activated")));
                     } else {
-                        player.sendMessage(
+                        ChatColors.sendMessage(player,
                                 ChatColors.color(messages.getText(FactionsFlyCommand.BASE_PATH + "deactivated")));
                     }
                 }

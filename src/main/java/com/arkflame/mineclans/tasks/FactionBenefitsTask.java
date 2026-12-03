@@ -1,19 +1,21 @@
 package com.arkflame.mineclans.tasks;
 
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.List;
+import java.util.Iterator;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.scheduler.ScheduledTaskHandle;
 
 public class FactionBenefitsTask implements Runnable {
     private final Collection<UUID> toUpdate = ConcurrentHashMap.newKeySet();
-    private boolean updating = false;
+    private final AtomicBoolean updating = new AtomicBoolean(false);
+    private ScheduledTaskHandle handle;
 
     public void scheduleUpdate(UUID uuid) {
         if (uuid != null) {
@@ -23,14 +25,16 @@ public class FactionBenefitsTask implements Runnable {
 
     @Override
     public void run() {
-        if (updating || toUpdate.isEmpty()) {
+        if (toUpdate.isEmpty() || !updating.compareAndSet(false, true)) {
             return;
         }
         try {
-            updating = true;
-            List<UUID> pending = new ArrayList<>(toUpdate);
-            toUpdate.removeAll(pending);
-            for (UUID uuid : pending) {
+            // Remove each entry as it is taken: a bulk removeAll of a snapshot would also
+            // drop UUIDs queued by another thread after the snapshot was copied.
+            Iterator<UUID> pending = toUpdate.iterator();
+            while (pending.hasNext()) {
+                UUID uuid = pending.next();
+                pending.remove();
                 Player player = Bukkit.getPlayer(uuid);
                 if (player == null || !player.isOnline()) {
                     continue;
@@ -42,7 +46,7 @@ public class FactionBenefitsTask implements Runnable {
                 });
             }
         } finally {
-            updating = false;
+            updating.set(false);
         }
     }
 
@@ -50,6 +54,14 @@ public class FactionBenefitsTask implements Runnable {
         if (MineClans.scheduler() == null) {
             return;
         }
-        MineClans.scheduler().runTaskTimerAsync(this, 20, 20);
+        handle = MineClans.scheduler().runTaskTimerAsync(this, 20, 20);
+    }
+
+    /** Cancels the repeating update task; safe to call more than once. */
+    public void cancel() {
+        if (handle != null) {
+            handle.cancel();
+            handle = null;
+        }
     }
 }

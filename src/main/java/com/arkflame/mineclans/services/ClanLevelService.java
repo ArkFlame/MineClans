@@ -1,0 +1,387 @@
+package com.arkflame.mineclans.services;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
+
+import org.bukkit.configuration.ConfigurationSection;
+
+import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.providers.daos.sql.ClanProgressDAO;
+
+/**
+ * Tracks clan experience and levels. Levels award member capacity bonuses,
+ * unspent upgrade points and a one-off bank deposit, and therefore feed both
+ * the upgrade system and the perks/quest rewards.
+ */
+public class ClanLevelService {
+    public static final String FEATURE = "levels";
+
+    public static final class LevelDefinition {
+        public final int number;
+        public final long requiredXp;
+        public final int memberBonus;
+        public final int upgradePoints;
+        public final double money;
+
+        LevelDefinition(int number, long requiredXp, int memberBonus, int upgradePoints, double money) {
+            this.number = number;
+            this.requiredXp = requiredXp;
+            this.memberBonus = memberBonus;
+            this.upgradePoints = upgradePoints;
+            this.money = money;
+        }
+    }
+
+    private static final class Snapshot {
+        volatile long experience;
+        volatile int level;
+        volatile int points;
+        volatile boolean loaded;
+        volatile int memberBonus;
+        /** Experience collected since the last database write. */
+        long pendingXp;
+    }
+
+    private final MineClans plugin;
+    private final Map<UUID, Snapshot> levels = new ConcurrentHashMap<>();
+    private final Map<UUID, Faction> factions = new ConcurrentHashMap<>();
+    private volatile boolean enabled;
+    private volatile List<LevelDefinition> definitions = Collections.emptyList();
+    private volatile int killXp = 10;
+    private volatile int blockXp = 1;
+    private volatile int questXp = 25;
+
+    public ClanLevelService(MineClans plugin) {
+        this.plugin = plugin;
+        reload();
+    }
+
+    public synchronized void reload() {
+        ConfigService configs = plugin.getConfigService();
+        enabled = configs == null || configs.isEnabled(FEATURE);
+        killXp = configs == null ? 10 : configs.getInt(FEATURE, "xp.player-kill", 10);
+        blockXp = configs == null ? 1 : configs.getInt(FEATURE, "xp.block-mine", 1);
+        questXp = configs == null ? 25 : configs.getInt(FEATURE, "xp.quest", 25);
+        List<LevelDefinition> parsed = new ArrayList<>();
+        ConfigurationSection section = configs == null ? null : configs.getSection(FEATURE, "levels");
+        if (section != null) {
+            for (String key : section.getKeys(false)) {
+                int number;
+                try {
+                    number = Integer.parseInt(key);
+                } catch (NumberFormatException ignored) {
+                    continue;
+                }
+                long required = section.getLong(key + ".required-xp", -1);
+                if (number <= 0 || required <= 0) {
+                    continue;
+                }
+                parsed.add(new LevelDefinition(number, required,
+                        Math.max(0, section.getInt(key + ".member-bonus", 0)),
+                        Math.max(0, section.getInt(key + ".upgrade-points", 0)),
+                        Math.max(0, section.getDouble(key + ".money", 0))));
+            }
+        }
+        parsed.sort((left, right) -> Long.compare(left.requiredXp, right.requiredXp));
+        definitions = parsed;
+    }
+
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    public int killXp() {
+        return killXp;
+    }
+
+    public int blockXp() {
+        return blockXp;
+    }
+
+    public int questXp() {
+        return questXp;
+    }
+
+    public int level(Faction faction) {
+        return faction == null ? 0 : snapshot(faction.getId()).level;
+    }
+
+    public long experience(Faction faction) {
+        return faction == null ? 0 : snapshot(faction.getId()).experience;
+    }
+
+    public int upgradePoints(Faction faction) {
+        return faction == null ? 0 : snapshot(faction.getId()).points;
+    }
+
+    public int memberBonus(Faction faction) {
+        return faction == null ? 0 : snapshot(faction.getId()).memberBonus;
+    }
+
+    /** Required experience to reach the next level, or -1 at the maximum. */
+    public long nextLevelExperience(Faction faction) {
+        if (faction == null) {
+            return -1;
+        }
+        Snapshot snapshot = snapshot(faction.getId());
+        for (LevelDefinition level : definitions) {
+            if (level.number > snapshot.level) {
+                return level.requiredXp;
+            }
+        }
+        return -1;
+    }
+
+    private Snapshot snapshot(UUID id) {
+        Snapshot snapshot = levels.get(id);
+        if (snapshot == null) {
+            snapshot = new Snapshot();
+            levels.putIfAbsent(id, snapshot);
+            snapshot = levels.get(id);
+            preload(id, snapshot);
+        }
+        return snapshot;
+    }
+
+    private void preload(UUID id, Snapshot snapshot) {
+        if (!enabled || snapshot.loaded) {
+            return;
+        }
+        plugin.getDatabaseExecutor().supply(() -> plugin.getDatabaseProvider().getClanProgressDAO().load(id))
+                .whenComplete((progress, error) -> {
+                    if (error != null) {
+                        plugin.getLogger().log(Level.WARNING, "Could not load clan progress for " + id, error);
+                        return;
+                    }
+                    synchronized (snapshot) {
+                        if (!snapshot.loaded && progress != null) {
+                            snapshot.experience = progress.experience;
+                            snapshot.level = progress.level;
+                            snapshot.points = progress.points;
+                            snapshot.memberBonus = bonusFor(progress.level);
+                            snapshot.loaded = true;
+                        }
+                    }
+                });
+    }
+
+    private int bonusFor(int level) {
+        int bonus = 0;
+        for (LevelDefinition definition : definitions) {
+            if (definition.number <= level) {
+                bonus += definition.memberBonus;
+            }
+        }
+        return bonus;
+    }
+
+    /**
+     * Buffers experience in memory. Mining fires this for every block, so the
+     * actual read-modify-write is flushed by {@link #flush()} instead of once
+     * per event.
+     */
+    public void addExperience(Faction faction, long amount) {
+        if (!enabled || faction == null || amount <= 0) {
+            return;
+        }
+        Snapshot snapshot = levels.computeIfAbsent(faction.getId(), ignored -> new Snapshot());
+        synchronized (snapshot) {
+            snapshot.pendingXp += amount;
+        }
+        // Mining fires this per block: skip the map write when the faction is already tracked.
+        if (factions.get(faction.getId()) != faction) {
+            factions.put(faction.getId(), faction);
+        }
+    }
+
+    /** Writes every buffered experience total. Safe to call from any thread. */
+    public void flush() {
+        if (!enabled) {
+            return;
+        }
+        for (Map.Entry<UUID, Snapshot> entry : levels.entrySet()) {
+            UUID id = entry.getKey();
+            Snapshot snapshot = entry.getValue();
+            Faction faction = factions.get(id);
+            if (faction == null) {
+                continue;
+            }
+            final long amount;
+            synchronized (snapshot) {
+                if (snapshot.pendingXp <= 0) {
+                    continue;
+                }
+                amount = snapshot.pendingXp;
+                snapshot.pendingXp = 0;
+            }
+            plugin.getDatabaseExecutor().run(() -> applyExperience(faction, id, amount)).exceptionally(error -> {
+                synchronized (snapshot) {
+                    snapshot.pendingXp += amount;
+                }
+                plugin.getLogger().log(Level.WARNING, "Could not save clan experience for " + id, error);
+                return null;
+            });
+        }
+    }
+
+    /** Writes buffered experience immediately, used on plugin shutdown. */
+    public void flushNow() {
+        if (!enabled) {
+            return;
+        }
+        for (Map.Entry<UUID, Snapshot> entry : levels.entrySet()) {
+            Snapshot snapshot = entry.getValue();
+            Faction faction = factions.get(entry.getKey());
+            if (faction == null) {
+                continue;
+            }
+            long amount;
+            synchronized (snapshot) {
+                amount = snapshot.pendingXp;
+                snapshot.pendingXp = 0;
+            }
+            if (amount > 0) {
+                try {
+                    applyExperience(faction, entry.getKey(), amount);
+                } catch (RuntimeException error) {
+                    plugin.getLogger().log(Level.WARNING, "Could not flush clan experience", error);
+                }
+            }
+        }
+    }
+
+    private void applyExperience(Faction faction, UUID id, long amount) {
+        ClanProgressDAO dao = plugin.getDatabaseProvider().getClanProgressDAO();
+        Snapshot snapshot = levels.computeIfAbsent(id, ignored -> new Snapshot());
+        long experience;
+        int level;
+        int points;
+        int bonus;
+        List<LevelDefinition> gained = new ArrayList<>();
+        synchronized (snapshot) {
+            ClanProgressDAO.Progress stored = snapshot.loaded
+                    ? new ClanProgressDAO.Progress(snapshot.experience, snapshot.level, snapshot.points)
+                    : dao.load(id);
+            experience = Math.max(stored.experience, snapshot.experience) + amount;
+            level = Math.max(stored.level, snapshot.level);
+            points = Math.max(stored.points, snapshot.points);
+            for (LevelDefinition definition : definitions) {
+                if (definition.number > level && experience >= definition.requiredXp) {
+                    level = definition.number;
+                    points += definition.upgradePoints;
+                    gained.add(definition);
+                }
+            }
+            bonus = bonusFor(level);
+            snapshot.experience = experience;
+            snapshot.level = level;
+            snapshot.points = points;
+            snapshot.memberBonus = bonus;
+            snapshot.loaded = true;
+            dao.save(id, experience, level, points);
+        }
+        if (!gained.isEmpty()) {
+            announce(faction, gained);
+        }
+    }
+
+    private void announce(Faction faction, List<LevelDefinition> gained) {
+        LevelDefinition highest = gained.get(gained.size() - 1);
+        double money = 0;
+        for (LevelDefinition level : gained) {
+            money += level.money;
+        }
+        if (money > 0) {
+            plugin.getFactionManager().deposit(faction.getId(), money);
+            plugin.getFactionManager().saveFactionToDatabase(faction);
+        }
+        // Runs on the database thread: the message is sent on each player's region thread (Folia).
+        faction.forEachOnlinePlayer(player -> MineClans.runForEntity(player, () -> {
+            if (player.isOnline()) {
+                player.sendMessage(plugin.getMessages(player).getText("features.levels.reached",
+                        "%level%", Integer.toString(highest.number),
+                        "%points%", Integer.toString(highest.upgradePoints)));
+            }
+        }));
+        faction.invalidateMaxPower();
+    }
+
+    /** Adds raw upgrade points, used by quest rewards. Runs on the database thread. */
+    public void addPoints(Faction faction, int amount) {
+        if (!enabled || faction == null || amount <= 0) {
+            return;
+        }
+        UUID id = faction.getId();
+        plugin.getDatabaseExecutor().run(() -> {
+            ClanProgressDAO dao = plugin.getDatabaseProvider().getClanProgressDAO();
+            ClanProgressDAO.Progress stored = dao.load(id);
+            Snapshot snapshot = levels.computeIfAbsent(id, ignored -> new Snapshot());
+            synchronized (snapshot) {
+                int points = Math.max(stored.points, snapshot.points) + amount;
+                snapshot.points = points;
+                snapshot.loaded = true;
+                dao.save(id, Math.max(stored.experience, snapshot.experience),
+                        Math.max(stored.level, snapshot.level), points);
+            }
+        }).exceptionally(error -> {
+            plugin.getLogger().log(Level.WARNING, "Could not save clan upgrade points for " + id, error);
+            return null;
+        });
+    }
+
+    /**
+     * Spends upgrade points. Must be called on the database executor so the
+     * read-modify-write is serialized with experience updates.
+     */
+    public boolean spendPoints(Faction faction, int amount) {
+        if (!enabled || faction == null || amount <= 0) {
+            return amount <= 0;
+        }
+        UUID id = faction.getId();
+        ClanProgressDAO dao = plugin.getDatabaseProvider().getClanProgressDAO();
+        ClanProgressDAO.Progress stored = dao.load(id);
+        Snapshot snapshot = levels.computeIfAbsent(id, ignored -> new Snapshot());
+        synchronized (snapshot) {
+            int points = Math.max(stored.points, snapshot.points);
+            if (points < amount) {
+                return false;
+            }
+            points -= amount;
+            snapshot.points = points;
+            snapshot.loaded = true;
+            dao.save(id, Math.max(stored.experience, snapshot.experience),
+                    Math.max(stored.level, snapshot.level), points);
+            return true;
+        }
+    }
+
+    /** Drops cached state; the caller already removed the clan's rows. */
+    public void forget(UUID factionId) {
+        levels.remove(factionId);
+        factions.remove(factionId);
+    }
+
+    public void clear() {
+        levels.clear();
+        factions.clear();
+    }
+
+    /** Gives a player the experience configured for the action. */
+    public void awardKill(Faction faction) {
+        addExperience(faction, killXp);
+    }
+
+    public void awardBlock(Faction faction) {
+        addExperience(faction, blockXp);
+    }
+
+    public void awardQuest(Faction faction) {
+        addExperience(faction, questXp);
+    }
+}

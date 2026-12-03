@@ -1,0 +1,77 @@
+package com.arkflame.mineclans.features;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+import org.bukkit.entity.Player;
+
+import com.arkflame.mineclans.MineClans;
+
+public final class LeaderboardFeature extends FeatureCommand {
+    private static final int PAGE_SIZE = 10;
+
+    public LeaderboardFeature(MineClans plugin) {
+        super(plugin, "top", "leaderboard");
+    }
+
+    static int offset(String page) {
+        try {
+            int number = Integer.parseInt(page);
+            return number >= 1 && number <= 1000 ? (number - 1) * PAGE_SIZE : -1;
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
+    }
+
+    @Override
+    public void execute(Player player, String[] args) {
+        String sort = "score";
+        String page = null;
+        if (args.length == 1) {
+            if ("power".equalsIgnoreCase(args[0]) || "kills".equalsIgnoreCase(args[0])
+                    || "balance".equalsIgnoreCase(args[0]) || "score".equalsIgnoreCase(args[0])) {
+                sort = args[0].toLowerCase(java.util.Locale.ROOT);
+            } else {
+                page = args[0];
+            }
+        } else if (args.length == 2) {
+            sort = args[0].toLowerCase(java.util.Locale.ROOT);
+            page = args[1];
+            if (!"power".equals(sort) && !"kills".equals(sort) && !"balance".equals(sort) && !"score".equals(sort)) {
+                send(player, "leaderboard.usage");
+                return;
+            }
+        } else if (args.length > 2) {
+            send(player, "leaderboard.usage");
+            return;
+        }
+        int start = page == null ? 0 : offset(page);
+        if (start < 0) {
+            send(player, "leaderboard.usage");
+            return;
+        }
+        final String type = sort;
+        query(player, () -> plugin.getDatabaseProvider().getScoreDAO().getTop(type, PAGE_SIZE, start), entries -> {
+            if (entries.isEmpty()) {
+                send(player, "leaderboard.empty");
+                return;
+            }
+            send(player, "leaderboard.header", "%page%", Integer.toString(start / PAGE_SIZE + 1),
+                    "%type%", type);
+            int rank = start;
+            for (String[] entry : entries) {
+                send(player, "leaderboard.row", "%rank%", Integer.toString(++rank),
+                        "%clan%", entry[0], "%score%", entry[1], "%kills%", entry[2]);
+            }
+        });
+    }
+
+    @Override
+    public List<String> complete(Player player, String[] args) {
+        if (args.length == 1) {
+            return Arrays.asList("power", "kills", "balance", "1", "2", "3");
+        }
+        return args.length == 2 ? Arrays.asList("1", "2", "3") : Collections.emptyList();
+    }
+}

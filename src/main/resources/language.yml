@@ -1,0 +1,6 @@
+# Allow players to pick a language with /f lang <code>.
+enabled: true
+# Language used when the player's locale has no bundled catalog.
+default-language: en
+# Match the player's Minecraft locale before falling back to the default language.
+auto-detect: true

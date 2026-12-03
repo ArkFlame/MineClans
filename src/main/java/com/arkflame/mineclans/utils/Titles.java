@@ -4,21 +4,23 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 
 import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.TextComponent;
+import net.md_5.bungee.chat.ComponentSerializer;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class Titles {
-    private static final Map<String, Class<?>> NMS_CLASS_CACHE = new HashMap<>();
-    private static final Map<Class<?>, Method> CHAT_COMPONENT_METHOD_CACHE = new HashMap<>();
-    private static final Map<Class<?>, Constructor<?>> CHAT_PACKET_CONSTRUCTOR_CACHE = new HashMap<>();
+    private static final Map<String, Class<?>> NMS_CLASS_CACHE = new ConcurrentHashMap<>();
+    private static final Map<Class<?>, Method> CHAT_COMPONENT_METHOD_CACHE = new ConcurrentHashMap<>();
+    private static final Map<Class<?>, Constructor<?>> CHAT_PACKET_CONSTRUCTOR_CACHE = new ConcurrentHashMap<>();
 
     // Cached reflection elements
     private static Class<?> packetClass;
@@ -94,7 +96,9 @@ public class Titles {
     }
 
     public static boolean sendTitlePacket(Player player, String title, String subtitle,
-            int fadeIn, int stay, int fadeOut) {
+             int fadeIn, int stay, int fadeOut) {
+        title = ChatColors.color(title);
+        subtitle = ChatColors.color(subtitle);
         try {
             if (chatComponentMethod == null) {
                 return false;
@@ -112,9 +116,9 @@ public class Titles {
                 return false;
             }
             // Create chat components using cached method
-            Object chatTitle = chatComponentMethod.invoke(null, "{\"text\":\"" + title + "\"}");
+            Object chatTitle = chatComponentMethod.invoke(null, ComponentSerializer.toString(new TextComponent(title)));
             Object chatSubtitle = subtitle != null
-                    ? chatComponentMethod.invoke(null, "{\"text\":\"" + subtitle + "\"}")
+                    ? chatComponentMethod.invoke(null, ComponentSerializer.toString(new TextComponent(subtitle)))
                     : null;
 
             // 1. Send TIMES packet using cached constructor and enum
@@ -155,7 +159,7 @@ public class Titles {
         }
 
         try {
-            player.sendTitle(title, subtitle, fadeIn, stay, fadeOut);
+            player.sendTitle(ChatColors.color(title), ChatColors.color(subtitle), fadeIn, stay, fadeOut);
         } catch (NoSuchMethodError e) {
             // Failed
         }
@@ -194,10 +198,11 @@ public class Titles {
             return;
         }
 
+        message = ChatColors.color(message);
         try {
             Class<?> chatBaseComponentClass = getNMSClass("IChatBaseComponent");
             Method chatComponentMethod = getChatComponentMethod(chatBaseComponentClass);
-            Object chatComponent = chatComponentMethod.invoke(null, "{\"text\":\"" + message + "\"}");
+            Object chatComponent = chatComponentMethod.invoke(null, ComponentSerializer.toString(new TextComponent(message)));
 
             Class<?> packetClass = getNMSClass("PacketPlayOutChat");
             Constructor<?> actionBarConstructor = getChatPacketConstructor(packetClass);
@@ -205,7 +210,7 @@ public class Titles {
 
             sendPacket(player, actionBarPacket);
         } catch (Exception e) {
-            player.spigot().sendMessage(ChatMessageType.ACTION_BAR, new TextComponent(message));
+            player.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(message));
         }
     }
 

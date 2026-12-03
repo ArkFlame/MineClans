@@ -1,0 +1,86 @@
+package com.arkflame.mineclans.features;
+
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.function.Consumer;
+import java.util.logging.Level;
+
+import org.bukkit.entity.Player;
+
+import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.enums.Rank;
+import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.models.FactionPlayer;
+import com.arkflame.mineclans.providers.daos.sql.FactionDAO;
+
+public abstract class FeatureCommand {
+    protected final MineClans plugin;
+    public final String name;
+    protected final String feature;
+
+    protected FeatureCommand(MineClans plugin, String name, String feature) {
+        this.plugin = plugin;
+        this.name = name;
+        this.feature = feature;
+    }
+
+    public boolean enabled() {
+        return enabled(plugin.getConfigService(), feature);
+    }
+
+    /** Feature gates are read from ConfigService so tests can assert them directly. */
+    public static boolean enabled(com.arkflame.mineclans.services.ConfigService configs, String feature) {
+        return configs != null && configs.isEnabled(feature);
+    }
+
+    public abstract void execute(Player player, String[] args);
+
+    public List<String> complete(Player player, String[] args) {
+        return Collections.emptyList();
+    }
+
+    protected void send(Player player, String key, String... replacements) {
+        player.sendMessage(plugin.getMessages().getText("features." + key, replacements));
+    }
+
+    public void disabled(Player player) {
+        send(player, "disabled");
+    }
+
+    protected FactionPlayer member(Player player) {
+        return plugin.getFactionPlayerManager().getIfCached(player.getUniqueId());
+    }
+
+    protected Faction faction(Player player, boolean edit) {
+        FactionPlayer member = member(player);
+        if (member == null || member.getFaction() == null) {
+            send(player, "no-clan");
+            return null;
+        }
+        if (edit && member.getRank().isLowerThan(Rank.MODERATOR)) {
+            send(player, "no-permission");
+            return null;
+        }
+        return member.getFaction();
+    }
+
+    protected FactionDAO dao() {
+        return plugin.getDatabaseProvider().getFactionDAO();
+    }
+
+    protected <T> void query(Player player, Callable<T> work, Consumer<T> reply) {
+        plugin.getDatabaseExecutor().supply(work).whenComplete((result, error) -> {
+            if (error != null) {
+                plugin.getLogger().log(Level.WARNING, "MineClans " + feature + " operation failed", error);
+            }
+            MineClans.runForEntity(player, () -> {
+                if (error == null) {
+                    reply.accept(result);
+                } else {
+                    send(player, "error");
+                }
+            });
+        });
+    }
+}
