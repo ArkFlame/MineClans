@@ -5,6 +5,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 
 import com.arkflame.mineclans.MineClans;
@@ -16,10 +17,32 @@ import com.arkflame.mineclans.models.FactionPlayer;
  * persistence happens inside the services on the database executor.
  */
 public final class QuestListener implements Listener {
+    private static final int PLACED_LIMIT = 20000;
+    /** Recently placed blocks, so place-and-break farming earns no progress. Synchronized for Folia region threads. */
+    private final java.util.Set<String> placed = java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(
+            new java.util.LinkedHashMap<String, Boolean>() {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, Boolean> eldest) {
+                    return size() > PLACED_LIMIT;
+                }
+            }));
+
+    private static String keyOf(org.bukkit.block.Block block) {
+        return block.getWorld().getName() + ":" + block.getX() + ":" + block.getY() + ":" + block.getZ();
+    }
+
+    @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
+    public void onBlockPlace(BlockPlaceEvent event) {
+        placed.add(keyOf(event.getBlockPlaced()));
+    }
+
     @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
     public void onBlockBreak(BlockBreakEvent event) {
         MineClans plugin = MineClans.getInstance();
         if (plugin == null || !plugin.getQuestService().isEnabled() && !plugin.getClanLevelService().isEnabled()) {
+            return;
+        }
+        if (placed.remove(keyOf(event.getBlock()))) {
             return;
         }
         Player player = event.getPlayer();
@@ -52,6 +75,10 @@ public final class QuestListener implements Listener {
         }
         Faction faction = profile.getFactionIfCached();
         if (faction == null) {
+            return;
+        }
+        FactionPlayer victim = plugin.getFactionPlayerManager().getIfCached(killed.getUniqueId());
+        if (killer.equals(killed) || victim != null && faction.equals(victim.getFactionIfCached())) {
             return;
         }
         plugin.getQuestService().addProgress(faction, "player-kill", 1);
