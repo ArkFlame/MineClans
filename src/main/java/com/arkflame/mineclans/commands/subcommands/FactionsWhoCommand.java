@@ -23,19 +23,27 @@ public class FactionsWhoCommand {
 
     private static final String BASE_PATH = "factions.who.";
 
-    public static void onCommand(Player player, ModernArguments args) {
+    public static void onCommand(Player player, ModernArguments args, boolean effects) {
         MineClans mineClansInstance = MineClans.getInstance();
         MineClansAPI api = mineClansInstance.getAPI();
         ConfigWrapper messages = mineClansInstance.getMessages();
 
         String requested = args.getText(1);
-        MineClans.runDatabaseThenForEntity(player, () -> {
+        MineClans.<Runnable>runDatabaseThenForEntity(player, () -> {
             Faction faction = getFaction(api, player, requested);
             if (faction == null) {
-                return messages.getText(BASE_PATH + (requested != null ? "invalid_faction" : "not_in_faction"));
+                String error = messages.getText(BASE_PATH + (requested != null ? "invalid_faction" : "not_in_faction"));
+                return () -> player.sendMessage(error);
             }
-            return buildFactionInfoMessage(messages, faction, api).trim();
-        }, player::sendMessage);
+            String message = buildFactionInfoMessage(messages, faction, api).trim();
+            return () -> {
+                player.sendMessage(message);
+                if (effects) {
+                    mineClansInstance.getSounds().playInfo(player);
+                    mineClansInstance.getHolograms().show(player, faction);
+                }
+            };
+        }, Runnable::run);
     }
 
     private static Faction getFaction(MineClansAPI api, Player player, String text) {

@@ -69,6 +69,8 @@ import com.arkflame.mineclans.providers.DatabaseSettings;
 import com.arkflame.mineclans.providers.redis.RedisProvider;
 import com.arkflame.mineclans.scheduler.SchedulerProvider;
 import com.arkflame.mineclans.scheduler.SchedulerProviderFactory;
+import com.arkflame.mineclans.holograms.HologramService;
+import com.arkflame.mineclans.utils.SoundUtil;
 import com.arkflame.mineclans.tasks.BuffExpireTask;
 import com.arkflame.mineclans.tasks.ClaimedChunksParticleTask;
 import com.arkflame.mineclans.tasks.FactionBenefitsTask;
@@ -342,6 +344,16 @@ public class MineClans extends JavaPlugin {
     private ProtocolLibHook protocolLibHook;
 
     private SchedulerProvider schedulerProvider;
+    private HologramService holograms;
+    private SoundUtil sounds;
+
+    public HologramService getHolograms() {
+        return holograms;
+    }
+
+    public SoundUtil getSounds() {
+        return sounds;
+    }
 
     public ConfigWrapper getCfg() {
         return config;
@@ -466,6 +478,8 @@ public class MineClans extends JavaPlugin {
         }
         config = new ConfigWrapper(this, getConfig());
         messages = new ConfigWrapper(this, "messages.yml").saveDefault().load();
+        holograms = new HologramService(this, schedulerProvider);
+        sounds = new SoundUtil(this);
 
         serverId = config.getString("serverId");
 

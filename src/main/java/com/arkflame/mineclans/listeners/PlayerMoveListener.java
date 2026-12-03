@@ -19,6 +19,9 @@ public class PlayerMoveListener implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onPlayerMove(PlayerMoveEvent event) {
         Player player = event.getPlayer();
+        if (event.getTo() == null) {
+            return;
+        }
         TeleportScheduler teleportScheduler = MineClans.getInstance().getTeleportScheduler();
 
         // Check if player is teleporting
@@ -64,7 +67,7 @@ public class PlayerMoveListener implements Listener {
             String worldName = event.getTo().getWorld().getName();
 
             // Get chunk claim data
-            ChunkCoordinate fromChunk = plugin.getClaimedChunks().getChunkAt(fromX, fromZ, worldName);
+            ChunkCoordinate fromChunk = plugin.getClaimedChunks().getChunkAt(fromX, fromZ, event.getFrom().getWorld().getName());
             ChunkCoordinate toChunk = plugin.getClaimedChunks().getChunkAt(toX, toZ, worldName);
 
             // Get faction IDs (may be null if chunk is not claimed)
@@ -99,7 +102,8 @@ public class PlayerMoveListener implements Listener {
             if (toChunk != null
                     && (fromChunk == null || (toFactionId != null && !toFactionId.equals(fromFactionId)))) {
                 Faction toFaction = plugin.getFactionManager().getFactionIfCached(toFactionId);
-                if (toFaction == null) {
+                boolean showHologram = toFactionId != null && plugin.getHolograms().showsOnClaimEnter();
+                if (toFaction == null && !showHologram) {
                     plugin.getFactionManager().preloadFactionAsync(toFactionId);
                 }
                 String toFactionName = toFaction != null ? toFaction.getName() : "Unknown";
@@ -111,7 +115,29 @@ public class PlayerMoveListener implements Listener {
                         "%x%", String.valueOf(toX),
                         "%z%", String.valueOf(toZ),
                         "%owner%", toFactionName));
+                plugin.getSounds().playClaimEnter(player);
+                if (showHologram) {
+                    if (toFaction == null) {
+                        MineClans.runDatabaseThenForEntity(player, () -> plugin.getFactionManager().getFaction(toFactionId),
+                                faction -> showIfInClaim(plugin, player, faction, toFactionId));
+                    } else {
+                        plugin.getSchedulerProvider().runTaskForEntity(player,
+                                () -> showIfInClaim(plugin, player, toFaction, toFactionId));
+                    }
+                }
             }
+        }
+    }
+
+    private void showIfInClaim(MineClans plugin, Player player, Faction faction, UUID factionId) {
+        if (faction == null || !player.isOnline()) {
+            return;
+        }
+        Location location = player.getLocation();
+        ChunkCoordinate claim = plugin.getClaimedChunks().getChunkAt(
+                location.getBlockX() >> 4, location.getBlockZ() >> 4, location.getWorld().getName());
+        if (claim != null && factionId.equals(claim.getFactionId())) {
+            plugin.getHolograms().show(player, faction);
         }
     }
 }

@@ -1,0 +1,9 @@
+enabled: true
+duration-ticks: 100
+distance: 2.0
+show-on-claim-enter: false
+lines:
+  - '&6{faction}'
+  - '&eMembers: &f{members}'
+  - '&ePower: &f{power}'
+  - '&eClaims: &f{claims}'
