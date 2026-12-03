@@ -215,17 +215,17 @@ public class SqliteStorageTest {
     public void hotPathIndexesAreCreatedAndRecreatedIdempotently() throws Exception {
         String members = MineClans.getSqlTableNames().getMembers();
         String chunks = MineClans.getSqlTableNames().getChunks();
-        assertTrue(hasIndex(members, "idx_members_member_id"));
-        assertTrue(hasIndex(chunks, "idx_chunks_location"));
-        provider.executeUpdateQuery("DROP INDEX idx_members_member_id");
-        assertFalse(hasIndex(members, "idx_members_member_id"));
+        assertTrue(hasIndex(members, SqlIndexes.name(MineClans.getSqlTableNames(), "idx_members_member_id")));
+        assertTrue(hasIndex(chunks, SqlIndexes.name(MineClans.getSqlTableNames(), "idx_chunks_location")));
+        provider.executeUpdateQuery("DROP INDEX " + SqlIndexes.name(MineClans.getSqlTableNames(), "idx_members_member_id"));
+        assertFalse(hasIndex(members, SqlIndexes.name(MineClans.getSqlTableNames(), "idx_members_member_id")));
         provider.executeUpdateQuery("DELETE FROM " + MineClans.getSqlTableNames().getSchemaMigrations()
                 + " WHERE migration_id = ?", "2026_12_03_hot_path_indexes_v1");
         DatabaseMigrationRunner runner = new DatabaseMigrationRunner(provider, LOGGER);
         runner.migrateHotPathIndexes();
         runner.migrateHotPathIndexes();
-        assertTrue(hasIndex(members, "idx_members_member_id"));
-        assertTrue(hasIndex(chunks, "idx_chunks_location"));
+        assertTrue(hasIndex(members, SqlIndexes.name(MineClans.getSqlTableNames(), "idx_members_member_id")));
+        assertTrue(hasIndex(chunks, SqlIndexes.name(MineClans.getSqlTableNames(), "idx_chunks_location")));
         assertTrue(provider.isConnected());
     }
 
