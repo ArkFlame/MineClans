@@ -378,8 +378,11 @@ factions:
   chat:
     prefix: "&e[Clan] %player%: "
     prefix_alliance: "&d[Alliance] [%faction%] %player%: "
+    prefix_truce: "&6[Truce] [%faction%] %player%: "
     faction: "&aClan chat is currently on &l&2ENABLED&a."
     alliance: "&aClan chat is currently on &l&dALLIANCE&a."
+    truce: "&aClan chat is currently on &l&6TRUCE&a."
+    invalid_channel: "&cUnknown chat channel. Use f, a, t or public."
     disabled: "&aClan chat is currently on &l&cDISABLED&a."
     not_in_faction: "&cYou’re not in a clan. Join one to enable chat features."
     unknown_error: "&cAn unknown error occurred."

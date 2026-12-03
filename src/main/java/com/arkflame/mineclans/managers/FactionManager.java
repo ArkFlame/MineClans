@@ -469,7 +469,12 @@ public class FactionManager {
     }
 
     public void sendAllianceMessage(Faction faction, String message) {
-        forEachAlliedFaction(faction, ally -> ally.sendMessage(message));
+        forEachRelatedFaction(faction, RelationType.ALLY, ally -> ally.sendMessage(message));
+    }
+
+    public void sendTruceMessage(Faction faction, String message) {
+        faction.sendMessage(message);
+        forEachRelatedFaction(faction, RelationType.TRUCE, truced -> truced.sendMessage(message));
     }
 
     public void sendLocalizedChat(Faction faction, String senderName, String message, boolean alliance) {
@@ -480,17 +485,27 @@ public class FactionManager {
             ChatColors.sendMessage(player, prefix + message);
         };
         faction.forEachOnlinePlayer(send);
-        if (alliance) forEachAlliedFaction(faction, ally -> ally.forEachOnlinePlayer(send));
+        if (alliance) forEachRelatedFaction(faction, RelationType.ALLY, ally -> ally.forEachOnlinePlayer(send));
     }
 
-    private void forEachAlliedFaction(Faction faction, Consumer<Faction> action) {
+    /** Localized truce chat: the sender's clan keeps the clan prefix, truced clans get the truce prefix. */
+    public void sendLocalizedTruceChat(Faction faction, String senderName, String message) {
+        sendLocalizedChat(faction, senderName, message, false);
+        Consumer<Player> send = player -> {
+            String prefix = MineClans.getInstance().getMessages(player).getText("factions.chat.prefix_truce",
+                    "%player%", senderName, "%faction%", faction.getDisplayName());
+            ChatColors.sendMessage(player, prefix + message);
+        };
+        forEachRelatedFaction(faction, RelationType.TRUCE, truced -> truced.forEachOnlinePlayer(send));
+    }
+
+    private void forEachRelatedFaction(Faction faction, RelationType type, Consumer<Faction> action) {
         Map<UUID, Relation> relations = faction.getRelations();
         for (Map.Entry<UUID, Relation> entry : relations.entrySet()) {
             UUID relatedFactionId = entry.getKey();
             Relation relation = entry.getValue();
 
-            // Check if the relation is an alliance
-            if (relation.getRelationType() == RelationType.ALLY) {
+            if (relation.getRelationType() == type) {
                 Faction relatedFaction = getFactionIfCached(relatedFactionId);
                 if (relatedFaction == null) {
                     preloadFactionAsync(relatedFactionId);

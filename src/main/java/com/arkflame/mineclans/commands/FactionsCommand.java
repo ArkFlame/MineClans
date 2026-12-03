@@ -60,7 +60,7 @@ public class FactionsCommand extends ModernCommand {
         addPlayer("discord", "[invite]", FactionsDiscordCommand::onCommand);
         addPlayer("disband", "", FactionsDisbandCommand::onCommand);
         addPlayer("displayname", "<name>", FactionsDisplaynameCommand::onCommand);
-        addPlayer("chat", "", (p, a) -> FactionsChatCommand.onCommand(p), "c");
+        addPlayer("chat", "[f|a|t|public]", (p, a) -> FactionsChatCommand.onCommand(p, a.getText(0)), "c");
         addPlayer("tl", "", FactionsTellLocationCommand::onCommand, "telllocation");
         addPlayer("friendlyfire", "", FactionsFriendlyFireCommand::onCommand, "ff");
         addPlayer("chest", "", (p, a) -> FactionsChestCommand.onCommand(p));

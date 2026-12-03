@@ -378,8 +378,11 @@ factions:
   chat:
     prefix: "&e[Clan] %player%: "
     prefix_alliance: "&d[Alianza] [%faction%] %player%: "
+    prefix_truce: "&6[Tregua] [%faction%] %player%: "
     faction: "&aChat de clan: &l&2ACTIVADO&a."
     alliance: "&aChat de clan: &l&dALIANZA&a."
+    truce: "&aChat de clan: &l&6TREGUA&a."
+    invalid_channel: "&cCanal de chat no válido. Usa f, a, t o public."
     disabled: "&aChat de clan: &l&cDESACTIVADO&a."
     not_in_faction: "&cNo perteneces a ningún clan. Únete a uno para usar el chat."
     unknown_error: "&cOcurrió un error desconocido."

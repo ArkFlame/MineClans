@@ -4,6 +4,7 @@ public class ToggleChatResult {
     public enum ToggleChatState {
         FACTION,
         ALLIANCE,
+        TRUCE,
         DISABLED,
         NOT_IN_FACTION;
 
@@ -12,6 +13,8 @@ public class ToggleChatResult {
                 case FACTION:
                     return ALLIANCE;
                 case ALLIANCE:
+                    return TRUCE;
+                case TRUCE:
                     return DISABLED;
                 case DISABLED:
                     return FACTION;

@@ -41,6 +41,7 @@ import com.arkflame.mineclans.hooks.FactionsPlaceholder;
 import com.arkflame.mineclans.hooks.MineClansPlaceholder;
 import com.arkflame.mineclans.hooks.ProtocolLibHook;
 import com.arkflame.mineclans.hooks.WorldGuardReflectionUtil;
+import com.arkflame.mineclans.chat.ChatSettings;
 import com.arkflame.mineclans.listeners.ChatListener;
 import com.arkflame.mineclans.listeners.ChunkProtectionListener;
 import com.arkflame.mineclans.listeners.ClanEventListener;
@@ -439,6 +440,7 @@ public class MineClans extends JavaPlugin {
     private ScheduledTaskHandle particleTask;
     private ScheduledTaskHandle powerTask;
     private ChatListener chatListener;
+    private volatile ChatSettings chatSettings = ChatSettings.defaults();
     private ClanEventListener clanEventListener;
     private boolean claimFlagsListenerRegistered;
     private boolean upgradesListenerRegistered;
@@ -870,6 +872,7 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
     /** Adds or removes listeners and tasks whose feature toggles may have changed. */
     private synchronized void syncFeatureRuntime() {
         PluginManager pluginManager = getServer().getPluginManager();
+        chatSettings = ChatSettings.load(configService);
         boolean chatEnabled = configService.isEnabled("chat");
         boolean bankEnabled = configService.isEnabled("bank");
         if (chatListener == null) {
@@ -966,6 +969,11 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
         } else if (configService.isEnabled("claims") && particleTask == null) {
             particleTask = ClaimedChunksParticleTask.start(20L);
         }
+    }
+
+    /** Snapshot of chat.yml, rebuilt whenever feature runtime is synced (enable and reload). */
+    public ChatSettings getChatSettings() {
+        return chatSettings;
     }
 
     public ConfigService getConfigService() {
