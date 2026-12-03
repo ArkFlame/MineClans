@@ -46,7 +46,7 @@ public class AuditLedgerTest {
     @Test
     public void auditCatalogsHaveTheSameKeysInEveryLanguage() throws Exception {
         for (String path : Arrays.asList("lang/en.yml", "lang/es.yml", "messages.yml")) {
-            ConfigurationSection audit = load(path).getConfigurationSection("audit");
+            ConfigurationSection audit = load(path).getConfigurationSection("features.audit");
             assertNotNull(path + " must have an audit section", audit);
             for (String key : AUDIT_KEYS) {
                 assertTrue(path + " is missing audit." + key, audit.contains(key));
@@ -56,10 +56,11 @@ public class AuditLedgerTest {
 
     @Test
     public void pluginDeclaresTheAdminLedgerPermission() throws Exception {
-        ConfigurationSection permissions = load("plugin.yml").getConfigurationSection("permissions");
-        assertNotNull("plugin.yml must declare permissions", permissions);
-        // Read the keys directly: permission names contain dots, which a path lookup would split.
-        assertTrue(permissions.getKeys(false).contains(AuditLogFeature.ADMIN_PERMISSION));
+        // Plain text check: Bukkit nests dotted names, and mineclans.admin is itself a permission.
+        try (java.io.InputStream in = AuditLedgerTest.class.getClassLoader().getResourceAsStream("plugin.yml")) {
+            String text = new java.util.Scanner(in, "UTF-8").useDelimiter("\\A").next();
+            assertTrue(text.contains("\n  " + AuditLogFeature.ADMIN_PERMISSION + ":"));
+        }
     }
 
     private static YamlConfiguration load(String path) throws Exception {
