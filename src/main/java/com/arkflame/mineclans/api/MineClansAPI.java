@@ -1334,7 +1334,10 @@ public class MineClansAPI {
         }
         try {
             redisProvider.startChestUpdate(faction);
-            return !faction.isReceivedSubDuringUpdate();
+            if (!faction.isReceivedSubDuringUpdate()) return true;
+            // Another server is editing this chest: release our claim, otherwise the chest stays locked.
+            faction.setEditingChest(false);
+            return false;
         } catch (RuntimeException error) {
             faction.setEditingChest(false);
             throw error;
@@ -1343,21 +1346,27 @@ public class MineClansAPI {
 
     public void endChestUpdate(Faction faction, int page, String data) {
         MineClans plugin = MineClans.getInstance();
-        plugin.getDatabaseExecutor().run(() -> {
-            boolean saved = false;
-            try {
-                if (data != null) {
-                    provider.getChestDAO().savePage(faction.getId(), page, data);
-                    saved = true;
+        try {
+            plugin.getDatabaseExecutor().run(() -> {
+                boolean saved = false;
+                try {
+                    if (data != null) {
+                        provider.getChestDAO().savePage(faction.getId(), page, data);
+                        saved = true;
+                    }
+                } finally {
+                    if (saved) redisProvider.endChestUpdate(faction, page);
+                    else redisProvider.endChestUpdate(faction, false);
                 }
-            } finally {
-                if (saved) redisProvider.endChestUpdate(faction, page);
-                else redisProvider.endChestUpdate(faction, false);
-            }
-        }).whenComplete((ignored, error) -> {
+            }).whenComplete((ignored, error) -> {
+                faction.setEditingChest(false);
+                if (error != null) plugin.getLogger().log(java.util.logging.Level.WARNING, "MineClans chest save failed", error);
+            });
+        } catch (RuntimeException error) {
+            // The executor refused the job: free the chest so later edits are not locked out forever.
             faction.setEditingChest(false);
-            if (error != null) plugin.getLogger().log(java.util.logging.Level.WARNING, "MineClans chest save failed", error);
-        });
+            throw error;
+        }
     }
 
     public ClaimedChunks getClaimedChunks() {
