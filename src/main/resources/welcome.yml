@@ -1,0 +1,9 @@
+# Per-clan welcome title shown to a player who joins the clan. The leader sets it with /f welcome.
+# Turning this off hides /f welcome and the custom title; the join title every clan gets stays.
+enabled: true
+# Longest allowed title and longest allowed subtitle, in characters (colour codes count).
+max-length: 32
+# Title timing in ticks (20 ticks = 1 second): fade in, stay on screen, fade out.
+fade-in: 10
+stay: 40
+fade-out: 10

@@ -37,6 +37,8 @@ Deeper guides live in `docs/`:
 | Last seen | `/f seen [clan]` shows each member's last login from Bukkit offline-player data (`seen.yml`). |
 | Claim info | `/f claiminfo` names the clan that owns the chunk you stand in and its relation to you (`claiminfo.yml`). |
 | Chat spy | Staff with `mineclans.chatspy` get a read-only copy of clan and alliance chat from clans they are not in (`chatspy.yml`). |
+| Clan welcome | `/f welcome <title> \| <subtitle>` (leader) sets the title a player sees when they join the clan, in place of the generic join title. `/f welcome clear` removes it. Stored per clan, read from memory on join. |
+| Clan creation fee | Optional fee taken from the Vault economy when a clan is created (`creation-fee.yml`, off by default). It is returned if creation fails, and to the leader on disband when `refund-on-disband` is true. |
 | Roles | Per-role clan permissions that leaders can override with `/f roles`. |
 | Events | Recurring clan competitions; the winning clan earns rewards. |
 | Audit log | `/f audit [page]` records joins, leaves, kicks, rank changes, claims, home and relation changes, large bank withdrawals, upgrades, renames, mutes and disbands. Each kind can be switched off in `audit.yml`. |
@@ -75,7 +77,7 @@ is switched off in its `enabled:` file answers with the "feature disabled" messa
 | Economy and progression | `/f bank`, `deposit <amount>` (alias `d`), `withdraw <amount>` (alias `w`), `chest`, `upgrades`, `level`, `quests`, `perks [buy <perk>]`, `buff`, `events [start\|end]` (alias `event`), `banklog [page]` |
 | Homes and warps | `/f home [menu\|go <name>\|set [name]\|delete <name>]`, `/f warp [list\|go <name>\|set <name>\|delete <name>]` |
 | Relations and roles | `/f relations [list\|ally\|truce\|enemy\|neutral\|accept\|deny <clan>]`, `relationaccept <clan>` (alias `acceptrelation`), `relationdeny <clan>` (alias `denyrelation`), `/f roles [set <role> <permission> <allow\|deny>\|reset]` |
-| Feature commands | `description [show [clan]\|set <text>\|clear]`, `claimflags [<pvp\|explosions\|mobs> <allow\|deny>]`, `top [power\|kills\|balance\|score] [page]`, `inviteexpiry`, `war` (kill tally against enemy clans; `war end`, `war history [page]`), `tag [<tag>\|clear]`, `playtime [player]`, `stats [clan]`, `seen [clan]`, `claiminfo`, `chatspy` (staff only) |
+| Feature commands | `welcome [<title> \| <subtitle>\|clear]`, `description [show [clan]\|set <text>\|clear]`, `claimflags [<pvp\|explosions\|mobs> <allow\|deny>]`, `top [power\|kills\|balance\|score] [page]`, `inviteexpiry`, `war` (kill tally against enemy clans; `war end`, `war history [page]`), `tag [<tag>\|clear]`, `playtime [player]`, `stats [clan]`, `seen [clan]`, `claiminfo`, `chatspy` (staff only) |
 | Presentation and administration | `/f melody <melody>`, `lang [code]`, `help [page]`, `reload` (needs `mineclans.admin`), `delete <clan>` (needs `mineclans.admin.delete`), `cooldown clear <player>` (needs `mineclans.admin.cooldown`) |
 
 `/f home` accepts `list` and `tp` as aliases for `menu` and `go`, and `del` for
@@ -106,6 +108,7 @@ default; `false` means nobody has it until a permissions plugin grants it.
 | `mineclans.banklog` | true | View the clan bank history with `/f banklog [page]`. |
 | `mineclans.war` | true | View the kill tally, end a war with `/f war end` and browse `/f war history`. |
 | `mineclans.tag` | true | Set or clear the short clan tag with `/f tag` (leaders). |
+| `mineclans.welcome` | true | Set or clear the clan welcome title shown on join with `/f welcome` (leaders). |
 | `mineclans.playtime` | true | View member online time with `/f playtime [player]`. |
 | `mineclans.stats` | true | View a clan summary with `/f stats [clan]`. |
 | `mineclans.color` | true | Store colour codes, hex and gradients in clan MOTD and description. Without it they are stripped. |
@@ -215,6 +218,8 @@ server to apply them:
 | `sounds.yml` | Sound, volume and pitch of each feedback cue. | `enabled: true` |
 | `stats.yml` | `/f stats` summary and `show-bank`. | `enabled: true` |
 | `tag.yml` | Short clan tag (`/f tag`): on/off and the 2-5 character length limits. | `enabled: true` |
+| `welcome.yml` | Clan welcome title on join (`/f welcome`): on/off, the length limit and the title timing. | `enabled: true` |
+| `creation-fee.yml` | Clan creation fee from Vault, its amount, and whether disband refunds it. Off by default. | `enabled: false` |
 | `upgrades.yml` | Upgrade tracks, base member cap, tier costs and effects. | `enabled: true` |
 | `warps.yml` | Named clan warps (`/f warp`). | `enabled: true` |
 | `war.yml` | Clan war scoreboard, `win-kills`, `duration-hours`, and the money reward (`reward-mode`, `reward-percent`, `reward-fixed`). | `enabled: true` |

@@ -24,86 +24,118 @@ public class FactionsUnclaimCommand {
         ConfigWrapper messages = mineClans.getMessages(player);
 
         if (!mineClans.getCfg().getBoolean("claims.enabled", true)) {
-            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "disabled")));
+            send(player, messages, "disabled");
             return;
         }
 
         boolean all = args.hasArg(1) && args.getText(1).equalsIgnoreCase("all");
-        if (!all && player.hasPermission("mineclans.admin")) {
-            int chunkX = player.getLocation().getBlockX() >> 4;
-            int chunkZ = player.getLocation().getBlockZ() >> 4;
-            String worldName = player.getLocation().getWorld().getName();
-            MineClans.runDatabaseThenForEntity(player,
-                    () -> api.getClaimedChunks().unclaimChunk(chunkX, chunkZ, worldName, true),
-                    removed -> ChatColors.sendMessage(player, removed ? ChatColor.RED + "Administrator forced unclaimed chunk!!!"
-                            : ChatColors.color(messages.getText(BASE_PATH + "not_claimed"))));
+        if (isAdminForceUnclaim(all, player.hasPermission("mineclans.admin"))) {
+            forceUnclaimCurrentChunk(player, api, messages);
             return;
         }
 
-        // Check if player is in a faction
         Faction faction = api.getFaction(player);
         if (faction == null) {
-            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "not_in_faction")));
+            send(player, messages, "not_in_faction");
             return;
         }
 
-        // Check player permissions
         FactionPlayer factionPlayer = api.getFactionPlayer(player);
-        if (factionPlayer == null || !factionPlayer.getRank().isEqualOrHigherThan(Rank.COLEADER)
+        if (factionPlayer == null || !isCoLeaderOrHigher(factionPlayer.getRank())
                 || !com.arkflame.mineclans.services.RoleGate.allowed(player, "unclaim")) {
-            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "no_permission")));
+            send(player, messages, "no_permission");
             return;
         }
 
-        // Check if want to unclaim all
         if (all) {
-            UUID factionId = faction.getId();
-            MineClans.runDatabaseThenForEntity(player,
-                    () -> {
-                        api.getClaimedChunks().unclaimAllChunks(factionId);
-                        return null;
-                    },
-                    ignored -> {
-                        ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "unclaimed_all")));
-                        mineClans.getSounds().playUnclaim(player);
-                    });
+            unclaimEverything(player, api, mineClans, messages, faction.getId());
             return;
         }
+        unclaimOwnChunk(player, api, mineClans, messages, faction);
+    }
 
-        // Get current chunk
+    /** Administrators without the "all" argument unclaim whatever chunk they stand in. */
+    static boolean isAdminForceUnclaim(boolean all, boolean isAdmin) {
+        return !all && isAdmin;
+    }
+
+    /** Co-leader rank or higher is needed to unclaim. */
+    static boolean isCoLeaderOrHigher(Rank rank) {
+        return rank.isEqualOrHigherThan(Rank.COLEADER);
+    }
+
+    /** Name shown when the owning clan is not in the cache. */
+    static String claimOwnerName(Faction owner) {
+        return owner != null ? owner.getName() : "Unknown";
+    }
+
+    /** True when a claim exists and belongs to a clan other than the given one. */
+    static boolean claimedByAnotherClan(ChunkCoordinate claim, UUID factionId) {
+        return claim != null && !factionId.equals(claim.getFactionId());
+    }
+
+    private static void send(Player player, ConfigWrapper messages, String key) {
+        ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + key)));
+    }
+
+    private static void forceUnclaimCurrentChunk(Player player, MineClansAPI api, ConfigWrapper messages) {
+        int chunkX = player.getLocation().getBlockX() >> 4;
+        int chunkZ = player.getLocation().getBlockZ() >> 4;
+        String worldName = player.getLocation().getWorld().getName();
+        MineClans.runDatabaseThenForEntity(player,
+                () -> api.getClaimedChunks().unclaimChunk(chunkX, chunkZ, worldName, true),
+                removed -> ChatColors.sendMessage(player, removed ? ChatColor.RED + "Administrator forced unclaimed chunk!!!"
+                        : ChatColors.color(messages.getText(BASE_PATH + "not_claimed"))));
+    }
+
+    private static void unclaimEverything(Player player, MineClansAPI api, MineClans mineClans,
+            ConfigWrapper messages, UUID factionId) {
+        MineClans.runDatabaseThenForEntity(player,
+                () -> {
+                    api.getClaimedChunks().unclaimAllChunks(factionId);
+                    return null;
+                },
+                ignored -> {
+                    ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "unclaimed_all")));
+                    mineClans.getSounds().playUnclaim(player);
+                });
+    }
+
+    private static void unclaimOwnChunk(Player player, MineClansAPI api, MineClans mineClans,
+            ConfigWrapper messages, Faction faction) {
         int chunkX = player.getLocation().getBlockX() >> 4;
         int chunkZ = player.getLocation().getBlockZ() >> 4;
         String worldName = player.getLocation().getWorld().getName();
 
-        // Check if chunk is claimed by this faction
         if (!api.getClaimedChunks().isChunkClaimed(chunkX, chunkZ, worldName)) {
-            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "not_claimed")));
+            send(player, messages, "not_claimed");
             return;
         }
 
         ChunkCoordinate claim = api.getClaimedChunks().getChunkAt(chunkX, chunkZ, worldName);
-        if (claim != null && !faction.getId().equals(claim.getFactionId())) {
+        if (claimedByAnotherClan(claim, faction.getId())) {
             Faction owner = mineClans.getFactionManager().getFactionIfCached(claim.getFactionId());
-            String ownerName = owner != null ? owner.getName() : "Unknown";
             ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "claimed_by_other")
-                    .replace("%faction%", ownerName)));
+                    .replace("%faction%", claimOwnerName(owner))));
             return;
         }
 
-        // Attempt to unclaim the chunk
         MineClans.runDatabaseThenForEntity(player,
                 () -> api.unclaimChunk(player, faction.getId(), chunkX, chunkZ, worldName),
-                success -> {
-                    ChatColors.sendMessage(player, ChatColors.color(success
-                            ? messages.getText(BASE_PATH + "success")
-                                    .replace("%x%", String.valueOf(chunkX))
-                                    .replace("%z%", String.valueOf(chunkZ))
-                            : messages.getText(BASE_PATH + "error")));
-                    if (success) {
-                        mineClans.getSounds().playUnclaim(player);
-                    } else {
-                        mineClans.getSounds().playUpgradeFail(player);
-                    }
-                });
+                success -> reportUnclaimResult(player, mineClans, messages, success, chunkX, chunkZ));
+    }
+
+    private static void reportUnclaimResult(Player player, MineClans mineClans, ConfigWrapper messages,
+            boolean success, int chunkX, int chunkZ) {
+        ChatColors.sendMessage(player, ChatColors.color(success
+                ? messages.getText(BASE_PATH + "success")
+                        .replace("%x%", String.valueOf(chunkX))
+                        .replace("%z%", String.valueOf(chunkZ))
+                : messages.getText(BASE_PATH + "error")));
+        if (success) {
+            mineClans.getSounds().playUnclaim(player);
+        } else {
+            mineClans.getSounds().playUpgradeFail(player);
+        }
     }
 }

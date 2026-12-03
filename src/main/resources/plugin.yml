@@ -41,6 +41,9 @@ permissions:
   mineclans.tag:
     description: Set or clear the short clan tag with /f tag (leaders)
     default: true
+  mineclans.welcome:
+    description: Set or clear the clan welcome title shown on join with /f welcome (leaders)
+    default: true
   mineclans.playtime:
     description: View member online time with /f playtime [player]
     default: true

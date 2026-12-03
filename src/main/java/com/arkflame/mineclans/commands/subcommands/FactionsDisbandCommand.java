@@ -38,10 +38,21 @@ public class FactionsDisbandCommand {
                         10, 20, 10);
                 MelodyUtil.playMelody(MineClans.getInstance(), player, Melody.FACTION_DISBAND_MELODY);
                 ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "success"));
+                if (disbandResult.getRefund() > 0) {
+                    refundCreationFee(player, messages, disbandResult.getRefund());
+                }
                 break;
             default:
                 break;
         }
         });
+    }
+
+    /** Pays the creation fee back on the leader's thread; the message only follows a real deposit. */
+    private static void refundCreationFee(Player player, ConfigWrapper messages, double amount) {
+        if (MineClans.getInstance().getCreationFeeService().giveBack(player, amount)) {
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText("factions.disband.refund")
+                    .replace("%amount%", String.valueOf(amount))));
+        }
     }
 }

@@ -564,6 +564,7 @@ factions:
     no_faction: "&cNo tienes clan."
     success: "&aClan disuelto."
     cancelled: "&cOtro plugin canceló la disolución del clan."
+    refund: "&aSe te devolvieron &e%amount%&a de la cuota de creación del clan."
   displayname:
     different_name: "&cEl nombre visible del clan no puede diferir del nombre original."
     not_in_faction: "&cNo perteneces a ningún clan."
@@ -627,6 +628,10 @@ factions:
     invalid_characters: "&cEl nombre del clan solo admite caracteres ASCII (letras, números y símbolos)."
     invalid_name: "&cNombre inválido."
     cancelled: "&cOtro plugin canceló la creación del clan."
+    fee-insufficient: "&cNecesitas &e%cost%&c para crear un clan."
+    fee-no-economy: "&cCrear un clan tiene una cuota, pero no hay ningún plugin de economía instalado."
+    fee-charged: "&7Pagaste &e%cost%&7 para crear el clan."
+    fee-returned: "&7Se te devolvió la cuota de creación de &e%cost%&7."
   chest:
     success: "&aHas abierto el cofre del clan."
     not_in_faction: "&cNo perteneces a ningún clan."
@@ -696,6 +701,15 @@ features:
     ended-draw: "&7La guerra entre &c%attacker%&7 y &c%defender%&7 terminó en empate (%attacker_kills%-%defender_kills%)."
     reason-kills: "alcanzar el límite de muertes"
     reason-duration: "el límite de tiempo"
+  welcome:
+    no-permission: "&cNo tienes permiso para cambiar la bienvenida del clan."
+    leader-only: "&cSolo el líder del clan puede cambiar la bienvenida del clan."
+    none: "&7Tu clan no tiene título de bienvenida. Ponlo con &e/f welcome <título> | <subtítulo>&7."
+    current: "&7Bienvenida del clan: &f%title%&7 &8|&7 &f%subtitle%&7. Usa &e/f welcome clear&7 para quitarla."
+    usage: "&cUso: /f welcome <título> | <subtítulo>, o /f welcome clear"
+    saved: "&aBienvenida del clan guardada. Los nuevos miembros la verán al unirse."
+    cleared: "&aBienvenida del clan eliminada. Los nuevos miembros verán el título general."
+    too-long: "&cCada parte de la bienvenida del clan puede tener como máximo %max% caracteres."
   tag:
     no-permission: "&cNo tienes permiso para cambiar la etiqueta del clan."
     leader-only: "&cSolo el líder del clan puede cambiar la etiqueta."

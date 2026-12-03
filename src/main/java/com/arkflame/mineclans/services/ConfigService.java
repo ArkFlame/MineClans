@@ -81,6 +81,8 @@ public final class ConfigService {
         route("rejoin-cooldown");
         route("war");
         route("tag");
+        route("welcome");
+        route("creation-fee");
         route("playtime");
         route("bank-interest");
         route("language");

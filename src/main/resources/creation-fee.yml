@@ -1,0 +1,8 @@
+# Charges the creator a fee from the Vault economy when a clan is created. Off by default, so
+# clan creation stays free until you turn it on. Turning it off stops new charges; clans that
+# already paid are still refunded on disband when refund-on-disband is true.
+enabled: false
+# Amount withdrawn from the creator for a new clan. Zero or less means no charge.
+cost: 1000.0
+# Give the fee back to the leader when the clan is disbanded.
+refund-on-disband: true

@@ -111,6 +111,8 @@ final class ClanLifecycleOps {
             return new DisbandResult(DisbandResultState.CANCELLED, faction);
         }
         MineClans.getInstance().getClaimedChunks().unclaimAllChunks(faction.getId());
+        // Read the creation fee while the clan row still exists; the payout happens on the player's thread.
+        double refund = MineClans.getInstance().getCreationFeeService().refundOwedOnDisband(faction.getId());
         ctx.factionPlayerManager.updateFaction(factionPlayer.getPlayerId(), null);
         ctx.factionPlayerManager.save(factionPlayer);
         for (UUID uuid : faction.getMembers()) {
@@ -128,7 +130,7 @@ final class ClanLifecycleOps {
         MineClans.getInstance().getLeaderboardManager().invalidateAfterFactionRemoval();
         ctx.redisProvider.removeFaction(faction.getId());
         AuditLogFeature.recordDisband(faction.getName(), player.getName());
-        return new DisbandResult(DisbandResultState.SUCCESS, faction);
+        return new DisbandResult(DisbandResultState.SUCCESS, faction, refund);
     }
 
     TransferResult transfer(Player player, String newOwnerName) {

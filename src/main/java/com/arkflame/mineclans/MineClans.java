@@ -475,6 +475,8 @@ public class MineClans extends JavaPlugin {
     private RelationsService relationsService;
     private RolesService rolesService;
     private com.arkflame.mineclans.services.TagService tagService;
+    private com.arkflame.mineclans.services.CreationFeeService creationFeeService;
+    private com.arkflame.mineclans.services.WelcomeService welcomeService;
     private com.arkflame.mineclans.tasks.PlaytimeTracker playtimeTracker;
     private com.arkflame.mineclans.features.AutoClaimFeature autoClaim;
     private com.arkflame.mineclans.features.ExtrasFeature extras;
@@ -485,6 +487,14 @@ public class MineClans extends JavaPlugin {
 
     public RolesService getRolesService() {
         return rolesService;
+    }
+
+    public com.arkflame.mineclans.services.CreationFeeService getCreationFeeService() {
+        return creationFeeService;
+    }
+
+    public com.arkflame.mineclans.services.WelcomeService getWelcomeService() {
+        return welcomeService;
     }
 
     public com.arkflame.mineclans.services.TagService getTagService() {
@@ -766,6 +776,9 @@ public class MineClans extends JavaPlugin {
         }
         tagService = new com.arkflame.mineclans.services.TagService(this);
         tagService.load();
+        creationFeeService = new com.arkflame.mineclans.services.CreationFeeService(this);
+        welcomeService = new com.arkflame.mineclans.services.WelcomeService(this);
+        welcomeService.load();
         playtimeTracker = new com.arkflame.mineclans.tasks.PlaytimeTracker(this);
         redisProvider = new RedisProvider(factionManager, factionPlayerManager, config, logger);
 

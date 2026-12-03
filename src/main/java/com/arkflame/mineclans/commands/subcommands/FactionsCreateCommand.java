@@ -9,6 +9,7 @@ import com.arkflame.mineclans.api.results.CreateResult.CreateResultState;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
+import com.arkflame.mineclans.services.CreationFeeService;
 import com.arkflame.mineclans.utils.Titles;
 import com.arkflame.mineclans.utils.FactionNamingUtil;
 import com.arkflame.mineclans.utils.MelodyUtil;
@@ -41,7 +42,23 @@ public class FactionsCreateCommand {
             return;
         }
 
+        // The fee is taken on the creator's thread before the clan is written; settleCreationFee
+        // returns it if the creation does not succeed.
+        CreationFeeService fees = mineClans.getCreationFeeService();
+        final double fee = fees.cost();
+        final CreationFeeService.Charge charge = fees.charge(player);
+        if (charge == CreationFeeService.Charge.INSUFFICIENT) {
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(basePath + "fee-insufficient")
+                    .replace("%cost%", String.valueOf(fee))));
+            return;
+        }
+        if (charge == CreationFeeService.Charge.NO_ECONOMY) {
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(basePath + "fee-no-economy")));
+            return;
+        }
+
         MineClans.runDatabaseThenForEntity(player, () -> mineClans.getAPI().create(player, factionName), createResult -> {
+        settleCreationFee(player, messages, fees, charge, fee, createResult);
         Faction faction = createResult.getFaction();
         CreateResultState state = createResult.getState();
 
@@ -76,6 +93,25 @@ public class FactionsCreateCommand {
                 break;
         }
         });
+    }
+
+    /** Creator's thread. Keeps the fee when the clan exists, otherwise pays it back. */
+    private static void settleCreationFee(Player player, ConfigWrapper messages, CreationFeeService fees,
+            CreationFeeService.Charge charge, double fee, CreateResult result) {
+        if (charge != CreationFeeService.Charge.PAID) {
+            return;
+        }
+        String basePath = "factions.create.";
+        if (result.getState() == CreateResultState.SUCCESS && result.getFaction() != null) {
+            fees.recordPaid(result.getFaction().getId(), fee);
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(basePath + "fee-charged")
+                    .replace("%cost%", String.valueOf(fee))));
+            return;
+        }
+        if (fees.giveBack(player, fee)) {
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(basePath + "fee-returned")
+                    .replace("%cost%", String.valueOf(fee))));
+        }
     }
 }
 

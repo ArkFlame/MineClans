@@ -564,6 +564,7 @@ factions:
     no_faction: "&cYou have no clan."
     success: "&aDisbanded clan."
     cancelled: "&cDisbanding the clan was cancelled by another plugin."
+    refund: "&aYou were refunded &e%amount%&a of the clan creation fee."
   displayname:
     different_name: "&cThe clan display name cannot be different from the original name."
     not_in_faction: "&cYou are not in a clan."
@@ -627,6 +628,10 @@ factions:
     invalid_characters: "&cClan names can only contain ASCII letters and numbers."
     invalid_name: "&cInvalid name."
     cancelled: "&cClan creation was cancelled by another plugin."
+    fee-insufficient: "&cYou need &e%cost%&c to create a clan."
+    fee-no-economy: "&cClan creation has a fee, but no economy plugin is installed."
+    fee-charged: "&7Paid &e%cost%&7 to create the clan."
+    fee-returned: "&7The clan creation fee of &e%cost%&7 was returned to you."
   chest:
     success: "&aYou have opened the clan chest."
     not_in_faction: "&cYou are not in a clan."
@@ -696,6 +701,15 @@ features:
     ended-draw: "&7The war between &c%attacker%&7 and &c%defender%&7 ended in a draw (%attacker_kills%-%defender_kills%)."
     reason-kills: "reaching the kill limit"
     reason-duration: "the time limit"
+  welcome:
+    no-permission: "&cYou do not have permission to set a clan welcome."
+    leader-only: "&cOnly the clan leader can change the clan welcome."
+    none: "&7Your clan has no welcome title. Set one with &e/f welcome <title> | <subtitle>&7."
+    current: "&7Clan welcome: &f%title%&7 &8|&7 &f%subtitle%&7. Use &e/f welcome clear&7 to remove it."
+    usage: "&cUsage: /f welcome <title> | <subtitle>, or /f welcome clear"
+    saved: "&aClan welcome saved. New members will see it when they join."
+    cleared: "&aClan welcome removed. New members see the default join title."
+    too-long: "&cEach part of the clan welcome can have at most %max% characters."
   tag:
     no-permission: "&cYou do not have permission to set a clan tag."
     leader-only: "&cOnly the clan leader can change the clan tag."

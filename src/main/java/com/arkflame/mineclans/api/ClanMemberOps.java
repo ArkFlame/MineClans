@@ -314,8 +314,9 @@ final class ClanMemberOps {
                     return new KickResult(KickResultType.NOT_IN_FACTION, null, null);
                 }
 
-                if (kickerPlayer.getRank().isLowerThan(Rank.MODERATOR)) {
-                    return new KickResult(KickResultType.NOT_MODERATOR, kickerFaction, null);
+                KickResultType denied = kickerRefusal(kickerPlayer.getRank());
+                if (denied != null) {
+                    return new KickResult(denied, kickerFaction, null);
                 }
             }
 
@@ -326,66 +327,102 @@ final class ClanMemberOps {
             }
 
             Faction faction = kickedPlayer.getFaction();
-            if (faction == null) {
-                return new KickResult(KickResultType.NO_FACTION, kickerFaction, kickedPlayer);
+            KickResultType refusal = targetRefusal(faction, kickedPlayer.getPlayerId(), kickedPlayer.getRank(),
+                    kickerFaction, kickerPlayer == null ? null : kickerPlayer.getPlayerId(),
+                    kickerPlayer == null ? null : kickerPlayer.getRank());
+            if (refusal != null) {
+                return new KickResult(refusal, refusalClan(refusal, kickerFaction, faction), kickedPlayer);
             }
 
-            if (kickedPlayer.getPlayerId().equals(faction.getOwner())
-                    || kickedPlayer.getRank().isEqualOrHigherThan(Rank.LEADER)) {
-                return new KickResult(KickResultType.FACTION_OWNER, faction, kickedPlayer);
-            }
-
-            if (kickerFaction != null && !kickerFaction.getId().equals(faction.getId())) {
-                return new KickResult(KickResultType.DIFFERENT_FACTION, kickerFaction, kickedPlayer);
-            }
-
-            if (kickerPlayer != null) {
-                if (kickerPlayer.getPlayerId().equals(kickedPlayer.getPlayerId())) {
-                    return new KickResult(KickResultType.NOT_YOURSELF, faction, kickedPlayer);
-                }
-
-                if (kickedPlayer.getRank().isEqualOrHigherThan(kickerPlayer.getRank())) {
-                    return new KickResult(KickResultType.SUPERIOR_RANK, faction, kickedPlayer);
-                }
-            }
-
+            KickResultType removal;
             synchronized (faction) {
-                if (!faction.isMember(kickedPlayer.getPlayerId())) {
-                    return new KickResult(KickResultType.ALREADY_KICKED, faction, kickedPlayer);
+                removal = memberRemovalRefusal(faction.isMember(kickedPlayer.getPlayerId()),
+                        faction.getMembers().size());
+                if (removal == null) {
+                    faction.removeMember(kickedPlayer.getPlayerId());
+                    kickedPlayer.setFaction(null);
                 }
-                if (faction.getMembers().size() <= 1) {
-                    return new KickResult(KickResultType.LAST_MEMBER, faction, kickedPlayer);
-                }
-                faction.removeMember(kickedPlayer.getPlayerId());
-                kickedPlayer.setFaction(null);
+            }
+            if (removal != null) {
+                return new KickResult(removal, faction, kickedPlayer);
             }
 
-            // Update Redis
-            ctx.redisProvider.updateFaction(kickedPlayer.getPlayerId(), null);
-            ctx.redisProvider.removePlayer(faction.getId(), kickedPlayer.getPlayerId());
-
-            // Update data stores
-            ctx.factionPlayerManager.save(kickedPlayer);
-            ctx.provider.getMemberDAO().removeMember(faction.getId(), kickedPlayer.getPlayerId());
-
-            EventDispatcher.fire(new MemberLeaveEvent(kickedPlayer.getPlayer(), faction,
-                    kickerPlayer != null));
-
-            // A kick or a self-leave both start the rejoin cooldown and show up in the audit log.
-            long now = System.currentTimeMillis();
-            RejoinCooldownFeature.markLeft(faction, kickedPlayer.getPlayerId(), now);
-            if (kickerPlayer != null) {
-                // A kicked member does not keep a clan mute into a later rejoin.
-                MuteFeature.clearOnKick(faction, kickedPlayer.getPlayerId());
-                AuditLogFeature.record(faction, kicker.getName(), "kick", playerName);
-            } else {
-                AuditLogFeature.record(faction, playerName, "leave", "");
-            }
-
+            applyKickSideEffects(faction, kickedPlayer, kicker, kickerPlayer != null, playerName);
             return new KickResult(KickResultType.SUCCESS, faction, kickedPlayer);
         } catch (Exception e) {
             MineClans.getInstance().getLogger().log(Level.SEVERE, "Error processing kick command", e);
             return new KickResult(KickResultType.ERROR, null, null);
+        }
+    }
+
+    /** Kicker must hold moderator rank or higher. Null when the kicker may proceed. */
+    static KickResultType kickerRefusal(Rank kickerRank) {
+        return kickerRank.isLowerThan(Rank.MODERATOR) ? KickResultType.NOT_MODERATOR : null;
+    }
+
+    /**
+     * Rules that protect the target, in order: no clan, owner or leader rank, another clan
+     * than the kicker's, the kicker themselves, then a rank at or above the kicker's.
+     * Kicker arguments are null for a kick with no acting player. Null when allowed.
+     */
+    static KickResultType targetRefusal(Faction targetClan, UUID targetId, Rank targetRank,
+            Faction kickerClan, UUID kickerId, Rank kickerRank) {
+        if (targetClan == null) {
+            return KickResultType.NO_FACTION;
+        }
+        if (targetId.equals(targetClan.getOwner()) || targetRank.isEqualOrHigherThan(Rank.LEADER)) {
+            return KickResultType.FACTION_OWNER;
+        }
+        if (kickerClan != null && !kickerClan.getId().equals(targetClan.getId())) {
+            return KickResultType.DIFFERENT_FACTION;
+        }
+        if (kickerId != null) {
+            if (kickerId.equals(targetId)) {
+                return KickResultType.NOT_YOURSELF;
+            }
+            if (targetRank.isEqualOrHigherThan(kickerRank)) {
+                return KickResultType.SUPERIOR_RANK;
+            }
+        }
+        return null;
+    }
+
+    /** The clan a refusal reports: the kicker's own clan for NO_FACTION and DIFFERENT_FACTION. */
+    static Faction refusalClan(KickResultType refusal, Faction kickerClan, Faction targetClan) {
+        return refusal == KickResultType.NO_FACTION || refusal == KickResultType.DIFFERENT_FACTION
+                ? kickerClan : targetClan;
+    }
+
+    /** Checked under the clan lock: still a member, and not the last one. Null when removal may proceed. */
+    static KickResultType memberRemovalRefusal(boolean stillMember, int memberCount) {
+        if (!stillMember) {
+            return KickResultType.ALREADY_KICKED;
+        }
+        return memberCount <= 1 ? KickResultType.LAST_MEMBER : null;
+    }
+
+    /** Persists the removal and fires the event, cooldown and audit records after a kick succeeded. */
+    private void applyKickSideEffects(Faction faction, FactionPlayer kickedPlayer, Player kicker,
+            boolean kickedByMember, String playerName) {
+        // Update Redis
+        ctx.redisProvider.updateFaction(kickedPlayer.getPlayerId(), null);
+        ctx.redisProvider.removePlayer(faction.getId(), kickedPlayer.getPlayerId());
+
+        // Update data stores
+        ctx.factionPlayerManager.save(kickedPlayer);
+        ctx.provider.getMemberDAO().removeMember(faction.getId(), kickedPlayer.getPlayerId());
+
+        EventDispatcher.fire(new MemberLeaveEvent(kickedPlayer.getPlayer(), faction, kickedByMember));
+
+        // A kick or a self-leave both start the rejoin cooldown and show up in the audit log.
+        long now = System.currentTimeMillis();
+        RejoinCooldownFeature.markLeft(faction, kickedPlayer.getPlayerId(), now);
+        if (kickedByMember) {
+            // A kicked member does not keep a clan mute into a later rejoin.
+            MuteFeature.clearOnKick(faction, kickedPlayer.getPlayerId());
+            AuditLogFeature.record(faction, kicker.getName(), "kick", playerName);
+        } else {
+            AuditLogFeature.record(faction, playerName, "leave", "");
         }
     }
 
