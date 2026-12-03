@@ -25,7 +25,7 @@ public class FactionsJoinCommand {
                 ChatColors.sendMessage(player, messages.getText("factions.join.banned"));
                 break;
             case FACTION_FULL:
-                player.sendMessage("§cMineClans: That clan has reached its member cap.");
+                player.sendMessage(MineClans.getInstance().getMessages(player).getText("features.upgrades.member-cap"));
                 break;
             case ALREADY_HAVE_FACTION:
                 ChatColors.sendMessage(player, messages.getText(basePath + "already_in_faction"));

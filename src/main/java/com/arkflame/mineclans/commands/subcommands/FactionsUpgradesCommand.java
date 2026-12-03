@@ -14,7 +14,7 @@ public final class FactionsUpgradesCommand {
         MineClans plugin = MineClans.getInstance();
         UpgradesService service = plugin.getUpgradesService();
         if (!player.hasPermission(UpgradesService.PERMISSION)) {
-            player.sendMessage("§cMineClans: You do not have permission to view upgrades.");
+            player.sendMessage(MineClans.getInstance().getMessages(player).getText("features.upgrades.no-permission"));
         } else if (!service.isEnabled() || !MenuConfig.globallyEnabled(plugin)
                 || !MenuConfig.load(plugin, "upgrades").enabled(true)) {
             player.sendMessage(plugin.getMessages(player).getText("features.disabled"));
@@ -22,7 +22,7 @@ public final class FactionsUpgradesCommand {
             FactionPlayer profile = plugin.getAPI().getFactionPlayer(player);
             Faction faction = profile == null ? null : profile.getFaction();
             if (faction == null) {
-                player.sendMessage("§cMineClans: You are not in a clan.");
+                player.sendMessage(MineClans.getInstance().getMessages(player).getText("features.upgrades.no-clan"));
                 return;
             }
             new UpgradesMenu(service, faction, player).openInventory(player);

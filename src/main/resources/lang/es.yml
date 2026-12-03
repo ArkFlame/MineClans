@@ -627,6 +627,14 @@ features:
     invalid: "&cEnter up to 120 plain-text characters."
     cleared: "&aClan description cleared."
     saved: "&aClan description saved."
+  upgrades:
+    no-permission: "&cMineClans: No tienes permiso para ver las mejoras."
+    no-clan: "&cMineClans: No estás en un clan."
+    leader-only: "&cMineClans: Solo el líder del clan con permiso puede comprar mejoras."
+    declined: "&cMineClans: No se cumplen los requisitos o se rechazó el pago."
+    purchased: "&aMineClans: Compraste %upgrade% nivel %level%."
+    not-saved: "&cMineClans: No se pudo guardar la mejora."
+    member-cap: "&cMineClans: Ese clan alcanzó su límite de miembros."
   homes:
     no-permission: "&cTu rol en el clan no permite gestionar hogares."
     invalid: "&cLos nombres deben tener 1–16 letras, números, guiones o guiones bajos."

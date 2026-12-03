@@ -627,6 +627,14 @@ features:
     invalid: "&cEnter up to 120 plain-text characters."
     cleared: "&aClan description cleared."
     saved: "&aClan description saved."
+  upgrades:
+    no-permission: "&cMineClans: You do not have permission to view upgrades."
+    no-clan: "&cMineClans: You are not in a clan."
+    leader-only: "&cMineClans: Only the clan leader with permission can buy upgrades."
+    declined: "&cMineClans: Upgrade requirements are not met or payment was declined."
+    purchased: "&aMineClans: Purchased %upgrade% level %level%."
+    not-saved: "&cMineClans: Upgrade could not be saved."
+    member-cap: "&cMineClans: That clan has reached its member cap."
   homes:
     no-permission: "&cYour clan role does not allow managing homes."
     invalid: "&cHome names must be 1–16 letters, numbers, underscores or hyphens."
