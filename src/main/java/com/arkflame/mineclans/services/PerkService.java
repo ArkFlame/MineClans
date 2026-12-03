@@ -159,6 +159,8 @@ public class PerkService {
         return left <= 0 ? 0 : (left + 59_999L) / 60_000L;
     }
 
+    private final java.util.Set<UUID> buying = ConcurrentHashMap.newKeySet();
+
     public void purchase(Faction faction, Player player, Perk perk, Runnable refresh) {
         if (!enabled || faction == null || player == null || perk == null) {
             return;
@@ -170,6 +172,9 @@ public class PerkService {
             return;
         }
         UUID id = faction.getId();
+        if (!buying.add(id)) {
+            return;
+        }
         plugin.getDatabaseExecutor().run(() -> {
             if (faction.getBalance() < perk.price) {
                 if (player.isOnline()) {
@@ -185,9 +190,17 @@ public class PerkService {
                 }
                 return;
             }
-            plugin.getFactionManager().saveFactionToDatabase(faction);
-            long expires = System.currentTimeMillis() + perk.durationMillis;
-            plugin.getDatabaseProvider().getPerkDAO().save(id, perk.key, expires);
+            long now = System.currentTimeMillis();
+            Long current = active.getOrDefault(id, java.util.Collections.emptyMap()).get(perk.key);
+            long expires = Math.max(now, current == null ? 0L : current) + perk.durationMillis;
+            try {
+                plugin.getFactionManager().saveFactionToDatabase(faction);
+                plugin.getDatabaseProvider().getPerkDAO().save(id, perk.key, expires);
+            } catch (RuntimeException failure) {
+                plugin.getFactionManager().deposit(id, perk.price);
+                plugin.getFactionManager().saveFactionToDatabase(faction);
+                throw failure;
+            }
             active.computeIfAbsent(id, ignored -> new ConcurrentHashMap<>()).put(perk.key, expires);
             if (player.isOnline()) {
                 MineClans.runForEntity(player, () -> {
@@ -198,7 +211,7 @@ public class PerkService {
                     }
                 });
             }
-        }).exceptionally(error -> {
+        }).whenComplete((ignored, error) -> buying.remove(id)).exceptionally(error -> {
             plugin.getLogger().log(Level.WARNING, "Could not purchase perk " + perk.key + " for " + id, error);
             return null;
         });
