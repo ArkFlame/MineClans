@@ -11,6 +11,8 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Refactor: the clan bank withdraw and deposit gates (amount, Vault, membership, disband, rank, funds) moved into the
+  pure `ClanBankRules` helper, with no behaviour change. Covered by `ClanBankRulesTest` (7 tests).
 - Fixed: a clan disband could refund the creation fee twice. The refund is now claimed once: `CreationFeeLedger`
   writes a `refunded` marker before paying, and a second claim pays nothing (`CreationFeeLedgerTest`, failing first).
 - Fixed: the creation fee on disband was paid to whichever leader disbanded the clan. It now goes to the clan owner's

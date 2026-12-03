@@ -308,3 +308,19 @@ console excerpt.
   `canBeClaimed`), and the disband tombstone check is there too. Neither is covered by `ClaimRules`.
 - Reload stage behaviour is covered by `ReloadPlanTest` (order, required abort, optional isolation, body
   validation). The `MineClans.reload` wiring itself is not unit-tested; it needs a Bukkit server.
+
+## Bank gates and untested-class audit (worktree agent-ace20079343ad4d79)
+
+- Added `ClanBankRules` (pure withdraw/deposit gates extracted from `ClanBankOps`, same order and results) and
+  `ClanBankRulesTest` (7 tests). Run: `javac` plus JUnit 4.13.2 directly, **7 of 7 OK**. Maven was hook-blocked in
+  this session, so this is not an authoritative `mvn -o test` run. `ClanBankOps` itself still needs Bukkit and Vault to
+  compile; it was not compiled here.
+- `MineClansPlaceholder` / `placeholders.txt`: already covered by `FactionPlaceholdersTest.everyDocumentedFactionKeyResolves`
+  and `everyDocumentedRelationalKeyResolves`, which read `placeholders.txt` and fail on an unhandled key. No change needed.
+- Open bug candidates, not fixed and not tested yet:
+  - `FactionManager.changeBalance` returns false when `newBalance == currentBalance`. A tiny deposit or withdrawal on a
+    large balance (floating-point absorbed) returns ERROR after `ClanBankOps` has already charged or refunded the player.
+  - `ClanBankOps.deposit` ignores the return value of the refund `economy.depositPlayer` after a failed clan deposit. If
+    the refund fails the player loses the money without a log line.
+- Not yet covered: `ChunkProtectionListener` (520 lines, needs a `ProtectionRules` extraction), `ClanCombatOps`,
+  `TeleportScheduler`, `PlaytimeTracker`, `AutoClaimFeature`.

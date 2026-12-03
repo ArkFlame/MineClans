@@ -11,7 +11,6 @@ import com.arkflame.mineclans.api.results.DepositResult;
 import com.arkflame.mineclans.api.results.DepositResult.DepositResultType;
 import com.arkflame.mineclans.api.results.WithdrawResult;
 import com.arkflame.mineclans.api.results.WithdrawResult.WithdrawResultType;
-import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.features.AuditLogFeature;
 import com.arkflame.mineclans.managers.FactionManager;
 import com.arkflame.mineclans.models.Faction;
@@ -28,35 +27,27 @@ final class ClanBankOps {
     }
 
     WithdrawResult withdraw(Player player, double amount) {
-        if (!Double.isFinite(amount) || amount <= 0) {
-            return new WithdrawResult(WithdrawResultType.INVALID_AMOUNT, 0); // Invalid amount
+        // Gate order lives in ClanBankRules: amount, Vault, membership, disband, rank.
+        FactionPlayer factionPlayer = null;
+        Faction faction = null;
+        boolean vaultHooked = MineClans.getInstance().isVaultHooked();
+        if (ClanBankRules.isValidAmount(amount) && vaultHooked) {
+            factionPlayer = ctx.getFactionPlayer(player.getUniqueId());
+            faction = factionPlayer == null ? null : factionPlayer.getFaction();
         }
-
-        if (!MineClans.getInstance().isVaultHooked()) {
-            return new WithdrawResult(WithdrawResultType.NO_ECONOMY, 0); // Vault not hooked
+        boolean inFaction = faction != null;
+        boolean disbanded = inFaction && MineClans.getInstance().getDisbandTombstones().isDisbanded(faction.getId());
+        WithdrawResultType blocked = ClanBankRules.checkWithdraw(amount, vaultHooked, inFaction, disbanded,
+                inFaction ? factionPlayer.getRank() : null);
+        if (blocked != null) {
+            return new WithdrawResult(blocked, 0);
         }
 
         Economy economy = MineClans.getInstance().getVaultEconomy();
 
-        FactionPlayer factionPlayer = ctx.getFactionPlayer(player.getUniqueId());
-        if (factionPlayer == null || factionPlayer.getFaction() == null) {
-            return new WithdrawResult(WithdrawResultType.NOT_IN_FACTION, 0); // Player is not in a faction
-        }
-
-        Faction faction = factionPlayer.getFaction();
-        Rank playerRank = factionPlayer.getRank();
-        if (MineClans.getInstance().getDisbandTombstones().isDisbanded(faction.getId())) {
-            return new WithdrawResult(WithdrawResultType.CLAN_GONE, 0);
-        }
-
-        // Check if player rank is above a certain rank
-        if (playerRank.isLowerThan(Rank.COLEADER)) {
-            return new WithdrawResult(WithdrawResultType.NO_PERMISSION, 0); // Player doesn't have sufficient permission
-        }
-
         // Check if there's enough balance in the faction
         double factionBalance = faction.getBalance();
-        if (factionBalance < amount) {
+        if (!ClanBankRules.hasFundsFor(factionBalance, amount)) {
             return new WithdrawResult(WithdrawResultType.INSUFFICIENT_FUNDS, factionBalance); // Not enough balance
         }
 
@@ -104,30 +95,23 @@ final class ClanBankOps {
     }
 
     DepositResult deposit(Player player, double amount) {
-        if (!Double.isFinite(amount) || amount <= 0) {
-            return new DepositResult(DepositResultType.INVALID_AMOUNT, 0); // Invalid amount
+        // Gate order lives in ClanBankRules: amount, Vault, membership, disband, rank.
+        FactionPlayer factionPlayer = null;
+        Faction faction = null;
+        boolean vaultHooked = MineClans.getInstance().isVaultHooked();
+        if (ClanBankRules.isValidAmount(amount) && vaultHooked) {
+            factionPlayer = ctx.getFactionPlayer(player.getUniqueId());
+            faction = factionPlayer == null ? null : factionPlayer.getFaction();
         }
-
-        if (!MineClans.getInstance().isVaultHooked()) {
-            return new DepositResult(DepositResultType.NO_ECONOMY, 0); // Vault not hooked
+        boolean inFaction = faction != null;
+        boolean disbanded = inFaction && MineClans.getInstance().getDisbandTombstones().isDisbanded(faction.getId());
+        DepositResultType blocked = ClanBankRules.checkDeposit(amount, vaultHooked, inFaction, disbanded,
+                inFaction ? factionPlayer.getRank() : null);
+        if (blocked != null) {
+            return new DepositResult(blocked, 0);
         }
 
         Economy economy = MineClans.getInstance().getVaultEconomy();
-
-        FactionPlayer factionPlayer = ctx.getFactionPlayer(player.getUniqueId());
-        if (factionPlayer == null || factionPlayer.getFaction() == null) {
-            return new DepositResult(DepositResultType.NOT_IN_FACTION, 0); // Player is not in a faction
-        }
-
-        Faction faction = factionPlayer.getFaction();
-        Rank playerRank = factionPlayer.getRank();
-        if (MineClans.getInstance().getDisbandTombstones().isDisbanded(faction.getId())) {
-            return new DepositResult(DepositResultType.CLAN_GONE, 0);
-        }
-
-        if (playerRank.isLowerThan(Rank.RECRUIT)) {
-            return new DepositResult(DepositResultType.NO_PERMISSION, 0); // Player doesn't have sufficient permission
-        }
 
         if (!economy.has(player, amount)) {
             return new DepositResult(DepositResultType.NO_MONEY, 0); // Player doesn't have sufficient permission
