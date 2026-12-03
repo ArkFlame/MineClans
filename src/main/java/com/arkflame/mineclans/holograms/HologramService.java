@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import java.util.logging.Level;
@@ -157,7 +158,8 @@ public final class HologramService {
         List<String> lines = format(templates, faction, labels(viewer));
         Runnable checkLocation = () -> {
             World world = target.getWorld();
-            if (world == null || !world.isChunkLoaded(target.getBlockX() >> 4, target.getBlockZ() >> 4)
+            if (!player.isOnline() || world == null
+                    || !world.isChunkLoaded(target.getBlockX() >> 4, target.getBlockZ() >> 4)
                     || !isAir(target.getBlock().getType().name())) {
                 return;
             }
@@ -300,14 +302,16 @@ public final class HologramService {
         try {
             HologramBackend.Removal removal = backend.show(player, target, lines);
             Runnable[] holder = new Runnable[1];
-            Runnable cleanup = () -> {
+            // Removal can be requested by the timer, the viewer's retirement (quit on Folia), a
+            // world change, a replacement or reload. Only the first request runs the removal.
+            Runnable cleanup = once(() -> {
                 active.remove(playerId, holder[0]);
                 try {
                     removal.run();
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
                     plugin.getLogger().log(Level.WARNING, "Could not remove clan hologram", error);
                 }
-            };
+            });
             holder[0] = cleanup;
             Runnable previous = active.put(playerId, cleanup);
             if (previous != null && previous != cleanup) {
@@ -315,7 +319,8 @@ public final class HologramService {
             }
             ScheduledTaskHandle handle;
             if (backend.followsViewer()) {
-                handle = scheduler.runTaskForEntity(player, cleanup, null, durationTicks);
+                // The retired callback runs when the viewer's entity is removed, so the hologram is not leaked.
+                handle = scheduler.runTaskForEntity(player, cleanup, cleanup, durationTicks);
             } else {
                 handle = scheduler.runTaskLaterForLocation(target, cleanup, durationTicks);
             }
@@ -341,6 +346,28 @@ public final class HologramService {
                 plugin.getLogger().log(Level.WARNING, "Could not remove clan hologram", error);
             }
         }
+    }
+
+    /**
+     * Called when a player leaves the server: removes their hologram now (not after the timer, which
+     * may never fire on Folia) and forgets their throttle entry so the map only holds online players.
+     */
+    public void forget(Player player) {
+        if (player == null) {
+            return;
+        }
+        hide(player);
+        lastShown.remove(player.getUniqueId());
+    }
+
+    /** Wraps an action so only its first call runs; later calls are no-ops. Removal may be requested from several paths. */
+    static Runnable once(Runnable action) {
+        AtomicBoolean ran = new AtomicBoolean();
+        return () -> {
+            if (ran.compareAndSet(false, true)) {
+                action.run();
+            }
+        };
     }
 
     /** Removes every live hologram and packet entity before shutdown. */

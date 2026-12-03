@@ -1216,6 +1216,11 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
             holograms.shutdown();
         }
 
+        if (dynmapIntegration != null) {
+            // Removes the claim marker set so a disabled plugin leaves no stale markers on the map.
+            dynmapIntegration.cleanup();
+        }
+
         if (protocolLibHook != null) {
             protocolLibHook.cleanup();
         }

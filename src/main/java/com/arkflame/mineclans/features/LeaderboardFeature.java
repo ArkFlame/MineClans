@@ -3,13 +3,23 @@ package com.arkflame.mineclans.features;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
 
 import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.utils.RefreshingCache;
 
 public final class LeaderboardFeature extends FeatureCommand {
     private static final int PAGE_SIZE = 10;
+    /** Scores may lag by this long; a page is never older than this when served. */
+    static final long TTL_MILLIS = TimeUnit.SECONDS.toMillis(30);
+    /** Each key is one (sort, page) pair; the cap bounds memory regardless of how many pages players request. */
+    static final int MAX_CACHED_PAGES = 64;
+    private final RefreshingCache<String, List<String[]>> cache =
+            new RefreshingCache<>(TTL_MILLIS, MAX_CACHED_PAGES, System::currentTimeMillis);
 
     public LeaderboardFeature(MineClans plugin) {
         super(plugin, "top", "leaderboard");
@@ -52,7 +62,16 @@ public final class LeaderboardFeature extends FeatureCommand {
             return;
         }
         final String type = sort;
-        query(player, () -> plugin.getDatabaseProvider().getScoreDAO().getTop(type, PAGE_SIZE, start), entries -> {
+        // Served from the TTL cache; the DB query runs on the database executor, never on this thread.
+        CompletableFuture<List<String[]>> result = cache.get(type + ':' + start,
+                () -> plugin.getDatabaseProvider().getScoreDAO().getTop(type, PAGE_SIZE, start),
+                work -> plugin.getDatabaseExecutor().supply(work));
+        result.whenComplete((entries, error) -> MineClans.runForEntity(player, () -> {
+            if (error != null) {
+                plugin.getLogger().log(Level.WARNING, "MineClans leaderboard operation failed", error);
+                send(player, "error");
+                return;
+            }
             if (entries.isEmpty()) {
                 send(player, "leaderboard.empty");
                 return;
@@ -64,7 +83,7 @@ public final class LeaderboardFeature extends FeatureCommand {
                 send(player, "leaderboard.row", "%rank%", Integer.toString(++rank),
                         "%clan%", entry[0], "%score%", entry[1], "%kills%", entry[2]);
             }
-        });
+        }));
     }
 
     @Override

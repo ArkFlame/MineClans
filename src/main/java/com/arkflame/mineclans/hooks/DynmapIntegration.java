@@ -10,6 +10,7 @@ import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
+import com.arkflame.mineclans.scheduler.SchedulerProvider;
 import com.arkflame.mineclans.services.LanguageService;
 
 import org.bukkit.event.EventHandler;
@@ -18,6 +19,7 @@ import org.bukkit.event.server.PluginEnableEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Level;
 
@@ -25,7 +27,10 @@ public class DynmapIntegration implements Listener {
     private final static int MARKER_FILL_COLOR = 0x00FF00;
     private final static int MARKER_LINE_COLOR = 0x00AA00;
     private final static String MARKER_KEY = "mineclans.claims";
+    /** Debounce window: claim bursts (for example a faction claiming a row of chunks) flush once, 2 seconds later. */
+    private final static long FLUSH_DELAY_TICKS = 40L;
     private final JavaPlugin plugin;
+    private final DynmapMarkerBatch batch = new DynmapMarkerBatch();
     private DynmapAPI dynmap;
     private MarkerAPI markerAPI;
     private MarkerSet factionMarkers;
@@ -76,22 +81,79 @@ public class DynmapIntegration implements Listener {
         }
     }
 
+    /**
+     * Queues a claim marker update. Nothing touches Dynmap here: the change is coalesced and applied
+     * by {@link #flush()} after a short debounce, so callers on any thread never block on Dynmap.
+     */
     public void updateFactionClaim(int x, int z, String worldName, UUID factionId) {
+        enqueue(markerId(x, z, worldName), DynmapMarkerBatch.Change.claim(x, z, worldName, factionId));
+    }
+
+    private static String markerId(int x, int z, String worldName) {
+        return "faction_" + x + "_" + z + "_" + worldName;
+    }
+
+    private void enqueue(String markerId, DynmapMarkerBatch.Change change) {
         if (!isDynmapEnabled()) {
             return;
         }
-        Faction faction = MineClans.getInstance().getFactionManager().getFactionIfCached(factionId);
+        if (batch.add(markerId, change)) {
+            scheduleFlush();
+        }
+    }
+
+    private void scheduleFlush() {
+        SchedulerProvider scheduler = plugin instanceof MineClans ? ((MineClans) plugin).getSchedulerProvider() : null;
+        if (scheduler == null) {
+            flush();
+            return;
+        }
+        scheduler.runTaskLater(this::flush, FLUSH_DELAY_TICKS);
+    }
+
+    /**
+     * Applies every queued change in one pass. Runs on the main or global thread, because Dynmap's
+     * marker API is not thread-safe. Claim data is read from the in-memory faction cache only.
+     */
+    void flush() {
+        Map<String, DynmapMarkerBatch.Change> changes = batch.drain();
+        if (changes.isEmpty() || !isDynmapEnabled()) {
+            return;
+        }
+        for (Map.Entry<String, DynmapMarkerBatch.Change> entry : changes.entrySet()) {
+            applyChange(entry.getKey(), entry.getValue());
+        }
+    }
+
+    private void applyChange(String markerId, DynmapMarkerBatch.Change change) {
+        if (change.remove) {
+            AreaMarker marker = factionMarkers.findAreaMarker(markerId);
+            if (marker != null) {
+                marker.deleteMarker();
+            }
+            return;
+        }
+        if (change.factionId == null) {
+            // Style-only change: recolour an existing marker and leave its owner untouched.
+            AreaMarker marker = factionMarkers.findAreaMarker(markerId);
+            if (marker != null) {
+                int color = relationColor(change.relation);
+                marker.setFillStyle(0.5, color);
+                marker.setLineStyle(1, 1, color);
+            }
+            return;
+        }
+        Faction faction = MineClans.getInstance().getFactionManager().getFactionIfCached(change.factionId);
         if (faction == null) {
             return;
         }
         String factionName = faction.getName();
-        String markerId = "faction_" + x + "_" + z + "_" + worldName;
         AreaMarker marker = factionMarkers.findAreaMarker(markerId);
         if (marker == null) {
-            marker = createMarker(x, z, worldName, markerId, factionName);
+            marker = createMarker(change.x, change.z, change.world, markerId, factionName);
         }
         if (marker != null) {
-            int color = MARKER_FILL_COLOR;
+            int color = relationColor(change.relation);
             marker.setFillStyle(0.5, color);
             marker.setLineStyle(1, 1, color);
             marker.setDescription(descriptionLine("dynmap.clan", factionName)
@@ -169,16 +231,7 @@ public class DynmapIntegration implements Listener {
 
     /** Re-styles a claim marker for a viewer-relative relation. */
     public void styleFactionClaim(int x, int z, String worldName, RelationType relation) {
-        if (!isDynmapEnabled()) {
-            return;
-        }
-        String markerId = "faction_" + x + "_" + z + "_" + worldName;
-        AreaMarker marker = factionMarkers.findAreaMarker(markerId);
-        if (marker != null) {
-            int color = relationColor(relation);
-            marker.setFillStyle(0.5, color);
-            marker.setLineStyle(1, 1, color);
-        }
+        enqueue(markerId(x, z, worldName), DynmapMarkerBatch.Change.style(x, z, worldName, relation));
     }
 
     public void updateFactionClaim(ChunkCoordinate chunk, UUID factionId) {
@@ -212,15 +265,7 @@ public class DynmapIntegration implements Listener {
     }
 
     public void removeFactionClaim(int x, int z, String worldName) {
-        if (!isDynmapEnabled())
-            return;
-
-        String markerId = "faction_" + x + "_" + z + "_" + worldName;
-        AreaMarker marker = factionMarkers.findAreaMarker(markerId);
-
-        if (marker != null) {
-            marker.deleteMarker();
-        }
+        enqueue(markerId(x, z, worldName), DynmapMarkerBatch.Change.removal(x, z, worldName));
     }
 
     private boolean isDynmapEnabled() {
@@ -230,9 +275,14 @@ public class DynmapIntegration implements Listener {
         return true;
     }
 
+    /** Drops queued edits and removes the marker set. Safe to call more than once. */
     public void cleanup() {
+        batch.clear();
         if (factionMarkers != null) {
             factionMarkers.deleteMarkerSet();
         }
+        factionMarkers = null;
+        markerAPI = null;
+        dynmap = null;
     }
 }

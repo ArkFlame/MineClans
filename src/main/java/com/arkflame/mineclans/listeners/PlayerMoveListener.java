@@ -8,6 +8,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 
 import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
@@ -24,6 +25,15 @@ public class PlayerMoveListener implements Listener {
         MineClans plugin = MineClans.getInstance();
         if (plugin != null && plugin.getHolograms() != null) {
             plugin.getHolograms().hide(event.getPlayer());
+        }
+    }
+
+    /** A quitting player's hologram and throttle entry are dropped so nothing outlives the session. */
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        MineClans plugin = MineClans.getInstance();
+        if (plugin != null && plugin.getHolograms() != null) {
+            plugin.getHolograms().forget(event.getPlayer());
         }
     }
 
@@ -103,7 +113,9 @@ public class PlayerMoveListener implements Listener {
                             "%owner%", fromFactionName));
                 }
                 // Leaving a claim removes that player's temporary hologram.
-                plugin.getHolograms().hide(player);
+                if (plugin.getHolograms() != null) {
+                    plugin.getHolograms().hide(player);
+                }
             }
 
             // Handle entering message - only if we're entering a faction's territory from
@@ -112,7 +124,8 @@ public class PlayerMoveListener implements Listener {
             if (toChunk != null
                     && (fromChunk == null || (toFactionId != null && !toFactionId.equals(fromFactionId)))) {
                 Faction toFaction = plugin.getFactionManager().getFactionIfCached(toFactionId);
-                boolean showHologram = toFactionId != null && plugin.getHolograms().showsOnClaimEnter();
+                boolean showHologram = toFactionId != null && plugin.getHolograms() != null
+                        && plugin.getHolograms().showsOnClaimEnter();
                 if (toFaction == null && !showHologram) {
                     plugin.getFactionManager().preloadFactionAsync(toFactionId);
                 }
