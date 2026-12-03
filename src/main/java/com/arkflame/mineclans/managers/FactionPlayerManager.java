@@ -91,6 +91,21 @@ public class FactionPlayerManager {
         return loaded.getName() == null ? null : cache(loaded);
     }
 
+    /**
+     * Loads a player that is online right now. A first-time player has no database
+     * row yet, so a blank profile is cached instead of returning null; otherwise
+     * new players could never create or join a clan.
+     */
+    public FactionPlayer getOrCreate(UUID id) {
+        FactionPlayer cached = factionPlayerCacheById.get(id);
+        if (cached != null) {
+            return cached;
+        }
+        FactionPlayer loaded = new FactionPlayer(id);
+        loadFactionPlayerFromDatabase(id, loaded);
+        return cache(loaded);
+    }
+
     public synchronized FactionPlayer cache(FactionPlayer factionPlayer) {
         if (factionPlayer == null) {
             return null;

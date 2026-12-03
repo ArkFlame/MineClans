@@ -62,6 +62,20 @@ public class FactionPlayerCacheTest {
         }
     }
 
+    /** A first-time player has no stored name yet; caching must still work so they can create a clan. */
+    @Test
+    public void cachesBlankProfileOfFirstTimePlayer() {
+        DatabaseExecutor executor = new DatabaseExecutor();
+        try {
+            FactionPlayerManager manager = new FactionPlayerManager(executor, () -> true, 4);
+            FactionPlayer blank = new FactionPlayer(UUID.randomUUID());
+            assertSame(blank, manager.cache(blank));
+            assertSame(blank, manager.getIfCached(blank.getPlayerId()));
+        } finally {
+            executor.shutdown();
+        }
+    }
+
     private static FactionPlayer player(String name) {
         FactionPlayer player = new FactionPlayer(UUID.randomUUID());
         player.setName(name);
