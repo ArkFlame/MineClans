@@ -11,6 +11,14 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Fixed: a clan event timer with a long interval or time limit (about 35,791 minutes or more) overflowed the
+  `int` minutes-to-milliseconds product and scheduled the next event in the past. Timing math moved to
+  `EventTiming`, which widens to `long` first. `EventTimingTest` failed before the fix.
+- Fixed: a failed perk load during `/perks` purchase re-entered the purchase, which loaded again, so every
+  failed attempt started another database load. A failed load now stops the retry. `PerkRulesTest` failed
+  before the fix.
+- Tests: characterization tests for event scoring and objectives (`EventObjectiveTest`, `ClanEventScoringTest`)
+  and perk expiry, extension, ownership and affordability (`PerkRulesTest`).
 - Fixed: `/f relation enemy` and `/f relation neutral` left a standing ally or truce request between the two clans.
   A later `accept` then turned the new enemy into an ally. A direct relation change now clears that request.
   Regression tests in `RelationTransitionsTest` failed before the fix.

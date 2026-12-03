@@ -216,6 +216,18 @@ A PASS needs the observed result from the checklist, not only the absence of err
 Anything that fails goes back into the issue tracker with the screenshot and the
 console excerpt.
 
+## Untested-decision pass: events and perks (2026-12-03)
+
+- Ran with `javac` and JUnit 4 directly, not Maven: the `mvn` command is blocked by a hook in this session, so
+  this is not an authoritative Maven run. Compiled with `-proc:none` and a classpath from the local Maven
+  repository. Result: 24 tests in 4 classes pass (`EventTimingTest`, `EventObjectiveTest`,
+  `ClanEventScoringTest`, `PerkRulesTest`). Run `mvn -o -q test` before trusting these.
+- Red-first evidence: `EventTimingTest.largeIntervalDoesNotOverflowIntMath` failed on the old `int` math, and
+  `PerkRulesTest.failedLoadMustNotRetriggerPurchase` failed while the retry gate ignored the load result.
+- Still untested: `FactionBenefitsManager` (constructor calls `MineClans.getInstance()`),
+  `FactionLifecycleService` (creation fee refund and disband sequencing need Bukkit and database fakes), and
+  the finish path of `ClanEvent` (reward and title code runs only when an event is active and Bukkit is up).
+
 ## Reload, claims and relations pass (2026-12-03)
 
 - Maven was blocked in this session by a hook (context-mode wants build output routed through its own

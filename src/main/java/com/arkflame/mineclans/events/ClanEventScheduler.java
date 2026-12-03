@@ -49,11 +49,11 @@ public class ClanEventScheduler {
     }
 
     public void updateNextEventTime() {
-        nextEventTime = currentTime + (interval * 60 * 1000) + 1000;
+        nextEventTime = EventTiming.nextEventTime(currentTime, interval);
     }
 
     public void updateEventFinishTime() {
-        eventFinishTime = currentTime + (timeLimit * 60 * 1000) + 1000;
+        eventFinishTime = EventTiming.eventFinishTime(currentTime, timeLimit);
     }
 
     public void runTimer() {

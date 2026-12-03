@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 
 import org.bukkit.Material;
@@ -148,13 +149,18 @@ public class PerkService {
 
     /** Loads owned perks once, then runs {@code then} (on whichever thread finished the load). */
     public void load(Faction faction, Runnable then) {
+        loadThen(faction, then == null ? null : ok -> then.run());
+    }
+
+    /** As {@link #load(Faction, Runnable)}, but tells the callback whether the load succeeded. */
+    private void loadThen(Faction faction, Consumer<Boolean> then) {
         if (!enabled || faction == null) {
             return;
         }
         UUID id = faction.getId();
         if (active.containsKey(id)) {
             if (then != null) {
-                then.run();
+                then.accept(true);
             }
             return;
         }
@@ -166,7 +172,7 @@ public class PerkService {
                         plugin.getLogger().log(Level.WARNING, "Could not load perks for " + id, error);
                     }
                     if (then != null) {
-                        then.run();
+                        then.accept(error == null);
                     }
                 });
     }
@@ -177,7 +183,7 @@ public class PerkService {
         }
         Map<String, Long> owned = active.get(faction.getId());
         Long expires = owned == null ? null : owned.get(perk.key);
-        return expires != null && expires > System.currentTimeMillis();
+        return PerkRules.isOwned(expires, System.currentTimeMillis());
     }
 
     /** Remaining minutes rounded up, or 0 when not owned. */
@@ -187,8 +193,7 @@ public class PerkService {
         }
         Map<String, Long> owned = active.get(faction.getId());
         Long expires = owned == null ? null : owned.get(perk.key);
-        long left = expires == null ? 0 : expires - System.currentTimeMillis();
-        return left <= 0 ? 0 : (left + 59_999L) / 60_000L;
+        return PerkRules.remainingMinutes(expires, System.currentTimeMillis());
     }
 
     private final java.util.Set<UUID> buying = ConcurrentHashMap.newKeySet();
@@ -209,11 +214,15 @@ public class PerkService {
         }
         if (!active.containsKey(id)) {
             buying.remove(id);
-            load(faction, () -> MineClans.runForEntity(player, () -> purchase(faction, player, perk, refresh)));
+            loadThen(faction, loaded -> {
+                if (PerkRules.retryPurchaseAfterLoad(loaded)) {
+                    MineClans.runForEntity(player, () -> purchase(faction, player, perk, refresh));
+                }
+            });
             return;
         }
         plugin.getDatabaseExecutor().run(() -> {
-            if (faction.getBalance() < perk.price) {
+            if (!PerkRules.canAfford(faction.getBalance(), perk.price)) {
                 if (player.isOnline()) {
                     MineClans.runForEntity(player, () -> player.sendMessage(
                             plugin.getMessages(player).getText("features.perks.no-money")));
@@ -229,7 +238,7 @@ public class PerkService {
             }
             long now = System.currentTimeMillis();
             Long current = active.getOrDefault(id, java.util.Collections.emptyMap()).get(perk.key);
-            long expires = Math.max(now, current == null ? 0L : current) + perk.durationMillis;
+            long expires = PerkRules.expiryAfterPurchase(now, current, perk.durationMillis);
             try {
                 plugin.getFactionManager().saveFactionToDatabase(faction);
                 plugin.getDatabaseProvider().getPerkDAO().save(id, perk.key, expires);
