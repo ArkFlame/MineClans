@@ -19,6 +19,7 @@ import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.providers.daos.sql.FactionDAO;
+import com.arkflame.mineclans.services.DisbandTombstones;
 import com.arkflame.mineclans.utils.Paginator;
 
 /**
@@ -143,10 +144,19 @@ public final class AuditLogFeature extends FeatureCommand {
         String value = value(action, actor, detail);
         int max = maxEntries(plugin);
         plugin.getDatabaseExecutor().run(() -> {
-            FactionDAO dao = plugin.getDatabaseProvider().getFactionDAO();
-            dao.setFeature(factionId, AUDIT, key, value);
-            for (String stale : keysToPrune(dao.getFeatures(factionId, AUDIT).keySet(), max)) {
-                dao.setFeature(factionId, AUDIT, stale, null);
+            // A clan being disbanded must not get new audit rows after its mark; its delete removes the rest.
+            DisbandTombstones.WriteTicket ticket = plugin.getDisbandTombstones().begin(factionId);
+            if (ticket == null) {
+                return;
+            }
+            try {
+                FactionDAO dao = plugin.getDatabaseProvider().getFactionDAO();
+                dao.setFeature(factionId, AUDIT, key, value);
+                for (String stale : keysToPrune(dao.getFeatures(factionId, AUDIT).keySet(), max)) {
+                    dao.setFeature(factionId, AUDIT, stale, null);
+                }
+            } finally {
+                ticket.close();
             }
         }).exceptionally(error -> {
             plugin.getLogger().log(Level.WARNING, "MineClans could not write the clan audit log", error);

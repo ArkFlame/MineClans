@@ -124,7 +124,7 @@ public final class MuteFeature extends FeatureCommand implements Listener {
             }
             long expiresAt = expiresAt(System.currentTimeMillis(), minutes);
             UUID factionId = own.getId();
-            query(player, () -> {
+            guardedWrite(player, factionId, () -> {
                 dao().setFeature(factionId, MUTES, targetId.toString(), String.valueOf(expiresAt));
                 return true;
             }, ignored -> {
@@ -169,7 +169,7 @@ public final class MuteFeature extends FeatureCommand implements Listener {
                 return;
             }
             UUID factionId = own.getId();
-            query(player, () -> {
+            guardedWrite(player, factionId, () -> {
                 dao().setFeature(factionId, MUTES, targetId.toString(), null);
                 return true;
             }, ignored -> {

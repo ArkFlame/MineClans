@@ -2,6 +2,7 @@ package com.arkflame.mineclans.features;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -13,6 +14,7 @@ import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.providers.daos.sql.FactionDAO;
+import com.arkflame.mineclans.services.ClanWrites;
 
 public abstract class FeatureCommand {
     protected final MineClans plugin;
@@ -67,6 +69,20 @@ public abstract class FeatureCommand {
 
     protected FactionDAO dao() {
         return plugin.getDatabaseProvider().getFactionDAO();
+    }
+
+    /**
+     * Runs a clan-keyed write through the disband guard. When the clan is being disbanded the write is not
+     * run, the reply is replaced by a "clan gone" message, so the player never sees a success for a skipped write.
+     */
+    protected <T> void guardedWrite(Player player, UUID clanId, Callable<T> work, Consumer<T> reply) {
+        query(player, () -> ClanWrites.run(plugin.getDisbandTombstones(), clanId, work), outcome -> {
+            if (outcome.admitted) {
+                reply.accept(outcome.value);
+            } else {
+                send(player, "clan-gone");
+            }
+        });
     }
 
     protected <T> void query(Player player, Callable<T> work, Consumer<T> reply) {

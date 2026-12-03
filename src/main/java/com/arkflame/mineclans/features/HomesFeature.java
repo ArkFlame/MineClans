@@ -142,7 +142,7 @@ public final class HomesFeature extends FeatureCommand {
         }
         UUID id = own.getId();
         final LocationData legacy = own.getHome();
-        query(player, () -> {
+        guardedWrite(player, id, () -> {
             Map<String, String> stored = dao().getFeatures(id, feature);
             if (stored.isEmpty() && legacy != null && legacy.getWorldName().indexOf(',') < 0
                     && legacy.getServerName().indexOf(',') < 0) {
@@ -181,7 +181,7 @@ public final class HomesFeature extends FeatureCommand {
         UUID id = own.getId();
         int limit = slots(own);
         String value = LocationUtil.locationDataToString(location);
-        query(player, () -> {
+        guardedWrite(player, id, () -> {
             Map<String, String> homes = dao().getFeatures(id, feature);
             String key = name == null ? nextName(homes.keySet()) : name;
             if (!homes.containsKey(key) && homes.size() >= limit) {
@@ -214,7 +214,7 @@ public final class HomesFeature extends FeatureCommand {
             return;
         }
         UUID id = own.getId();
-        query(player, () -> dao().setFeature(id, feature, key, null),
+        guardedWrite(player, id, () -> dao().setFeature(id, feature, key, null),
                 removed -> send(player, removed ? "homes.deleted" : "homes.missing", "%home%", key));
     }
 

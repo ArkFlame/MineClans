@@ -77,8 +77,10 @@ public class FactionLifecycleService {
             DisbandTombstones tombstones = MineClans.getInstance().getDisbandTombstones();
             boolean committed = false;
             try {
-                // Marked before the delete is queued so late progress, upgrade and role writers skip the clan.
+                // Marked before the delete so late progress, upgrade and role writers skip the clan. The mark
+                // never waits; the delete waits (bounded) only for writers that were already in flight.
                 tombstones.mark(faction.getId());
+                awaitInFlightWriters(tombstones, faction.getId());
                 provider.withTransaction(conn -> {
                     deleteFactionAndDependencies(faction.getId());
                     return null;
@@ -273,6 +275,7 @@ public class FactionLifecycleService {
                 boolean committed = false;
                 try {
                     tombstones.mark(factionId);
+                    awaitInFlightWriters(tombstones, factionId);
                     provider.withTransaction(conn -> {
                         deleteFactionAndDependencies(factionId);
                         return null;
@@ -299,6 +302,20 @@ public class FactionLifecycleService {
                 MineClans.getInstance().getLogger().severe("Disband faction failed: " + e.getMessage());
             }
         }, databaseExecutor.getExecutor());
+    }
+
+    /** Upper bound for a disband to wait on writers that were already running when the clan was marked. */
+    static final long IN_FLIGHT_DRAIN_TIMEOUT_MILLIS = 10_000L;
+
+    /**
+     * Waits for in-flight clan writers to finish before the delete. Runs on the database thread only. A timeout
+     * is logged and the delete proceeds, so a stuck writer cannot hold the disband forever.
+     */
+    private static void awaitInFlightWriters(DisbandTombstones tombstones, UUID factionId) {
+        if (!tombstones.awaitWriters(factionId, IN_FLIGHT_DRAIN_TIMEOUT_MILLIS)) {
+            MineClans.getInstance().getLogger().warning(
+                    "Disband of " + factionId + " proceeded while a clan write was still in flight");
+        }
     }
 
     /** Drops the in-memory progress and upgrade-point cache of a clan whose rows were just deleted. */

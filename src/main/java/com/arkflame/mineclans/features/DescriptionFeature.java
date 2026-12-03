@@ -59,7 +59,7 @@ public final class DescriptionFeature extends FeatureCommand {
                 return;
             }
             UUID id = own.getId();
-            query(player, () -> dao().setFeature(id, feature, "text", text),
+            guardedWrite(player, id, () -> dao().setFeature(id, feature, "text", text),
                     changed -> send(player, text == null ? "description.cleared" : "description.saved"));
         } else {
             send(player, "description.usage");

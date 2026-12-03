@@ -77,7 +77,7 @@ public final class WarpsFeature extends FeatureCommand {
                 return;
             }
             String value = LocationUtil.locationDataToString(location);
-            query(player, () -> {
+            guardedWrite(player, id, () -> {
                 Map<String, String> warps = dao().getFeatures(id, feature);
                 if (warps.size() >= 16 && !warps.containsKey(key)) {
                     return false;
@@ -86,7 +86,7 @@ public final class WarpsFeature extends FeatureCommand {
                 return true;
             }, saved -> send(player, saved ? "warps.saved" : "warps.limit", "%warp%", key));
         } else if (action.equals("delete")) {
-            query(player, () -> dao().setFeature(id, feature, key, null),
+            guardedWrite(player, id, () -> dao().setFeature(id, feature, key, null),
                     removed -> send(player, removed ? "warps.deleted" : "warps.missing", "%warp%", key));
         } else {
             query(player, () -> dao().getFeatures(id, feature).get(key), value -> {

@@ -105,7 +105,7 @@ public final class ClaimFlagsFeature extends FeatureCommand implements Listener 
         if (own != null) {
             UUID id = own.getId();
             boolean block = "deny".equalsIgnoreCase(args[1]);
-            query(player, () -> {
+            guardedWrite(player, id, () -> {
                 dao().setFeature(id, feature, flag.name(), block ? "deny" : null);
                 reload(id);
                 plugin.getRedisProvider().publishUpdate("faction", id, "refreshClaimFlags");

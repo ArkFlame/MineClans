@@ -13,6 +13,7 @@ import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.providers.daos.sql.FactionDAO;
 import com.arkflame.mineclans.scheduler.SchedulerProvider;
+import com.arkflame.mineclans.services.DisbandTombstones;
 
 /**
  * Rejoin cooldown: a player who leaves or is kicked from a clan cannot join that same
@@ -43,12 +44,19 @@ public final class RejoinCooldownFeature {
         if (faction == null || playerId == null || !enabled() || minutes <= 0) {
             return;
         }
+        // A cooldown row for a clan that is being disbanded would outlive it; skip the write instead.
+        DisbandTombstones.WriteTicket ticket = MineClans.getInstance().getDisbandTombstones().begin(faction.getId());
+        if (ticket == null) {
+            return;
+        }
         try {
             dao().setFeature(faction.getId(), REJOIN, playerId.toString(),
                     String.valueOf(expiresAt(now, minutes)));
         } catch (RuntimeException error) {
             MineClans.getInstance().getLogger().log(Level.WARNING, "MineClans could not store the rejoin cooldown",
                     error);
+        } finally {
+            ticket.close();
         }
     }
 

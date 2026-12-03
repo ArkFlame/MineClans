@@ -28,6 +28,7 @@ import org.bukkit.inventory.PlayerInventory;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.events.BankTransactionEvent;
 import com.arkflame.mineclans.api.events.EventDispatcher;
+import com.arkflame.mineclans.services.DisbandTombstones;
 import com.arkflame.mineclans.api.events.UpgradeEvent;
 import com.arkflame.mineclans.features.AuditLogFeature;
 import com.arkflame.mineclans.models.Faction;
@@ -478,11 +479,7 @@ public class UpgradesService implements Listener {
         final boolean paidFromBank = chargedBank;
         CompletableFuture<Boolean> write;
         try {
-            write = plugin.getDatabaseExecutor().supply(() -> {
-                // A clan marked for disbanding must not gain an upgrade row; the purchase is refused and refunded.
-                if (plugin.getDisbandTombstones().isDisbanded(factionId)) {
-                    return false;
-                }
+            java.util.concurrent.Callable<Boolean> advance = () -> {
                 // The point is spent before the tier row moves. spendPoints reports false when the clan no
                 // longer has a point, and then the purchase is refused instead of being granted for free.
                 if (paidWithPoint && !levels.spendPoints(faction, 1)) {
@@ -507,6 +504,19 @@ public class UpgradesService implements Listener {
                     faction.mergeUpgradeLevels(plugin.getDatabaseProvider().getUpgradeDAO().load(factionId));
                 }
                 return applied;
+            };
+            // A clan marked for disbanding must not gain an upgrade row: the ticket is refused, the purchase is
+            // refunded, and an admitted write keeps the disband waiting until it has finished.
+            write = plugin.getDatabaseExecutor().supply(() -> {
+                DisbandTombstones.WriteTicket ticket = plugin.getDisbandTombstones().begin(factionId);
+                if (ticket == null) {
+                    return false;
+                }
+                try {
+                    return advance.call();
+                } finally {
+                    ticket.close();
+                }
             });
         } catch (RejectedExecutionException error) {
             faction.endUpgrade();
@@ -611,7 +621,10 @@ public class UpgradesService implements Listener {
      * otherwise a write-back would pay it a second time.
      */
     private boolean deliver(Player player, UpgradeRefund refund) {
-        boolean toBank = refund.funds == UpgradeRefund.Funds.CLAN_BANK && refund.money > 0;
+        // A clan being disbanded has no bank left to pay into (its balance is deleted with it), so its refund is
+        // paid to the player's wallet instead of being deposited into a row that is about to disappear.
+        boolean toBank = refund.funds == UpgradeRefund.Funds.CLAN_BANK && refund.money > 0
+                && !plugin.getDisbandTombstones().isDisbanded(refund.factionId);
         Wallet wallet = null;
         if (toBank) {
             Faction bank = plugin.getFactionManager().getFactionIfCached(refund.factionId);

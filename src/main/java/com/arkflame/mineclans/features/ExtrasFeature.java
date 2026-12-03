@@ -129,7 +129,7 @@ public final class ExtrasFeature extends FeatureCommand implements Listener {
                 send(player, "extras.ban-self");
                 return;
             }
-            query(player, () -> {
+            guardedWrite(player, own.getId(), () -> {
                 dao().setFeature(own.getId(), BANS, targetId.toString(), args[0]);
                 return true;
             }, ignored -> send(player, "extras.ban-done", "%player%", args[0]));
@@ -151,7 +151,7 @@ public final class ExtrasFeature extends FeatureCommand implements Listener {
                 send(player, "extras.player-missing", "%player%", args[0]);
                 return;
             }
-            query(player, () -> dao().setFeature(own.getId(), BANS, targetId.toString(), null),
+            guardedWrite(player, own.getId(), () -> dao().setFeature(own.getId(), BANS, targetId.toString(), null),
                     ignored -> send(player, "extras.unban-done", "%player%", args[0]));
         });
     }
@@ -185,7 +185,7 @@ public final class ExtrasFeature extends FeatureCommand implements Listener {
             return;
         }
         final String value = text;
-        query(player, () -> {
+        guardedWrite(player, own.getId(), () -> {
             dao().setFeature(own.getId(), MOTD, "text", value);
             return true;
         }, ignored -> send(player, value == null ? "extras.motd-cleared" : "extras.motd-saved",

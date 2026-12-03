@@ -130,8 +130,8 @@ public final class WarService {
             return;
         }
         long now = System.currentTimeMillis();
-        inPairOrder(attackerId, defenderId, () -> plugin.getDatabaseProvider().getWarDAO()
-                .start(attackerId, defenderId, now)).exceptionally(error -> {
+        inPairOrder(attackerId, defenderId, () -> writeIfPairLive(attackerId, defenderId,
+                () -> plugin.getDatabaseProvider().getWarDAO().start(attackerId, defenderId, now))).exceptionally(error -> {
                     plugin.getLogger().log(Level.WARNING, "MineClans could not record a war start", error);
                     return null;
                 });
@@ -277,7 +277,9 @@ public final class WarService {
                     settlement.loser, BankTransactionEvent.Action.WITHDRAW, settlement.reward))) {
                 settlement.reward = 0;
             }
-            plugin.getDatabaseExecutor().run(() -> finishOnDatabaseThread(settlement)).whenComplete((ignored, error) -> {
+            // Payouts and history rows are clan writes: when either clan is being disbanded they are skipped.
+            plugin.getDatabaseExecutor().run(() -> writeIfPairLive(settlement.attacker.getId(),
+                    settlement.defender.getId(), () -> finishOnDatabaseThread(settlement))).whenComplete((ignored, error) -> {
                 if (error != null) {
                     plugin.getLogger().log(Level.WARNING, "MineClans could not settle a war", error);
                     settling.remove(settlement.key);
@@ -427,6 +429,12 @@ public final class WarService {
      */
     private CompletableFuture<Void> inPairOrder(UUID first, UUID second, DatabaseExecutor.CheckedRunnable task) {
         return lanes.submit(pairKey(first, second), () -> plugin.getDatabaseExecutor().run(task));
+    }
+
+    /** Runs a write that belongs to both clans only while neither is being disbanded; otherwise it is skipped. */
+    private void writeIfPairLive(UUID first, UUID second, Runnable write) {
+        DisbandTombstones tombstones = plugin.getDisbandTombstones();
+        tombstones.writeIfLive(first, () -> tombstones.writeIfLive(second, write));
     }
 
     private static String pairKey(UUID first, UUID second) {

@@ -734,6 +734,7 @@ features:
     relation-none: "no clan"
   disabled: "&cThis MineClans feature is disabled."
   no-clan: "&cYou must be in a clan."
+  clan-gone: "&cYour clan is being disbanded, so this change was not saved."
   no-permission: "&cYou must be a clan moderator or leader."
   error: "&cMineClans could not complete that operation."
   reload:

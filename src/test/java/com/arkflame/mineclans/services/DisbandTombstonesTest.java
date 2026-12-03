@@ -2,6 +2,7 @@ package com.arkflame.mineclans.services;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Queue;
@@ -9,11 +10,14 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.Test;
 
 public class DisbandTombstonesTest {
+
+    private static final long WAIT_MILLIS = TimeUnit.SECONDS.toMillis(5);
 
     private static DisbandTombstones tombstones(AtomicLong clock, long ttlMillis) {
         return new DisbandTombstones(clock::get, ttlMillis);
@@ -40,6 +44,7 @@ public class DisbandTombstonesTest {
         assertTrue(tombstones.isDisbanded(clan));
         assertFalse(tombstones.writeIfLive(clan, () -> ran[0] = true));
         assertFalse(ran[0]);
+        assertNull(tombstones.begin(clan));
     }
 
     @Test
@@ -77,18 +82,52 @@ public class DisbandTombstonesTest {
     }
 
     /**
-     * A writer that is already running when the disband marks the clan must finish first. The mark
-     * waits on the same stripe lock, so the write is recorded before the mark, and the delete that
-     * follows the mark removes whatever the writer stored. Writers that start after the mark are skipped.
+     * The disband must not wait for a slow writer: mark() only latches the flag. Here the writer is held
+     * inside its write (a chest save retrying with backoff) and mark() must still return before it is released.
      */
     @Test
-    public void markWaitsForInFlightWriterAndLaterWritersAreSkipped() throws InterruptedException {
+    public void markIsNotBlockedBySlowWriter() throws InterruptedException {
+        DisbandTombstones tombstones = new DisbandTombstones();
+        UUID clan = UUID.randomUUID();
+        CountDownLatch writerInside = new CountDownLatch(1);
+        CountDownLatch releaseWriter = new CountDownLatch(1);
+        CountDownLatch markReturned = new CountDownLatch(1);
+
+        Thread writer = new Thread(() -> tombstones.writeIfLive(clan, () -> {
+            writerInside.countDown();
+            awaitQuietly(releaseWriter);
+        }));
+        writer.start();
+        assertTrue(writerInside.await(WAIT_MILLIS, TimeUnit.MILLISECONDS));
+
+        Thread disband = new Thread(() -> {
+            tombstones.mark(clan);
+            markReturned.countDown();
+        });
+        disband.start();
+
+        assertTrue("mark() blocked behind a slow writer", markReturned.await(WAIT_MILLIS, TimeUnit.MILLISECONDS));
+        assertTrue(tombstones.isDisbanded(clan));
+        releaseWriter.countDown();
+        writer.join(WAIT_MILLIS);
+        disband.join(WAIT_MILLIS);
+        assertFalse(writer.isAlive() || disband.isAlive());
+    }
+
+    /**
+     * The delete waits for writers that began before the mark. The drain completes only after the in-flight
+     * write has finished, and writers that start after the mark are skipped.
+     */
+    @Test
+    public void awaitWritersWaitsForInFlightWriterAndLaterWritersAreSkipped() throws InterruptedException {
         DisbandTombstones tombstones = new DisbandTombstones();
         UUID clan = UUID.randomUUID();
         Queue<String> events = new ConcurrentLinkedQueue<>();
         CountDownLatch writerInside = new CountDownLatch(1);
         CountDownLatch releaseWriter = new CountDownLatch(1);
         CountDownLatch writerDone = new CountDownLatch(1);
+        CountDownLatch drainDone = new CountDownLatch(1);
+        AtomicBoolean drained = new AtomicBoolean(false);
 
         Thread writer = new Thread(() -> {
             tombstones.writeIfLive(clan, () -> {
@@ -100,31 +139,61 @@ public class DisbandTombstonesTest {
             writerDone.countDown();
         });
         writer.start();
-        assertTrue(writerInside.await(5, TimeUnit.SECONDS));
+        assertTrue(writerInside.await(WAIT_MILLIS, TimeUnit.MILLISECONDS));
 
-        Thread disband = new Thread(() -> {
-            tombstones.mark(clan);
-            events.add("marked");
+        tombstones.mark(clan);
+        events.add("marked");
+        Thread drain = new Thread(() -> {
+            drained.set(tombstones.awaitWriters(clan, WAIT_MILLIS));
+            events.add("drained");
+            drainDone.countDown();
         });
-        disband.start();
+        drain.start();
 
+        // Writer still inside: the drain must not have finished yet.
+        assertEquals(1L, drainDone.getCount());
         releaseWriter.countDown();
-        assertTrue(writerDone.await(5, TimeUnit.SECONDS));
-        disband.join(TimeUnit.SECONDS.toMillis(5));
-        assertFalse(disband.isAlive());
+        assertTrue(writerDone.await(WAIT_MILLIS, TimeUnit.MILLISECONDS));
+        assertTrue(drainDone.await(WAIT_MILLIS, TimeUnit.MILLISECONDS));
+        assertTrue(drained.get());
 
         assertEquals("write-start", events.poll());
-        assertEquals("write-end", events.poll());
         assertEquals("marked", events.poll());
+        assertEquals("write-end", events.poll());
+        assertEquals("drained", events.poll());
 
         boolean[] lateRan = {false};
         assertFalse(tombstones.writeIfLive(clan, () -> lateRan[0] = true));
         assertFalse(lateRan[0]);
     }
 
+    /** With nothing in flight the drain returns at once, and a drain that outlives its bound reports false. */
+    @Test
+    public void awaitWritersReturnsImmediatelyWhenIdleAndReportsTimeout() throws InterruptedException {
+        DisbandTombstones tombstones = new DisbandTombstones();
+        UUID idle = UUID.randomUUID();
+        UUID busy = UUID.randomUUID();
+        tombstones.mark(idle);
+        assertTrue(tombstones.awaitWriters(idle, 0L));
+
+        CountDownLatch inside = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Thread writer = new Thread(() -> tombstones.writeIfLive(busy, () -> {
+            inside.countDown();
+            awaitQuietly(release);
+        }));
+        writer.start();
+        assertTrue(inside.await(WAIT_MILLIS, TimeUnit.MILLISECONDS));
+        tombstones.mark(busy);
+        assertFalse(tombstones.awaitWriters(busy, 0L));
+        release.countDown();
+        writer.join(WAIT_MILLIS);
+        assertTrue(tombstones.awaitWriters(busy, 0L));
+    }
+
     /**
-     * Chest save in flight while the clan is disbanded: the page write finishes first (the delete that
-     * follows removes it), and a chest save queued after the mark is skipped and reported as not saved.
+     * Chest save in flight while the clan is disbanded: the page write finishes before the delete runs, and a
+     * chest save admitted after the mark is skipped and reported as not saved.
      */
     @Test
     public void chestSaveInFlightFinishesAndLaterChestSaveIsSkipped() throws InterruptedException {
@@ -140,18 +209,17 @@ public class DisbandTombstonesTest {
             pages.add("page-1");
         }));
         chestSave.start();
-        assertTrue(pageWriting.await(5, TimeUnit.SECONDS));
+        assertTrue(pageWriting.await(WAIT_MILLIS, TimeUnit.MILLISECONDS));
 
-        Thread disband = new Thread(() -> tombstones.mark(clan));
-        disband.start();
+        tombstones.mark(clan);
         releasePage.countDown();
-        chestSave.join(TimeUnit.SECONDS.toMillis(5));
-        disband.join(TimeUnit.SECONDS.toMillis(5));
-        assertFalse(chestSave.isAlive() || disband.isAlive());
+        chestSave.join(WAIT_MILLIS);
+        assertFalse(chestSave.isAlive());
+        assertTrue(tombstones.awaitWriters(clan, WAIT_MILLIS));
 
         assertEquals("page-1", pages.poll());
         assertFalse(tombstones.writeIfLive(clan, () -> pages.add("page-2")));
-        assertEquals(null, pages.poll());
+        assertNull(pages.poll());
     }
 
     /** A claim whose chunk write is queued after the disband is not written and is not a success. */
@@ -172,8 +240,8 @@ public class DisbandTombstonesTest {
     }
 
     /**
-     * A bank history row or balance save that starts while a disband marks the clan. The in-flight insert
-     * completes before the mark; a deposit queued after the mark is skipped so the row cannot outlive the clan.
+     * A bank history row that starts while a disband marks the clan. The in-flight insert completes before the
+     * delete; a deposit admitted after the mark is skipped so the row cannot outlive the clan.
      */
     @Test
     public void bankWriteInFlightFinishesBeforeMarkAndLaterBankWriteIsSkipped() throws InterruptedException {
@@ -189,23 +257,22 @@ public class DisbandTombstonesTest {
             rows.add("bank-log-insert");
         }));
         bankWriter.start();
-        assertTrue(insideInsert.await(5, TimeUnit.SECONDS));
+        assertTrue(insideInsert.await(WAIT_MILLIS, TimeUnit.MILLISECONDS));
 
-        Thread disband = new Thread(() -> tombstones.mark(clan));
-        disband.start();
+        tombstones.mark(clan);
         releaseInsert.countDown();
-        bankWriter.join(TimeUnit.SECONDS.toMillis(5));
-        disband.join(TimeUnit.SECONDS.toMillis(5));
-        assertFalse(bankWriter.isAlive() || disband.isAlive());
+        bankWriter.join(WAIT_MILLIS);
+        assertFalse(bankWriter.isAlive());
+        assertTrue(tombstones.awaitWriters(clan, WAIT_MILLIS));
 
         assertEquals("bank-log-insert", rows.poll());
         assertFalse(tombstones.writeIfLive(clan, () -> rows.add("deposit-after-disband")));
-        assertEquals(null, rows.poll());
+        assertNull(rows.poll());
     }
 
     private static void awaitQuietly(CountDownLatch latch) {
         try {
-            latch.await(5, TimeUnit.SECONDS);
+            latch.await(WAIT_MILLIS, TimeUnit.MILLISECONDS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
