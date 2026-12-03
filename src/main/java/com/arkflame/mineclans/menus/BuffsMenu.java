@@ -10,7 +10,7 @@ import com.arkflame.mineclans.utils.Materials;
 public class BuffsMenu extends Menu {
 
     public BuffsMenu(Collection<Buff> buffs) {
-        super("Buffs", 5);
+        super(com.arkflame.mineclans.MineClans.getInstance().getMessages().getText("menus.buffs.title"), 5);
 
         // Set buffs in the menu
         for (Buff buff : buffs) {

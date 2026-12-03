@@ -4,7 +4,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.bukkit.ChatColor;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
@@ -23,6 +22,7 @@ import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
+import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.ChunkCoordinate;
@@ -154,29 +154,30 @@ public class ChunkProtectionListener implements Listener {
         if (faction == null) {
             plugin.getFactionManager().preloadFactionAsync(factionId);
         }
-        String factionName = faction != null ? faction.getName() : "Unknown Clan";
-        ChatColors.sendMessage(player, ChatColor.RED + "You cannot " + actionType + " in " +
-                ChatColor.YELLOW + factionName + ChatColor.RED + "'s territory.");
+        ConfigWrapper messages = plugin.getMessages(player);
+        String factionName = faction != null ? faction.getName() : messages.getText("factions.unknown_clan");
+        ChatColors.sendMessage(player, messages.getText("factions.protection_denied",
+                "%action%", messages.getText(actionType), "%faction%", factionName));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockBreak(BlockBreakEvent event) {
-        canPlayerModifyInChunk(event.getPlayer(), event.getBlock(), event, "break blocks");
+        canPlayerModifyInChunk(event.getPlayer(), event.getBlock(), event, "factions.action.break_blocks");
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent event) {
-        canPlayerModifyInChunk(event.getPlayer(), event.getBlock(), event, "place blocks");
+        canPlayerModifyInChunk(event.getPlayer(), event.getBlock(), event, "factions.action.place_blocks");
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBucketEmpty(PlayerBucketEmptyEvent event) {
-        canPlayerModifyInChunk(event.getPlayer(), event.getBlockClicked(), event, "use buckets");
+        canPlayerModifyInChunk(event.getPlayer(), event.getBlockClicked(), event, "factions.action.use_buckets");
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBucketFill(PlayerBucketFillEvent event) {
-        canPlayerModifyInChunk(event.getPlayer(), event.getBlockClicked(), event, "use buckets");
+        canPlayerModifyInChunk(event.getPlayer(), event.getBlockClicked(), event, "factions.action.use_buckets");
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -190,7 +191,7 @@ public class ChunkProtectionListener implements Listener {
         if (!Materials.interactables.contains(block.getType())) {
             return;
         }
-        canPlayerModifyInChunk(event.getPlayer(), block, event, "interact with blocks");
+        canPlayerModifyInChunk(event.getPlayer(), block, event, "factions.action.interact_blocks");
         if (block != null && event.isCancelled()) {
             MineClans.runForEntity(event.getPlayer(), () -> {
                 if (event.getPlayer().isOnline()) {
@@ -210,7 +211,7 @@ public class ChunkProtectionListener implements Listener {
             return;
 
         Block block = entity.getLocation().getBlock();
-        canPlayerModifyInChunk(event.getPlayer(), block, event, "interact with entities");
+        canPlayerModifyInChunk(event.getPlayer(), block, event, "factions.action.interact_entities");
     }
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
@@ -231,7 +232,7 @@ public class ChunkProtectionListener implements Listener {
             return;
 
         Block block = target.getLocation().getBlock();
-        canPlayerModifyInChunk(player, block, event, "damage entities");
+        canPlayerModifyInChunk(player, block, event, "factions.action.damage_entities");
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -249,7 +250,7 @@ public class ChunkProtectionListener implements Listener {
         if (toFaction != null && toFaction.equals(fromFaction)) {
             return;
         }
-        canPlayerModifyInChunk(null, from, null, "move blocks");
-        canPlayerModifyInChunk(null, to, null, "move blocks");
+        canPlayerModifyInChunk(null, from, null, "factions.action.move_blocks");
+        canPlayerModifyInChunk(null, to, null, "factions.action.move_blocks");
     }
 }
