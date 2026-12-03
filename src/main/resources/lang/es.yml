@@ -509,6 +509,8 @@ factions:
     cancelled: "&cOtro plugin canceló la entrada al clan."
   kick:
     success: "&c%player% ha sido expulsado del clan."
+    success-reason: "&c%player% ha sido expulsado del clan. Motivo: &f%reason%"
+    kicked-notice: "&cHas sido expulsado de tu clan. Motivo: &f%reason%"
     not_in_faction: "&cNo perteneces a ningún clan."
     not_moderator: "&cNo eres moderador del clan."
     player_not_found: "&cEl jugador indicado no pertenece a tu clan."
@@ -646,6 +648,7 @@ factions:
     unknown_result: "&cResultado desconocido."
   usage: "&cUso: /f create <nombre>"
   no-console: "&cNo puedes usar este comando desde la consola."
+  no-permission: "&cNo tienes permiso para usar este comando."
   members:
     usage: "&eUso: /f members [clan]"
     invalid_faction: "&cEse clan no existe"
@@ -656,6 +659,10 @@ factions:
     changed: "&aIdioma cambiado a %code%."
 
 features:
+  stuck:
+    cooldown: "&cPuedes usar /f stuck otra vez en &e%seconds%&cs."
+    teleported: "&aTe has movido a un suelo seguro."
+    none: "&cNo hay suelo seguro cerca. Muévete un poco e inténtalo de nuevo."
   chatspy:
     no-permission: "&cNo tienes permiso para usar el espía de chat."
     enabled: "&aEl espía de chat está &l&2ACTIVADO&a. Verás el chat de clan y de alianza de otros clanes."

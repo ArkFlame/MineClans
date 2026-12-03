@@ -1,0 +1,6 @@
+# /f stuck: moves a player to the nearest safe ground when they are wedged inside blocks.
+# Searches within "radius" blocks (max 16) and never teleports onto lava, water, fire or cactus.
+# The cooldown is kept in memory per player, so no database table is needed.
+enabled: true
+cooldown-seconds: 300
+radius: 8

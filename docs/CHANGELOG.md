@@ -9,6 +9,20 @@ Scope: the initial commit `f6500de` (2024-05-16) is the baseline. Most of the
 work below landed in a large refactor and hardening pass in late 2026, so
 "previous version" means the initial import unless a line says otherwise.
 
+## Unreleased
+
+- `/f stuck` teleports a clan member to the nearest safe ground when they are wedged in blocks. It searches
+  `radius` blocks around the player (default 8, max 16), never picks lava, water, fire or cactus, and has a
+  `cooldown-seconds` timer (default 300). Config: `stuck.yml`, toggle `enabled`.
+- `/f kick <player> [reason]` accepts an optional reason (colour codes removed, capped at 120 characters). The
+  kicked player sees the reason when online.
+- Permission gates: a sender without the node for `delete`, `cooldown`, `god`, `fly` or `upgrades` now gets
+  `factions.no-permission` ("You do not have permission to use this command.") instead of the clan-moderator
+  notice from `features.no-permission`.
+- Tests: `CommandPermissionTest` checks every gated subcommand against `CommandPermissions`, against the
+  permission defaults in plugin.yml (staff nodes must default to op, player nodes to true), and checks that a
+  sender without the node is denied before the handler runs.
+
 ## Upgrade notes
 
 Read this section before upgrading. Each item is a user-visible change to config,

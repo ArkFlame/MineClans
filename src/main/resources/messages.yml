@@ -509,6 +509,8 @@ factions:
     cancelled: "&cJoining the clan was cancelled by another plugin."
   kick:
     success: "&cPlayer %player% has been kicked from the clan."
+    success-reason: "&cPlayer %player% has been kicked from the clan. Reason: &f%reason%"
+    kicked-notice: "&cYou were kicked from your clan. Reason: &f%reason%"
     not_in_faction: "&cYou are not in a clan."
     not_moderator: "&cYou are not moderator of the clan."
     player_not_found: "&cThe specified player is not a member of your clan."
@@ -646,6 +648,7 @@ factions:
     unknown_result: "&cUnknown result."
   usage: "&cUsage: /f create <name>"
   no-console: "&cYou cannot use this command from console."
+  no-permission: "&cYou do not have permission to use this command."
   members:
     usage: "&eUsage: /f members [clan]"
     invalid_faction: "&cThat clan does not exist"
@@ -655,6 +658,10 @@ factions:
     usage: "&cUsage: /f lang <code>. Available: %codes%"
     changed: "&aLanguage set to %code%."
 features:
+  stuck:
+    cooldown: "&cYou can use /f stuck again in &e%seconds%&cs."
+    teleported: "&aYou were moved to safe ground."
+    none: "&cNo safe ground was found nearby. Move a little and try again."
   chatspy:
     no-permission: "&cYou do not have permission to use chat spy."
     enabled: "&aChat spy is now &l&2ON&a. You will see clan and alliance chat from other clans."

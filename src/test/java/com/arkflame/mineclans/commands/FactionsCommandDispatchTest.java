@@ -65,7 +65,7 @@ public class FactionsCommandDispatchTest {
     @Test
     public void unpermittedPlayerGetsNoticeOrNothingNeverAnException() throws Exception {
         FactionsCommand command = new FactionsCommand();
-        Set<String> notices = new HashSet<>(Arrays.asList("features.no-permission", "features.disabled"));
+        Set<String> notices = new HashSet<>(Arrays.asList("factions.no-permission", "features.disabled"));
         for (String name : registeredNames()) {
             if (name.equals("help")) continue;
             List<String> sent = new ArrayList<>();

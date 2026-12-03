@@ -71,7 +71,7 @@ is switched off in its `enabled:` file answers with the "feature disabled" messa
 
 | Area | Commands |
 | --- | --- |
-| Membership and roles | `/f create <name>`, `disband`, `open`, `invite`, `uninvite`, `invites`, `join <clan>` (alias `accept`), `leave`, `kick`, `promote`, `demote`, `transfer`, `members [clan]` |
+| Membership and roles | `/f create <name>`, `disband`, `open`, `invite`, `uninvite`, `invites`, `join <clan>` (alias `accept`), `leave`, `kick <player> [reason]` (the kicked player sees the reason when online), `promote`, `demote`, `transfer`, `members [clan]` |
 | Identity and relations | `/f who [player\|clan]` (alias `show`, `info`), `list [page]`, `rename`, `displayname`, `discord [invite]`, `announcement [message]`, `ally`, `enemy`, `neutral`, `truce`, `focus <clan>` |
 | Territory | `/f claim`, `unclaim [all]`, `claims [page]`, `map`, `tpclaim <number>` (alias `claimtp`), `autoclaim`, `autounclaim`, `borders`, `mapmode` (alias `claimparticles`), `power [player]`, `fly`, `god` |
 | Coordination | `/f chat [f\|a\|t\|public]` (alias `c`), `tl`/`telllocation`, `ff`/`friendlyfire`, `sethome`, `rally`, `nearby`/`near [radius]`, `motd [text]`, `ban <player>`, `unban <player>`, `delhome` |
@@ -79,7 +79,7 @@ is switched off in its `enabled:` file answers with the "feature disabled" messa
 | Economy and progression | `/f bank`, `deposit <amount>` (alias `d`), `withdraw <amount>` (alias `w`), `chest`, `upgrades`, `level`, `quests`, `perks [buy <perk>]`, `buff`, `events [start\|end]` (alias `event`), `banklog [page]` |
 | Homes and warps | `/f home [menu\|go <name>\|set [name]\|delete <name>]`, `/f warp [list\|go <name>\|set <name>\|delete <name>]` |
 | Relations and roles | `/f relations [list\|ally\|truce\|enemy\|neutral\|accept\|deny <clan>]`, `relationaccept <clan>` (alias `acceptrelation`), `relationdeny <clan>` (alias `denyrelation`), `/f roles [set <role> <permission> <allow\|deny>\|reset]` |
-| Feature commands | `welcome [<title> \| <subtitle>\|clear]`, `description [show [clan]\|set <text>\|clear]`, `claimflags [<pvp\|explosions\|mobs> <allow\|deny>]`, `top [power\|kills\|balance\|score] [page]`, `inviteexpiry`, `war` (kill tally against enemy clans; `war end`, `war history [page]`), `tag [<tag>\|clear]`, `playtime [player]`, `stats [clan]`, `seen [clan]`, `claiminfo`, `chatspy` (staff only) |
+| Feature commands | `welcome [<title> \| <subtitle>\|clear]`, `description [show [clan]\|set <text>\|clear]`, `claimflags [<pvp\|explosions\|mobs> <allow\|deny>]`, `top [power\|kills\|balance\|score] [page]`, `inviteexpiry`, `war` (kill tally against enemy clans; `war end`, `war history [page]`), `tag [<tag>\|clear]`, `playtime [player]`, `stats [clan]`, `seen [clan]`, `claiminfo`, `stuck` (safe-ground teleport with a cooldown), `chatspy` (staff only) |
 | Presentation and administration | `/f melody <melody>`, `lang [code]`, `help [page]`, `reload` (needs `mineclans.admin`), `delete <clan>` (needs `mineclans.admin.delete`), `cooldown clear <player>` (needs `mineclans.admin.cooldown`) |
 
 `/f home` accepts `list` and `tp` as aliases for `menu` and `go`, and `del` for
@@ -219,6 +219,7 @@ server to apply them:
 | `relations.yml` | Ally, truce, enemy and neutral relation requests and limits. | `enabled: true` |
 | `roles.yml` | Per-role clan permissions and leader overrides. | `enabled: true` |
 | `seen.yml` | `/f seen`, last-login times for members. | `enabled: true` |
+| `stuck.yml` | `/f stuck` moves you to the nearest safe ground when you are wedged in blocks: cooldown in seconds and search radius. | `enabled: true` |
 | `sounds.yml` | Sound, volume and pitch of each feedback cue. | `enabled: true` |
 | `stats.yml` | `/f stats` summary and `show-bank`. | `enabled: true` |
 | `tag.yml` | Short clan tag (`/f tag`): on/off and the 2-5 character length limits. | `enabled: true` |

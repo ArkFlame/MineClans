@@ -54,7 +54,7 @@ public class FactionsCommand extends ModernCommand {
         addPlayer("invite", "<player>", FactionsInviteCommand::onCommand);
         addPlayer("uninvite", "<player>", FactionsUninviteCommand::onCommand, "deinvite");
         addPlayer("invites", "", FactionsInvitesCommand::onCommand);
-        addPlayer("kick", "<player>", FactionsKickCommand::onCommand);
+        addPlayer("kick", "<player> [reason]", FactionsKickCommand::onCommand);
         addPlayer("announcement", "[message]", FactionsAnnouncementCommand::onCommand);
         addPlayer("promote", "<player> [rank]", FactionsPromoteCommand::onCommand);
         addPlayer("demote", "<player> [rank]", FactionsDemoteCommand::onCommand);
@@ -68,7 +68,7 @@ public class FactionsCommand extends ModernCommand {
         addPlayer("tl", "", FactionsTellLocationCommand::onCommand, "telllocation");
         addPlayer("friendlyfire", "", FactionsFriendlyFireCommand::onCommand, "ff");
         addPlayer("chest", "", (p, a) -> FactionsChestCommand.onCommand(p));
-        add("upgrades", "", (s, a) -> FactionsUpgradesCommand.onCommand((Player) s), UpgradesService.PERMISSION, "upgrades");
+        add("upgrades", "", (s, a) -> FactionsUpgradesCommand.onCommand((Player) s), CommandPermissions.gateFor("upgrades"), "upgrades");
         addPlayer("enemy", "<faction>", (p, a) -> RelationsFeature.handle(p, "enemy", a.getText(1)));
         addPlayer("neutral", "<faction>", (p, a) -> RelationsFeature.handle(p, "neutral", a.getText(1)));
         addPlayer("ally", "<faction>", (p, a) -> RelationsFeature.handle(p, "ally", a.getText(1)));
@@ -80,8 +80,8 @@ public class FactionsCommand extends ModernCommand {
         addPlayer("events", "[start|end]", FactionsEventCommand::onCommand, "event");
         addPlayer("list", "[page]", FactionsListCommand::onCommand);
         addPlayer("transfer", "<player>", FactionsTransferCommand::onCommand);
-        add("god", "", (s, a) -> FactionsGodCommand.onCommand((Player) s, a), "mineclans.god", null);
-        add("fly", "", (s, a) -> FactionsFlyCommand.onCommand((Player) s, a), "mineclans.fly", null);
+        add("god", "", (s, a) -> FactionsGodCommand.onCommand((Player) s, a), CommandPermissions.gateFor("god"), null);
+        add("fly", "", (s, a) -> FactionsFlyCommand.onCommand((Player) s, a), CommandPermissions.gateFor("fly"), null);
         addPlayer("rally", "", FactionsRallyCommand::onCommand);
         addPlayer("nearby", "[radius]", FactionsNearbyCommand::onCommand);
         addPlayer("near", "[radius]", FactionsNearbyCommand::onCommand);
@@ -95,8 +95,9 @@ public class FactionsCommand extends ModernCommand {
         addPlayer("mute", "<player> <minutes>", (p, a) -> MuteFeature.handle(p, "mute", a.getArgs(1)));
         addPlayer("unmute", "<player>", (p, a) -> MuteFeature.handle(p, "unmute", a.getArgs(1)));
         add("cooldown", "clear <player>", (s, a) -> RejoinCooldownFeature.handleCooldown(s, a.getArgs(1)),
-                "mineclans.admin.cooldown", "rejoin-cooldown");
-        add("delete", "<faction>", (s, a) -> FactionsDeleteCommand.onCommand((Player) s, a), "mineclans.admin.delete", null);
+                CommandPermissions.gateFor("cooldown"), "rejoin-cooldown");
+        add("delete", "<faction>", (s, a) -> FactionsDeleteCommand.onCommand((Player) s, a),
+                CommandPermissions.gateFor("delete"), null);
         addPlayer("lang", "<code>", FactionsLangCommand::onCommand);
     }
 
@@ -118,7 +119,8 @@ public class FactionsCommand extends ModernCommand {
                 new QuestsFeature(plugin), new PerksFeature(plugin), new LevelFeature(plugin),
                 new ChatSpyFeature(plugin), new SeenFeature(plugin), new ClaimInfoFeature(plugin),
                 new BankLogFeature(plugin), new StatsFeature(plugin), new WarsFeature(plugin),
-                new TagFeature(plugin), new WelcomeFeature(plugin), new PlaytimeFeature(plugin))) {
+                new TagFeature(plugin), new WelcomeFeature(plugin), new PlaytimeFeature(plugin),
+                new StuckFeature(plugin))) {
             if (feature != null) {
                 commands.add(feature);
             }
@@ -383,7 +385,8 @@ public class FactionsCommand extends ModernCommand {
         if (command == null) {
             FactionsHelpCommand.onCommand(sender, 1);
         } else if (command.permission != null && !sender.hasPermission(command.permission)) {
-            sender.sendMessage(text(sender, "features.no-permission"));
+            // Generic notice: features.no-permission says "clan moderator", which is wrong for staff-only nodes.
+            sender.sendMessage(text(sender, "factions.no-permission"));
         } else if (!command.isEnabled()) {
             sender.sendMessage(text(sender, "features.disabled"));
         } else {

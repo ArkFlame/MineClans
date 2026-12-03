@@ -86,6 +86,7 @@ public final class ConfigService {
         route("playtime");
         route("bank-interest");
         route("language");
+        route("stuck");
     }
 
     private static void route(String feature, String... paths) {
