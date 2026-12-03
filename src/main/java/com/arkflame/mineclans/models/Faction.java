@@ -744,7 +744,10 @@ public class Faction {
     }
 
     public boolean canBeRaided() {
-        return getPower() < 0;
+        com.arkflame.mineclans.services.ConfigService configs = MineClans.getInstance().getConfigService();
+        boolean claimsRule = configs != null
+                && configs.getBoolean("claims", "overclaim-when-power-below-claims", false);
+        return com.arkflame.mineclans.claims.ClaimRules.canOverclaim(getPower(), getClaimedLandCount(), claimsRule);
     }
 
     public int getClaimedLandCount() {
