@@ -243,13 +243,9 @@ public class FactionDAO {
         provider.executeUpdateQuery(UPDATE_OWNER_QUERY, newOwnerId.toString(), factionId.toString());
     }
 
+    /** Deletes every row of the clan. Delegates to {@link com.arkflame.mineclans.providers.ClanDataPurge}. */
     public void disbandFaction(Faction faction) {
-        provider.getMemberDAO().removeMembers(faction.getId());
-        provider.getInvitedDAO().removeInvitedMembers(faction.getId());
-        provider.getRelationsDAO().removeRelationsById(faction.getId());
-        removeFaction(faction.getId());
-        provider.getUpgradeDAO().delete(faction.getId());
-        provider.getChestDAO().deleteFactionChest(faction.getId());
+        com.arkflame.mineclans.providers.ClanDataPurge.purge(provider, faction.getId());
     }
 
     String lockOwner(java.sql.Connection connection, UUID factionId) {

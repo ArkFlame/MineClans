@@ -236,11 +236,11 @@ public class FactionManager {
     // Remove a faction from the database
     public void removeFactionFromDatabase(Faction faction) {
         databaseExecutor.runOrInline(() -> {
-            MineClans.getInstance().getDatabaseProvider().getScoreDAO().removeFaction(faction.getId());
-            MineClans.getInstance().getDatabaseProvider().getQuestDAO().delete(faction.getId());
-            MineClans.getInstance().getDatabaseProvider().getPerkDAO().delete(faction.getId());
-            MineClans.getInstance().getDatabaseProvider().getClanProgressDAO().delete(faction.getId());
-            MineClans.getInstance().getDatabaseProvider().getFactionDAO().disbandFaction(faction);
+            com.arkflame.mineclans.providers.DatabaseProvider db = MineClans.getInstance().getDatabaseProvider();
+            db.withTransaction(conn -> {
+                com.arkflame.mineclans.providers.ClanDataPurge.purge(db, faction.getId());
+                return null;
+            });
             faction.disbandFaction();
         });
     }

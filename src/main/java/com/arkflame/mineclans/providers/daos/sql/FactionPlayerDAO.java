@@ -29,6 +29,7 @@ public class FactionPlayerDAO {
     private final String DELETE_PLAYER_QUERY;
 
     private final String UPDATE_FACTION_ID_QUERY;
+    private final String CLEAR_FACTION_ID_QUERY;
     private final String UPDATE_JOIN_DATE_QUERY;
     private final String UPDATE_LAST_ACTIVE_QUERY;
     private final String UPDATE_NAME_QUERY;
@@ -70,6 +71,7 @@ public class FactionPlayerDAO {
         this.DELETE_PLAYER_QUERY = "DELETE FROM " + tableName + " WHERE player_id = ?";
 
         this.UPDATE_FACTION_ID_QUERY = "UPDATE " + tableName + " SET faction_id = ? WHERE player_id = ?";
+        this.CLEAR_FACTION_ID_QUERY = "UPDATE " + tableName + " SET faction_id = NULL WHERE faction_id = ?";
         this.UPDATE_JOIN_DATE_QUERY = "UPDATE " + tableName + " SET join_date = ? WHERE player_id = ?";
         this.UPDATE_LAST_ACTIVE_QUERY = "UPDATE " + tableName + " SET last_active = ? WHERE player_id = ?";
         this.UPDATE_NAME_QUERY = "UPDATE " + tableName + " SET name = ?, " + NAME_LOWER_COLUMN + " = ? WHERE player_id = ?";
@@ -129,6 +131,11 @@ public class FactionPlayerDAO {
         return provider.executeUpdateQuery(UPDATE_FACTION_ID_QUERY,
                 factionId.map(UUID::toString).orElse(null),
                 playerId.toString());
+    }
+
+    /** Unlinks every player row that still points at the clan, members or not. Used when the clan is disbanded. */
+    public int clearFactionId(UUID factionId) {
+        return provider.executeUpdateQuery(CLEAR_FACTION_ID_QUERY, factionId.toString());
     }
 
     public int updateJoinDate(UUID playerId, Date joinDate) {

@@ -27,6 +27,7 @@ import com.arkflame.mineclans.managers.LeaderboardManager;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.providers.DatabaseExecutor;
 import com.arkflame.mineclans.providers.DatabaseTransaction;
+import com.arkflame.mineclans.providers.ClanDataPurge;
 import com.arkflame.mineclans.providers.DatabaseProvider;
 import com.arkflame.mineclans.providers.daos.sql.FactionJoinHistoryDAO;
 import com.arkflame.mineclans.providers.daos.sql.FactionPlayerDAO;
@@ -161,46 +162,44 @@ public class FactionLifecycleService {
         MineClans.runSync(() -> {
             factionManager.removeFactionFromCache(faction);
             leaderboardManager.invalidateAfterFactionRemoval();
+            forgetMainThreadClanState(factionId);
         });
 
         AuditLogFeature.recordDisband(faction.getName(), actorName);
     }
 
     private void deleteFactionAndDependencies(UUID factionId) throws SQLException {
-        ClaimedChunksDAO claimedChunksDAO = provider.getClaimedChunksDAO();
-        ChestDAO chestDAO = provider.getChestDAO();
-        ScoreDAO scoreDAO = provider.getScoreDAO();
-        RanksDAO ranksDAO = provider.getRanksDAO();
-        InvitedDAO invitedDAO = provider.getInvitedDAO();
-        RelationsDAO relationsDAO = provider.getRelationsDAO();
-        FactionJoinHistoryDAO joinHistoryDAO = provider.getFactionJoinHistoryDAO();
-        MemberDAO memberDAO = provider.getMemberDAO();
-        FactionPlayerDAO factionPlayerDAO = provider.getFactionPlayerDAO();
+        ClanDataPurge.purge(provider, factionId);
+    }
 
-        claimedChunksDAO.unclaimAllChunks(factionId);
-        chestDAO.deleteChest(factionId);
-        scoreDAO.deleteScore(factionId);
-
-        Collection<UUID> memberIds = memberDAO.getMembers(factionId);
-        // deleteRanksByFaction already removes every rank row of the clan, so the
-        // per-member delete would only duplicate the same work.
-        ranksDAO.deleteRanksByFaction(factionId);
-
-        invitedDAO.removeInvitedMembers(factionId);
-        relationsDAO.removeRelationsById(factionId);
-        relationsDAO.removeRelationsByTargetId(factionId);
-        joinHistoryDAO.deleteByFaction(factionId);
-        memberDAO.removeMembers(factionId);
-
-        for (UUID memberId : memberIds) {
-            factionPlayerDAO.updateFactionId(memberId, Optional.empty());
+    /**
+     * Main-thread state that the row delete cannot reach: the chunk map and holograms, tags, welcome text, wars,
+     * claim flags and roles. Mirrors what {@code FactionManager.disbandFaction} clears on the admin path.
+     */
+    private void forgetMainThreadClanState(UUID factionId) {
+        if (claimedChunks != null) {
+            claimedChunks.unclaimAllChunks(factionId);
+            claimedChunks.notifyClanReleased(factionId);
         }
-
-        provider.getFactionDAO().removeFaction(factionId);
-        provider.getUpgradeDAO().delete(factionId);
-        provider.getQuestDAO().delete(factionId);
-        provider.getPerkDAO().delete(factionId);
-        provider.getClanProgressDAO().delete(factionId);
+        MineClans plugin = MineClans.getInstance();
+        if (plugin == null) {
+            return;
+        }
+        if (plugin.getTagService() != null) {
+            plugin.getTagService().forget(factionId);
+        }
+        if (plugin.getWelcomeService() != null) {
+            plugin.getWelcomeService().forget(factionId);
+        }
+        if (plugin.getWarService() != null) {
+            plugin.getWarService().forgetFaction(factionId);
+        }
+        if (plugin.getClaimFlags() != null) {
+            plugin.getClaimFlags().forgetFaction(factionId);
+        }
+        if (plugin.getRolesService() != null) {
+            plugin.getRolesService().forgetFaction(factionId);
+        }
     }
 
     public CompletableFuture<Void> leaveFaction(UUID playerId, UUID factionId) {

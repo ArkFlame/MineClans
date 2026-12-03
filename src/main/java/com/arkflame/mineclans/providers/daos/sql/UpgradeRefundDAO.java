@@ -55,6 +55,15 @@ public class UpgradeRefundDAO {
         return refunds;
     }
 
+    /**
+     * Drops the clan-bank refunds of a disbanded clan: their target balance no longer exists. Wallet refunds
+     * belong to the player and stay until they are paid out on join. Returns the number of rows removed.
+     */
+    public int deleteClanBankByFaction(UUID factionId) {
+        return provider.executeUpdateQuery("DELETE FROM " + table + " WHERE faction_id = ? AND funds = ?",
+                factionId.toString(), UpgradeRefund.Funds.CLAN_BANK.name());
+    }
+
     public void delete(UUID playerId, String refundId) {
         provider.executeUpdateQuery("DELETE FROM " + table + " WHERE player_id = ? AND refund_id = ?",
                 playerId.toString(), refundId);

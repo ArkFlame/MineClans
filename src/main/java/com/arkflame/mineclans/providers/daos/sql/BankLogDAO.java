@@ -85,6 +85,11 @@ public class BankLogDAO {
         return entries;
     }
 
+    /** Removes every entry of the clan. Used when the clan is disbanded. Returns the number of rows removed. */
+    public int deleteByFaction(UUID factionId) {
+        return provider.executeUpdateQuery("DELETE FROM " + table + " WHERE faction_id = ?", factionId.toString());
+    }
+
     /** Deletes entries created before the cutoff. Returns the number of rows removed. */
     public int prune(long createdBefore) {
         return provider.executeUpdateQuery("DELETE FROM " + table + " WHERE created_at < ?", createdBefore);
