@@ -63,9 +63,9 @@ public class FactionsUnclaimCommand {
         return rank.isEqualOrHigherThan(Rank.COLEADER);
     }
 
-    /** Name shown when the owning clan is not in the cache. */
-    static String claimOwnerName(Faction owner) {
-        return owner != null ? owner.getName() : "Unknown";
+    /** Name shown when the owning clan is not in the cache; {@code unknownLabel} is the viewer's localized text. */
+    static String claimOwnerName(Faction owner, String unknownLabel) {
+        return owner != null ? owner.getName() : unknownLabel;
     }
 
     /** True when a claim exists and belongs to a clan other than the given one. */
@@ -115,7 +115,7 @@ public class FactionsUnclaimCommand {
         if (claimedByAnotherClan(claim, faction.getId())) {
             Faction owner = mineClans.getFactionManager().getFactionIfCached(claim.getFactionId());
             ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "claimed_by_other")
-                    .replace("%faction%", claimOwnerName(owner))));
+                    .replace("%faction%", claimOwnerName(owner, messages.getText("factions.unknown_clan")))));
             return;
         }
 

@@ -122,7 +122,8 @@ public class PlayerMoveListener implements Listener {
             if (fromFaction == null) {
                 plugin.getFactionManager().preloadFactionAsync(fromFactionId);
             }
-            String fromFactionName = fromFaction != null ? fromFaction.getName() : "Unknown";
+            String fromFactionName = fromFaction != null ? fromFaction.getName()
+                    : plugin.getMessages(player).getText("factions.unknown_clan");
             boolean isSameTeam = MineClans.getInstance().getAPI().isSameTeamCached(player, fromFactionId);
             String leftMessage = isSameTeam ? "factions.claims.left.message-team"
                     : "factions.claims.left.message-enemy";
@@ -146,7 +147,8 @@ public class PlayerMoveListener implements Listener {
         if (toFaction == null && !showHologram) {
             plugin.getFactionManager().preloadFactionAsync(toFactionId);
         }
-        String toFactionName = toFaction != null ? toFaction.getName() : "Unknown";
+        String toFactionName = toFaction != null ? toFaction.getName()
+                : plugin.getMessages(player).getText("factions.unknown_clan");
         boolean isSameTeam = MineClans.getInstance().getAPI().isSameTeamCached(player, toFactionId);
         String enteredMessage = isSameTeam ? "factions.claims.entered.message-team"
                 : "factions.claims.entered.message-enemy";

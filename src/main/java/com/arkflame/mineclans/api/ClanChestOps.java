@@ -9,22 +9,19 @@ import com.arkflame.mineclans.api.results.OpenChestResult.OpenChestResultType;
 import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
-import com.arkflame.mineclans.utils.RetryPolicy;
 import com.arkflame.mineclans.providers.DatabaseExecutor.CheckedRunnable;
 import java.util.concurrent.CompletableFuture;
 
 /** Package-private delegate behind {@link MineClansAPI}; call through the facade. */
 final class ClanChestOps {
     private final ApiContext ctx;
+    /** Per-clan ordering of chest saves; retries transient SQL failures inside each clan's disband guard. */
+    private final ChestSaveSequencer chestSaves;
 
     ClanChestOps(ApiContext ctx) {
         this.ctx = ctx;
+        this.chestSaves = new ChestSaveSequencer(databaseLane(), this::writeIfLive);
     }
-
-    /** Chest saves run on the database thread; retry transient SQL failures a few times with backoff. */
-    static final int CHEST_SAVE_ATTEMPTS = 4;
-    static final long CHEST_SAVE_BACKOFF_MILLIS = 200L;
-    static final long CHEST_SAVE_MAX_BACKOFF_MILLIS = 2000L;
 
     OpenChestResult openChest(Player player) {
         FactionPlayer factionPlayer = ctx.getFactionPlayer(player);
@@ -64,61 +61,63 @@ final class ClanChestOps {
         }
     }
 
+    /**
+     * Releases the clan's chest claim and saves the page (when {@code data} is given). Saves for one clan run in
+     * the order they were submitted; see {@link ChestSaveSequencer}. The claim is released only after the save
+     * settles, so the next edit cannot start while an earlier page is still being written.
+     */
     void endChestUpdate(Faction faction, int page, String data) {
         MineClans plugin = MineClans.getInstance();
-        CheckedRunnable save = () -> writeChestEdit(faction, page, data);
-        CompletableFuture<Void> outcome;
-        try {
-            // While onDisable runs, save inline on the calling thread (bounded by the retry policy)
-            // instead of queueing behind an executor that is about to stop.
-            outcome = plugin.isDisabling()
-                    ? plugin.getDatabaseExecutor().runInline(save)
-                    : plugin.getDatabaseExecutor().runOrInlineWhenRefused(save);
-        } catch (RuntimeException error) {
+        CheckedRunnable write = data == null ? null
+                : () -> ctx.provider.getChestDAO().savePage(faction.getId(), page, data);
+        chestSaves.submit(faction.getId(), write, (outcome, error) -> {
+            boolean saved = outcome == ChestSaveSequencer.Outcome.SAVED;
+            if (saved) ctx.redisProvider.endChestUpdate(faction, page);
+            else ctx.redisProvider.endChestUpdate(faction, false);
             faction.setEditingChest(false);
-            throw error;
-        }
-        outcome.whenComplete((ignored, error) -> {
-            faction.setEditingChest(false);
+            if (outcome == ChestSaveSequencer.Outcome.SKIPPED_DISBANDED) {
+                plugin.getLogger().warning("MineClans discarded a chest edit: the clan no longer exists");
+            }
             if (error != null) plugin.getLogger().log(java.util.logging.Level.WARNING, "MineClans chest save failed", error);
         });
     }
 
-    /**
-     * Saves one chest page unless the clan is being disbanded. Returns false when the save was skipped,
-     * so the caller can report that the chest edit was not stored.
-     */
-    private boolean writeChestEdit(Faction faction, int page, String data) throws Exception {
-        boolean saved = false;
-        boolean live = true;
-        try {
-            if (data != null) {
-                Exception[] failure = {null};
-                live = MineClans.getInstance().getDisbandTombstones().writeIfLive(faction.getId(), () -> {
-                    try {
-                        RetryPolicy.run(CHEST_SAVE_ATTEMPTS, CHEST_SAVE_BACKOFF_MILLIS, CHEST_SAVE_MAX_BACKOFF_MILLIS,
-                                RetryPolicy::sleep, () -> {
-                                    ctx.provider.getChestDAO().savePage(faction.getId(), page, data);
-                                    return null;
-                                });
-                    } catch (Exception error) {
-                        failure[0] = error;
-                    }
-                });
-                if (failure[0] != null) {
-                    throw failure[0];
-                }
-                saved = live;
-                if (!live) {
-                    MineClans.getInstance().getLogger().warning(
-                            "MineClans discarded a chest edit: the clan no longer exists");
-                }
+    /** Lane for chest saves: inline while shutdown runs, otherwise the database pool. */
+    private ChestSaveSequencer.Lane databaseLane() {
+        return new ChestSaveSequencer.Lane() {
+            @Override
+            public boolean shuttingDown() {
+                return MineClans.getInstance().isDisabling();
             }
-        } finally {
-            if (saved) ctx.redisProvider.endChestUpdate(faction, page);
-            else ctx.redisProvider.endChestUpdate(faction, false);
+
+            @Override
+            public CompletableFuture<Void> async(CheckedRunnable task) {
+                return MineClans.getInstance().getDatabaseExecutor().runOrInlineWhenRefused(task);
+            }
+
+            @Override
+            public CompletableFuture<Void> inline(CheckedRunnable task) {
+                return MineClans.getInstance().getDatabaseExecutor().runInline(task);
+            }
+        };
+    }
+
+    /**
+     * Runs one guarded write for a clan. Returns false when the clan was disbanded and the write was skipped;
+     * a failure from the write itself is rethrown after the guard is released.
+     */
+    private boolean writeIfLive(java.util.UUID clan, CheckedRunnable write) throws Exception {
+        Exception[] failure = {null};
+        boolean live = MineClans.getInstance().getDisbandTombstones().writeIfLive(clan, () -> {
+            try {
+                write.run();
+            } catch (Exception error) {
+                failure[0] = error;
+            }
+        });
+        if (failure[0] != null) {
+            throw failure[0];
         }
         return live;
     }
-
 }

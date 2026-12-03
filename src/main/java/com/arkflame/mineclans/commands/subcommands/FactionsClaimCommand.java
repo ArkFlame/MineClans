@@ -74,7 +74,7 @@ public class FactionsClaimCommand {
         Faction existingFaction = existingClaim != null
                 ? mineClans.getFactionManager().getFactionIfCached(existingClaim.getFactionId())
                 : null;
-        String ownerName = existingFaction != null ? existingFaction.getDisplayName() : "Unknown";
+        String ownerName = existingFaction != null ? existingFaction.getDisplayName() : messages.getText("factions.unknown_clan");
 
         message = message
                 .replace("%faction%", ownerName)

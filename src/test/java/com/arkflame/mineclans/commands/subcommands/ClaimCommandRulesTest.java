@@ -39,9 +39,9 @@ public class ClaimCommandRulesTest {
 
     @Test
     public void unknownOwnerIsReportedAsUnknown() {
-        assertEquals("Unknown", FactionsUnclaimCommand.claimOwnerName(null));
+        assertEquals("Clan desconocido", FactionsUnclaimCommand.claimOwnerName(null, "Clan desconocido"));
         Faction owner = factions.createFaction(UUID.randomUUID(), "Keepers");
-        assertEquals(owner.getName(), FactionsUnclaimCommand.claimOwnerName(owner));
+        assertEquals(owner.getName(), FactionsUnclaimCommand.claimOwnerName(owner, "Clan desconocido"));
     }
 
     @Test

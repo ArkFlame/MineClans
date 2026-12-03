@@ -402,6 +402,7 @@ factions:
     no_economy: "&cVault is not installed. No economy system present."
     clan_gone: "&cThis clan no longer exists, so the change was not saved."
   who:
+    no_hq: "N/A"
     no_announcement: "No announcements."
     no_discord: "No Discord link."
     status_open: "Open"

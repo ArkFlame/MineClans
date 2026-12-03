@@ -70,7 +70,7 @@ public class FactionsWhoCommand {
         LocationData factionHome = faction.getHome();
         String hqCoords = Optional.ofNullable(factionHome)
                 .map(loc -> loc.getBlockX() + ", " + loc.getBlockY() + ", " + loc.getBlockZ())
-                .orElse("N/A");
+                .orElseGet(() -> messages.getText(BASE_PATH + "no_hq"));
         String inviteStatus = messages.getText(BASE_PATH + (faction.isOpen() ? "status_open" : "status_closed"));
         String memberList = buildMemberList(messages, faction, api);
 

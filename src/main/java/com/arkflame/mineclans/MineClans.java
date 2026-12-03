@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import com.arkflame.mineclans.utils.ShutdownSequence;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -1193,13 +1194,28 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
         }
     }
 
+    /**
+     * Shutdown in fixed stages, in this order: close edits, stop tasks, flush durable state, detach
+     * integrations, drain the database executor, then close the pools. A stage that throws is logged and the
+     * remaining stages still run.
+     */
     @Override
     public void onDisable() {
         fullyEnabled = false;
         disabling = true;
         HandlerList.unregisterAll(this);
-        // First: no new chest edits may start once shutdown has begun.
-        closeOpenFactionChests();
+        new ShutdownSequence()
+                .stage("close-edits", this::closeOpenFactionChests)
+                .stage("stop-tasks", this::stopTasksForShutdown)
+                .stage("flush", this::flushDurableState)
+                .stage("detach-integrations", this::detachIntegrationsForShutdown)
+                .stage("drain-executor", this::drainDatabaseExecutorForShutdown)
+                .stage("close-pool", this::closePoolsForShutdown)
+                .run((stage, error) -> getLogger().log(Level.SEVERE,
+                        "MineClans shutdown stage '" + stage + "' failed", error));
+    }
+
+    private void stopTasksForShutdown() {
         if (borders != null) {
             borders.shutdown();
         }
@@ -1251,9 +1267,9 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
         if (provider != null) {
             provider.cancelTasks();
         }
+    }
 
-        // Every pending write reaches the database before the executor stops accepting work.
-        flushDurableState();
+    private void detachIntegrationsForShutdown() {
         if (languages != null) {
             languages.close();
         }
@@ -1274,7 +1290,9 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
         if (protocolLibHook != null) {
             protocolLibHook.cleanup();
         }
+    }
 
+    private void drainDatabaseExecutorForShutdown() {
         if (databaseExecutor != null) {
             // Drain queued writes within database.shutdown-wait-seconds, then the pool is closed below.
             int dropped = databaseExecutor.shutdown(shutdownWaitMillis());
@@ -1283,7 +1301,9 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
                         + (shutdownWaitMillis() / 1000L) + " s and were dropped.");
             }
         }
+    }
 
+    private void closePoolsForShutdown() {
         if (redisProvider != null) {
             redisProvider.shutdown();
         }
