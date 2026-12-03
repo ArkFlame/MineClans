@@ -416,9 +416,7 @@ public class UpgradesService implements Listener {
         int expected = faction.getUpgradeLevel(type);
         Tier tier = nextTier(faction, type);
         if (tier == null || tier != requested || faction.getUpgradeLevel(type) != expected) {
-            faction.endUpgrade();
-            plugin.getSounds().playUpgradeFail(player);
-            refresh.run();
+            endAndRefuse(faction, player, refresh);
             return;
         }
         if (EventDispatcher.fireCancellable(
@@ -427,25 +425,74 @@ public class UpgradesService implements Listener {
             refresh.run();
             return;
         }
-        UUID playerId = player.getUniqueId();
-        UUID factionId = faction.getId();
-        Wallet wallet = null;
-        List<ItemStack> taken = new ArrayList<>();
-        boolean charged = false;
-        boolean chargedBank = false;
+        Purchase purchase = new Purchase(faction, player, type, expected, tier, refresh);
+        if (!charge(purchase)) return;
+        submit(purchase);
+    }
+
+    /** One purchase attempt, carried from validation through charge and write to the outcome. */
+    private static final class Purchase {
+        final Faction faction;
+        final Player player;
+        final UpgradeType type;
+        final int expected;
+        final Tier tier;
+        final Runnable refresh;
+        final UUID playerId;
+        final UUID factionId;
+        final List<ItemStack> taken = new ArrayList<>();
+        /** A clan level upgrade point waives the money requirement of this tier. Set by {@link #charge}. */
+        boolean paidWithPoint;
+        Wallet wallet;
+        boolean charged;
+        boolean chargedBank;
+
+        Purchase(Faction faction, Player player, UpgradeType type, int expected, Tier tier, Runnable refresh) {
+            this.faction = faction;
+            this.player = player;
+            this.type = type;
+            this.expected = expected;
+            this.tier = tier;
+            this.refresh = refresh;
+            this.playerId = player.getUniqueId();
+            this.factionId = faction.getId();
+        }
+
+        /** The wallet that paid for this attempt, or null when it was not paid from the wallet. */
+        Wallet paidFrom() {
+            return charged ? wallet : null;
+        }
+    }
+
+    /** Ends the attempt, plays the failure sound and refreshes the menu. Used when the request no longer matches. */
+    private void endAndRefuse(Faction faction, Player player, Runnable refresh) {
+        faction.endUpgrade();
+        plugin.getSounds().playUpgradeFail(player);
+        refresh.run();
+    }
+
+    /**
+     * Step 2: checks the requirements and takes the price (point, bank or wallet) and the items. Returns false
+     * when the attempt was refused, with the reason already told to the player. Any money taken is put back
+     * here when a payment step throws.
+     */
+    private boolean charge(Purchase purchase) {
+        Faction faction = purchase.faction;
+        Player player = purchase.player;
+        Tier tier = purchase.tier;
         // A clan level upgrade point waives the money requirement of one tier.
         ClanLevelService levels = plugin.getClanLevelService();
-        boolean paidWithPoint = tier.money > 0 && levels != null && levels.upgradePoints(faction) > 0;
+        purchase.paidWithPoint = tier.money > 0 && levels != null && levels.upgradePoints(faction) > 0;
         boolean bankPermitted = canUseBank(faction, player);
         boolean leaderOfClan = isLeader(faction, player);
         try {
-            Funds funds = paidWithPoint ? Funds.NONE
+            Funds funds = purchase.paidWithPoint ? Funds.NONE
                     : chooseFunds(paymentSource, leaderOfClan, bankPermitted, faction.getBalance(), tier.money);
-            wallet = funds == Funds.WALLET ? wallets.apply(player) : null;
+            purchase.wallet = funds == Funds.WALLET ? wallets.apply(player) : null;
             ItemStack[] contents = storage(player);
-            Double balance = paidWithPoint ? Double.valueOf(tier.money)
+            Double balance = purchase.paidWithPoint ? Double.valueOf(tier.money)
                     : funds == Funds.BANK ? Double.valueOf(faction.getBalance())
-                    : wallet == null ? null : wallet.balance();
+                    : purchase.wallet == null ? null : purchase.wallet.balance();
             List<Requirement> requirements = canUpgrade(tier, faction.getMembers().size(), faction.getKills(), balance,
                     Facts.listOf(contents));
             // Name the unmet requirements first, so a click that fails on members or items says why.
@@ -455,100 +502,126 @@ public class UpgradesService implements Listener {
                 player.sendMessage(plugin.getMessages(player).getText("features.upgrades.unmet",
                         "%missing%", String.join(", ", missing)));
                 plugin.getSounds().playUpgradeFail(player);
-                refresh.run();
-                return;
+                purchase.refresh.run();
+                return false;
             }
-            if (funds == Funds.BANK && !(chargedBank = chargeBank(faction, player, tier.money))
-                    || funds == Funds.WALLET && tier.money > 0 && !(charged = wallet.withdraw(tier.money))) {
+            if (funds == Funds.BANK && !(purchase.chargedBank = chargeBank(faction, player, tier.money))
+                    || funds == Funds.WALLET && tier.money > 0
+                            && !(purchase.charged = purchase.wallet.withdraw(tier.money))) {
                 faction.endUpgrade();
                 player.sendMessage(plugin.getMessages(player).getText("features.upgrades.declined"));
                 plugin.getSounds().playUpgradeFail(player);
-                refresh.run();
-                return;
+                purchase.refresh.run();
+                return false;
             }
-            takeItems(player.getInventory(), charged ? storage(player) : contents, tier.items, taken);
+            takeItems(player.getInventory(), purchase.charged ? storage(player) : contents, tier.items, purchase.taken);
+            return true;
         } catch (RuntimeException error) {
             faction.endUpgrade();
-            if (chargedBank) returnToBank(faction, player, tier.money);
-            refund(player, charged ? wallet : null, tier.money, taken);
+            if (purchase.chargedBank) returnToBank(faction, player, tier.money);
+            refund(player, purchase.paidFrom(), tier.money, purchase.taken);
             plugin.getLogger().log(Level.WARNING, "MineClans upgrade payment failed", error);
-            return;
+            return false;
         }
+    }
 
-        Wallet paidFrom = charged ? wallet : null;
-        final boolean paidFromBank = chargedBank;
+    /**
+     * Step 3: hands the tier advance to the database thread. A refused or failed write refunds the money on
+     * the completion path ({@link #settle}). A rejected submission refunds here.
+     */
+    private void submit(Purchase purchase) {
+        Faction faction = purchase.faction;
+        Player player = purchase.player;
         CompletableFuture<Boolean> write;
         try {
-            java.util.concurrent.Callable<Boolean> advance = () -> {
-                // The point is spent before the tier row moves. spendPoints reports false when the clan no
-                // longer has a point, and then the purchase is refused instead of being granted for free.
-                if (paidWithPoint && !levels.spendPoints(faction, 1)) {
-                    return false;
-                }
-                boolean applied;
-                try {
-                    applied = plugin.getDatabaseProvider().getUpgradeDAO().advance(factionId, playerId, type, expected);
-                } catch (RuntimeException error) {
-                    if (paidWithPoint) {
-                        levels.restorePoints(faction, 1);
-                    }
-                    throw error;
-                }
-                if (applied) {
-                    faction.setUpgradeLevel(type, expected + 1);
-                } else {
-                    // The tier did not advance (lost race), so the point that was spent comes back.
-                    if (paidWithPoint) {
-                        levels.restorePoints(faction, 1);
-                    }
-                    faction.mergeUpgradeLevels(plugin.getDatabaseProvider().getUpgradeDAO().load(factionId));
-                }
-                return applied;
-            };
             // A clan marked for disbanding must not gain an upgrade row: the ticket is refused, the purchase is
             // refunded, and an admitted write keeps the disband waiting until it has finished.
             write = plugin.getDatabaseExecutor().supply(() -> {
-                DisbandTombstones.WriteTicket ticket = plugin.getDisbandTombstones().begin(factionId);
+                DisbandTombstones.WriteTicket ticket = plugin.getDisbandTombstones().begin(purchase.factionId);
                 if (ticket == null) {
                     return false;
                 }
                 try {
-                    return advance.call();
+                    return advanceTier(purchase);
                 } finally {
                     ticket.close();
                 }
             });
         } catch (RejectedExecutionException error) {
             faction.endUpgrade();
-            if (paidFromBank) returnToBank(faction, player, tier.money);
-            refund(player, paidFrom, tier.money, taken);
+            if (purchase.chargedBank) returnToBank(faction, player, purchase.tier.money);
+            refund(player, purchase.paidFrom(), purchase.tier.money, purchase.taken);
             return;
         }
-        write.whenComplete((applied, error) -> {
-            faction.endUpgrade();
-            if (Boolean.TRUE.equals(applied)) {
-                // Logged once, here, as the purchase. The money (bank or wallet) is not logged separately.
-                AuditLogFeature.record(faction, player.getName(), "upgrade",
-                        type + " " + expected + " -> " + (expected + 1));
-                plugin.getRedisProvider().publishUpdate("faction", factionId, "upgradeLevels");
-                MineClans.runForEntity(player, () -> {
-                    player.sendMessage(plugin.getMessages(player).getText("features.upgrades.purchased", "%upgrade%", type.title, "%level%", String.valueOf(expected + 1)));
-                    plugin.getSounds().playUpgradeSuccess(player);
-                    refresh.run();
-                });
-                return;
+        write.whenComplete((applied, error) -> settle(purchase, applied, error));
+    }
+
+    /**
+     * Runs on the database thread: spends the clan point if one waived the price, then moves the tier row.
+     * Returns whether the tier advanced. A point spent for a refused or failed advance is restored.
+     */
+    private boolean advanceTier(Purchase purchase) {
+        Faction faction = purchase.faction;
+        UUID factionId = purchase.factionId;
+        ClanLevelService levels = plugin.getClanLevelService();
+        // The point is spent before the tier row moves. spendPoints reports false when the clan no
+        // longer has a point, and then the purchase is refused instead of being granted for free.
+        if (purchase.paidWithPoint && !levels.spendPoints(faction, 1)) {
+            return false;
+        }
+        boolean applied;
+        try {
+            applied = plugin.getDatabaseProvider().getUpgradeDAO()
+                    .advance(factionId, purchase.playerId, purchase.type, purchase.expected);
+        } catch (RuntimeException error) {
+            if (purchase.paidWithPoint) {
+                levels.restorePoints(faction, 1);
             }
-            if (error != null) plugin.getLogger().log(Level.WARNING, "MineClans upgrade save failed", error);
-            boolean moneyCharged = paidFrom != null || paidFromBank;
-            storeRefund(player, factionId, paidFromBank ? UpgradeRefund.Funds.CLAN_BANK : UpgradeRefund.Funds.WALLET,
-                    moneyCharged ? tier.money : 0, taken);
-            plugin.getSchedulerProvider().runTaskForEntity(player, () -> {
-                if (!player.isOnline()) return;
-                player.sendMessage(plugin.getMessages(player).getText("features.upgrades.not-saved"));
-                plugin.getSounds().playUpgradeFail(player);
-                refresh.run();
-            }, null, 1);
-        });
+            throw error;
+        }
+        if (applied) {
+            faction.setUpgradeLevel(purchase.type, purchase.expected + 1);
+        } else {
+            // The tier did not advance (lost race), so the point that was spent comes back.
+            if (purchase.paidWithPoint) {
+                levels.restorePoints(faction, 1);
+            }
+            faction.mergeUpgradeLevels(plugin.getDatabaseProvider().getUpgradeDAO().load(factionId));
+        }
+        return applied;
+    }
+
+    /** Step 4 and 5: on success announces the upgrade; otherwise stores the refund and tells the player. */
+    private void settle(Purchase purchase, Boolean applied, Throwable error) {
+        Faction faction = purchase.faction;
+        Player player = purchase.player;
+        UUID factionId = purchase.factionId;
+        int expected = purchase.expected;
+        faction.endUpgrade();
+        if (Boolean.TRUE.equals(applied)) {
+            // Logged once, here, as the purchase. The money (bank or wallet) is not logged separately.
+            AuditLogFeature.record(faction, player.getName(), "upgrade",
+                    purchase.type + " " + expected + " -> " + (expected + 1));
+            plugin.getRedisProvider().publishUpdate("faction", factionId, "upgradeLevels");
+            MineClans.runForEntity(player, () -> {
+                player.sendMessage(plugin.getMessages(player).getText("features.upgrades.purchased", "%upgrade%",
+                        purchase.type.title, "%level%", String.valueOf(expected + 1)));
+                plugin.getSounds().playUpgradeSuccess(player);
+                purchase.refresh.run();
+            });
+            return;
+        }
+        if (error != null) plugin.getLogger().log(Level.WARNING, "MineClans upgrade save failed", error);
+        boolean paidFromBank = purchase.chargedBank;
+        boolean moneyCharged = purchase.paidFrom() != null || paidFromBank;
+        storeRefund(player, factionId, paidFromBank ? UpgradeRefund.Funds.CLAN_BANK : UpgradeRefund.Funds.WALLET,
+                moneyCharged ? purchase.tier.money : 0, purchase.taken);
+        plugin.getSchedulerProvider().runTaskForEntity(player, () -> {
+            if (!player.isOnline()) return;
+            player.sendMessage(plugin.getMessages(player).getText("features.upgrades.not-saved"));
+            plugin.getSounds().playUpgradeFail(player);
+            purchase.refresh.run();
+        }, null, 1);
     }
 
     @EventHandler
