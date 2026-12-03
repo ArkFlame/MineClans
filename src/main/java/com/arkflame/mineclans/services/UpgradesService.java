@@ -29,6 +29,7 @@ import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.events.BankTransactionEvent;
 import com.arkflame.mineclans.api.events.EventDispatcher;
 import com.arkflame.mineclans.api.events.UpgradeEvent;
+import com.arkflame.mineclans.features.AuditLogFeature;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.services.UpgradeItemRequirement.Facts;
@@ -465,6 +466,9 @@ public class UpgradesService implements Listener {
         write.whenComplete((applied, error) -> {
             faction.endUpgrade();
             if (Boolean.TRUE.equals(applied)) {
+                // Logged once, here, as the purchase. The money (bank or wallet) is not logged separately.
+                AuditLogFeature.record(faction, player.getName(), "upgrade",
+                        type + " " + expected + " -> " + (expected + 1));
                 plugin.getRedisProvider().publishUpdate("faction", factionId, "upgradeLevels");
                 MineClans.runForEntity(player, () -> {
                     player.sendMessage(plugin.getMessages(player).getText("features.upgrades.purchased", "%upgrade%", type.title, "%level%", String.valueOf(expected + 1)));

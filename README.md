@@ -47,7 +47,7 @@ All subcommands work with `/mineclans` or any alias.
 | Identity and relations | `/f who [clan]`, `list`, `rename`, `displayname`, `discord`, `announcement`, `ally`, `enemy`, `neutral`, `truce`, `focus`, `unfocus` |
 | Territory | `/f claim`, `unclaim [all]`, `claims`, `map`, `tpclaim [number]`, `autoclaim`, `autounclaim`, `borders`, `mapmode`, `power`, `fly`, `god` |
 | Coordination | `/f chat`, `tl`/`telllocation`, `ff`/`friendlyfire`, `sethome`, `rally`, `nearby`/`near`, `motd [text]`, `ban <player>`, `unban <player>`, `delhome`, `mute <player> <minutes>`, `unmute <player>` |
-| Oversight | `/f audit [page]` lists the newest joins, leaves, kicks, rank changes, claims, home changes, relation changes, large bank withdrawals, upgrade purchases, renames, disband attempts and mutes (moderators and above; each kind can be switched off under `events:` in `audit.yml`). A player who left or was kicked waits 60 minutes before rejoining the same clan (see `rejoin-cooldown.yml`); an admin can clear that wait with `/f cooldown clear <player>`. A kick also lifts any clan mute the player had. |
+| Oversight | `/f audit [page]` lists the newest joins, leaves, kicks, rank changes, claims, unclaims, home changes, relation changes, large bank withdrawals, upgrade purchases, renames, blocked disband attempts and mutes. Each entry is written only after its action succeeds, so refused or rolled-back actions never appear (moderators and above; each kind can be switched off under `events:` in `audit.yml`). `/f audit disbanded [page]` lists completed disbands with the clan name; those entries survive the clan's deletion (admins with `mineclans.admin.audit`). A player who left or was kicked waits 60 minutes before rejoining the same clan (see `rejoin-cooldown.yml`); an admin can clear that wait with `/f cooldown clear <player>`. A kick also lifts any clan mute the player had. |
 | Economy and progression | `/f bank`, `deposit <amount>`, `withdraw <amount>`, `carry`, `chest`, `upgrades`, `level`, `quests`, `perks [buy <perk>]`, `buff`, `events [start\|end]` |
 | Homes and warps | `/f home [menu\|go <name>\|set [name]\|delete <name>]`, `/f warp [list\|go <name>\|set <name>\|delete <name>]` |
 | Relations and roles | `/f relations [list\|ally\|truce\|enemy\|neutral\|accept\|deny <clan>]`, `relationaccept <clan>`, `relationdeny <clan>`, `/f roles [set <role> <permission> <allow\|deny>\|reset]` |
@@ -73,6 +73,7 @@ migrating from other clans plugins.
 | `mineclans.map` | true | Show the ASCII claim map. |
 | `mineclans.extras` | true | Use the extra clan commands such as MOTD and bans. |
 | `mineclans.audit` | true | View the clan audit log with `/f audit [page]`. Moderators and above only. |
+| `mineclans.admin.audit` | op | View the disband ledger of deleted clans with `/f audit disbanded [page]`. |
 | `mineclans.mute` | true | Mute and unmute clan members in clan chat with `/f mute` and `/f unmute`. Moderators and above only. |
 | `mineclans.borders` | true | Toggle the client-side claim border view. |
 | `mineclans.fly` | op | Use `/f fly` inside owned claims. |

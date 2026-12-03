@@ -17,6 +17,7 @@ import com.arkflame.mineclans.api.results.RenameResult;
 import com.arkflame.mineclans.api.results.RenameResult.RenameResultState;
 import com.arkflame.mineclans.api.results.TransferResult;
 import com.arkflame.mineclans.enums.Rank;
+import com.arkflame.mineclans.features.AuditLogFeature;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.utils.FactionNamingUtil;
@@ -126,6 +127,7 @@ final class ClanLifecycleOps {
         ctx.factionManager.removeFactionFromDatabase(faction);
         MineClans.getInstance().getLeaderboardManager().invalidateAfterFactionRemoval();
         ctx.redisProvider.removeFaction(faction.getId());
+        AuditLogFeature.recordDisband(faction.getName(), player.getName());
         return new DisbandResult(DisbandResultState.SUCCESS, faction);
     }
 
@@ -208,6 +210,7 @@ final class ClanLifecycleOps {
             return new RenameResult(playerFaction, RenameResultState.CANCELLED);
         }
 
+        String oldName = playerFaction.getName();
         try {
             if (!ctx.factionManager.updateFactionName(playerFaction.getId(), newName)) {
                 return new RenameResult(playerFaction, RenameResultState.ALREADY_EXISTS);
@@ -218,6 +221,7 @@ final class ClanLifecycleOps {
             return new RenameResult(playerFaction, RenameResultState.ERROR);
         }
 
+        AuditLogFeature.record(playerFaction, player.getName(), "rename", oldName + " -> " + newName);
         return new RenameResult(playerFaction, RenameResultState.SUCCESS);
     }
 

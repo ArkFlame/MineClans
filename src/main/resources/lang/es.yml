@@ -828,6 +828,9 @@ features:
     empty: "&7Tu clan todavía no tiene acciones registradas."
     header: "&6Registro del clan &7(página %page%/%pages%)"
     line: "&8%time% &7%actor% &f%action% &7%detail%"
+    disbanded-usage: "&eUso: /f audit disbanded [página]"
+    disbanded-empty: "&7Todavía no se ha disuelto ningún clan."
+    disbanded-header: "&6Clanes disueltos &7(página %page%/%pages%)"
   mute:
     usage: "&eUso: /f mute <jugador> <minutos>"
     unmute-usage: "&eUso: /f unmute <jugador>"
