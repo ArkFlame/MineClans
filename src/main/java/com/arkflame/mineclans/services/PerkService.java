@@ -1,6 +1,7 @@
 package com.arkflame.mineclans.services;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -49,7 +50,8 @@ public class PerkService {
     }
 
     private final MineClans plugin;
-    private final Map<String, Perk> perks = new LinkedHashMap<>();
+    /** Replaced wholesale by reload(); read from region threads, so never mutated in place. */
+    private volatile Map<String, Perk> perks = Collections.emptyMap();
     private final Map<UUID, Map<String, Long>> active = new ConcurrentHashMap<>();
     private volatile boolean enabled;
 
@@ -61,17 +63,33 @@ public class PerkService {
     public synchronized void reload() {
         ConfigService configs = plugin.getConfigService();
         enabled = configs == null || configs.isEnabled(FEATURE);
-        perks.clear();
+        Map<String, Perk> loaded = new LinkedHashMap<>();
         ConfigurationSection section = configs == null ? null : configs.getSection(FEATURE, "perks");
-        if (section == null) {
-            return;
-        }
-        for (String key : section.getKeys(false)) {
-            Perk perk = parse(key, section.getConfigurationSection(key));
-            if (perk != null) {
-                perks.put(key.toLowerCase(Locale.ROOT), perk);
+        if (section != null) {
+            for (String key : section.getKeys(false)) {
+                Perk perk = parse(key, section.getConfigurationSection(key));
+                if (perk != null) {
+                    loaded.put(key.toLowerCase(Locale.ROOT), perk);
+                }
             }
         }
+        perks = Collections.unmodifiableMap(loaded);
+    }
+
+    /**
+     * True when a periodic apply pass has any work for this member's clan: perks
+     * not loaded yet (the pass loads them) or at least one owned perk.
+     */
+    public boolean mayApply(FactionPlayer profile) {
+        if (!enabled || profile == null) {
+            return false;
+        }
+        Faction faction = profile.getFactionIfCached();
+        if (faction == null) {
+            return false;
+        }
+        Map<String, Long> owned = active.get(faction.getId());
+        return owned == null || !owned.isEmpty();
     }
 
     private Perk parse(String key, ConfigurationSection section) {

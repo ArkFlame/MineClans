@@ -194,7 +194,10 @@ public class ClanLevelService {
         synchronized (snapshot) {
             snapshot.pendingXp += amount;
         }
-        factions.put(faction.getId(), faction);
+        // Mining fires this per block: skip the map write when the faction is already tracked.
+        if (factions.get(faction.getId()) != faction) {
+            factions.put(faction.getId(), faction);
+        }
     }
 
     /** Writes every buffered experience total. Safe to call from any thread. */
@@ -298,9 +301,14 @@ public class ClanLevelService {
             plugin.getFactionManager().deposit(faction.getId(), money);
             plugin.getFactionManager().saveFactionToDatabase(faction);
         }
-        faction.forEachOnlinePlayer(player -> player.sendMessage(plugin.getMessages(player)
-                .getText("features.levels.reached", "%level%", Integer.toString(highest.number),
-                        "%points%", Integer.toString(highest.upgradePoints))));
+        // Runs on the database thread: the message is sent on each player's region thread (Folia).
+        faction.forEachOnlinePlayer(player -> MineClans.runForEntity(player, () -> {
+            if (player.isOnline()) {
+                player.sendMessage(plugin.getMessages(player).getText("features.levels.reached",
+                        "%level%", Integer.toString(highest.number),
+                        "%points%", Integer.toString(highest.upgradePoints)));
+            }
+        }));
         faction.invalidateMaxPower();
     }
 

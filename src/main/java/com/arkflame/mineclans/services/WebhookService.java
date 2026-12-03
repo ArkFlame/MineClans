@@ -76,10 +76,12 @@ public class WebhookService {
         war = config.getBoolean("events.war", true);
         if (enabled) {
             ensureStarted();
+        } else {
+            stopSender();
         }
     }
 
-    private void ensureStarted() {
+    private synchronized void ensureStarted() {
         if (sender == null || sender.isShutdown()) {
             sender = Executors.newSingleThreadScheduledExecutor(runnable -> {
                 Thread thread = new Thread(runnable, "MineClans-Webhook");
@@ -205,11 +207,16 @@ public class WebhookService {
     }
 
     public void shutdown() {
+        stopSender();
+        queue.clear();
+    }
+
+    /** Stops the 500 ms drain timer so a disabled webhook costs nothing. */
+    private synchronized void stopSender() {
         ScheduledExecutorService executor = sender;
         sender = null;
         if (executor != null) {
             executor.shutdownNow();
         }
-        queue.clear();
     }
 }
