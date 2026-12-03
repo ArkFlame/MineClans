@@ -1012,6 +1012,8 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
     public void onDisable() {
         fullyEnabled = false;
         HandlerList.unregisterAll(this);
+        // First: no new chest edits may start once shutdown has begun.
+        closeOpenFactionChests();
         if (borders != null) {
             borders.shutdown();
         }
@@ -1066,12 +1068,8 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
             provider.cancelTasks();
         }
 
-        // Flush cached profiles before the database executor is shut down.
-        if (factionPlayerManager != null) {
-            for (Player player : getServer().getOnlinePlayers()) {
-                factionPlayerManager.save(player.getUniqueId());
-            }
-        }
+        // Every pending write reaches the database before the executor stops accepting work.
+        flushDurableState();
         if (languages != null) {
             languages.close();
         }
@@ -1107,18 +1105,98 @@ pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.Cl
         if (buffManager != null) {
             buffManager.getActiveBuffs().clear();
         }
+    }
 
-        for (Player player : getServer().getOnlinePlayers()) {
-            if (schedulerProvider == null || !schedulerProvider.isFolia()
-                    || schedulerProvider.isOwnedByCurrentRegion(player)) {
-                Inventory inventory = InventoryUtil.getTopInventory(player);
-                if (inventory != null) {
-                    InventoryHolder holder = inventory.getHolder();
-                    if (holder instanceof FactionChestPage || holder instanceof UpgradesMenu) player.closeInventory();
+    /** Stage timeout while waiting for queued database writes during shutdown. */
+    private static final long SHUTDOWN_STAGE_MILLIS = 10_000L;
+
+    /**
+     * Closes faction chests and upgrade menus for online players so no edit starts during shutdown. An edit that
+     * was already accepted is still written by the database stage. On Folia a player may only be touched from the
+     * region that owns it: owned players are closed directly, others are closed through the scheduler and also
+     * attempted directly as a fallback, because a scheduled task may never run once the server is stopping.
+     * A failed attempt is logged and never stops the rest of the shutdown.
+     */
+    private void closeOpenFactionChests() {
+        SchedulerProvider provider = schedulerProvider;
+        for (Player player : new ArrayList<>(getServer().getOnlinePlayers())) {
+            try {
+                if (provider == null || !provider.isFolia() || provider.isOwnedByCurrentRegion(player)) {
+                    closeChestMenu(player);
+                } else {
+                    provider.runTaskForEntity(player, () -> closeChestMenu(player), null, 1);
+                    closeChestMenu(player);
+                }
+            } catch (RuntimeException error) {
+                getLogger().log(Level.WARNING, "MineClans could not close the chest of " + player.getName(), error);
+            }
+        }
+    }
+
+    private static void closeChestMenu(Player player) {
+        if (!player.isOnline()) return;
+        Inventory inventory = InventoryUtil.getTopInventory(player);
+        if (inventory == null) return;
+        InventoryHolder holder = inventory.getHolder();
+        if (holder instanceof FactionChestPage || holder instanceof UpgradesMenu) player.closeInventory();
+    }
+
+    /**
+     * Writes everything still buffered, in stages. Each stage waits for the database queue to drain before the
+     * next one starts, so an earlier write (a chest save in flight) is never overtaken by a later one.
+     * Runs before the executor is shut down.
+     */
+    private void flushDurableState() {
+        DatabaseExecutor executor = databaseExecutor;
+        if (executor == null) return;
+        awaitStage(executor, "chest saves");
+
+        if (questService != null) {
+            try {
+                questService.flush();
+            } catch (RuntimeException error) {
+                getLogger().log(Level.WARNING, "MineClans could not flush quest progress", error);
+            }
+        }
+        if (clanLevelService != null) {
+            ClanLevelService levels = clanLevelService;
+            executor.runOrInline(() -> {
+                try {
+                    levels.flushNow();
+                } catch (RuntimeException error) {
+                    getLogger().log(Level.WARNING, "MineClans could not flush clan experience", error);
+                }
+            });
+        }
+        awaitStage(executor, "quest and clan progress");
+
+        if (factionPlayerManager != null) {
+            for (Player player : getServer().getOnlinePlayers()) {
+                try {
+                    factionPlayerManager.save(player.getUniqueId());
+                } catch (RuntimeException error) {
+                    getLogger().log(Level.WARNING, "MineClans could not save " + player.getName(), error);
                 }
             }
         }
+        awaitStage(executor, "player profiles");
 
+        if (upgradesService != null) {
+            UpgradesService upgrades = upgradesService;
+            executor.runOrInline(() -> {
+                int stillInMemory = upgrades.flushRefunds();
+                if (stillInMemory > 0) {
+                    getLogger().severe(stillInMemory + " upgrade refund(s) could not be written and will be lost on restart");
+                }
+            });
+        }
+        awaitStage(executor, "upgrade refunds");
+    }
+
+    private void awaitStage(DatabaseExecutor executor, String stage) {
+        if (!executor.awaitIdle(SHUTDOWN_STAGE_MILLIS)) {
+            getLogger().warning("MineClans shutdown: " + stage + " still running after " + SHUTDOWN_STAGE_MILLIS + " ms");
+        }
     }
 
     public FactionBenefitsManager getFactionBenefitsManager() {

@@ -90,31 +90,160 @@ public final class UpgradeItemRequirement {
     }
 
     /**
-     * Assigns stacks to requirements. Constrained requirements (name, lore, model) are served first so
-     * a generic entry of the same material cannot consume the stacks a stricter entry needs. The same
-     * routine drives both the affordability check and the actual payment, so they always agree.
+     * Assigns stacks to requirements so as many requirements as possible are met in full. Each requirement
+     * needs {@code amount} items from stacks it matches, and a stack gives at most its own amount. A greedy
+     * pass can take the only stack a second requirement needs, so this searches instead: requirements are
+     * included one at a time, each by augmenting paths in the assignment (an exact b-matching step), and the
+     * search backtracks over include/skip choices. Below {@link #EXACT_LIMIT} requirements the search is exact;
+     * above it only the first complete include path is followed, which stays polynomial.
+     * The same routine drives both the affordability check and the actual payment, so they always agree.
      */
     static Allocation allocate(List<UpgradeItemRequirement> requirements, List<Facts> stacks) {
-        int[] removed = new int[stacks.size()];
-        boolean[] satisfied = new boolean[requirements.size()];
-        List<Integer> order = new ArrayList<>();
-        for (int i = 0; i < requirements.size(); i++) order.add(i);
-        order.sort(Comparator.comparing((Integer index) -> requirements.get(index).isPlainMaterial()));
-        for (int index : order) {
-            UpgradeItemRequirement requirement = requirements.get(index);
-            int need = requirement.amount;
-            for (int stack = 0; stack < stacks.size() && need > 0; stack++) {
+        return new Matcher(requirements, stacks).run();
+    }
+
+    /** Requirement count up to which every include/skip combination is searched. */
+    static final int EXACT_LIMIT = 12;
+
+    private static final class Matcher {
+        private final int requirementCount;
+        private final int stackCount;
+        private final int[] need;
+        private final boolean[][] compatible;
+        private final int[] capacity;
+        private final int[] order;
+        private final boolean exact;
+        private int[][] assigned;
+        private int[] free;
+        private int[][] bestAssigned;
+        private int bestCount = -1;
+
+        Matcher(List<UpgradeItemRequirement> requirements, List<Facts> stacks) {
+            requirementCount = requirements.size();
+            stackCount = stacks.size();
+            need = new int[requirementCount];
+            compatible = new boolean[requirementCount][stackCount];
+            capacity = new int[stackCount];
+            for (int stack = 0; stack < stackCount; stack++) {
                 Facts item = stacks.get(stack);
-                if (item == null || !requirement.matches(item)) continue;
-                int free = item.amount - removed[stack];
-                if (free <= 0) continue;
-                int take = Math.min(free, need);
-                removed[stack] += take;
-                need -= take;
+                capacity[stack] = item == null ? 0 : item.amount;
             }
-            satisfied[index] = need == 0;
+            for (int index = 0; index < requirementCount; index++) {
+                UpgradeItemRequirement requirement = requirements.get(index);
+                need[index] = requirement.amount;
+                for (int stack = 0; stack < stackCount; stack++) {
+                    compatible[index][stack] = requirement.matches(stacks.get(stack));
+                }
+            }
+            // Constrained requirements first: they have the fewest options, so the search prunes sooner.
+            List<Integer> sorted = new ArrayList<>();
+            for (int index = 0; index < requirementCount; index++) sorted.add(index);
+            sorted.sort(Comparator.comparing((Integer index) -> requirements.get(index).isPlainMaterial()));
+            order = new int[requirementCount];
+            for (int index = 0; index < requirementCount; index++) order[index] = sorted.get(index);
+            exact = requirementCount <= EXACT_LIMIT;
         }
-        return new Allocation(removed, satisfied);
+
+        Allocation run() {
+            assigned = new int[requirementCount][stackCount];
+            free = capacity.clone();
+            search(0, 0);
+            int[] removed = new int[stackCount];
+            boolean[] satisfied = new boolean[requirementCount];
+            int[][] result = bestAssigned == null ? new int[requirementCount][stackCount] : bestAssigned;
+            for (int index = 0; index < requirementCount; index++) {
+                int total = 0;
+                for (int stack = 0; stack < stackCount; stack++) {
+                    total += result[index][stack];
+                    removed[stack] += result[index][stack];
+                }
+                satisfied[index] = total == need[index];
+            }
+            return new Allocation(removed, satisfied);
+        }
+
+        private void search(int position, int count) {
+            if (bestCount == requirementCount) return;
+            if (count + (requirementCount - position) <= bestCount) return;
+            if (position == requirementCount) {
+                bestCount = count;
+                bestAssigned = copy(assigned);
+                return;
+            }
+            int index = order[position];
+            int[][] savedAssigned = copy(assigned);
+            int[] savedFree = free.clone();
+            if (include(index)) {
+                search(position + 1, count + 1);
+                if (!exact) return;
+            }
+            assigned = savedAssigned;
+            free = savedFree;
+            search(position + 1, count);
+        }
+
+        /** Gives requirement {@code index} its full amount, or leaves the assignment as it was. */
+        private boolean include(int index) {
+            for (int unit = 0; unit < need[index]; unit++) {
+                if (!augment(index)) return false;
+            }
+            return true;
+        }
+
+        /**
+         * Finds one augmenting path that gives requirement {@code start} one more unit. A path moves units
+         * between requirements that are already included, so their totals never change except for {@code start}.
+         */
+        private boolean augment(int start) {
+            int[] stackFrom = new int[requirementCount];
+            int[] requirementFor = new int[stackCount];
+            boolean[] seenRequirement = new boolean[requirementCount];
+            boolean[] seenStack = new boolean[stackCount];
+            int[] queue = new int[requirementCount];
+            int head = 0;
+            int tail = 0;
+            queue[tail++] = start;
+            seenRequirement[start] = true;
+            int end = -1;
+            reached:
+            while (head < tail) {
+                int requirement = queue[head++];
+                for (int stack = 0; stack < stackCount; stack++) {
+                    if (!compatible[requirement][stack] || seenStack[stack]) continue;
+                    seenStack[stack] = true;
+                    requirementFor[stack] = requirement;
+                    if (free[stack] > 0) {
+                        end = stack;
+                        break reached;
+                    }
+                    for (int holder = 0; holder < requirementCount; holder++) {
+                        if (assigned[holder][stack] > 0 && !seenRequirement[holder]) {
+                            seenRequirement[holder] = true;
+                            stackFrom[holder] = stack;
+                            queue[tail++] = holder;
+                        }
+                    }
+                }
+            }
+            if (end < 0) return false;
+            free[end]--;
+            int stack = end;
+            while (true) {
+                int taker = requirementFor[stack];
+                assigned[taker][stack]++;
+                if (taker == start) break;
+                int released = stackFrom[taker];
+                assigned[taker][released]--;
+                stack = released;
+            }
+            return true;
+        }
+
+        private static int[][] copy(int[][] matrix) {
+            int[][] copy = new int[matrix.length][];
+            for (int row = 0; row < matrix.length; row++) copy[row] = matrix[row].clone();
+            return copy;
+        }
     }
 
     /** Snapshot of one inventory stack with the fields matching needs, read once per check. */

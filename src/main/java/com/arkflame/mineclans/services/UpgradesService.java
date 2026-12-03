@@ -406,7 +406,8 @@ public class UpgradesService implements Listener {
         UUID playerId = player.getUniqueId();
         CompletableFuture<List<UpgradeRefund>> claim;
         try {
-            claim = plugin.getDatabaseExecutor().supply(() -> refunds.claim(playerId));
+            // Rows are removed inside this database task, before the player is paid. See UpgradeRefundQueue.
+            claim = plugin.getDatabaseExecutor().supply(() -> refunds.claimForDelivery(playerId));
         } catch (RejectedExecutionException error) {
             return; // Shutting down: the rows stay stored and are paid at the next join.
         }
@@ -423,51 +424,74 @@ public class UpgradesService implements Listener {
     private void settlePayout(Player player, List<UpgradeRefund> claimed) {
         boolean[] delivered = new boolean[claimed.size()];
         for (int index = 0; index < claimed.size(); index++) {
+            UpgradeRefund refund = claimed.get(index);
             try {
-                delivered[index] = player.isOnline() && deliver(player, claimed.get(index));
+                delivered[index] = player.isOnline() && deliver(player, refund);
             } catch (RuntimeException error) {
-                plugin.getLogger().log(Level.SEVERE, "MineClans could not pay out upgrade refund "
-                        + claimed.get(index).id, error);
+                plugin.getLogger().log(Level.SEVERE, "MineClans could not pay out upgrade refund " + refund.id, error);
             }
         }
         try {
-            plugin.getDatabaseExecutor().run(() -> {
-                for (int index = 0; index < claimed.size(); index++) {
-                    try {
-                        refunds.settle(claimed.get(index), delivered[index]);
-                    } catch (RuntimeException error) {
-                        plugin.getLogger().log(Level.SEVERE, "MineClans paid upgrade refund "
-                                + claimed.get(index).id + " but could not remove its row", error);
-                    }
-                }
-            });
+            plugin.getDatabaseExecutor().run(() -> writeBack(claimed, delivered));
         } catch (RejectedExecutionException error) {
-            plugin.getLogger().severe("MineClans could not settle " + claimed.size() + " upgrade refund(s) for "
-                    + player.getUniqueId() + "; they may be paid again at the next join");
+            // Shutting down: write the undelivered refunds back on this thread so they are not lost.
+            writeBack(claimed, delivered);
         }
     }
 
-    /** Pays one refund on the player's thread. Returns false when nothing was paid, so the row is kept. */
+    /** Undelivered refunds go back to the store; delivered ones were already removed before payment. */
+    private void writeBack(List<UpgradeRefund> claimed, boolean[] delivered) {
+        for (int index = 0; index < claimed.size(); index++) {
+            UpgradeRefund refund = claimed.get(index);
+            try {
+                refunds.settle(refund, delivered[index]);
+            } catch (RuntimeException error) {
+                plugin.getLogger().log(Level.SEVERE, "MineClans could not write back upgrade refund " + refund.id
+                        + " for " + refund.playerId + "; it is kept in memory for this session", error);
+            }
+        }
+    }
+
+    /**
+     * Retries refunds that are only held in memory because the store was unavailable. Called on shutdown,
+     * before the database executor stops. Returns how many are still memory-only.
+     */
+    public int flushRefunds() {
+        return refunds.persistUnsaved();
+    }
+
+    /**
+     * Pays one refund on the player's thread. Returns false only when nothing was paid, so the refund is written
+     * back. Once money or items have moved the refund counts as delivered, even if a later message fails;
+     * otherwise a write-back would pay it a second time.
+     */
     private boolean deliver(Player player, UpgradeRefund refund) {
         boolean toBank = refund.funds == UpgradeRefund.Funds.CLAN_BANK && refund.money > 0;
-        Faction bank = null;
         Wallet wallet = null;
         if (toBank) {
-            bank = plugin.getFactionManager().getFactionIfCached(refund.factionId);
+            Faction bank = plugin.getFactionManager().getFactionIfCached(refund.factionId);
             if (bank == null || !plugin.getFactionManager().deposit(refund.factionId, refund.money)) return false;
-            plugin.getFactionManager().saveFactionToDatabase(bank);
+            try {
+                plugin.getFactionManager().saveFactionToDatabase(bank);
+            } catch (RuntimeException error) {
+                plugin.getLogger().log(Level.WARNING, "MineClans could not save the clan bank after a refund", error);
+            }
         } else if (refund.money > 0) {
             wallet = wallets.apply(player);
-            if (wallet == null) return false; // Vault is unavailable: keep the row for a later join.
+            if (wallet == null) return false; // Vault is unavailable: write the refund back for a later join.
         }
         List<ItemStack> items = decodeItems(refund.items);
         refund(player, wallet, toBank ? 0 : refund.money, items);
-        if (toBank) {
-            player.sendMessage(plugin.getMessages(player).getText("features.upgrades.refunded-bank",
-                    "%money%", formatMoney(refund.money)));
-        } else {
-            player.sendMessage(plugin.getMessages(player).getText("features.upgrades.refunded",
-                    "%money%", formatMoney(refund.money), "%items%", String.valueOf(items.size())));
+        try {
+            if (toBank) {
+                player.sendMessage(plugin.getMessages(player).getText("features.upgrades.refunded-bank",
+                        "%money%", formatMoney(refund.money)));
+            } else {
+                player.sendMessage(plugin.getMessages(player).getText("features.upgrades.refunded",
+                        "%money%", formatMoney(refund.money), "%items%", String.valueOf(items.size())));
+            }
+        } catch (RuntimeException error) {
+            plugin.getLogger().log(Level.WARNING, "MineClans paid an upgrade refund but could not send the notice", error);
         }
         return true;
     }

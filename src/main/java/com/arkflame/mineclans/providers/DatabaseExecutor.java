@@ -11,6 +11,9 @@ public class DatabaseExecutor {
     private static final long SHUTDOWN_GRACE_SECONDS = 30L;
     private final ExecutorService executor;
     private final AtomicBoolean shutdown = new AtomicBoolean(false);
+    /** Accepted tasks that have not finished yet; guarded by {@code idleLock}. */
+    private final Object idleLock = new Object();
+    private int inFlight;
 
     public DatabaseExecutor() {
         this.executor = Executors.newFixedThreadPool(2, r -> {
@@ -22,18 +25,52 @@ public class DatabaseExecutor {
 
     public <T> CompletableFuture<T> supply(java.util.concurrent.Callable<T> callable) {
         CompletableFuture<T> result = new CompletableFuture<>();
+        track(1);
         try {
             executor.execute(() -> {
                 try {
                     result.complete(callable.call());
                 } catch (Throwable error) {
                     result.completeExceptionally(error);
+                } finally {
+                    track(-1);
                 }
             });
         } catch (RejectedExecutionException error) {
+            track(-1);
             result.completeExceptionally(error);
         }
         return result;
+    }
+
+    private void track(int delta) {
+        synchronized (idleLock) {
+            inFlight += delta;
+            if (inFlight <= 0) idleLock.notifyAll();
+        }
+    }
+
+    /**
+     * Waits until every task accepted so far has finished, or until the timeout passes. Shutdown uses it to
+     * order its stages: finish the writes already in flight, then start the next stage.
+     *
+     * @return true when the executor was idle before the timeout
+     */
+    public boolean awaitIdle(long timeoutMillis) {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
+        synchronized (idleLock) {
+            while (inFlight > 0) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) return false;
+                try {
+                    TimeUnit.NANOSECONDS.timedWait(idleLock, remaining);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return inFlight <= 0;
+                }
+            }
+            return true;
+        }
     }
 
     public CompletableFuture<Void> run(CheckedRunnable runnable) {
