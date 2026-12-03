@@ -19,7 +19,7 @@ public class PersonalBankMenu extends Menu {
     private final MenuConfig config;
 
     public PersonalBankMenu(Player player) {
-        super(getTitle(player, "menus.personal_bank.title", "Personal Bank"),
+        super(getTitle(player, "menus.personal_bank.title"),
                 MenuConfig.load(MineClans.getInstance(), "bank").rows(4));
         this.player = player;
         this.config = MenuConfig.load(MineClans.getInstance(), "bank");
@@ -82,10 +82,9 @@ public class PersonalBankMenu extends Menu {
         return MineClans.getInstance().getMessages(player).getString(path);
     }
 
-    static String getTitle(Player player, String path, String fallback) {
-        MineClans plugin = MineClans.getInstance();
-        return plugin.getLanguages().isEnabled() ? plugin.getMessages(player).getString(path)
-                : plugin.getConfig().getString(path, fallback);
+    /** Menu titles come only from the message catalogs; no English literal fallback lives in code. */
+    static String getTitle(Player player, String path) {
+        return MineClans.getInstance().getMessages(player).getString(path);
     }
 }
 
@@ -97,8 +96,7 @@ class DepositWithdrawMenu extends Menu {
     public DepositWithdrawMenu(Player player, EnteringType enteringType, Menu oldMenu) {
         super(PersonalBankMenu.getTitle(player,
                 enteringType == EnteringType.DEPOSIT ? "menus.deposit_withdraw.deposit.title"
-                        : "menus.deposit_withdraw.withdraw.title",
-                enteringType == EnteringType.DEPOSIT ? "Deposit" : "Withdraw"), 4);
+                        : "menus.deposit_withdraw.withdraw.title"), 4);
         this.player = player;
         this.enteringType = enteringType;
         this.config = MenuConfig.load(MineClans.getInstance(), "bank");

@@ -173,12 +173,12 @@ public final class ExtrasFeature extends FeatureCommand implements Listener {
         }
         Object configured = plugin.getConfigService().get("extras", "motd-max-length");
         int max = configured instanceof Number ? ((Number) configured).intValue() : 120;
-        // The MOTD is stored and joined as plain text, so colour codes are removed before the length check.
-        String text = ColorUtil.strip(String.join(" ", args)).trim();
-        if ("clear".equalsIgnoreCase(text)) {
-            text = null;
-        }
-        if (text != null && (text.isEmpty() || text.length() > max)) {
+        // The MOTD keeps its colour codes (for players with mineclans.color); length is judged on visible text.
+        String joined = String.join(" ", args);
+        String text = "clear".equalsIgnoreCase(ColorUtil.strip(ColorUtil.sanitize(joined))) ? null
+                : ColorUtil.storable(joined, player.hasPermission(ColorUtil.COLOR_PERMISSION));
+        if (text != null && (ColorUtil.visibleLength(text) == 0 || ColorUtil.visibleLength(text) > max
+                || text.length() > ColorUtil.MAX_RAW_LENGTH)) {
             send(player, "extras.motd-invalid", "%max%", String.valueOf(max));
             return;
         }

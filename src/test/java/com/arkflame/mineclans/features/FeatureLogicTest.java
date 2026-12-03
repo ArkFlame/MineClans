@@ -41,13 +41,14 @@ public class FeatureLogicTest {
     }
 
     @Test
-    public void factionDescriptionIsPlainTextAndBounded() {
+    public void factionDescriptionKeepsColorsAndCountsVisibleText() {
         assertTrue(DescriptionFeature.valid("Welcome to our valley."));
+        assertTrue(DescriptionFeature.valid("&#ff0000&lWelcome&r to our valley."));
         assertFalse(DescriptionFeature.valid(" "));
-        assertFalse(DescriptionFeature.valid("line\nbreak"));
-        assertFalse(DescriptionFeature.valid("\u00a7aColor"));
+        assertFalse(DescriptionFeature.valid("&a&r"));
         assertTrue(DescriptionFeature.valid(new String(new char[120]).replace('\0', 'x')));
         assertFalse(DescriptionFeature.valid(new String(new char[121]).replace('\0', 'x')));
+        assertTrue(DescriptionFeature.valid("&a" + new String(new char[120]).replace('\0', 'x')));
     }
 
     @Test

@@ -41,6 +41,9 @@ permissions:
   mineclans.extras:
     description: Use the extra clan commands such as motd and ban
     default: true
+  mineclans.color:
+    description: Store colour codes, hex and gradients in clan MOTD and description (without it they are stripped)
+    default: true
   mineclans.borders:
     description: Toggle the client-side claim border view
     default: true

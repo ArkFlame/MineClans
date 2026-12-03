@@ -68,4 +68,48 @@ public class ColorUtilTest {
     public void truncateDropsTrailingLoneSectionSign() {
         assertEquals("abc", ColorUtil.truncateVisible("abc§", 10));
     }
+
+    @Test
+    public void bungeeHexWrittenWithLegacyCodesIsTranslated() {
+        assertEquals("§x§f§f§0§0§0§0Red", ColorUtil.translate("&x&f&f&0&0&0&0Red", true));
+        assertEquals("§4Red", ColorUtil.translate("&x&f&f&0&0&0&0Red", false));
+    }
+
+    @Test
+    public void multiStopGradientInterpolatesAcrossEverySegment() {
+        assertEquals("§x§f§f§0§0§0§0a§x§0§0§f§f§0§0b§x§0§0§0§0§f§fc",
+                ColorUtil.translate("<gradient:#ff0000:#00ff00:#0000ff>abc</gradient>", true));
+    }
+
+    @Test
+    public void rainbowCyclesHuePerVisibleCharacter() {
+        assertEquals("§4a§bb", ColorUtil.translate("<rainbow>ab</rainbow>", false));
+        assertEquals("§x§f§f§0§0§0§0a§x§0§0§f§f§f§fb",
+                ColorUtil.translate("<rainbow>ab</rainbow>", true));
+    }
+
+    @Test
+    public void stripRemovesRainbowAndBungeeForms() {
+        assertEquals("Hi", ColorUtil.strip("<rainbow>Hi</rainbow>"));
+        assertEquals("Red", ColorUtil.strip("&x&f&f&0&0&0&0Red"));
+    }
+
+    @Test
+    public void sanitizeNeutralisesSectionSignsAndControlCharacters() {
+        assertEquals("abc", ColorUtil.sanitize("a§b\nc"));
+        assertEquals("&aHi", ColorUtil.sanitize("  &aHi\t "));
+    }
+
+    @Test
+    public void storableKeepsColorOnlyWhenAllowed() {
+        assertEquals("&aHi", ColorUtil.storable("&aHi§", true));
+        assertEquals("Hi", ColorUtil.storable("&aHi§", false));
+    }
+
+    @Test
+    public void visibleLengthIgnoresColorCodes() {
+        assertEquals(2, ColorUtil.visibleLength("&#ff0000Hi&r"));
+        assertEquals(0, ColorUtil.visibleLength("&a&r"));
+        assertEquals(3, ColorUtil.visibleLength("<gradient:#f00:#00f>abc</gradient>"));
+    }
 }
