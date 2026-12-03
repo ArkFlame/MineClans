@@ -117,9 +117,10 @@ public class UpgradeRefundQueueTest {
 
         UpgradeRefund claimed = queue.claim(alice).get(0);
         queue.settle(claimed, false);
-        assertEquals("an undelivered memory refund is still owed", 1, queue.claim(alice).size());
+        List<UpgradeRefund> again = queue.claim(alice);
+        assertEquals("an undelivered memory refund is still owed", 1, again.size());
 
-        queue.settle(queue.claim(alice).get(0), true);
+        queue.settle(again.get(0), true);
         assertTrue("delivered memory refunds are forgotten", queue.claim(alice).isEmpty());
     }
 
