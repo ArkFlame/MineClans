@@ -7,6 +7,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.configuration.Configuration;
 import org.bukkit.entity.Player;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.results.ToggleChatResult;
 import com.arkflame.mineclans.api.results.ToggleChatResult.ToggleChatState;
@@ -221,7 +222,15 @@ public class FactionPlayer {
     public void sendMessage(String msg) {
         Player player = getPlayer();
         if (player != null) {
-            MineClans.runForEntity(player, () -> player.sendMessage(msg));
+            MineClans.runForEntity(player, () -> ChatColors.sendMessage(player, msg));
+        }
+    }
+
+    public void sendLocalizedMessage(String key, String... placeholders) {
+        Player player = getPlayer();
+        if (player != null) {
+            MineClans.runForEntity(player, () -> ChatColors.sendMessage(player,
+                    MineClans.getInstance().getMessages(player).getText(key, placeholders)));
         }
     }
 

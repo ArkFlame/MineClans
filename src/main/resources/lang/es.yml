@@ -1,0 +1,501 @@
+event:
+  start:
+    title: "&a¡Inicio!"
+    subtitle: "&e%description%"
+  end:
+    title: "&c¡Evento terminado!"
+    subtitle: "&eGanador: %winnerName%"
+    default_winner: "Sin ganador"
+
+menus:
+  personal_bank:
+    title: "&aBanco personal"
+    deposit:
+      name: "&aDepositar"
+      lore: "&7Haz clic para depositar dinero"
+    withdraw:
+      name: "&cRetirar"
+      lore: "&7Haz clic para retirar dinero"
+    close:
+      name: "&cCerrar"
+      lore: "&7Haz clic para cerrar el menú"
+  deposit_withdraw:
+    deposit:
+      title: "&aDepositar dinero"
+      percentages:
+        25:
+          name: "&aDepositar 25%"
+          lore: "&7Haz clic para depositar el 25% de tu saldo"
+        50:
+          name: "&aDepositar 50%"
+          lore: "&7Haz clic para depositar el 50% de tu saldo"
+        100:
+          name: "&aDepositar 100%"
+          lore: "&7Haz clic para depositar el 100% de tu saldo"
+      specific:
+        name: "&eCantidad específica"
+        lore: "&7Introduce la cantidad que quieres depositar"
+    withdraw:
+      title: "&cRetirar dinero"
+      percentages:
+        25:
+          name: "&cRetirar 25%"
+          lore: "&7Haz clic para retirar el 25% de tu saldo"
+        50:
+          name: "&cRetirar 50%"
+          lore: "&7Haz clic para retirar el 50% de tu saldo"
+        100:
+          name: "&cRetirar 100%"
+          lore: "&7Haz clic para retirar el 100% de tu saldo"
+      specific:
+        name: "&eCantidad específica"
+        lore: "&7Introduce la cantidad que quieres retirar"
+
+prefix: "&a&lMineClans&8 » "
+factions:
+  map:
+    enabled: "&aMapa de facciones activado."
+    disabled: "&c¡Mapa de facciones desactivado!"
+  rally:
+    success: "%prefix%&b%player%&a ha convocado un punto de reunión en&b %x%&7,&b %z%&a."
+    no_faction: "%prefix%&cNo perteneces a ninguna facción."
+    no_rank: "%prefix%&cNecesitas un rango superior para convocar una reunión."
+    in_cooldown: "%prefix%&cEspera antes de convocar otra reunión."
+  nearby:
+    header: "&6Jugadores cercanos (radio de {radius} chunks)"
+    faction_header: "&e&l%faction%"
+    player_entry: "&7  - &f%player% &7(&e%distance% bloques&7)"
+    no_faction: "&7Sin facción"
+    no_players: "&7No hay jugadores cerca."
+    error: "&cOcurrió un error al buscar jugadores cercanos."
+  fly:
+    not_in_faction: "&c¡Debes pertenecer a una facción para volar!"
+    no_permission: "&c¡No tienes permiso para usar el vuelo de facción!"
+    no_permission_node: "&c¡No tienes el permiso necesario!"
+    enabled: "&aVuelo activado."
+    disabled: "&c¡Vuelo desactivado!"
+    activated: "&e¡Modo de vuelo activado!"
+    deactivated: "&c¡Modo de vuelo desactivado! (Hay enemigos cerca o estás fuera del territorio reclamado)"
+    enabled_but_conditions_not_met: "&cEl vuelo se activará automáticamente cuando sea seguro. (Hay enemigos cerca o estás fuera del territorio reclamado)"
+  god:
+    not_in_faction: "&c¡Debes pertenecer a una facción para usar el modo dios!"
+    no_permission: "&c¡No tienes permiso para usar el modo dios de facción!"
+    no_permission_node: "&c¡No tienes el permiso necesario!"
+    enabled: "&aModo dios activado."
+    disabled: "&c¡Modo dios de facción desactivado!"
+    activated: "&e¡Modo dios activado!"
+    deactivated: "&c¡Modo dios desactivado! (Hay enemigos cerca o estás fuera del territorio reclamado)"
+    enabled_but_conditions_not_met: "&cEl modo dios se activará automáticamente cuando sea seguro. (Hay enemigos cerca o estás fuera del territorio reclamado)"
+  power:
+    self: "&aTu poder actual: &f%power%&7/&f%max_power%"
+    other: "&aPoder actual de %player%: &f%power%&7/&f%max_power%"
+    not_in_faction_other: "&c%player% no pertenece a ninguna facción"
+    invalid_player: "&cJugador no encontrado"
+    error: "&cOcurrió un error al consultar tu poder"
+  claims:
+    menu:
+      title: "&eTerritorio de %faction% &7(Página %page%/%max_page%)"
+      previous_page: "&c← Página anterior"
+      next_page: "&aPágina siguiente →"
+      chunk_material:
+        - GRASS
+        - GRASS_BLOCK
+      current_chunk_material: 
+        - EMERALD_BLOCK
+      claim_item_name: "&aParcela n.º %index% &7(%x%, %z%)"
+      claim_item_lore:
+        - "&7Mundo: &f%world%"
+        - "&7Servidor: &f%server%"
+        - "&7Coordenadas: &f%x%, %z%"
+      click_to_teleport: "&eHaz clic para teletransportarte a esta parcela"
+    entered:
+      message-team: "&7Entrando en la parcela %x%, %z% de &a%owner%."
+      message-enemy: "&7Entrando en la parcela %x%, %z% de &c%owner%."
+    left:
+      message-team: "&7Saliendo de la parcela %x%, %z% de &a%owner%."
+      message-enemy: "&7Saliendo de la parcela %x%, %z% de &c%owner%."
+    not_in_faction: "&c¡Debes pertenecer a una facción para ver sus parcelas!"
+    no_claims: "&7Tu facción aún no ha reclamado terreno."
+    invalid_page: "&c¡Página inválida! Elige entre 1 y %max%."
+    header: |
+      &6&lTerritorio de &e&l%faction% &6&l(Página &e%page%/%max_page%&6) &8- &7Total: &f%total%
+      &7&m--------------------------------
+    chunk_format: "&8%index%. &7X: &f%x% &7Z: &f%z% &7Mundo: &f%world% &7Servidor: &f%server%"
+    current_chunk_format: "&8%index%. &aX: &f%x% &aZ: &f%z% &aMundo: &f%world% &aServidor: &f%server%"
+    footer: "&7Usa &f%command% <página> &7para ver otras páginas. &8(Página %page%/%max_page%)"
+    disabled: "&cLa consulta de parcelas está desactivada en tu facción"
+
+  claim:
+    success: "&aTerreno reclamado en X:%x% Z:%z%"
+    already_claimed: "&c%faction% ya ha reclamado este terreno en X:%x% Z:%z%"
+    limit_reached: "&cNecesitas más poder para reclamar terreno. Necesitas %needed% y tienes %faction_power%. Límite máximo: %hard_limit%"
+    no_adjacent: "&cNecesitas parcelas cercanas para reclamar terreno de %faction%"
+    not_raidable: "&cLa facción %faction% tiene poder suficiente para conservar este terreno"
+    not_in_faction: "&c¡Debes pertenecer a una facción para reclamar terreno!"
+    no_permission: "&c¡Debes ser al menos colíder para reclamar terreno!"
+    overlaps_region: "&c¡Esta parcela se superpone con una región de WorldGuard!"
+    disabled: "&cLa reclamación de terreno está desactivada en tu facción"
+  
+  unclaim:
+    not_in_faction: "&c¡Debes pertenecer a una facción para liberar terreno!"
+    no_permission: "&c¡Debes ser al menos colíder para liberar terreno!"
+    not_claimed: "&cNadie ha reclamado este terreno"
+    claimed_by_other: "&cEste terreno pertenece a %faction% y no se puede liberar"
+    success: "&aTerreno liberado en X:%x% Z:%z%"
+    error: "&cOcurrió un error al liberar este terreno"
+    unclaimed_all: "&aSe ha liberado todo el terreno de tu facción"
+    disabled: "&cLa liberación de terreno está desactivada en tu facción"
+  
+  open:
+    no_faction: "&cNo perteneces a ninguna facción"
+    o_permission: "&cNo tienes permiso para abrir o cerrar tu facción"
+    faction_opened: "&b%player%&7 ha dejado la facción &a&lABIERTA"
+    faction_closed: "&b%player%&7 ha dejado la facción &c&lCERRADA"
+  invites:
+    # Message shown when there are no invites received by the player
+    received:
+      none: "&cNinguna facción te ha invitado."
+      # Message for listing received invites with placeholders for the invites list
+      list: "&6Invitaciones (%inviteCount%): &e%invites%"
+
+    # Message shown when the player's faction hasn't sent any invites
+    sent:
+      none: "&cTu facción no ha enviado invitaciones."
+      # Message for listing sent invites with placeholders for faction name and invite list
+      list: "&6Enviadas por &e%faction% &7(%inviteCount%): &e%invites%"
+  announcement:
+    join: "&7Anuncio de la facción: %announcement%"
+    title: "&aAnuncio actualizado"
+    subtitle: "&7Nuevo: %announcement%"
+    success: "&a¡Se ha actualizado el anuncio de tu facción!"
+    no_permission: "&cNo tienes permiso para actualizar el anuncio."
+    no_faction: "&cNo perteneces a ninguna facción."
+    invalid_announcement: "&cEl anuncio era inválido o estaba vacío. Se ha borrado."
+  discord:
+    invalid_discord: "&cEl enlace de Discord no es válido y se ha borrado. Inténtalo de nuevo con un enlace válido."
+    no_permission: "&cNo tienes permiso para configurar el enlace de Discord de tu facción."
+    no_faction: "&cNo perteneces a ninguna facción."
+    title: "&aDiscord de la facción configurado"
+    subtitle: "&7Se ha actualizado el enlace de Discord."
+    success: "&aSe ha actualizado el enlace de Discord de tu facción."
+  help:
+    header: "&7&m-------------------------\n&c&lAyuda de MineClans &7(Página {page}/{maxPages})\n "
+    line: "&f{command} &7> {description}"
+    footer: "&7 \n&r &cPara ver más, usa '&f/f help <página>&c'\n&7&m-------------------------"
+    page: "&cNúmero de página inválido. Se muestra la página 1."
+    usage:
+      create: "Crea una facción nueva"
+      join: "Únete a una facción"
+      leave: "Abandona tu facción actual"
+      home: "Teletranspórtate a la base de tu facción"
+      sethome: "Establece la base de tu facción en tu ubicación"
+      claim: "Reclama un terreno"
+      unclaim: "Libera un terreno"
+      claims: "Enumera todo el terreno que has reclamado"
+      focus: "Marca una facción y consulta sus detalles"
+      unfocus: "Quita la marca de la facción"
+      deposit: "Deposita dinero en el banco de la facción"
+      withdraw: "Retira dinero del banco de la facción"
+      carry: "Muestra quién ha contribuido más a la facción"
+      who: "Muestra información sobre una facción"
+      invite: "Invita a un jugador a tu facción"
+      uninvite: "Revoca una invitación"
+      invites: "Enumera las invitaciones pendientes"
+      kick: "Expulsa a un jugador de tu facción"
+      announcement: "Configura el anuncio de tu facción"
+      promote: "Asciende a un jugador al siguiente rango"
+      demote: "Degrada a un jugador al rango anterior"
+      open: "Abre la facción"
+      rename: "Cambia el nombre de tu facción"
+      setdiscord: "Cambia el Discord de tu facción"
+      disband: "Disuelve tu facción"
+      displayname: "Personaliza el nombre visible de tu facción"
+      chat: "Cambia el modo del chat de facción"
+      tl: "Comparte tu ubicación con tu facción"
+      friendlyfire: "Activa o desactiva el fuego amigo"
+      chest: "Abre el cofre de tu facción"
+      upgrades: "Mira las mejoras de tu facción de MineClans"
+      enemy: "Declara enemiga a otra facción"
+      neutral: "Establece una relación neutral con otra facción"
+      ally: "Forma una alianza con otra facción"
+      melody: "Reproduce una melodía en la facción"
+      buff: "Activa mejoras de facción"
+      events: "Consulta los eventos de facción o participa en ellos"
+      list: "Enumera todas las facciones del servidor"
+      transfer: "Transfiere el liderazgo de la facción a otro jugador"
+  buffs:
+    no_money: "&cNo tienes $%price% para comprar %buff%&c."
+    activated: "&aHas activado&e %buff%&a%activated_price%&a."
+    activated_price: " por &6$%price%"
+    activated_other:
+      title: "&a&lMejora activa"
+      subtitle: "&7%player% ha activado &b%buff%&7."
+      msg: "&b%player%&a ha activado &e%buff%&a para toda tu facción."
+    no_faction: "&cNo perteneces a ninguna facción."
+    expired:
+      title: "&c&lMejora caducada"
+      subtitle: "&b%buff%&7 ha caducado."
+      msg: "&e%buff%&c ha caducado."
+  kill: 
+    title: "&a&lBAJA"
+    subtitle: "¡Has eliminado a &b%killed%&r!"
+    no_reward_title: ""
+    no_reward_subtitle: "&cNo hay recompensa por esta baja."
+  chat:
+    prefix: "&e[Facción] %player%: "
+    prefix_alliance: "&d[Alianza] [%faction%] %player%: "
+    faction: "&aChat de facción: &l&2ACTIVADO&a."
+    alliance: "&aChat de facción: &l&dALIANZA&a."
+    disabled: "&aChat de facción: &l&cDESACTIVADO&a."
+    not_in_faction: "&cNo perteneces a ninguna facción. Únete a una para usar el chat."
+    unknown_error: "&cOcurrió un error desconocido."
+  withdraw:
+    success_menu: "&aHas retirado %amount% (%percentage%%) del saldo de tu facción."
+    success: "&a¡Has retirado $%amount%!"
+    not_in_faction: "&cNo perteneces a ninguna facción."
+    no_permission: "&cDebes ser COLÍDER para retirar fondos."
+    insufficient_funds: "&cTu facción no tiene fondos suficientes para retirar $%amount%."
+    error: "&cOcurrió un error al procesar el retiro. Inténtalo más tarde."
+    invalid_amount: "&cCantidad inválida: $%amount%"
+    no_economy: "&cVault no está instalado. No hay sistema de economía."
+  who:
+    format: |-
+      &7&m-------------------------
+      &c %faction_name%&7 [%online_count%/%member_count%]&e Base: &f%hq_coords%&8 [%invite_status%]
+      %members%
+      %announcement%
+      %discord%
+      &e  Saldo:&a $%balance%&e Bajas:&c %kills%&e Puntuación:&b %score%
+      &e  Poder:&b %power% / %max_power%&e Parcelas:&b %claims% %raidable%
+      &e  Fundación:&f %founded_date%
+      &7&m-------------------------
+    leader: "&e  Líderes:&7 %members%"
+    coleader: "&e  Colíderes:&7 %members%"
+    moderator: "&e  Moderadores:&7 %members%"
+    recruit: "&e  Reclutas:&7 %members%"
+    member: "&e  Miembros:&7 %members%"
+    announcement: "&7  %announcement%"
+    discord: "&e  Discord:&7 %link%"
+    invalid_faction: "&cLa facción no es válida."
+    not_in_faction: "&cNo perteneces a ninguna facción."
+    raidable: "&c&lVULNERABLE"
+    safe: "&a&lPROTEGIDA"
+  uninvite:
+    title_uninvited_other: "&cInvitación revocada"
+    subtitle_uninvited_other: "Has revocado la invitación de %player% a la facción."
+    null_name: "&cUso: /factions uninvite <jugador>"
+    no_faction: "&cNo tienes facción."
+    no_permission: "&cDebes ser MODERADOR para revocar invitaciones."
+    not_invited: "&cEl jugador no está invitado."
+    success: "&aInvitación revocada."
+    player_not_found: "&cJugador no encontrado."
+  transfer:
+    member_not_found: "&cEl jugador indicado no pertenece a tu facción."
+    not_owner: "&cDebes liderar la facción para transferir el liderazgo."
+    no_faction: "&cNo perteneces a ninguna facción."
+    null_name: "&cDebes indicar el nombre del nuevo líder."
+    success: "&aSe ha transferido el liderazgo de la facción a %new_owner%."
+    unknown_error: "&cOcurrió un error desconocido."
+  tell_location:
+    message: "&7Mi ubicación es %world%: %x%, %y%, %z%"
+    success: "&aHas compartido tu ubicación con la facción."
+    not_in_faction: "&cNo perteneces a ninguna facción."
+    error: "&cOcurrió un error al enviar el mensaje."
+    unknown_error: "&cOcurrió un error desconocido."
+  sethome:
+    no_permission: "&cNo tienes permiso para establecer la base."
+    at_enemy_claim: "&cNo puedes establecer la base en territorio enemigo."
+    success: "&aBase establecida."
+    error: "&cOcurrió un error al establecer la base."
+    not_in_faction: "&cNo perteneces a ninguna facción."
+  rename:
+    already_exists: "&cEl nombre de facción ya existe."
+    cooldown: "&cEspera 60 segundos antes de volver a cambiar el nombre."
+    not_in_faction: "&cNo perteneces a ninguna facción."
+    no_permission: "&cNo eres LÍDER de esta facción."
+    success: "&aSe ha cambiado el nombre de la facción."
+    null_name: "&cDebes introducir un nombre."
+    error: "&cEl nombre no es válido."
+    invalid_name: "&cNombre inválido."
+  list:
+    header: "&6Lista de facciones: &e(Página %current_page%/%total_pages%)"
+    entry: "&e%faction% &7(%online%/%total%) [Puntuación: %level%] [Poder: %power%/%max_power%]"
+    footer: "&6Estás en la página &e%current_page%&6/&e%total_pages%&6. Usa &e%command% <página>&6 para ver otras páginas."
+    invalid_page: "&cNúmero de página inválido. La última página es &e%max_page%&c."
+  melody:
+    usage: "&cUso: /f melody <melodía>"
+    available: "&cMelodías disponibles: %melodies%"
+    invalid: "&cNombre de melodía inválido."
+  promote:
+    superior_rank: "&cEl jugador tiene un rango igual o superior al tuyo."
+    player_not_found: "&cJugador no encontrado."
+    not_in_faction: "&cEl jugador no pertenece a tu facción."
+    no_permission: "&cDebes ser LÍDER para ascender o degradar jugadores."
+    cannot_promote: "&cNo puedes ascender más a este jugador."
+    cannot_promote_to_leader: "&cNo puedes ascender al jugador a líder."
+    success: "&aJugador ascendido."
+  relation_set:
+    usage: "&cUso: /f <ally/neutral/enemy> <facción>"
+    invalid_relation_type: "&cTipo de relación inválido: %relation_type%"
+    no_faction: "&cNo perteneces a ninguna facción."
+    same_faction: "&cNo puedes establecer una relación con tu propia facción."
+    other_faction_not_found: "&cNo se encontró la facción %other_faction%."
+    already_relation: "&cYa tienes la relación &b%relation_type%&c con &b%other_faction%"
+    success: "&aTu facción ha establecido la relación &b%relation_type%&a con &b%other_faction%&a."
+    success_other: "&b%other_faction%&c ha establecido la relación &b%relation_type%&c contigo."
+    now_enemies: "&cAhora sois enemigos."
+    now_allies: "&aAhora sois aliados."
+    unexpected_error: "&cOcurrió un error inesperado."
+  invite:
+    title_invited_other: "&eJugador invitado"
+    subtitle_invited_other: "&aHas invitado a %player% a tu facción."
+    usage: "&cUso: /factions invite <jugador>"
+    no_faction: "&cNo tienes facción."
+    no_permission: "&cDebes ser MODERADOR para hacer esto."
+    member_exists: "&cEl jugador ya es miembro."
+    already_invited: "&cEl jugador ya está invitado."
+    success: "&aJugador invitado."
+    invite_message: "&aTe han invitado a unirte a &b%faction%&a."
+    player_not_found: "&cJugador no encontrado."
+  join:
+    title: "&aTe has unido a una facción"
+    subtitle: "&fTe has unido a la facción %faction%."
+    already_in_faction: "&cYa perteneces a una facción."
+    not_invited: "&cNo tienes una invitación para esta facción."
+    no_faction: "&cNo hay ninguna facción con ese nombre."
+    usage: "&cUso: /factions join <facción>"
+    success: "&aTe has unido a la facción %faction%."
+    faction_joined: "&7%player%&a se ha unido a la facción."
+  kick:
+    success: "&c%player% ha sido expulsado de la facción."
+    not_in_faction: "&cNo perteneces a ninguna facción."
+    not_moderator: "&cNo eres moderador de la facción."
+    player_not_found: "&cEl jugador indicado no pertenece a tu facción."
+    superior_rank: "&cNo puedes expulsar a un jugador de rango igual o superior."
+    not_yourself: "&cNo puedes expulsarte a ti mismo."
+    already_kicked: "&cYa has expulsado a este jugador."
+    different_faction: "&cNo puedes expulsar a un jugador de otra facción."
+    faction_owner: "&cNo puedes expulsar al líder de la facción."
+    no_faction: "&cEl jugador no tiene facción."
+    error: "&cOcurrió un error al expulsar al jugador."
+  leave:
+    title: "&cHas abandonado la facción"
+    subtitle: "&fHas abandonado la facción %faction%."
+    faction_owner: "&cEres el líder. Disuelve la facción o transfiere el liderazgo."
+    no_faction: "&cNo perteneces a ninguna facción."
+    success: "&cHas abandonado tu facción."
+    faction_left: "&7%player%&c ha abandonado la facción."
+  focus:
+    usage: "&c/f focus <facción>"
+    success: "&aFacción marcada: %faction%"
+    not_in_faction: "&cNo perteneces a ninguna facción."
+    faction_not_found: "&cNo se encontró la facción '%faction%'. Se ha quitado la marca."
+    no_permission: "&cDebes ser RECLUTA para marcar facciones."
+    same_faction: "&cNo puedes marcar tu propia facción."
+    error: "&cOcurrió un error inesperado."
+  friendly_fire:
+    enabled: "&aEl fuego amigo está activado en tu facción."
+    no_permission: "&cNo eres COLÍDER de esta facción."
+    disabled: "&aEl fuego amigo está desactivado en tu facción."
+    not_in_faction: "&cNo perteneces a ninguna facción."
+    error: "&cOcurrió un error al cambiar el fuego amigo."
+    unknown_error: "&cOcurrió un error desconocido."
+    cannot_attack: "&cDesactiva el fuego amigo con '/f ff'."
+  teleport:
+    success: "&aTeletransportando..."
+  tpclaim:
+    not_in_faction: "&cNo perteneces a ninguna facción."
+    no_claims: "&cTu facción no tiene terreno reclamado."
+    invalid_claim_number: "&cNúmero de parcela inválido. Tienes {max} parcelas."
+    invalid_number: "&cIntroduce un número válido."
+    invalid_world: "&cEl mundo de esta parcela no existe."
+    enemy_claim: "&cEsa parcela está en territorio enemigo. Teletransporte denegado."
+    teleporting: "&aTeletransporte a la parcela n.º {claim} en &e({x}, {z})&a dentro de {time} segundos..."
+    help:
+      title: "&6Teletransporte a una parcela"
+      usage: "&eUso: /f tpclaim [número]"
+      description: "&7Teletranspórtate a una parcela de tu facción."
+  home:
+    no_home_set: "&cAún no has establecido una base."
+    home_in_enemy_claim: "&cTu base está en territorio enemigo. No puedes teletransportarte."
+    teleporting: "&aTeletransportando. &7¡No te muevas durante {time} segundos!"
+    error: "&cOcurrió un error al teletransportarte a la base."
+    not_in_faction: "&cNo perteneces a ninguna facción."
+    cancelled: "&cSe canceló el teletransporte porque te moviste."
+  disband:
+    title: "&cFacción disuelta"
+    subtitle: "&fHas disuelto la facción %faction%."
+    no_permission: "&cDebes ser LÍDER para disolver la facción."
+    no_faction: "&cNo tienes facción."
+    success: "&aFacción disuelta."
+  displayname:
+    different_name: "&cEl nombre visible de la facción no puede diferir del nombre original."
+    not_in_faction: "&cNo perteneces a ninguna facción."
+    success: "&aSe ha cambiado el nombre de la facción."
+    null_name: "&cDebes introducir un nombre."
+    error: "&cEl nombre visible no es válido."
+    invalid_name: "&cNombre inválido."
+  event:
+    disabled: "&cLos eventos están desactivados."
+    no_permission_start: "&cNo tienes permiso para iniciar eventos."
+    no_permission_end: "&cNo tienes permiso para terminar eventos."
+    start_success: "&a¡El evento %event% ha comenzado!"
+    no_event_scheduled: "&cNo hay ningún evento programado para comenzar."
+    end_success: "&a¡El evento %event% ha terminado!"
+    no_event_running: "&cNo hay ningún evento en curso."
+    not_in_faction: "&cNo perteneces a ninguna facción."
+    no_events_scheduled: "&cNo hay eventos programados por ahora."
+    current_event: "&6Evento actual: &e%event%\n&6Tiempo restante: &e%time%"
+    faction_progress: "&6Progreso de la facción:\n"
+    event_objective: "&e%type%: &a%progress% &f%percentage%"
+    next_event: "&6Próximo evento: &e%event%\n&6Comienza en: &e%time%"
+    objective_types:
+      FACTION_KILL: "Elimina a miembros de facciones enemigas"
+      BLOCK_MINE: "Mina bloques"
+      MOB_KILL: "Elimina criaturas"
+      DIAMOND_MINE: "Mina diamantes"
+      CROP_HARVEST: "Cosecha cultivos"
+      WOOD_MINE: "Tala árboles"
+      FISHING: "Pesca peces"
+  demote:
+    superior_rank: "&cEl jugador tiene un rango igual o superior al tuyo."
+    player_not_found: "&cJugador no encontrado."
+    not_in_faction: "&cEl jugador no pertenece a tu facción."
+    no_permission: "&cDebes ser LÍDER para ascender o degradar jugadores."
+    cannot_demote: "&cNo puedes degradar al jugador."
+    success: "&aJugador degradado."
+  bank:
+    type_amount: "&eEscribe la cantidad en el chat:"
+    expired: "&cSe agotó el tiempo. Inténtalo de nuevo."
+    no_faction: "&cNo tienes facción"
+  deposit:
+    success_menu: "&aHas depositado %amount% (%percentage%%) en el saldo de tu facción."
+    success: "&a¡Has depositado $%amount%!"
+    not_in_faction: "&cNo perteneces a ninguna facción."
+    no_permission: "&cNo tienes permiso para depositar fondos."
+    no_money: "&cNo tienes fondos suficientes."
+    error: "&cOcurrió un error al procesar el depósito. Inténtalo más tarde."
+    invalid_amount: "&cCantidad inválida: $%amount%"
+    no_economy: "&cVault no está instalado. No hay sistema de economía."
+  create:
+    title: "&aFacción creada"
+    subtitle: "&fHas creado la facción %faction%."
+    usage: "&cUso: /factions create <nombre>"
+    success: "&a¡Has creado la facción %faction%!"
+    error: "&cOcurrió un error al crear la facción. ¿El nombre es válido?"
+    already_have_faction: "&cYa tienes una facción. Disuélvela o abandónala primero."
+    faction_exists: "&cLa facción ya existe."
+    name_too_long: "&cEl nombre de la facción no puede tener más de 8 caracteres."
+    invalid_characters: "&cEl nombre de la facción solo admite caracteres ASCII (letras, números y símbolos)."
+    invalid_name: "&cNombre inválido."
+  chest:
+    success: "&aHas abierto el cofre de la facción."
+    not_in_faction: "&cNo perteneces a ninguna facción."
+    no_permission: "&cDebes ser MIEMBRO para abrir el cofre de la facción."
+    error: "&cOcurrió un error al intentar abrir el cofre."
+    unknown_result: "&cResultado desconocido."
+  usage: "&cUso: /factions <create|disband> <nombre>"
+  no-console: "&cNo puedes usar este comando desde la consola."
+  lang:
+    usage: "&cUso: /f lang <código>. Disponibles: %codes%"
+    changed: "&aIdioma cambiado a %code%."

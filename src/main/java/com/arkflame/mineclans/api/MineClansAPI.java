@@ -67,7 +67,6 @@ import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.models.Relation;
-import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.providers.DatabaseProvider;
 import com.arkflame.mineclans.providers.redis.RedisProvider;
 import com.arkflame.mineclans.utils.LocationData;
@@ -407,6 +406,11 @@ public class MineClansAPI {
         }
 
         Faction faction = factionPlayer.getFaction();
+        if (MineClans.getInstance().getLanguages().isEnabled()) {
+            factionManager.sendLocalizedChat(faction, player.getName(), message, false);
+            redisProvider.sendLocalizedChat(faction.getId(), player.getName(), message, false);
+            return new FactionChatResult(FactionChatResult.FactionChatState.SUCCESS, message, faction, factionPlayer);
+        }
         String chatPrefix = MineClans.getInstance().getMessages().getText("factions.chat.prefix");
         String playerName = player.getName();
         String formattedMessage = chatPrefix.replace("%player%", playerName) + message;
@@ -428,6 +432,11 @@ public class MineClansAPI {
         }
 
         Faction faction = factionPlayer.getFaction();
+        if (MineClans.getInstance().getLanguages().isEnabled()) {
+            factionManager.sendLocalizedChat(faction, player.getName(), message, true);
+            redisProvider.sendLocalizedChat(faction.getId(), player.getName(), message, true);
+            return new FactionChatResult(FactionChatResult.FactionChatState.SUCCESS, message, faction, factionPlayer);
+        }
         String chatPrefix = MineClans.getInstance().getMessages().getText("factions.chat.prefix_alliance");
         String playerName = player.getName();
         String formattedMessage = chatPrefix.replace("%player%", playerName).replace("%faction%",
@@ -1380,12 +1389,11 @@ public class MineClansAPI {
         if (faction.hasRallyCooldown()) {
             return new RallyResult(RallyResultType.IN_COOLDOWN);
         }
-        ConfigWrapper messages = MineClans.getInstance().getMessages();
         faction.setRally(player.getLocation());
-        faction.sendMessage(messages.getText("factions.rally.success",
+        faction.sendLocalizedMessage("factions.rally.success",
                 "%player%", player.getName(),
                 "%x%", player.getLocation().getBlockX(),
-                "%z%", player.getLocation().getBlockZ()));
+                "%z%", player.getLocation().getBlockZ());
         return new RallyResult(RallyResultType.SUCCESS);
     }
 

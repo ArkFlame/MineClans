@@ -3,6 +3,7 @@ package com.arkflame.mineclans.tasks;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.scheduler.ScheduledTaskHandle;
 import com.arkflame.mineclans.utils.LocationData;
@@ -148,7 +149,7 @@ public class TeleportScheduler {
             if (player != null && player.isOnline()) {
                 String basePath = "factions.teleport.";
                 locationData.teleport(player);
-                player.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "success"));
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "success"));
             }
         }
     }

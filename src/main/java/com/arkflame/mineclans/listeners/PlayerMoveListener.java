@@ -8,6 +8,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerMoveEvent;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.models.Faction;
@@ -27,7 +28,8 @@ public class PlayerMoveListener implements Listener {
         // Check if player is teleporting
         if (teleportScheduler.isTeleporting(player)) {
             // Ignore if only the player's head rotated (yaw/pitch change)
-            if (event.getFrom().getX() == event.getTo().getX() &&
+            if (event.getFrom().getWorld() == event.getTo().getWorld() &&
+                    event.getFrom().getX() == event.getTo().getX() &&
                     event.getFrom().getY() == event.getTo().getY() &&
                     event.getFrom().getZ() == event.getTo().getZ()) {
                 return; // No actual movement, only head rotation
@@ -39,9 +41,9 @@ public class PlayerMoveListener implements Listener {
                 // Check if the player moved more than 1 block from the starting location
                 if (startLocation.getWorld() != event.getTo().getWorld()
                         || startLocation.distanceSquared(event.getTo()) > 1.0) {
-                    ConfigWrapper messages = MineClans.getInstance().getMessages();
+                    ConfigWrapper messages = MineClans.getInstance().getMessages(player);
                     teleportScheduler.cancelTeleport(player);
-                    player.sendMessage(messages.getText("factions.home.cancelled"));
+                    ChatColors.sendMessage(player, messages.getText("factions.home.cancelled"));
                 }
             }
         }
@@ -82,7 +84,7 @@ public class PlayerMoveListener implements Listener {
                     String leftMessage = isSameTeam ? "factions.claims.left.message-team"
                             : "factions.claims.left.message-enemy";
 
-                    Titles.sendActionBar(player, plugin.getMessages().getText(leftMessage,
+                    Titles.sendActionBar(player, plugin.getMessages(player).getText(leftMessage,
                             "%x%", String.valueOf(fromX),
                             "%z%", String.valueOf(fromZ),
                             "%owner%", fromFactionName));
@@ -104,7 +106,7 @@ public class PlayerMoveListener implements Listener {
                 String enteredMessage = isSameTeam ? "factions.claims.entered.message-team"
                         : "factions.claims.entered.message-enemy";
 
-                Titles.sendActionBar(player, plugin.getMessages().getText(enteredMessage,
+                Titles.sendActionBar(player, plugin.getMessages(player).getText(enteredMessage,
                         "%x%", String.valueOf(toX),
                         "%z%", String.valueOf(toZ),
                         "%owner%", toFactionName));

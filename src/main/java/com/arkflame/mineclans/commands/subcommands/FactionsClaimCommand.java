@@ -23,24 +23,24 @@ public class FactionsClaimCommand {
     public static void onCommand(Player player, ModernArguments args) {
         MineClans mineClans = MineClans.getInstance();
         MineClansAPI api = mineClans.getAPI();
-        ConfigWrapper messages = mineClans.getMessages();
+        ConfigWrapper messages = mineClans.getMessages(player);
 
         if (!mineClans.getCfg().getBoolean("claims.enabled", true)) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "disabled")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "disabled")));
             return;
         }
 
         // Check if player is in a faction
         Faction faction = api.getFaction(player);
         if (faction == null) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "not_in_faction")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "not_in_faction")));
             return;
         }
 
         // Check player permissions
         FactionPlayer factionPlayer = api.getFactionPlayer(player);
         if (factionPlayer == null || !factionPlayer.getRank().isEqualOrHigherThan(Rank.COLEADER)) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "no_permission")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "no_permission")));
             return;
         }
 
@@ -54,7 +54,7 @@ public class FactionsClaimCommand {
 
         // Check if overlaps with WorldGuard region
         if (MineClans.getInstance().getWorldGuardIntegration().chunkOverlapsRegion(chunkX, chunkZ, worldName)) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "overlaps_region")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "overlaps_region")));
             return;
         }
 
@@ -66,7 +66,7 @@ public class FactionsClaimCommand {
 
     public static void handleClaimResult(Player player, ClaimResult result, int chunkX, int chunkZ, String worldName) {
         MineClans mineClans = MineClans.getInstance();
-        ConfigWrapper messages = mineClans.getMessages();
+        ConfigWrapper messages = mineClans.getMessages(player);
         MineClansAPI api = mineClans.getAPI();
         String message = messages.getText(result.getMessagePath());
         ChunkCoordinate existingClaim = api.getClaimedChunks().getChunkAt(chunkX, chunkZ, worldName);
@@ -85,17 +85,17 @@ public class FactionsClaimCommand {
                 FactionPlayer playerData = mineClans.getFactionPlayerManager().getIfCached(player.getUniqueId());
                 Faction faction = playerData != null ? playerData.getFaction() : null;
                 if (faction == null) {
-                    player.sendMessage(ChatColors.color(message));
+                    ChatColors.sendMessage(player, ChatColors.color(message));
                     break;
                 }
-                player.sendMessage(ChatColors.color(message
+                ChatColors.sendMessage(player, ChatColors.color(message
                         .replace("%needed%", NumberUtil.formatPower(faction.getClaimedLandCount() + 1))
                         .replace("%faction_power%", NumberUtil.formatPower(faction.getPower()))
                         .replace("%hard_limit%", NumberUtil.formatPower(faction.getClaimLimit()))
                         ));
                 break;
             default:
-                player.sendMessage(ChatColors.color(message));
+                ChatColors.sendMessage(player, ChatColors.color(message));
                 break;
         }
     }

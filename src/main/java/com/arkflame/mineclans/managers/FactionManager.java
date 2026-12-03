@@ -1,5 +1,7 @@
 package com.arkflame.mineclans.managers;
 
+import java.util.function.Consumer;
+
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -9,6 +11,7 @@ import java.util.function.BooleanSupplier;
 
 import org.bukkit.entity.Player;
 
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.models.Faction;
@@ -363,19 +366,25 @@ public class FactionManager {
     }
 
     public void sendFactionMessage(Faction faction, String message) {
-        faction.getMembers().forEach(memberId -> {
-            Player member = MineClans.getInstance().getServer().getPlayer(memberId);
-            if (member != null) {
-                MineClans.runForEntity(member, () -> {
-                    if (member.isOnline()) {
-                        member.sendMessage(message);
-                    }
-                });
-            }
-        });
+        faction.sendMessage(message);
     }
 
     public void sendAllianceMessage(Faction faction, String message) {
+        forEachAlliedFaction(faction, ally -> ally.sendMessage(message));
+    }
+
+    public void sendLocalizedChat(Faction faction, String senderName, String message, boolean alliance) {
+        Consumer<Player> send = player -> {
+            String key = alliance ? "factions.chat.prefix_alliance" : "factions.chat.prefix";
+            String prefix = MineClans.getInstance().getMessages(player).getText(key,
+                    "%player%", senderName, "%faction%", faction.getDisplayName());
+            ChatColors.sendMessage(player, prefix + message);
+        };
+        faction.forEachOnlinePlayer(send);
+        if (alliance) forEachAlliedFaction(faction, ally -> ally.forEachOnlinePlayer(send));
+    }
+
+    private void forEachAlliedFaction(Faction faction, Consumer<Faction> action) {
         Map<UUID, Relation> relations = faction.getRelations();
         for (Map.Entry<UUID, Relation> entry : relations.entrySet()) {
             UUID relatedFactionId = entry.getKey();
@@ -389,7 +398,7 @@ public class FactionManager {
                     continue;
                 }
 
-                sendFactionMessage(relatedFaction, message);
+                action.accept(relatedFaction);
             }
         }
     }

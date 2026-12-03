@@ -5,10 +5,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -26,7 +26,7 @@ public class ConfigWrapper {
     private String fileName = null;
 
     // This will store all text that contains color
-    private final Map<String, String> colorTextMap = new HashMap<>();
+    private final Map<String, String> colorTextMap = new ConcurrentHashMap<>();
 
     public ConfigWrapper(Plugin plugin, ConfigurationSection config) {
         this.plugin = plugin;
@@ -156,13 +156,9 @@ public class ConfigWrapper {
     }
 
     public String getText(String key, String... placeholders) {
-        String text = getText(key);
-    
-        for (int i = 0; i < placeholders.length; i += 2) {
-            text = replacePlaceholders(text, placeholders);
-        }
-    
-        return text;
+        if (placeholders.length == 0) return getText(key);
+        String text = getString(key).replace("%prefix%", getString("prefix"));
+        return ChatColors.color(replacePlaceholders(text, placeholders));
     }    
 
     private String replacePlaceholders(String text, String... placeholders) {

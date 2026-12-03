@@ -26,7 +26,7 @@ public class FactionsWhoCommand {
     public static void onCommand(Player player, ModernArguments args, boolean effects) {
         MineClans mineClansInstance = MineClans.getInstance();
         MineClansAPI api = mineClansInstance.getAPI();
-        ConfigWrapper messages = mineClansInstance.getMessages();
+        ConfigWrapper messages = mineClansInstance.getMessages(player);
 
         String requested = args.getText(1);
         MineClans.<Runnable>runDatabaseThenForEntity(player, () -> {

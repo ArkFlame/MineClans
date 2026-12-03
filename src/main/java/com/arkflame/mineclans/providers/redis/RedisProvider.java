@@ -13,6 +13,8 @@ import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
 import redis.clients.jedis.JedisPoolConfig;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
@@ -279,6 +281,12 @@ public class RedisProvider {
 
     public void sendAllianceMessage(UUID factionId, String message) {
         publishUpdate("faction", factionId, "sendAllianceMessage", message);
+    }
+
+    public void sendLocalizedChat(UUID factionId, String sender, String message, boolean alliance) {
+        String encoded = Base64.getEncoder()
+                .encodeToString(message.getBytes(StandardCharsets.UTF_8));
+        publishUpdate("faction", factionId, "sendLocalizedChat", sender, Boolean.toString(alliance), encoded);
     }
 
     public void activateBuff(UUID factionId, String playerName, String buffName) {

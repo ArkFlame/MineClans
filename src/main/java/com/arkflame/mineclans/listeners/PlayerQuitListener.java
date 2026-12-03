@@ -27,6 +27,7 @@ public class PlayerQuitListener implements Listener {
         UUID id = player.getUniqueId();
         MineClans plugin = MineClans.getInstance();
         plugin.getTeleportScheduler().cancelTeleport(player);
+        plugin.getLanguages().forget(player);
         FactionPlayer factionPlayer = factionPlayerManager.getIfCached(id);
         Faction faction = factionPlayer != null ? factionPlayer.getFaction() : null;
         if (faction != null) {

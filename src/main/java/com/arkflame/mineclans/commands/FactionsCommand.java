@@ -1,16 +1,21 @@
 package com.arkflame.mineclans.commands;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 import org.bukkit.command.CommandSender;
+
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.commands.subcommands.*;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
 import com.arkflame.mineclans.modernlib.commands.ModernCommand;
+import com.arkflame.mineclans.services.LanguageService;
 import com.arkflame.mineclans.services.UpgradesService;
 
 public class FactionsCommand extends ModernCommand {
@@ -20,11 +25,22 @@ public class FactionsCommand extends ModernCommand {
 
     @Override
     public List<String> tabComplete(CommandSender sender, String alias, String[] args) {
+        LanguageService languages = MineClans.getInstance().getLanguages();
+        if (sender instanceof Player && languages != null && languages.isEnabled()) {
+            if (args.length == 2 && "lang".equalsIgnoreCase(args[0])) {
+                String prefix = args[1].toLowerCase(Locale.ROOT);
+                return languages.codes().stream().filter(code -> code.startsWith(prefix)).collect(Collectors.toList());
+            }
+        }
         List<String> suggestions = new ArrayList<>(super.tabComplete(sender, alias, args));
         if (args.length == 1 && sender instanceof Player && sender.hasPermission(UpgradesService.PERMISSION)
                 && MineClans.getInstance().getUpgradesService().isEnabled()
                 && "upgrades".startsWith(args[0].toLowerCase(Locale.ROOT)) && !suggestions.contains("upgrades")) {
             suggestions.add("upgrades");
+        }
+        if (args.length == 1 && sender instanceof Player && languages != null && languages.isEnabled()
+                && "lang".startsWith(args[0].toLowerCase(Locale.ROOT)) && !suggestions.contains("lang")) {
+            suggestions.add("lang");
         }
         return suggestions;
     }
@@ -39,7 +55,7 @@ public class FactionsCommand extends ModernCommand {
         }
 
         if (!(sender instanceof Player)) {
-            sender.sendMessage(MineClans.getInstance().getMessages().getText(basePath + "no-console"));
+            ChatColors.sendMessage(sender, MineClans.getInstance().getMessages(sender).getText(basePath + "no-console"));
             return;
         }
 
@@ -47,6 +63,9 @@ public class FactionsCommand extends ModernCommand {
         MineClans.runForEntity(player, () -> {
             String subcommand = args.getText(0);
             switch (subcommand.toLowerCase()) {
+                case "lang":
+                    FactionsLangCommand.onCommand(player, args);
+                    break;
                 case "power":
                     FactionsPowerCommand.onCommand(player, args);
                     break;

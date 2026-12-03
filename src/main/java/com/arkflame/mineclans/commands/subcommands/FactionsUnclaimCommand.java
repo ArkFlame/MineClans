@@ -21,10 +21,10 @@ public class FactionsUnclaimCommand {
     public static void onCommand(Player player, ModernArguments args) {
         MineClans mineClans = MineClans.getInstance();
         MineClansAPI api = mineClans.getAPI();
-        ConfigWrapper messages = mineClans.getMessages();
+        ConfigWrapper messages = mineClans.getMessages(player);
 
         if (!mineClans.getCfg().getBoolean("claims.enabled", true)) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "disabled")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "disabled")));
             return;
         }
 
@@ -34,20 +34,20 @@ public class FactionsUnclaimCommand {
             String worldName = player.getLocation().getWorld().getName();
             MineClans.runDatabaseThenForEntity(player,
                     () -> api.getClaimedChunks().unclaimChunk(chunkX, chunkZ, worldName, true),
-                    ignored -> player.sendMessage(ChatColor.RED + "Administrator forced unclaimed chunk!!!"));
+                    ignored -> ChatColors.sendMessage(player, ChatColor.RED + "Administrator forced unclaimed chunk!!!"));
         }
 
         // Check if player is in a faction
         Faction faction = api.getFaction(player);
         if (faction == null) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "not_in_faction")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "not_in_faction")));
             return;
         }
 
         // Check player permissions
         FactionPlayer factionPlayer = api.getFactionPlayer(player);
         if (factionPlayer == null || !factionPlayer.getRank().isEqualOrHigherThan(Rank.COLEADER)) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "no_permission")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "no_permission")));
             return;
         }
 
@@ -59,7 +59,7 @@ public class FactionsUnclaimCommand {
                         api.getClaimedChunks().unclaimAllChunks(factionId);
                         return null;
                     },
-                    ignored -> player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "unclaimed_all"))));
+                    ignored -> ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "unclaimed_all"))));
             return;
         }
 
@@ -70,7 +70,7 @@ public class FactionsUnclaimCommand {
 
         // Check if chunk is claimed by this faction
         if (!api.getClaimedChunks().isChunkClaimed(chunkX, chunkZ, worldName)) {
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "not_claimed")));
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "not_claimed")));
             return;
         }
 
@@ -78,7 +78,7 @@ public class FactionsUnclaimCommand {
         if (claim != null && !faction.getId().equals(claim.getFactionId())) {
             Faction owner = mineClans.getFactionManager().getFactionIfCached(claim.getFactionId());
             String ownerName = owner != null ? owner.getName() : "Unknown";
-            player.sendMessage(ChatColors.color(messages.getText(BASE_PATH + "claimed_by_other")
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "claimed_by_other")
                     .replace("%faction%", ownerName)));
             return;
         }
@@ -86,7 +86,7 @@ public class FactionsUnclaimCommand {
         // Attempt to unclaim the chunk
         MineClans.runDatabaseThenForEntity(player,
                 () -> api.getClaimedChunks().unclaimChunk(chunkX, chunkZ, worldName, true),
-                success -> player.sendMessage(ChatColors.color(success
+                success -> ChatColors.sendMessage(player, ChatColors.color(success
                         ? messages.getText(BASE_PATH + "success")
                                 .replace("%x%", String.valueOf(chunkX))
                                 .replace("%z%", String.valueOf(chunkZ))
