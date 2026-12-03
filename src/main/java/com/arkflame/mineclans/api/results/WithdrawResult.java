@@ -24,6 +24,8 @@ public class WithdrawResult {
         INSUFFICIENT_FUNDS,
         ERROR,
         INVALID_AMOUNT,
-        NO_VAULT, NO_ECONOMY
+        NO_VAULT, NO_ECONOMY,
+        /** A listener cancelled the {@link com.arkflame.mineclans.api.events.BankTransactionEvent}. */
+        CANCELLED
     }
 }

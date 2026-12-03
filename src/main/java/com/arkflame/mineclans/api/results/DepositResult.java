@@ -23,6 +23,8 @@ public class DepositResult {
         NO_PERMISSION,
         ERROR, 
         INVALID_AMOUNT,
-        NO_VAULT, NO_ECONOMY, NO_MONEY
+        NO_VAULT, NO_ECONOMY, NO_MONEY,
+        /** A listener cancelled the {@link com.arkflame.mineclans.api.events.BankTransactionEvent}. */
+        CANCELLED
     }
 }

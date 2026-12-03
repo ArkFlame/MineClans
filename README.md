@@ -157,6 +157,9 @@ PlaceholderAPI expansions are registered under `mineclans` and `factions`.
 | `%factions_power%` | Clan power. |
 | `%factions_max_power%` | Clan maximum power (`%factions_power_max%` is the same value). |
 | `%factions_upgrades%` | Total purchased upgrade levels across all tracks. |
+| `%factions_upgrade_<type>%` | Purchased tier of one upgrade track, for example `%factions_upgrade_member_cap%`. |
+| `%factions_homes_count%` | Number of saved clan homes. Loads asynchronously, so it is empty on the first request. |
+| `%factions_banklog_entries%` | Number of recorded bank deposits and withdrawals. Loads asynchronously, so it is empty on the first request. |
 | `%factions_warps%` | Number of clan warps. |
 | `%factions_level%` | Current clan level. |
 | `%factions_level_xp%` | Current clan experience. |

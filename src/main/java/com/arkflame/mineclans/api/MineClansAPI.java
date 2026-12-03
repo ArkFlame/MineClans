@@ -21,6 +21,11 @@ import com.arkflame.mineclans.api.events.FactionCreateEvent;
 import com.arkflame.mineclans.api.events.FactionDisbandEvent;
 import com.arkflame.mineclans.api.events.MemberJoinEvent;
 import com.arkflame.mineclans.api.events.MemberLeaveEvent;
+import com.arkflame.mineclans.api.events.BankTransactionEvent;
+import com.arkflame.mineclans.api.events.FactionRenameEvent;
+import com.arkflame.mineclans.api.events.HomeChangeEvent;
+import com.arkflame.mineclans.api.events.RelationChangeEvent;
+import com.arkflame.mineclans.api.events.WarDeclaredEvent;
 import com.arkflame.mineclans.api.results.AddDeathResult;
 import com.arkflame.mineclans.api.results.AddEventsWonResult;
 import com.arkflame.mineclans.api.results.AddEventsWonResult.AddEventsWonResultType;
@@ -416,6 +421,11 @@ public class MineClansAPI {
             return new RenameResult(playerFaction, RenameResultState.COOLDOWN);
         }
 
+        if (EventDispatcher.fireCancellable(
+                new FactionRenameEvent(player, playerFaction, playerFaction.getName(), newName))) {
+            return new RenameResult(playerFaction, RenameResultState.CANCELLED);
+        }
+
         try {
             if (!factionManager.updateFactionName(playerFaction.getId(), newName)) {
                 return new RenameResult(playerFaction, RenameResultState.ALREADY_EXISTS);
@@ -565,6 +575,11 @@ public class MineClansAPI {
             }
         }
 
+        if (EventDispatcher.fireCancellable(
+                new HomeChangeEvent(player, faction, HomeChangeEvent.Action.SET, homeLocation))) {
+            return new SetHomeResult(SetHomeResultState.CANCELLED);
+        }
+
         factionManager.updateHome(faction.getId(), homeLocation);
         redisProvider.updateHome(faction.getId(), homeLocation);
 
@@ -632,11 +647,21 @@ public class MineClansAPI {
                     otherFaction, relationType, otherRelation);
         }
 
+        if (EventDispatcher.fireCancellable(new RelationChangeEvent(player, faction, otherFaction,
+                currentRelation == null ? null : currentRelation.getRelationType(), relationType))) {
+            return new SetRelationResult(SetRelationResult.SetRelationResultState.CANCELLED, faction, otherFaction,
+                    currentRelation == null ? null : currentRelation.getRelationType(), otherRelation);
+        }
+
         factionManager.updateFactionRelation(faction.getId(), otherFactionId, relationName);
         provider.getRelationsDAO().insertOrUpdateRelation(factionId, otherFactionId, relationName);
         if (relationType == RelationType.ENEMY && MineClans.getInstance().getWebhookService() != null) {
             MineClans.getInstance().getWebhookService().clanWar(faction.getName(), otherFaction.getName(),
                     player == null ? null : player.getName());
+        }
+
+        if (relationType == RelationType.ENEMY) {
+            EventDispatcher.fire(new WarDeclaredEvent(player, faction, otherFaction));
         }
 
         // Send update to redis
@@ -998,6 +1023,11 @@ public class MineClansAPI {
             return new WithdrawResult(WithdrawResultType.INSUFFICIENT_FUNDS, factionBalance); // Not enough balance
         }
 
+        if (EventDispatcher.fireCancellable(
+                new BankTransactionEvent(player, faction, BankTransactionEvent.Action.WITHDRAW, amount))) {
+            return new WithdrawResult(WithdrawResultType.CANCELLED, 0);
+        }
+
         // Assuming your FactionManager class has a method to withdraw currency
         boolean withdrawn = factionManager.withdraw(faction.getId(), amount);
         if (!withdrawn)
@@ -1058,6 +1088,11 @@ public class MineClansAPI {
 
         if (!economy.has(player, amount)) {
             return new DepositResult(DepositResultType.NO_MONEY, 0); // Player doesn't have sufficient permission
+        }
+
+        if (EventDispatcher.fireCancellable(
+                new BankTransactionEvent(player, faction, BankTransactionEvent.Action.DEPOSIT, amount))) {
+            return new DepositResult(DepositResultType.CANCELLED, 0);
         }
 
         // Assuming your FactionManager class has a method to deposit currency

@@ -20,6 +20,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.api.events.EventDispatcher;
+import com.arkflame.mineclans.api.events.QuestCompleteEvent;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.providers.daos.sql.QuestDAO;
 
@@ -311,6 +313,7 @@ public class QuestService {
         }
         }
         for (Quest quest : earned) {
+            EventDispatcher.fire(new QuestCompleteEvent(faction, quest.id));
             reward(faction, quest);
         }
     }

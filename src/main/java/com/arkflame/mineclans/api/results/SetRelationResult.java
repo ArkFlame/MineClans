@@ -10,7 +10,9 @@ public class SetRelationResult {
         NO_FACTION,
         OTHER_FACTION_NOT_FOUND,
         SAME_FACTION,
-        ALREADY_RELATION
+        ALREADY_RELATION,
+        /** A listener cancelled the {@link com.arkflame.mineclans.api.events.RelationChangeEvent}. */
+        CANCELLED
     }
 
     private final SetRelationResultState state;

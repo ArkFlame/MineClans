@@ -25,6 +25,8 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
     /** Warp counts are cached per faction so the placeholder never blocks on SQL. */
     private static final int WARP_CACHE_LIMIT = 4096;
     private final Map<UUID, Integer> warpCounts = new ConcurrentHashMap<>();
+    /** Cached per-clan counts (homes, bank log) keyed by kind and clan id; -1 while loading. */
+    private final Map<String, Integer> featureCounts = new ConcurrentHashMap<>();
     private MineClans plugin;
 
     public MineClansPlaceholder(MineClans plugin) {
@@ -184,6 +186,13 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
                     return focusedFaction == null ? "" : focusedFaction.getDisplayName();
                 case "focus_online":
                     return focusedFaction == null ? "" : String.valueOf(focusedFaction.getOnlineMemberCount());
+                case "homes_count":
+                    return cachedCount("homes", faction.getId(),
+                            () -> plugin.getDatabaseProvider().getFactionDAO()
+                                    .getFeatures(faction.getId(), "homes").size());
+                case "banklog_entries":
+                    return cachedCount("banklog", faction.getId(),
+                            () -> plugin.getDatabaseProvider().getBankLogDAO().count(faction.getId()));
                 default:
                     break;
             }
@@ -217,6 +226,31 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
         } catch (Exception e) {
             e.printStackTrace();
         }
+        return NONE;
+    }
+
+    /**
+     * Returns a per-clan count that is loaded off the main thread. The first request
+     * starts the load and returns an empty value; later requests return the cached number.
+     */
+    private String cachedCount(String kind, UUID factionId, java.util.function.IntSupplier loader) {
+        String key = kind + ':' + factionId;
+        Integer cached = featureCounts.get(key);
+        if (cached != null) {
+            return cached >= 0 ? Integer.toString(cached) : NONE;
+        }
+        if (featureCounts.size() >= WARP_CACHE_LIMIT) {
+            featureCounts.clear();
+        }
+        featureCounts.put(key, -1);
+        plugin.getDatabaseExecutor().supply(() -> loader.getAsInt())
+                .whenComplete((count, error) -> {
+                    if (error != null || count == null) {
+                        featureCounts.remove(key);
+                    } else {
+                        featureCounts.put(key, count);
+                    }
+                });
         return NONE;
     }
 

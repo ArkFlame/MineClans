@@ -12,6 +12,8 @@ public class SetHomeResult {
     }
 
     public enum SetHomeResultState {
-        SUCCESS, NOT_IN_FACTION, ERROR, NO_PERMISSION, AT_ENEMY_CLAIM
+        SUCCESS, NOT_IN_FACTION, ERROR, NO_PERMISSION, AT_ENEMY_CLAIM,
+        /** A listener cancelled the {@link com.arkflame.mineclans.api.events.HomeChangeEvent}. */
+        CANCELLED
     }
 }

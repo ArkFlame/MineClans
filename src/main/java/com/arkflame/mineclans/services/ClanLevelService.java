@@ -11,6 +11,8 @@ import java.util.logging.Level;
 import org.bukkit.configuration.ConfigurationSection;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.api.events.ClanLevelUpEvent;
+import com.arkflame.mineclans.api.events.EventDispatcher;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.providers.daos.sql.ClanProgressDAO;
 
@@ -287,6 +289,10 @@ public class ClanLevelService {
             dao.save(id, experience, level, points);
         }
         if (!gained.isEmpty()) {
+            for (LevelDefinition definition : gained) {
+                EventDispatcher.fire(new ClanLevelUpEvent(faction, definition.number,
+                        definition.upgradePoints, definition.money));
+            }
             announce(faction, gained);
         }
     }

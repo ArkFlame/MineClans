@@ -27,6 +27,8 @@ public class RenameResult {
         ERROR, 
         NO_PERMISSION,
         COOLDOWN,
-        INVALID_NAME
+        INVALID_NAME,
+        /** A listener cancelled the {@link com.arkflame.mineclans.api.events.FactionRenameEvent}. */
+        CANCELLED
     }
 }

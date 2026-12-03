@@ -12,6 +12,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.api.events.EventDispatcher;
+import com.arkflame.mineclans.api.events.HomeChangeEvent;
 import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
@@ -103,6 +105,7 @@ public final class ExtrasFeature extends FeatureCommand implements Listener {
             own.setHome(null);
             dao().clearHome(own.getId());
             plugin.getRedisProvider().updateHome(own.getId(), null);
+            EventDispatcher.fire(new HomeChangeEvent(player, own, HomeChangeEvent.Action.DELETE, null));
             return true;
         }, ignored -> send(player, "extras.delhome-done"));
     }
