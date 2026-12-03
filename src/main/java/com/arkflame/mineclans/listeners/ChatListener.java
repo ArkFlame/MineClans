@@ -1,5 +1,9 @@
 package com.arkflame.mineclans.listeners;
 
+import java.util.HashMap;
+import java.util.Map;
+
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -8,15 +12,30 @@ import org.bukkit.event.player.AsyncPlayerChatEvent;
 
 import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.api.results.FactionChatResult;
 import com.arkflame.mineclans.api.results.FactionChatResult.FactionChatState;
-import com.arkflame.mineclans.api.results.ToggleChatResult.ToggleChatState;
+import com.arkflame.mineclans.chat.ChatChannel;
+import com.arkflame.mineclans.chat.ChatFormat;
+import com.arkflame.mineclans.chat.ChatSettings;
 import com.arkflame.mineclans.commands.subcommands.FactionsDepositCommand;
 import com.arkflame.mineclans.commands.subcommands.FactionsWithdrawCommand;
 import com.arkflame.mineclans.menus.EnteringType;
 import com.arkflame.mineclans.managers.ChatSpyManager;
+import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 
+/**
+ * Routes clan chat and decorates global chat.
+ *
+ * <p>Runs at HIGHEST with ignoreCancelled, so a mute or filter plugin that cancels
+ * earlier stops the line before any clan channel delivers it. Runs as an
+ * AsyncPlayerChatEvent: only cache lookups and message sends happen here, never
+ * world or entity state. Global decoration extends the format that another chat
+ * plugin already set, so it does not overwrite prefixes from Vault chat plugins.
+ */
 public class ChatListener implements Listener {
+    private static final String PLACEHOLDER_API = "PlaceholderAPI";
+
     private final boolean chatEnabled;
     private final boolean bankEnabled;
 
@@ -33,25 +52,21 @@ public class ChatListener implements Listener {
         return bankEnabled;
     }
 
-    @EventHandler(ignoreCancelled = true, priority = EventPriority.LOW)
+    @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
     public void onPlayerChat(AsyncPlayerChatEvent event) {
         Player player = event.getPlayer();
-        FactionPlayer factionPlayer = MineClans.getInstance().getAPI().getFactionPlayer(player.getUniqueId());
+        MineClans plugin = MineClans.getInstance();
+        FactionPlayer factionPlayer = plugin.getAPI().getFactionPlayer(player.getUniqueId());
         String message = event.getMessage();
 
         if (factionPlayer != null) {
-            // Check if the player has chat enabled for faction communication
-            if (chatEnabled && factionPlayer.getChatMode() == ToggleChatState.FACTION) {
-                if (MineClans.getInstance().getAPI().sendFactionMessage(player, message)
-                        .getState() == FactionChatState.SUCCESS) {
-                    ChatSpyManager.getInstance().notifySpies(player, MineClans.getInstance().getAPI().getFaction(player), false, message);
-                    event.setCancelled(true); // Cancel the default chat event
-                    return;
-                }
-            } else if (chatEnabled && factionPlayer.getChatMode() == ToggleChatState.ALLIANCE) {
-                if (MineClans.getInstance().getAPI().sendAllianceMessage(player, message).getState() == FactionChatState.SUCCESS) {
-                    ChatSpyManager.getInstance().notifySpies(player, MineClans.getInstance().getAPI().getFaction(player), true, message);
-                    event.setCancelled(true); // Cancel the default chat event
+            ChatChannel channel = ChatChannel.route(chatEnabled, factionPlayer.getChatMode());
+            if (channel.isClanChannel()) {
+                FactionChatResult result = sendChannel(channel, player, message);
+                if (result.getState() == FactionChatState.SUCCESS) {
+                    ChatSpyManager.getInstance().notifySpies(player, result.getFaction(), channelLabel(channel),
+                            message);
+                    event.setCancelled(true); // Clan channels replace the public line
                     return;
                 }
             }
@@ -82,5 +97,69 @@ public class ChatListener implements Listener {
                 });
             }
         }
+
+        if (!event.isCancelled() && chatEnabled) {
+            decorateGlobal(event, player, plugin.getChatSettings());
+        }
+    }
+
+    private static FactionChatResult sendChannel(ChatChannel channel, Player player, String message) {
+        MineClans plugin = MineClans.getInstance();
+        switch (channel) {
+            case ALLIANCE:
+                return plugin.getAPI().sendAllianceMessage(player, message);
+            case TRUCE:
+                return plugin.getAPI().sendTruceMessage(player, message);
+            default:
+                return plugin.getAPI().sendFactionMessage(player, message);
+        }
+    }
+
+    private static String channelLabel(ChatChannel channel) {
+        switch (channel) {
+            case ALLIANCE:
+                return "ALLIANCE";
+            case TRUCE:
+                return "TRUCE";
+            default:
+                return "FACTION";
+        }
+    }
+
+    /**
+     * Adds the clan tag in front of the sender name. The tag comes from the
+     * PlaceholderAPI hook when that plugin is present and resolves it, and from
+     * the fallback template otherwise. Players outside a clan get no tag.
+     */
+    private void decorateGlobal(AsyncPlayerChatEvent event, Player player, ChatSettings settings) {
+        if (!settings.globalEnabled()) {
+            return;
+        }
+        MineClans plugin = MineClans.getInstance();
+        FactionPlayer factionPlayer = plugin.getAPI().getFactionPlayer(player.getUniqueId());
+        Faction faction = factionPlayer == null ? null : factionPlayer.getFactionIfCached();
+        if (faction == null) {
+            return;
+        }
+
+        String tag = null;
+        String template = settings.globalClanTag();
+        if (Bukkit.getPluginManager().getPlugin(PLACEHOLDER_API) != null && template != null) {
+            String resolved = me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(player, template);
+            // An unresolved placeholder comes back unchanged, so fall through to the fallback.
+            if (resolved != null && !resolved.equals(template)) {
+                tag = resolved;
+            }
+        }
+        if (tag == null) {
+            Map<String, String> values = new HashMap<>();
+            values.put("clan", faction.getDisplayName());
+            values.put("role", settings.roleSymbol(faction.getRank(player.getUniqueId())));
+            tag = ChatFormat.render(settings.globalFallbackTag(), values);
+        }
+        if (tag.isEmpty()) {
+            return;
+        }
+        event.setFormat(ChatFormat.insertBeforeName(event.getFormat(), tag));
     }
 }

@@ -1,5 +1,6 @@
 package com.arkflame.mineclans.api;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -71,6 +72,9 @@ import com.arkflame.mineclans.api.results.UninviteResult;
 import com.arkflame.mineclans.api.results.WithdrawResult;
 import com.arkflame.mineclans.api.results.WithdrawResult.WithdrawResultType;
 import com.arkflame.mineclans.claims.ClaimedChunks;
+import com.arkflame.mineclans.chat.ChatChannel;
+import com.arkflame.mineclans.chat.ChatFormat;
+import com.arkflame.mineclans.chat.ChatSettings;
 import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.events.ClanEvent;
@@ -477,6 +481,31 @@ public class MineClansAPI {
         return new ToggleChatResult(factionPlayer.getChatMode());
     }
 
+    /**
+     * Sets the chat channel for this session, for {@code /f chat <f|a|t|public>}.
+     * The mode lives on the cached FactionPlayer and resets on restart.
+     */
+    public ToggleChatResult setChatMode(Player player, ToggleChatResult.ToggleChatState mode) {
+        FactionPlayer factionPlayer = getFactionPlayer(player.getUniqueId());
+        if (factionPlayer == null || factionPlayer.getFaction() == null) {
+            return new ToggleChatResult(ToggleChatResult.ToggleChatState.NOT_IN_FACTION);
+        }
+        factionPlayer.setChatMode(mode);
+        return new ToggleChatResult(factionPlayer.getChatMode());
+    }
+
+    /** Renders a clan channel line from chat.yml. Placeholders are filled in one pass, so player text is never expanded. */
+    private String renderChannel(ChatChannel channel, Player player, Faction faction, String message) {
+        ChatSettings settings = MineClans.getInstance().getChatSettings();
+        Map<String, String> values = new HashMap<>();
+        values.put("prefix", settings.prefix(channel));
+        values.put("role", settings.roleSymbol(faction.getRank(player.getUniqueId())));
+        values.put("player", player.getName());
+        values.put("clan", faction.getDisplayName());
+        values.put("message", message);
+        return ChatFormat.render(settings.format(channel), values);
+    }
+
     public FactionChatResult sendFactionMessage(Player player, String message) {
         FactionPlayer factionPlayer = getFactionPlayer(player.getUniqueId());
         if (factionPlayer == null || factionPlayer.getFaction() == null) {
@@ -490,9 +519,7 @@ public class MineClansAPI {
             redisProvider.sendLocalizedChat(faction.getId(), player.getName(), message, false);
             return new FactionChatResult(FactionChatResult.FactionChatState.SUCCESS, message, faction, factionPlayer);
         }
-        String chatPrefix = MineClans.getInstance().getMessages().getText("factions.chat.prefix");
-        String playerName = player.getName();
-        String formattedMessage = chatPrefix.replace("%player%", playerName) + message;
+        String formattedMessage = renderChannel(ChatChannel.FACTION, player, faction, message);
 
         // Send faction message
         factionManager.sendFactionMessage(faction, formattedMessage);
@@ -516,11 +543,7 @@ public class MineClansAPI {
             redisProvider.sendLocalizedChat(faction.getId(), player.getName(), message, true);
             return new FactionChatResult(FactionChatResult.FactionChatState.SUCCESS, message, faction, factionPlayer);
         }
-        String chatPrefix = MineClans.getInstance().getMessages().getText("factions.chat.prefix_alliance");
-        String playerName = player.getName();
-        String formattedMessage = chatPrefix.replace("%player%", playerName).replace("%faction%",
-                faction.getDisplayName())
-                + message;
+        String formattedMessage = renderChannel(ChatChannel.ALLIANCE, player, faction, message);
 
         // Send faction message
         factionManager.sendFactionMessage(faction, formattedMessage);
@@ -531,6 +554,32 @@ public class MineClansAPI {
         // Send by redis
         redisProvider.sendFactionMessage(faction.getId(), formattedMessage);
         redisProvider.sendAllianceMessage(faction.getId(), formattedMessage);
+
+        return new FactionChatResult(FactionChatResult.FactionChatState.SUCCESS, message, faction, factionPlayer);
+    }
+
+    /**
+     * Truce chat reaches the sender's clan and every clan in truce with it.
+     * Truced clans on other servers are not reached: the redis bridge has no
+     * truce route.
+     */
+    public FactionChatResult sendTruceMessage(Player player, String message) {
+        FactionPlayer factionPlayer = getFactionPlayer(player.getUniqueId());
+        if (factionPlayer == null || factionPlayer.getFaction() == null) {
+            return new FactionChatResult(FactionChatResult.FactionChatState.NOT_IN_FACTION, message, null,
+                    factionPlayer);
+        }
+
+        Faction faction = factionPlayer.getFaction();
+        if (MineClans.getInstance().getLanguages().isEnabled()) {
+            factionManager.sendLocalizedTruceChat(faction, player.getName(), message);
+            redisProvider.sendLocalizedChat(faction.getId(), player.getName(), message, false);
+            return new FactionChatResult(FactionChatResult.FactionChatState.SUCCESS, message, faction, factionPlayer);
+        }
+        String formattedMessage = renderChannel(ChatChannel.TRUCE, player, faction, message);
+
+        factionManager.sendTruceMessage(faction, formattedMessage);
+        redisProvider.sendFactionMessage(faction.getId(), formattedMessage);
 
         return new FactionChatResult(FactionChatResult.FactionChatState.SUCCESS, message, faction, factionPlayer);
     }

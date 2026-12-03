@@ -121,13 +121,7 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
                 case "displayname":
                     return faction.getDisplayName();
                 case "prefix":
-                    String stars = "";
-                    Rank rank = faction.getRank(player.getUniqueId());
-                    if (rank == Rank.LEADER) {
-                        stars = "**";
-                    } else if (rank == Rank.COLEADER) {
-                        stars = "*";
-                    }
+                    String stars = plugin.getChatSettings().roleSymbol(faction.getRank(player.getUniqueId()));
                     return ChatColor.GREEN + stars + faction.getDisplayName() + ChatColor.RESET + " ";
                 case "online":
                     return String.valueOf(faction.getOnlineMemberCount());
@@ -318,7 +312,7 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
                         return RelationType.NEUTRAL.getColor().toString();
                     }
                     String relationColor = relationColor(viewerFaction, faction);
-                    String stars = targetPlayer.getRank().getStars();
+                    String stars = plugin.getChatSettings().roleSymbol(targetPlayer.getRank());
                     return relationColor + stars + faction.getDisplayName() + ChatColor.RESET + " ";
                 }
                 case "color": {

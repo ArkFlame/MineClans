@@ -1,2 +1,39 @@
-# Allow players to switch into clan or alliance chat.
+# Allow players to switch into clan, alliance or truce chat.
 enabled: true
+
+# Symbols shown before a member's name in clan chat. Keys are the rank names.
+# Empty text means no symbol. Colors use & codes or hex (#RRGGBB).
+roles:
+  LEADER: "**"
+  COLEADER: "*"
+  MODERATOR: ""
+  MEMBER: ""
+  RECRUIT: ""
+
+# Clan channels. Placeholders:
+#   {prefix}   the channel prefix below
+#   {clan}     clan display name
+#   {role}     the sender's role symbol
+#   {player}   sender name
+#   {message}  the message text
+# Player text is inserted after colors are applied, so it cannot inject colors or placeholders.
+channels:
+  faction:
+    prefix: "&e[Clan] "
+    format: "{prefix}{role}{player}&7: &f{message}"
+  alliance:
+    prefix: "&d[Alliance] "
+    format: "{prefix}[{clan}] {role}{player}&7: &f{message}"
+  truce:
+    prefix: "&6[Truce] "
+    format: "{prefix}[{clan}] {role}{player}&7: &f{message}"
+
+# Global (public) chat. When enabled, the clan tag is added in front of the name
+# of the format that the chat plugin already set. Other prefixes are kept.
+global:
+  enabled: true
+  # PlaceholderAPI template for the tag, used when PlaceholderAPI is installed and resolves it.
+  # %mineclans_prefix% comes from the MineClans hook and uses the role symbols above.
+  clan-tag: "%mineclans_prefix%"
+  # Tag used without PlaceholderAPI. Placeholders: {clan}, {role}.
+  fallback-clan-tag: "&e[{clan}] &r{role}"

@@ -223,6 +223,11 @@ public class FactionPlayer {
         this.chat = getChatMode().getNext();
     }
 
+    /** Sets the chat channel for this session. NOT_IN_FACTION is stored as DISABLED. */
+    public void setChatMode(ToggleChatResult.ToggleChatState mode) {
+        this.chat = mode == null || mode == ToggleChatState.NOT_IN_FACTION ? ToggleChatState.DISABLED : mode;
+    }
+
     public ToggleChatResult.ToggleChatState getChatMode() {
         return getFactionId() != null
                 ? (chat == ToggleChatResult.ToggleChatState.NOT_IN_FACTION ? ToggleChatResult.ToggleChatState.DISABLED

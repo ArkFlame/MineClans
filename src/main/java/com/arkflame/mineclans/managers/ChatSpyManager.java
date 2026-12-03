@@ -60,12 +60,17 @@ public final class ChatSpyManager {
      * faction is not the sender's. Called after the message was delivered.
      */
     public void notifySpies(Player sender, Faction senderFaction, boolean alliance, String message) {
+        notifySpies(sender, senderFaction, alliance ? "ALLIANCE" : "FACTION", message);
+    }
+
+    /** Same as above with an explicit channel label, for example TRUCE. */
+    public void notifySpies(Player sender, Faction senderFaction, String type, String message) {
         if (spies.isEmpty() || senderFaction == null) {
             return;
         }
         MineClans mineClans = MineClans.getInstance();
         String text = mineClans.getMessages().getText("features.chatspy.format",
-                "%type%", alliance ? "ALLIANCE" : "FACTION",
+                "%type%", type,
                 "%faction%", senderFaction.getDisplayName(),
                 "%player%", sender.getName(),
                 "%message%", message);
