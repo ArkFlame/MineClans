@@ -4,3 +4,5 @@ enabled: true
 max-power-permissions: [15, 20, 25, 30, 40]
 # Power recovery multipliers granted by mineclans.power-multiplier.<multiplier>.
 power-multipliers: [2, 3, 4, 5, 6]
+# Power a player loses on each death. 0 disables the loss.
+power-loss-on-death: 0

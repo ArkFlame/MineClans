@@ -1,2 +1,29 @@
 # Allow clan moderators and leaders to change claim flags with /f claimflags.
 enabled: true
+# Server-wide claim protections. Each one applies to every claim, whatever the
+# per-clan flags say. Set a key to false to allow that action in claims.
+protections:
+  # Explosions (TNT, creepers, end crystals, beds, respawn anchors) keep claimed blocks.
+  explosions: true
+  # Pistons cannot push or pull blocks across a claim border.
+  pistons: true
+  # Flowing water and lava cannot enter a claim owned by another clan.
+  fluids: true
+  # Fire cannot spread into, or burn, claimed blocks.
+  fire: true
+  # Hoppers cannot move items between different owners.
+  hoppers: true
+  # Dispensers cannot push items across a claim border.
+  dispensers: true
+  # Item frames and paintings cannot be broken or placed by outsiders.
+  hangings: true
+  # Animals cannot be hit or interacted with by outsiders.
+  animals: true
+  # Armor stands cannot be hit or interacted with by outsiders.
+  armor-stands: true
+  # Vehicles cannot be damaged or destroyed by outsiders.
+  vehicles: true
+  # Farmland cannot be trampled in claims.
+  farmland: true
+  # Ender pearls and chorus fruit cannot teleport outsiders into a claim.
+  ender-pearls: true

@@ -1325,6 +1325,12 @@ public class MineClansAPI {
 
         try {
             factionPlayer.setDeaths(factionPlayer.getDeaths() + 1);
+            com.arkflame.mineclans.services.ConfigService configs = MineClans.getInstance().getConfigService();
+            double powerLoss = com.arkflame.mineclans.claims.ClaimRules.sanitizedDeathLoss(
+                    configs == null ? 0D : configs.getDouble("power", "power-loss-on-death", 0D));
+            if (powerLoss > 0) {
+                factionPlayer.addPower(-powerLoss);
+            }
             factionPlayerManager.save(factionPlayer);
             return new AddDeathResult(AddDeathResult.AddDeathResultState.SUCCESS, factionPlayer);
         } catch (Exception e) {
