@@ -1,7 +1,9 @@
 package com.arkflame.mineclans;
 
+import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -12,6 +14,10 @@ import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Server;
+import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
@@ -47,6 +53,8 @@ import com.arkflame.mineclans.listeners.PlayerQuitListener;
 import com.arkflame.mineclans.listeners.PlayerTeleportListener;
 import com.arkflame.mineclans.managers.FactionBenefitsManager;
 import com.arkflame.mineclans.services.FactionLifecycleService;
+import com.arkflame.mineclans.services.ConfigService;
+import com.arkflame.mineclans.modernlib.commands.ModernArguments;
 import com.arkflame.mineclans.managers.FactionManager;
 import com.arkflame.mineclans.managers.FactionPlayerManager;
 import com.arkflame.mineclans.managers.LeaderboardManager;
@@ -72,6 +80,7 @@ import net.milkbowl.vault.economy.Economy;
 
 public class MineClans extends JavaPlugin {
     private static MineClans instance;
+    private ConfigService configService;
     private static volatile boolean fullyEnabled = false;
     private static String serverId;
 
@@ -338,6 +347,11 @@ public class MineClans extends JavaPlugin {
         return config;
     }
 
+    @Override
+    public FileConfiguration getConfig() {
+        return configService == null ? super.getConfig() : configService.compatibilityView();
+    }
+
     public ConfigWrapper getMessages() {
         return messages;
     }
@@ -443,11 +457,17 @@ public class MineClans extends JavaPlugin {
         this.schedulerProvider = new SchedulerProviderFactory(this, server).create();
         setInstance(this);
 
-        config = new ConfigWrapper(this, "config.yml").saveDefault().load();
+        try {
+            configService = new ConfigService(this);
+        } catch (IOException | InvalidConfigurationException e) {
+            logger.log(Level.SEVERE, "Could not load or migrate MineClans configuration", e);
+            server.getPluginManager().disablePlugin(this);
+            return;
+        }
+        config = new ConfigWrapper(this, getConfig());
         messages = new ConfigWrapper(this, "messages.yml").saveDefault().load();
 
-        config.set("serverId", MineClans.serverId = config.getString("serverId", UUID.randomUUID().toString()));
-        config.save();
+        serverId = config.getString("serverId");
 
         String tablePrefix = config.getString("database.table-prefix",
                 config.getString("mysql.table-prefix", DEFAULT_SQL_TABLE_PREFIX));
@@ -474,7 +494,7 @@ public class MineClans extends JavaPlugin {
             if (settings != null) {
                 logger.severe("Storage: " + settings.getDescription());
             }
-            logger.severe("Check the 'database' section in config.yml.");
+            logger.severe("Check database.yml.");
             logger.severe("=============== DATABASE CONNECTION ERROR ================");
             server.getPluginManager().disablePlugin(this);
             return;
@@ -497,7 +517,8 @@ public class MineClans extends JavaPlugin {
                 config.getInt("events.time-limit"));
         leaderboardManager = new LeaderboardManager(databaseExecutor, databaseProvider.getScoreDAO());
         scoreManager = new ScoreManager(databaseProvider.getScoreDAO(), leaderboardManager);
-        buffManager = new BuffManager(config);
+        boolean buffsEnabled = configService.isEnabled("buffs");
+        buffManager = new BuffManager(buffsEnabled ? config : new ConfigWrapper(this, new YamlConfiguration()));
         bungeeUtil = new BungeeUtil(this);
         teleportScheduler = new TeleportScheduler();
         claimedChunks = new ClaimedChunks(databaseProvider.getClaimedChunksDAO());
@@ -517,9 +538,15 @@ public class MineClans extends JavaPlugin {
         benefitsTask.register();
 
         PluginManager pluginManager = server.getPluginManager();
-        pluginManager.registerEvents(new ChatListener(), this);
+        boolean chatEnabled = configService.isEnabled("chat");
+        boolean bankEnabled = configService.isEnabled("bank");
+        if (chatEnabled || bankEnabled) {
+            pluginManager.registerEvents(new ChatListener(chatEnabled, bankEnabled), this);
+        }
         pluginManager.registerEvents(new ChunkProtectionListener(this), this);
-        pluginManager.registerEvents(new ClanEventListener(), this);
+        if (configService.isEnabled("events")) {
+            pluginManager.registerEvents(new ClanEventListener(), this);
+        }
         pluginManager.registerEvents(new FactionFriendlyFireListener(), this);
         pluginManager.registerEvents(new InventoryClickListener(), this);
         pluginManager.registerEvents(new PlayerJoinListener(factionPlayerManager), this);
@@ -533,7 +560,17 @@ public class MineClans extends JavaPlugin {
 
         claimsMenuListener = new FactionsClaimsMenuListener(this);
 
-        factionsCommand = new FactionsCommand();
+        factionsCommand = new FactionsCommand() {
+            @Override
+            public void onCommand(CommandSender sender, ModernArguments args) {
+                String feature = args.hasArg(0) ? commandFeature(args.getText(0)) : null;
+                if (feature != null && !configService.isEnabled(feature)) {
+                    sender.sendMessage("This faction feature is disabled.");
+                    return;
+                }
+                super.onCommand(sender, args);
+            }
+        };
         factionsCommand.register(this);
 
         if (pluginManager.getPlugin("PlaceholderAPI") != null) {
@@ -543,10 +580,13 @@ public class MineClans extends JavaPlugin {
             });
         }
 
-        BuffExpireTask buffExpireTask = new BuffExpireTask();
-        buffExpireTask.register();
+        if (buffsEnabled) {
+            new BuffExpireTask().register();
+        }
         ClaimedChunksParticleTask.start(20L);
-        PowerTask.start();
+        if (configService.isEnabled("power")) {
+            PowerTask.start();
+        }
 
         if (server.getPluginManager().getPlugin("Vault") != null) {
             if (!setupEconomy()) {
@@ -556,6 +596,34 @@ public class MineClans extends JavaPlugin {
             logger.info("Vault not found, using fallback economy.");
         }
         fullyEnabled = true;
+    }
+
+    public ConfigService getConfigService() {
+        return configService;
+    }
+
+    private static String commandFeature(String command) {
+        switch (command.toLowerCase(Locale.ROOT)) {
+            case "c":
+            case "chat":
+            case "tl":
+            case "telllocation":
+                return "chat";
+            case "chest":
+                return "chest";
+            case "power":
+                return "power";
+            case "buff":
+                return "buffs";
+            case "bank":
+            case "deposit":
+            case "d":
+            case "withdraw":
+            case "w":
+                return "bank";
+            default:
+                return null;
+        }
     }
 
     @Override

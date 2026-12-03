@@ -1,0 +1,4 @@
+# Allow players to claim and unclaim land and view their claim list.
+enabled: true
+# Claim teleport warmup in seconds.
+warmup: 10
