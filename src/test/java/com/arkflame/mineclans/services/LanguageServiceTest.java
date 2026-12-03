@@ -110,7 +110,7 @@ public class LanguageServiceTest {
         Plugin plugin = testPlugin(data);
         ConfigWrapper legacy = new ConfigWrapper(plugin, load("messages.yml"));
         try (LanguageService service = new LanguageService(plugin, legacy)) {
-            assertSame(legacy, service.messages(null));
+            assertSame(legacy, service.messages((org.bukkit.command.CommandSender) null));
         }
     }
 
