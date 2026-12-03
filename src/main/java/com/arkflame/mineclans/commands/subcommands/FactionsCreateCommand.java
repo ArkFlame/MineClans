@@ -57,7 +57,14 @@ public class FactionsCreateCommand {
             return;
         }
 
-        MineClans.runDatabaseThenForEntity(player, () -> mineClans.getAPI().create(player, factionName), createResult -> {
+        MineClans.runDatabaseThenForEntity(player, () -> mineClans.getAPI().create(player, factionName),
+                createResult -> reportCreateResult(player, messages, factionName, fees, charge, fee, createResult));
+    }
+
+    /** Creator's thread, after the database create. Settles the fee, then tells the player the outcome. */
+    private static void reportCreateResult(Player player, ConfigWrapper messages, String factionName,
+            CreationFeeService fees, CreationFeeService.Charge charge, double fee, CreateResult createResult) {
+        String basePath = "factions.create.";
         settleCreationFee(player, messages, fees, charge, fee, createResult);
         Faction faction = createResult.getFaction();
         CreateResultState state = createResult.getState();
@@ -92,7 +99,6 @@ public class FactionsCreateCommand {
             default:
                 break;
         }
-        });
     }
 
     /** Creator's thread. Keeps the fee when the clan exists, otherwise pays it back. */

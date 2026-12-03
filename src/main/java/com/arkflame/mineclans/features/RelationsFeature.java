@@ -83,74 +83,85 @@ public final class RelationsFeature extends FeatureCommand {
         if (own == null) {
             return;
         }
-        query(player, () -> {
-            Faction other = plugin.getFactionManager().getFaction(otherName);
-            boolean otherMissing = other == null;
-            boolean same = !otherMissing && other.getId().equals(own.getId());
-            RelationType pending = null;
-            RelationType current = null;
-            if (!otherMissing && !same) {
-                RelationRequest request = service().findRequest(own, other);
-                pending = request == null ? null : request.getRelationType();
-                Relation relation = own.getRelation(other.getId());
-                current = relation == null ? null : relation.getRelationType();
-            }
-            RelationTransitions.Outcome outcome = RelationTransitions.decide(action, otherMissing, same, pending,
-                    current, service().canAddAlly(own), service().canAddEnemy(own));
-            if (outcome.clearRequest) {
-                service().clearRequest(other, own);
-            }
-            switch (outcome.kind) {
-                case MISSING:
-                    return "missing";
-                case SAME:
-                    return "same";
-                case NO_REQUEST:
-                    return "no-request";
-                case DENIED:
-                    return "denied";
-                case LIMIT_ALLY:
-                    return "limit-ally";
-                case ACCEPTED:
-                    service().applyMutual(own, other, outcome.type);
-                    plugin.getFactionManager().saveFactionToDatabase(own);
-                    plugin.getFactionManager().saveFactionToDatabase(other);
-                    return "accepted:" + outcome.type.name();
-                case ALREADY:
-                    return "already";
-                case LIMIT_ENEMY:
-                    return "limit-enemy";
-                case SET_ENEMY:
-                    service().apply(own, other, RelationType.ENEMY);
-                    plugin.getFactionManager().saveFactionToDatabase(own);
-                    // Same hook as ClanRelationOps (webhook, war timer, WarDeclaredEvent), so /f relation and the API agree.
-                    if (plugin.getWarService() != null) {
-                        plugin.getWarService().declared(player, own, other);
-                    }
-                    return "set:" + other.getName();
-                case SET_NEUTRAL:
-                    service().apply(own, other, RelationType.NEUTRAL);
-                    plugin.getFactionManager().saveFactionToDatabase(own);
-                    return "set:" + other.getName();
-                default:
-                    service().createRequest(own, other, outcome.type);
-                    return "requested:" + other.getName() + ":" + outcome.type.name();
-            }
-        }, result -> {
-            if (result.startsWith("accepted:")) {
-                send(player, "relations.accepted", "%relation%",
-                        result.substring("accepted:".length()).toLowerCase(Locale.ROOT));
-            } else if (result.startsWith("requested:")) {
-                String[] parts = result.split(":");
-                send(player, "relations.requested", "%faction%", parts[1],
-                        "%relation%", parts[2].toLowerCase(Locale.ROOT));
-                notifyRequest(parts[1], own, parts[2]);
-            } else if (result.startsWith("set:")) {
-                send(player, "relations.set", "%faction%", result.substring(4));
-            } else {
-                send(player, "relations." + result);
-            }
-        });
+        query(player, () -> resolveRelation(player, own, action, otherName), result -> announce(player, own, result));
+    }
+
+    /** Works out the relation change for one command, applies it, and returns the result key for {@link #announce}. */
+    private String resolveRelation(Player player, Faction own, String action, String otherName) {
+        Faction other = plugin.getFactionManager().getFaction(otherName);
+        boolean otherMissing = other == null;
+        boolean same = !otherMissing && other.getId().equals(own.getId());
+        RelationType pending = null;
+        RelationType current = null;
+        if (!otherMissing && !same) {
+            RelationRequest request = service().findRequest(own, other);
+            pending = request == null ? null : request.getRelationType();
+            Relation relation = own.getRelation(other.getId());
+            current = relation == null ? null : relation.getRelationType();
+        }
+        RelationTransitions.Outcome outcome = RelationTransitions.decide(action, otherMissing, same, pending,
+                current, service().canAddAlly(own), service().canAddEnemy(own));
+        if (outcome.clearRequest) {
+            service().clearRequest(other, own);
+        }
+        return applyOutcome(player, own, other, outcome);
+    }
+
+    /** Applies a decided outcome to both factions and returns its result key. */
+    private String applyOutcome(Player player, Faction own, Faction other, RelationTransitions.Outcome outcome) {
+        switch (outcome.kind) {
+            case MISSING:
+                return "missing";
+            case SAME:
+                return "same";
+            case NO_REQUEST:
+                return "no-request";
+            case DENIED:
+                return "denied";
+            case LIMIT_ALLY:
+                return "limit-ally";
+            case ACCEPTED:
+                service().applyMutual(own, other, outcome.type);
+                plugin.getFactionManager().saveFactionToDatabase(own);
+                plugin.getFactionManager().saveFactionToDatabase(other);
+                return "accepted:" + outcome.type.name();
+            case ALREADY:
+                return "already";
+            case LIMIT_ENEMY:
+                return "limit-enemy";
+            case SET_ENEMY:
+                service().apply(own, other, RelationType.ENEMY);
+                plugin.getFactionManager().saveFactionToDatabase(own);
+                // Same hook as ClanRelationOps (webhook, war timer, WarDeclaredEvent), so /f relation and the API agree.
+                if (plugin.getWarService() != null) {
+                    plugin.getWarService().declared(player, own, other);
+                }
+                return "set:" + other.getName();
+            case SET_NEUTRAL:
+                service().apply(own, other, RelationType.NEUTRAL);
+                plugin.getFactionManager().saveFactionToDatabase(own);
+                return "set:" + other.getName();
+            default:
+                service().createRequest(own, other, outcome.type);
+                return "requested:" + other.getName() + ":" + outcome.type.name();
+        }
+    }
+
+    /** Sends the player the message for a result key from {@link #resolveRelation}. */
+    private void announce(Player player, Faction own, String result) {
+        if (result.startsWith("accepted:")) {
+            send(player, "relations.accepted", "%relation%",
+                    result.substring("accepted:".length()).toLowerCase(Locale.ROOT));
+        } else if (result.startsWith("requested:")) {
+            String[] parts = result.split(":");
+            send(player, "relations.requested", "%faction%", parts[1],
+                    "%relation%", parts[2].toLowerCase(Locale.ROOT));
+            notifyRequest(parts[1], own, parts[2]);
+        } else if (result.startsWith("set:")) {
+            send(player, "relations.set", "%faction%", result.substring(4));
+        } else {
+            send(player, "relations." + result);
+        }
     }
 
     private void notifyRequest(String targetName, Faction requester, String type) {

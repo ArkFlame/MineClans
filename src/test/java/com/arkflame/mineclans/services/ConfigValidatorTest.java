@@ -129,6 +129,21 @@ public class ConfigValidatorTest {
     }
 
     @Test
+    public void featureKeysAreSelectedByCaseInsensitiveFileNameAndNullConfigIsEmpty() throws Exception {
+        YamlConfiguration claims = defaults("claims.yml");
+        claims.set("particle-refresh-ticks", -4);
+        List<ConfigValidator.Issue> issues = ConfigValidator.validate("Claims.YML", claims, defaults("claims.yml"));
+        assertTrue(issue(issues, "particle-refresh-ticks"));
+
+        YamlConfiguration unknown = defaults("general.yml");
+        unknown.set("particle-refresh-ticks", -4);
+        assertFalse(issue(ConfigValidator.validate("unknown-feature.yml", unknown, defaults("general.yml")),
+                "particle-refresh-ticks"));
+
+        assertTrue(ConfigValidator.validate("claims.yml", null, defaults("claims.yml")).isEmpty());
+    }
+
+    @Test
     public void acceptsValidValuesWithoutReportingAnything() throws Exception {
         for (String file : new String[] {"general.yml", "database.yml", "redis.yml", "claims.yml", "power.yml",
                 "events.yml", "buffs.yml", "upgrades.yml", "holograms.yml", "sounds.yml", "invite-expiry.yml"}) {

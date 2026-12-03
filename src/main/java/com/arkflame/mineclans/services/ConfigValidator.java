@@ -44,11 +44,24 @@ public final class ConfigValidator {
             return Collections.emptyList();
         }
         List<Issue> issues = new ArrayList<>();
+        String feature = featureName(file);
+        validateBoolean(config, defaults, file, "enabled", issues);
+        validateFeatureKeys(feature, config, defaults, file, issues);
+        return issues;
+    }
+
+    /** Lower-case feature name of a config file, without the .yml extension. */
+    static String featureName(String file) {
         String feature = file.toLowerCase(Locale.ROOT);
         if (feature.endsWith(".yml")) {
             feature = feature.substring(0, feature.length() - 4);
         }
-        validateBoolean(config, defaults, file, "enabled", issues);
+        return feature;
+    }
+
+    /** Checks the keys that belong to one feature. Unknown features have no extra keys. */
+    private static void validateFeatureKeys(String feature, YamlConfiguration config,
+            ConfigurationSection defaults, String file, List<Issue> issues) {
         switch (feature) {
             case "general":
                 nonNegativeNumber(config, defaults, file, "home-warmup-seconds", 10, issues);
@@ -117,7 +130,6 @@ public final class ConfigValidator {
             default:
                 break;
         }
-        return issues;
     }
 
     private static void validateQuests(YamlConfiguration config, ConfigurationSection defaults, String file,
