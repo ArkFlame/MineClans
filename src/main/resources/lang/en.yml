@@ -666,6 +666,8 @@ features:
     purchased: "&aMineClans: Purchased %upgrade% level %level%."
     not-saved: "&cMineClans: Upgrade could not be saved."
     member-cap: "&cMineClans: That clan has reached its member cap."
+    refunded: "&eMineClans: A failed upgrade was refunded: %money% money and %items% item stacks."
+    refunded-bank: "&eMineClans: A failed upgrade was refunded to the clan bank: %money%."
   homes:
     no-permission: "&cYour clan role does not allow managing homes."
     invalid: "&cHome names must be 1–16 letters, numbers, underscores or hyphens."

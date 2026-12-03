@@ -355,6 +355,19 @@ public final class ConfigValidator {
                             valid = false;
                             break;
                         }
+                        Object customModelData = requirement.get("custom-model-data");
+                        Object name = requirement.get("name");
+                        Object lore = requirement.get("lore-contains");
+                        if (customModelData != null && (!(customModelData instanceof Number)
+                                || integer(customModelData, -1) < 0)
+                                || name != null && !(name instanceof String)
+                                || lore != null && !(lore instanceof String)) {
+                            issue(config, defaults, file, levelPath + ".requirements.items." + itemIndex,
+                                    "name and lore-contains must be text, custom-model-data a non-negative integer",
+                                    null, issues);
+                            valid = false;
+                            break;
+                        }
                         itemIndex++;
                     }
                 }

@@ -666,6 +666,8 @@ features:
     purchased: "&aMineClans: Compraste %upgrade% nivel %level%."
     not-saved: "&cMineClans: No se pudo guardar la mejora."
     member-cap: "&cMineClans: Ese clan alcanzó su límite de miembros."
+    refunded: "&eMineClans: Una mejora fallida fue reembolsada: %money% de dinero y %items% pilas de objetos."
+    refunded-bank: "&eMineClans: Una mejora fallida fue reembolsada al banco del clan: %money%."
   homes:
     no-permission: "&cTu rol en el clan no permite gestionar hogares."
     invalid: "&cLos nombres deben tener 1–16 letras, números, guiones o guiones bajos."

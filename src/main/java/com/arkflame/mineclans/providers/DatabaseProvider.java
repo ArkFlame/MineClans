@@ -12,6 +12,7 @@ import java.util.logging.Logger;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.providers.daos.sql.ChestDAO;
 import com.arkflame.mineclans.providers.daos.sql.UpgradeDAO;
+import com.arkflame.mineclans.providers.daos.sql.UpgradeRefundDAO;
 import com.arkflame.mineclans.providers.daos.sql.ClaimedChunksDAO;
 import com.arkflame.mineclans.providers.daos.sql.FactionDAO;
 import com.arkflame.mineclans.providers.daos.sql.FactionJoinHistoryDAO;
@@ -40,6 +41,7 @@ public class DatabaseProvider {
 
     private ChestDAO chestDAO;
     private final UpgradeDAO upgradeDAO;
+    private final UpgradeRefundDAO upgradeRefundDAO;
     private FactionDAO factionDAO;
     private FactionPlayerDAO factionPlayerDAO;
     private InvitedDAO invitedDAO;
@@ -69,6 +71,7 @@ public class DatabaseProvider {
 
         chestDAO = new ChestDAO(this);
         upgradeDAO = new UpgradeDAO(this);
+        upgradeRefundDAO = new UpgradeRefundDAO(this);
         factionDAO = new FactionDAO(this);
         factionPlayerDAO = new FactionPlayerDAO(this);
         invitedDAO = new InvitedDAO(this);
@@ -131,6 +134,10 @@ public class DatabaseProvider {
 
     public ChestDAO getChestDAO() {
         return chestDAO;
+    }
+
+    public UpgradeRefundDAO getUpgradeRefundDAO() {
+        return upgradeRefundDAO;
     }
 
     public UpgradeDAO getUpgradeDAO() {
