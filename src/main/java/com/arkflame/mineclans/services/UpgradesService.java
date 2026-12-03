@@ -5,11 +5,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
@@ -18,6 +16,7 @@ import java.util.logging.Level;
 
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -31,6 +30,7 @@ import com.arkflame.mineclans.api.events.EventDispatcher;
 import com.arkflame.mineclans.api.events.UpgradeEvent;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
+import com.arkflame.mineclans.services.UpgradeItemRequirement.Facts;
 
 import net.milkbowl.vault.economy.Economy;
 
@@ -40,11 +40,12 @@ public class UpgradesService implements Listener {
     private volatile boolean enabled;
     private volatile int baseMembers;
     private volatile Map<UpgradeType, List<Tier>> tiers = new EnumMap<>(UpgradeType.class);
-    private final Map<UUID, Consumer<Player>> refunds = new ConcurrentHashMap<>();
+    private final UpgradeRefundQueue refunds;
     private final Function<Player, Wallet> wallets;
 
     public UpgradesService(MineClans plugin) {
         this.plugin = plugin;
+        this.refunds = new UpgradeRefundQueue(refundStore());
         wallets = plugin.getServer().getPluginManager().isPluginEnabled("Vault") ? vaultWallets(plugin) : player -> null;
         reload();
     }
@@ -117,7 +118,7 @@ public class UpgradesService implements Listener {
 
     static Tier parseTier(Map<?, ?> entry) {
         Map<?, ?> requirements = values(entry.get("requirements"));
-        Map<Material, Integer> items = new LinkedHashMap<>();
+        List<UpgradeItemRequirement> items = new ArrayList<>();
         Object configuredItems = requirements.get("items");
         if (configuredItems != null) {
             if (!(configuredItems instanceof List)) {
@@ -127,11 +128,13 @@ public class UpgradesService implements Listener {
                 Map<?, ?> item = values(object);
                 Material material = Material.matchMaterial(String.valueOf(item.get("material")));
                 int amount = integer(item.get("amount"), 0);
-                if (material == null || material == Material.AIR || amount <= 0
-                        || amount > Integer.MAX_VALUE - items.getOrDefault(material, 0)) {
+                if (material == null || material == Material.AIR || amount <= 0) {
                     throw new IllegalArgumentException("invalid item requirement: " + item);
                 }
-                items.merge(material, amount, Integer::sum);
+                Integer customModelData = item.get("custom-model-data") == null
+                        ? null : integer(item.get("custom-model-data"), 0);
+                items.add(new UpgradeItemRequirement(material, amount, text(item.get("name")),
+                        text(item.get("lore-contains")), customModelData));
             }
         }
         int value = integer(entry.get("value"), -1);
@@ -140,6 +143,10 @@ public class UpgradesService implements Listener {
         }
         return new Tier(value, number(requirements.get("money"), 0),
                 integer(requirements.get("min_members"), 0), integer(requirements.get("min_kills"), 0), items);
+    }
+
+    private static String text(Object value) {
+        return value == null ? null : String.valueOf(value);
     }
 
     private static Map<?, ?> values(Object value) {
@@ -168,14 +175,14 @@ public class UpgradesService implements Listener {
         private final double money;
         private final int members;
         private final int kills;
-        private final Map<Material, Integer> items;
+        private final List<UpgradeItemRequirement> items;
 
-        Tier(int value, double money, int members, int kills, Map<Material, Integer> items) {
+        Tier(int value, double money, int members, int kills, List<UpgradeItemRequirement> items) {
             this.value = value;
             this.money = money;
             this.members = members;
             this.kills = kills;
-            this.items = items;
+            this.items = Collections.unmodifiableList(new ArrayList<>(items));
         }
     }
 
@@ -235,18 +242,20 @@ public class UpgradesService implements Listener {
     public List<Requirement> canUpgrade(Faction faction, Player leader, Tier tier) {
         Wallet wallet = tier.money > 0 ? wallets.apply(leader) : null;
         return canUpgrade(tier, faction.getMembers().size(), faction.getKills(),
-                wallet == null ? null : wallet.balance(), countItems(storage(leader)));
+                wallet == null ? null : wallet.balance(), Facts.listOf(storage(leader)));
     }
 
-    static List<Requirement> canUpgrade(Tier tier, int members, int kills, Double balance,
-            Map<Material, Integer> items) {
+    static List<Requirement> canUpgrade(Tier tier, int members, int kills, Double balance, List<Facts> stacks) {
         List<Requirement> results = new ArrayList<>();
         results.add(new Requirement("Money: " + formatMoney(tier.money) + (tier.money > 0 && balance == null ? " (Vault unavailable)" : ""),
                 tier.money == 0 || balance != null && balance >= tier.money));
         results.add(new Requirement("Members: " + tier.members, members >= tier.members));
         results.add(new Requirement("Kills: " + tier.kills, kills >= tier.kills));
-        tier.items.forEach((material, amount) -> results.add(new Requirement(amount + " " + material.name(),
-                items.getOrDefault(material, 0) >= amount)));
+        UpgradeItemRequirement.Allocation allocation = UpgradeItemRequirement.allocate(tier.items, stacks);
+        for (int index = 0; index < tier.items.size(); index++) {
+            UpgradeItemRequirement item = tier.items.get(index);
+            results.add(new Requirement(item.amount + " " + item.describe(), allocation.satisfied(index)));
+        }
         return results;
     }
 
@@ -261,32 +270,21 @@ public class UpgradesService implements Listener {
         return Arrays.copyOf(contents, Math.min(36, contents.length));
     }
 
-    private static Map<Material, Integer> countItems(ItemStack[] contents) {
-        Map<Material, Integer> counts = new EnumMap<>(Material.class);
-        for (ItemStack item : contents) {
-            if (item != null) counts.merge(item.getType(), item.getAmount(), Integer::sum);
-        }
-        return counts;
-    }
-
-    private static void takeItems(PlayerInventory inventory, ItemStack[] contents, Map<Material, Integer> cost,
+    private static void takeItems(PlayerInventory inventory, ItemStack[] contents, List<UpgradeItemRequirement> cost,
             List<ItemStack> taken) {
-        Map<Material, Integer> remaining = new LinkedHashMap<>(cost);
-        for (int slot = 0; slot < contents.length && !remaining.isEmpty(); slot++) {
+        UpgradeItemRequirement.Allocation allocation = UpgradeItemRequirement.allocate(cost, Facts.listOf(contents));
+        if (!allocation.complete()) throw new IllegalStateException("Upgrade items changed during payment");
+        for (int slot = 0; slot < contents.length; slot++) {
+            int owed = allocation.removed(slot);
+            if (owed <= 0) continue;
             ItemStack item = contents[slot];
-            if (item == null || !remaining.containsKey(item.getType())) continue;
-            int owed = remaining.get(item.getType());
-            int amount = Math.min(owed, item.getAmount());
             ItemStack removed = item.clone();
-            removed.setAmount(amount);
+            removed.setAmount(owed);
             ItemStack leftover = item.clone();
-            leftover.setAmount(item.getAmount() - amount);
-            inventory.setItem(slot, amount == item.getAmount() ? null : leftover);
+            leftover.setAmount(item.getAmount() - owed);
+            inventory.setItem(slot, owed == item.getAmount() ? null : leftover);
             taken.add(removed);
-            if (amount == owed) remaining.remove(item.getType());
-            else remaining.put(item.getType(), owed - amount);
         }
-        if (!remaining.isEmpty()) throw new IllegalStateException("Upgrade items changed during payment");
     }
 
     public boolean isLeader(Faction faction, Player player) {
@@ -332,7 +330,7 @@ public class UpgradesService implements Listener {
             ItemStack[] contents = storage(player);
             if (canUpgrade(tier, faction.getMembers().size(), faction.getKills(),
                     paidWithPoint ? Double.valueOf(tier.money) : wallet == null ? null : wallet.balance(),
-                    countItems(contents)).stream().anyMatch(r -> !r.passed)
+                    Facts.listOf(contents)).stream().anyMatch(r -> !r.passed)
                     || tier.money > 0 && !paidWithPoint && !(charged = wallet.withdraw(tier.money))) {
                 faction.endUpgrade();
                 player.sendMessage(plugin.getMessages(player).getText("features.upgrades.declined"));
@@ -388,11 +386,9 @@ public class UpgradesService implements Listener {
                 return;
             }
             if (error != null) plugin.getLogger().log(Level.WARNING, "MineClans upgrade save failed", error);
-            Consumer<Player> restore = recipient -> refund(recipient, paidFrom, tier.money, taken);
-            refunds.merge(playerId, restore, Consumer::andThen);
+            storeRefund(player, factionId, UpgradeRefund.Funds.WALLET, paidFrom == null ? 0 : tier.money, taken);
             plugin.getSchedulerProvider().runTaskForEntity(player, () -> {
                 if (!player.isOnline()) return;
-                applyRefund(player);
                 player.sendMessage(plugin.getMessages(player).getText("features.upgrades.not-saved"));
                 plugin.getSounds().playUpgradeFail(player);
                 refresh.run();
@@ -402,12 +398,94 @@ public class UpgradesService implements Listener {
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
-        applyRefund(event.getPlayer());
+        payOut(event.getPlayer());
     }
 
-    private void applyRefund(Player player) {
-        Consumer<Player> restore = refunds.remove(player.getUniqueId());
-        if (restore != null) restore.accept(player);
+    /** Pays every refund the player is owed. The database is read first, then the player is paid, then rows are removed. */
+    private void payOut(Player player) {
+        UUID playerId = player.getUniqueId();
+        CompletableFuture<List<UpgradeRefund>> claim;
+        try {
+            claim = plugin.getDatabaseExecutor().supply(() -> refunds.claim(playerId));
+        } catch (RejectedExecutionException error) {
+            return; // Shutting down: the rows stay stored and are paid at the next join.
+        }
+        claim.whenComplete((claimed, error) -> {
+            if (error != null) {
+                plugin.getLogger().log(Level.WARNING, "MineClans could not load pending upgrade refunds", error);
+                return;
+            }
+            if (claimed == null || claimed.isEmpty()) return;
+            MineClans.runForEntity(player, () -> settlePayout(player, claimed));
+        });
+    }
+
+    private void settlePayout(Player player, List<UpgradeRefund> claimed) {
+        boolean[] delivered = new boolean[claimed.size()];
+        for (int index = 0; index < claimed.size(); index++) {
+            try {
+                delivered[index] = player.isOnline() && deliver(player, claimed.get(index));
+            } catch (RuntimeException error) {
+                plugin.getLogger().log(Level.SEVERE, "MineClans could not pay out upgrade refund "
+                        + claimed.get(index).id, error);
+            }
+        }
+        try {
+            plugin.getDatabaseExecutor().run(() -> {
+                for (int index = 0; index < claimed.size(); index++) {
+                    try {
+                        refunds.settle(claimed.get(index), delivered[index]);
+                    } catch (RuntimeException error) {
+                        plugin.getLogger().log(Level.SEVERE, "MineClans paid upgrade refund "
+                                + claimed.get(index).id + " but could not remove its row", error);
+                    }
+                }
+            });
+        } catch (RejectedExecutionException error) {
+            plugin.getLogger().severe("MineClans could not settle " + claimed.size() + " upgrade refund(s) for "
+                    + player.getUniqueId() + "; they may be paid again at the next join");
+        }
+    }
+
+    /** Pays one refund on the player's thread. Returns false when nothing was paid, so the row is kept. */
+    private boolean deliver(Player player, UpgradeRefund refund) {
+        boolean toBank = refund.funds == UpgradeRefund.Funds.CLAN_BANK && refund.money > 0;
+        Faction bank = null;
+        Wallet wallet = null;
+        if (toBank) {
+            bank = plugin.getFactionManager().getFactionIfCached(refund.factionId);
+            if (bank == null || !plugin.getFactionManager().deposit(refund.factionId, refund.money)) return false;
+            plugin.getFactionManager().saveFactionToDatabase(bank);
+        } else if (refund.money > 0) {
+            wallet = wallets.apply(player);
+            if (wallet == null) return false; // Vault is unavailable: keep the row for a later join.
+        }
+        List<ItemStack> items = decodeItems(refund.items);
+        refund(player, wallet, toBank ? 0 : refund.money, items);
+        if (toBank) {
+            player.sendMessage(plugin.getMessages(player).getText("features.upgrades.refunded-bank",
+                    "%money%", formatMoney(refund.money)));
+        } else {
+            player.sendMessage(plugin.getMessages(player).getText("features.upgrades.refunded",
+                    "%money%", formatMoney(refund.money), "%items%", String.valueOf(items.size())));
+        }
+        return true;
+    }
+
+    private void storeRefund(Player player, UUID factionId, UpgradeRefund.Funds funds, double money, List<ItemStack> taken) {
+        UUID playerId = player.getUniqueId();
+        CompletableFuture<Void> stored;
+        try {
+            stored = plugin.getDatabaseExecutor().run(() -> {
+                UpgradeRefund refund = UpgradeRefund.create(playerId, factionId, funds, money, encodeItems(taken));
+                refunds.add(refund);
+            });
+        } catch (RejectedExecutionException error) {
+            UpgradeRefund refund = UpgradeRefund.create(playerId, factionId, funds, money, encodeItems(taken));
+            refunds.add(refund);
+            stored = CompletableFuture.completedFuture(null);
+        }
+        stored.whenComplete((ignored, error) -> payOut(player));
     }
 
     private void refund(Player player, Wallet wallet, double money, List<ItemStack> taken) {
@@ -419,6 +497,47 @@ public class UpgradesService implements Listener {
         if (wallet != null && !wallet.deposit(money)) {
             plugin.getLogger().severe("MineClans could not refund " + money + " to " + player.getUniqueId());
         }
+    }
+
+    /** Items are stored as the Bukkit YAML form so every field, including meta, survives a restart. */
+    static String encodeItems(List<ItemStack> items) {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.set("items", items);
+        return yaml.saveToString();
+    }
+
+    static List<ItemStack> decodeItems(String text) {
+        if (text == null || text.trim().isEmpty()) return new ArrayList<>();
+        YamlConfiguration yaml = new YamlConfiguration();
+        try {
+            yaml.loadFromString(text);
+        } catch (InvalidConfigurationException error) {
+            throw new IllegalStateException("Stored upgrade refund items are unreadable", error);
+        }
+        List<ItemStack> items = new ArrayList<>();
+        for (Object entry : yaml.getList("items", Collections.emptyList())) {
+            if (entry instanceof ItemStack) items.add((ItemStack) entry);
+        }
+        return items;
+    }
+
+    private UpgradeRefundQueue.Store refundStore() {
+        return new UpgradeRefundQueue.Store() {
+            @Override
+            public void insert(UpgradeRefund refund) {
+                plugin.getDatabaseProvider().getUpgradeRefundDAO().insert(refund);
+            }
+
+            @Override
+            public List<UpgradeRefund> pendingFor(UUID playerId) {
+                return plugin.getDatabaseProvider().getUpgradeRefundDAO().pendingFor(playerId);
+            }
+
+            @Override
+            public void delete(UpgradeRefund refund) {
+                plugin.getDatabaseProvider().getUpgradeRefundDAO().delete(refund.playerId, refund.id);
+            }
+        };
     }
 
     private interface Wallet {

@@ -54,6 +54,11 @@ public class DatabaseMigrationRunner {
             provider.getClanProgressDAO().createTable();
             migrationDao.markMigrationApplied(progressMigration, "faction level progress table created");
         }
+        String refundMigration = "2026_12_03_faction_upgrade_refunds_v1";
+        if (!migrationDao.isMigrationApplied(refundMigration)) {
+            provider.getUpgradeRefundDAO().createTable();
+            migrationDao.markMigrationApplied(refundMigration, "pending upgrade refunds table created");
+        }
     }
 
     private void migratePlayersUuidKeyV2() {

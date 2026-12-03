@@ -1,4 +1,14 @@
 # Allow clan leaders to buy permanent upgrades with /f upgrades.
+#
+# Item requirements (requirements.items) are a list. Each entry needs:
+#   material: a Bukkit material name (required)
+#   amount:   how many matching items must be in the leader's inventory (required)
+# and may add these optional constraints. An entry without them matches any item of that material.
+#   name: the exact display name the item must have. Colour codes are ignored.
+#   lore-contains: text that must appear in one lore line. Colour codes are ignored and case does not matter.
+#   custom-model-data: the item's custom model data number. Only servers 1.14 and newer can match it.
+# Constrained entries are satisfied first, so a plain entry for the same material never uses up
+# the items a stricter entry needs. Every entry is checked separately in the upgrade menu.
 enabled: true
 # Member capacity every clan starts with, before purchased upgrades.
 base_member_cap: 5
@@ -16,6 +26,10 @@ upgrades:
           items:
             - material: IRON_INGOT
               amount: 16
+              # Optional constraints, uncomment to require a specific kind of item:
+              # name: "&6Clan Ingot"
+              # lore-contains: "clan"
+              # custom-model-data: 1001
       - value: 10
         requirements:
           money: 2500

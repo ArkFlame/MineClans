@@ -127,6 +127,7 @@ public class MineClans extends JavaPlugin {
         private final String perks;
         private final String progress;
         private final String bankLog;
+        private final String upgradeRefunds;
 
         private SqlTableNames(String prefix) {
             this.factions = prefix + "_factions";
@@ -145,6 +146,7 @@ public class MineClans extends JavaPlugin {
             this.perks = prefix + "_perks";
             this.progress = prefix + "_progress";
             this.bankLog = prefix + "_bank_log";
+            this.upgradeRefunds = prefix + "_upgrade_refunds";
         }
 
         public static SqlTableNames fromPrefix(String prefix) {
@@ -170,6 +172,7 @@ public class MineClans extends JavaPlugin {
         public String getPerks() { return perks; }
         public String getProgress() { return progress; }
         public String getBankLog() { return bankLog; }
+        public String getUpgradeRefunds() { return upgradeRefunds; }
     }
 
     public static SqlTableNames getSqlTableNames() {
