@@ -228,7 +228,7 @@ public class UpgradesService implements Listener {
 
     private void purchase(Faction faction, Player player, UpgradeType type, Tier requested, Runnable refresh) {
         if (!enabled || !player.hasPermission(PERMISSION) || !isLeader(faction, player)) {
-            player.sendMessage("§cMineClans: Only the faction leader with permission can buy upgrades.");
+            player.sendMessage("§cMineClans: Only the clan leader with permission can buy upgrades.");
             return;
         }
         if (!faction.beginUpgrade()) return;

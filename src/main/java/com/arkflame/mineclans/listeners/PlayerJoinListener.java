@@ -39,7 +39,7 @@ public class PlayerJoinListener implements Listener {
         } catch (CompletionException exception) {
             Throwable cause = exception.getCause() != null ? exception.getCause() : exception;
             MineClans.getInstance().getLogger().log(Level.WARNING,
-                    "Failed to preload faction player for " + id + " (" + name + ")", cause);
+                    "Failed to preload clan player for " + id + " (" + name + ")", cause);
         }
     }
 
@@ -63,7 +63,7 @@ public class PlayerJoinListener implements Listener {
                         ? throwable.getCause()
                         : throwable;
                 mineClans.getLogger().log(Level.WARNING,
-                        "Failed to preload faction player for " + id + " (" + name + ")", cause);
+                        "Failed to preload clan player for " + id + " (" + name + ")", cause);
                 return;
             }
 
@@ -100,7 +100,7 @@ public class PlayerJoinListener implements Listener {
                             ? throwable.getCause()
                             : throwable;
                     mineClans.getLogger().log(Level.WARNING,
-                            "Failed to save faction player for " + factionPlayer.getPlayerId(), cause);
+                            "Failed to save clan player for " + factionPlayer.getPlayerId(), cause);
                 }
             });
         }

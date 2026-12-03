@@ -10,9 +10,9 @@
 
     <!-- Plugin Information -->
     <name>MineClans</name>
-    <description>This plugin was made using the Spigot Boilerplate by ArkFlame Development</description>
+    <description>Clans, claims, ranks, chat, warps and progression for Bukkit servers</description>
     <version>1.2.1</version>
-    <url>https://github.com/arkflame/Spigot-Boilerplate</url>
+    <url>https://github.com/arkflame/MineClans</url>
 
     <properties>
         <author>ArkFlame Development</author>

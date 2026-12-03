@@ -1,2 +1,4 @@
+# Give new clan invitations a deadline so old invites stop granting access.
 enabled: true
+# Minutes a new invitation stays valid; existing invitations keep their own deadline.
 duration-minutes: 1440

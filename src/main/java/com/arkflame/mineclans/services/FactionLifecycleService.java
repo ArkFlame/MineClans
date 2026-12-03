@@ -60,7 +60,7 @@ public class FactionLifecycleService {
         return CompletableFuture.supplyAsync(() -> {
             Faction faction = factionManager.getFaction(factionName);
             if (faction == null) {
-                return AdminDeleteResult.error("Faction not found: " + factionName);
+                return AdminDeleteResult.error("Clan not found: " + factionName);
             }
 
             try {

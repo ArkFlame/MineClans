@@ -190,10 +190,10 @@ public class Faction {
         String strippedName = ChatColor.stripColor(displayName).toLowerCase().trim();
         if (!strippedName.equals(name.toLowerCase())) {
             throw new IllegalArgumentException(
-                    "Invalid faction displayname: " + strippedName + " - " + name.toLowerCase());
+                    "Invalid clan displayname: " + strippedName + " - " + name.toLowerCase());
         }
         if (displayName.length() < 3 || displayName.length() > 32) {
-            throw new IllegalArgumentException("Invalid faction name");
+            throw new IllegalArgumentException("Invalid clan name");
         }
         this.displayName = displayName;
     }

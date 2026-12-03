@@ -43,7 +43,7 @@ public class FactionNamingUtil {
 
     public static void checkName(String name) {
         if (name.length() < MIN_LENGTH || name.length() > MAX_LENGTH || !name.matches("[a-zA-Z0-9]*")) {
-            throw new IllegalArgumentException("Invalid faction name");
+            throw new IllegalArgumentException("Invalid clan name");
         }
         String lowerName = name.toLowerCase();
         if (BLACKLIST_PATTERN.matcher(lowerName).matches()) {

@@ -22,7 +22,7 @@ public class FactionsJoinCommand {
 
         switch (joinResult.getState()) {
             case FACTION_FULL:
-                player.sendMessage("§cMineClans: That faction has reached its member cap.");
+                player.sendMessage("§cMineClans: That clan has reached its member cap.");
                 break;
             case ALREADY_HAVE_FACTION:
                 ChatColors.sendMessage(player, messages.getText(basePath + "already_in_faction"));

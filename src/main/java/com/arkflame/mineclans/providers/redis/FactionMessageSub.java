@@ -179,7 +179,7 @@ public class FactionMessageSub extends JedisPubSub {
                         byte[] bytes = Base64.getDecoder().decode(parts.length > 4 ? parts[4] : "");
                         body = new String(bytes, StandardCharsets.UTF_8);
                     } catch (IllegalArgumentException exception) {
-                        logger.warning("Ignoring malformed localized faction chat");
+                        logger.warning("Ignoring malformed localized clan chat");
                         break;
                     }
                     factionManager.sendLocalizedChat(faction, parts[2], body, Boolean.parseBoolean(parts[3]));
@@ -195,7 +195,7 @@ public class FactionMessageSub extends JedisPubSub {
                 }
                 break;
             default:
-                logger.warning("Unsupported faction action: " + parts[0]);
+                logger.warning("Unsupported clan action: " + parts[0]);
         }
     }
 

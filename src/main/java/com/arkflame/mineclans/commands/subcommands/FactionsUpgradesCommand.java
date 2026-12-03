@@ -15,12 +15,12 @@ public final class FactionsUpgradesCommand {
         if (!player.hasPermission(UpgradesService.PERMISSION)) {
             player.sendMessage("§cMineClans: You do not have permission to view upgrades.");
         } else if (!service.isEnabled()) {
-            player.sendMessage("§cMineClans: Faction upgrades are disabled.");
+            player.sendMessage("§cMineClans: Clan upgrades are disabled.");
         } else {
             FactionPlayer profile = plugin.getAPI().getFactionPlayer(player);
             Faction faction = profile == null ? null : profile.getFaction();
             if (faction == null) {
-                player.sendMessage("§cMineClans: You are not in a faction.");
+                player.sendMessage("§cMineClans: You are not in a clan.");
                 return;
             }
             new UpgradesMenu(service, faction, player).openInventory(player);

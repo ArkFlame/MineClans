@@ -50,7 +50,7 @@ public final class FactionChestPage implements InventoryHolder {
             }
             contents = data;
         } catch (IOException error) {
-            throw new IllegalStateException("Cannot load faction chest page " + page, error);
+            throw new IllegalStateException("Cannot load clan chest page " + page, error);
         }
     }
 

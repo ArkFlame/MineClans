@@ -16,8 +16,8 @@ public class FactionsHelpCommand {
 
     static {
         Set<HelpCommand> helpCommands = ConcurrentHashMap.newKeySet();
-        helpCommands.add(new HelpCommand("create", "/f create <factionName>"));
-        helpCommands.add(new HelpCommand("join", "/f join <factionName>"));
+        helpCommands.add(new HelpCommand("create", "/f create <clanName>"));
+        helpCommands.add(new HelpCommand("join", "/f join <clanName>"));
         helpCommands.add(new HelpCommand("leave", "/f leave"));
         helpCommands.add(new HelpCommand("home", "/f home"));
         helpCommands.add(new HelpCommand("sethome", "/f sethome"));
@@ -29,7 +29,7 @@ public class FactionsHelpCommand {
         helpCommands.add(new HelpCommand("deposit", "/f deposit <amount:all>"));
         helpCommands.add(new HelpCommand("withdraw", "/f withdraw <amount:all>"));
         helpCommands.add(new HelpCommand("carry", "/f carry"));
-        helpCommands.add(new HelpCommand("who", "/f who <player:factionName>"));
+        helpCommands.add(new HelpCommand("who", "/f who <player:clanName>"));
         helpCommands.add(new HelpCommand("invite", "/f invite <player>"));
         helpCommands.add(new HelpCommand("uninvite", "/f uninvite <player>"));
         helpCommands.add(new HelpCommand("invites", "/f invites"));
@@ -53,9 +53,9 @@ public class FactionsHelpCommand {
         helpCommands.add(new HelpCommand("claimflags", "/f claimflags [pvp|explosions|mobs] [allow|deny]"));
         helpCommands.add(new HelpCommand("top", "/f top [page]"));
         helpCommands.add(new HelpCommand("inviteexpiry", "/f inviteexpiry"));
-        helpCommands.add(new HelpCommand("enemy", "/f enemy <faction>"));
-        helpCommands.add(new HelpCommand("neutral", "/f neutral <faction>"));
-        helpCommands.add(new HelpCommand("ally", "/f ally <faction>"));
+        helpCommands.add(new HelpCommand("enemy", "/f enemy <clan>"));
+        helpCommands.add(new HelpCommand("neutral", "/f neutral <clan>"));
+        helpCommands.add(new HelpCommand("ally", "/f ally <clan>"));
         helpCommands.add(new HelpCommand("melody", "/f melody <arguments>"));
         helpCommands.add(new HelpCommand("buff", "/f buff"));
         helpCommands.add(new HelpCommand("events", "/f events"));

@@ -15,5 +15,5 @@ commands:
     aliases: [f, c, clans, clan, guilds, guild, factions]
 permissions:
   mineclans.upgrades:
-    description: View MineClans faction upgrades and purchase them as faction leader
+    description: View MineClans clan upgrades and purchase them as clan leader
     default: true

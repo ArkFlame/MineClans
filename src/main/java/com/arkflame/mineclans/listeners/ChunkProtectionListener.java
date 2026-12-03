@@ -154,7 +154,7 @@ public class ChunkProtectionListener implements Listener {
         if (faction == null) {
             plugin.getFactionManager().preloadFactionAsync(factionId);
         }
-        String factionName = faction != null ? faction.getName() : "Unknown Faction";
+        String factionName = faction != null ? faction.getName() : "Unknown Clan";
         ChatColors.sendMessage(player, ChatColor.RED + "You cannot " + actionType + " in " +
                 ChatColor.YELLOW + factionName + ChatColor.RED + "'s territory.");
     }

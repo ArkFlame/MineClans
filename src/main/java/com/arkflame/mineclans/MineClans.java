@@ -634,7 +634,7 @@ public class MineClans extends JavaPlugin {
             public void onCommand(CommandSender sender, ModernArguments args) {
                 String feature = args.hasArg(0) ? commandFeature(args.getText(0)) : null;
                 if (feature != null && !configService.isEnabled(feature)) {
-                    sender.sendMessage("This faction feature is disabled.");
+                    sender.sendMessage("This clan feature is disabled.");
                     return;
                 }
                 super.onCommand(sender, args);
