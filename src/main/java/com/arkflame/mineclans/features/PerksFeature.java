@@ -41,8 +41,11 @@ public final class PerksFeature extends FeatureCommand {
             send(player, "perks.usage");
             return;
         }
-        service.load(faction);
-        new PerksMenu(service, faction, player).openInventory(player);
+        service.load(faction, () -> MineClans.runForEntity(player, () -> {
+            if (player.isOnline()) {
+                new PerksMenu(service, faction, player).openInventory(player);
+            }
+        }));
     }
 
     @Override

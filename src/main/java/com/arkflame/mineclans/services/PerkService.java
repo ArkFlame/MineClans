@@ -125,17 +125,31 @@ public class PerkService {
 
     /** Loads a clan's active perks; called when a leader opens the menu. */
     public void load(Faction faction) {
+        load(faction, null);
+    }
+
+    /** Loads owned perks once, then runs {@code then} (on whichever thread finished the load). */
+    public void load(Faction faction, Runnable then) {
         if (!enabled || faction == null) {
             return;
         }
         UUID id = faction.getId();
         if (active.containsKey(id)) {
+            if (then != null) {
+                then.run();
+            }
             return;
         }
-        plugin.getDatabaseExecutor().run(() -> active.put(id, plugin.getDatabaseProvider().getPerkDAO().load(id)))
-                .exceptionally(error -> {
-                    plugin.getLogger().log(Level.WARNING, "Could not load perks for " + id, error);
-                    return null;
+        plugin.getDatabaseExecutor()
+                .run(() -> active.putIfAbsent(id, new ConcurrentHashMap<>(
+                        plugin.getDatabaseProvider().getPerkDAO().load(id))))
+                .whenComplete((ignored, error) -> {
+                    if (error != null) {
+                        plugin.getLogger().log(Level.WARNING, "Could not load perks for " + id, error);
+                    }
+                    if (then != null) {
+                        then.run();
+                    }
                 });
     }
 
@@ -173,6 +187,11 @@ public class PerkService {
         }
         UUID id = faction.getId();
         if (!buying.add(id)) {
+            return;
+        }
+        if (!active.containsKey(id)) {
+            buying.remove(id);
+            load(faction, () -> MineClans.runForEntity(player, () -> purchase(faction, player, perk, refresh)));
             return;
         }
         plugin.getDatabaseExecutor().run(() -> {
