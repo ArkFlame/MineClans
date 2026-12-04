@@ -31,6 +31,9 @@ work below landed in a large refactor and hardening pass in late 2026, so
   Plugin disable cancels pending trailing runs and refuses new ones.
 - Changed: achievement rewards are also evaluated after a kick (command or API) and after a `/f claim fill` completes,
   through the same debouncer as the other triggers.
+- Added: a startup and reload warning when a server's own messages.yml `features.who.format` lacks `%achievement_title%`.
+  The config merge does not touch messages.yml, so such servers never receive the token on their own. The warning is
+  logged once per token per server run.
 - Docs: README lists `/f compare` and `/f achievements` in the commands table, and the `command-alias` block in the
   `chat.yml` row of the configuration table. `compare.yml`, `achievements.yml` and `login-streak.yml` already had rows.
 - Changed: achievement rewards are also evaluated after kills, level-ups, single-chunk claims, joins and leaves. Each

@@ -65,6 +65,7 @@ import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.managers.FactionBenefitsManager;
 import com.arkflame.mineclans.services.FactionLifecycleService;
 import com.arkflame.mineclans.services.ConfigService;
+import com.arkflame.mineclans.services.MessageTokenHints;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
 import com.arkflame.mineclans.services.LanguageService;
 import com.arkflame.mineclans.services.WarService;
@@ -425,6 +426,8 @@ public class MineClans extends JavaPlugin {
 
     private ConfigWrapper config;
     private ConfigWrapper messages;
+    /** Keeps the one-per-token messages.yml hints for this server run. */
+    private final MessageTokenHints messageTokenHints = new MessageTokenHints();
     private LanguageService languages;
 
     private DatabaseExecutor databaseExecutor;
@@ -801,6 +804,18 @@ public class MineClans extends JavaPlugin {
             }
         } catch (IOException e) {
             getLogger().log(Level.WARNING, "Could not close bundled messages", e);
+        }
+        logMessageTokenHints();
+    }
+
+    /** Logs once per token when this server's own messages.yml lacks a token that newer builds expect. */
+    private void logMessageTokenHints() {
+        if (messages == null) {
+            return;
+        }
+        org.bukkit.configuration.ConfigurationSection current = messages.getConfig();
+        for (String hint : messageTokenHints.newHints(path -> current.isSet(path) ? current.getString(path) : null)) {
+            getLogger().warning(hint);
         }
     }
 
@@ -1234,6 +1249,7 @@ public class MineClans extends JavaPlugin {
         } catch (IOException e) {
             getLogger().log(Level.WARNING, "Could not close bundled messages", e);
         }
+        logMessageTokenHints();
         serverId = config.getString("serverId");
     }
 
