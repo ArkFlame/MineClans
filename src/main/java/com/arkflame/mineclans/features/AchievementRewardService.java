@@ -8,9 +8,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
 import org.bukkit.Bukkit;
@@ -42,22 +39,35 @@ public final class AchievementRewardService {
     private final ClanTitleCache titles = new ClanTitleCache();
     private final AchievementEvaluationDebouncer debouncer = new AchievementEvaluationDebouncer(
             EVALUATION_WINDOW_MILLIS);
-    private ScheduledExecutorService timer;
+    private AchievementEvaluationTimer timer;
+    private volatile boolean stopped;
 
     public AchievementRewardService(MineClans plugin) {
         this.plugin = plugin;
     }
 
-    /** A daemon thread that only re-queues work onto the database lane after a delay; it never runs clan logic. */
-    private synchronized ScheduledExecutorService timer() {
+    /**
+     * Trailing runs go through the server's scheduler provider (Folia-safe), not a thread of ours. They only re-queue
+     * the work onto the database lane after the delay.
+     */
+    private synchronized AchievementEvaluationTimer timer() {
         if (timer == null) {
-            timer = Executors.newSingleThreadScheduledExecutor(task -> {
-                Thread thread = new Thread(task, "MineClans-achievement-timer");
-                thread.setDaemon(true);
-                return thread;
-            });
+            timer = new AchievementEvaluationTimer((task, delayTicks) ->
+                    plugin.getSchedulerProvider().runTaskLaterAsync(task, delayTicks));
         }
         return timer;
+    }
+
+    /** Plugin disable: cancels pending trailing runs and refuses new evaluations. Safe to call more than once. */
+    public void shutdown() {
+        stopped = true;
+        AchievementEvaluationTimer current;
+        synchronized (this) {
+            current = timer;
+        }
+        if (current != null) {
+            current.stop();
+        }
     }
 
     /** The title a clan has earned, or null. Read from memory, so it is safe on any thread. */
@@ -131,7 +141,7 @@ public final class AchievementRewardService {
      * Does nothing when rewards are off.
      */
     public void scheduleEvaluation(UUID clanId) {
-        if (!rewardsEnabled()) {
+        if (stopped || !rewardsEnabled()) {
             return;
         }
         long delay = debouncer.request(clanId, System.currentTimeMillis());
@@ -141,7 +151,7 @@ public final class AchievementRewardService {
         if (delay == 0) {
             submitEvaluation(clanId);
         } else {
-            timer().schedule(() -> submitEvaluation(clanId), delay, TimeUnit.MILLISECONDS);
+            timer().schedule(clanId, delay, () -> submitEvaluation(clanId));
         }
     }
 

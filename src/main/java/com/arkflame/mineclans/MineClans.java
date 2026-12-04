@@ -1514,6 +1514,9 @@ public class MineClans extends JavaPlugin {
         tasks.stop(BUFF_EXPIRE_TASK);
         tasks.stop(PARTICLE_TASK);
         tasks.stop(POWER_TASK);
+        if (achievementRewards != null) {
+            achievementRewards.shutdown();
+        }
         if (benefitsManager != null) {
             benefitsManager.clear();
         }

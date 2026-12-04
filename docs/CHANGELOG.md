@@ -27,6 +27,8 @@ work below landed in a large refactor and hardening pass in late 2026, so
   Disband drops the cached title.
 - Fixed: a title load or grant that was queued when its clan was disbanded no longer writes the old title back. Each
   clan has a generation token that disband bumps; stale loads and grants are ignored.
+- Changed: the achievement trailing-run timer uses the server's scheduler provider instead of a private daemon thread.
+  Plugin disable cancels pending trailing runs and refuses new ones.
 - Changed: achievement rewards are also evaluated after kills, level-ups, single-chunk claims, joins and leaves. Each
   clan is evaluated at most once per 5 seconds on the database lane, and a change inside that window gets one trailing
   run. A run does nothing when `rewards.enabled` is false or the reached tiers did not change. Each tier is still
