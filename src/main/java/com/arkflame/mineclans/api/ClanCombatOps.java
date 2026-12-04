@@ -121,35 +121,75 @@ final class ClanCombatOps {
             return new AddKillResult(AddKillResultType.PLAYER_NOT_FOUND);
         }
 
-        Faction faction = factionPlayer.getFaction();
+        return recordKill(factionPlayer, factionPlayer.getFaction(), killed.getUniqueId(), killedPlayer.getFaction(), new PluginKillPorts(ctx));
+    }
+
+    /** Side effects of a kill that need the database or the plugin. Fakes replace them in tests. */
+    interface KillPorts {
+        void persistPlayer(FactionPlayer player);
+
+        void persistFaction(Faction faction);
+
+        /** Counts the kill on the war scoreboard; the production port never blocks the caller. */
+        void recordWarKill(UUID killerFaction, UUID victimFaction);
+    }
+
+    /**
+     * Applies one kill by {@code killer} of the player {@code killedId}, whose clan is {@code killedFaction}
+     * (null when none). Each store is persisted at most once per kill, player before clan.
+     */
+    static AddKillResult recordKill(FactionPlayer killer, Faction faction, UUID killedId, Faction killedFaction,
+            KillPorts ports) {
 
         if (faction == null) {
             return new AddKillResult(AddKillResultType.NO_FACTION);
         }
 
-        Faction killedFaction = killedPlayer.getFaction();
-
         // Ignore kills within the same faction
-        if (ctx.isSameFaction(faction, killedFaction)) {
+        if (killedFaction != null && faction.getId().equals(killedFaction.getId())) {
             return new AddKillResult(AddKillResultType.SAME_FACTION);
         }
 
         // Add kill to the faction player and possibly to the faction
-        boolean playerKill = factionPlayer.addKill(killed.getUniqueId());
-        boolean factionKill = faction.addKill(killed.getUniqueId());
+        boolean playerKill = killer.addKill(killedId);
+        boolean factionKill = faction.addKill(killedId);
         if (playerKill || factionKill) {
             if (playerKill) {
-                ctx.factionPlayerManager.save(factionPlayer);
+                ports.persistPlayer(killer);
             }
             if (factionKill) {
-                ctx.factionManager.saveFactionToDatabase(faction);
+                ports.persistFaction(faction);
             }
             if (ClanCombatRules.isWarKill(killedFaction != null && isEnemy(faction, killedFaction), factionKill)) {
-                recordWarKill(faction.getId(), killedFaction.getId());
+                ports.recordWarKill(faction.getId(), killedFaction.getId());
             }
             return new AddKillResult(AddKillResultType.SUCCESS);
         }
         return new AddKillResult(AddKillResultType.ALREADY_KILLED);
+    }
+
+    /** Production kill ports: the real database executor and war service. */
+    private static final class PluginKillPorts implements KillPorts {
+        private final ApiContext ctx;
+
+        PluginKillPorts(ApiContext ctx) {
+            this.ctx = ctx;
+        }
+
+        @Override
+        public void persistPlayer(FactionPlayer player) {
+            ctx.factionPlayerManager.save(player);
+        }
+
+        @Override
+        public void persistFaction(Faction faction) {
+            ctx.factionManager.saveFactionToDatabase(faction);
+        }
+
+        @Override
+        public void recordWarKill(UUID killerFaction, UUID victimFaction) {
+            ClanCombatOps.recordWarKill(killerFaction, victimFaction);
+        }
     }
 
     /** True when {@code from} has declared {@code to} an enemy, which makes kills between them war kills. */
@@ -228,28 +268,93 @@ final class ClanCombatOps {
 
     AddDeathResult addDeath(Player player) {
         FactionPlayer factionPlayer = ctx.factionPlayerManager.getOrLoad(player.getUniqueId());
+        return recordDeath(factionPlayer, new PluginDeathPorts(ctx));
+    }
 
+    /** Side effects of a death that need the database, the redis bus or the clan total. Fakes replace them in tests. */
+    interface DeathPorts {
+        /** Configured power lost per death; non-positive means none. */
+        double configuredPowerLoss();
+
+        /** The clan of the player, or null when the player has none. */
+        Faction clanOf(FactionPlayer player);
+
+        /** Recomputes the clan total after the member's power changed. */
+        void refreshClanPower(Faction clan);
+
+        /** Writes the profile to the database. */
+        void persist(FactionPlayer player);
+
+        /** Sends the power change to the other servers. */
+        void publishPowerChange(UUID playerId, double delta);
+    }
+
+    /**
+     * Applies one death. A null profile (player not loaded) changes nothing and persists nothing. Order: deaths,
+     * power loss, clan total, one persist, then the redis publish of the power that was actually applied.
+     */
+    static AddDeathResult recordDeath(FactionPlayer factionPlayer, DeathPorts ports) {
         if (factionPlayer == null) {
-            return new AddDeathResult(AddDeathResult.AddDeathResultState.NO_PLAYER, factionPlayer);
+            return new AddDeathResult(AddDeathResult.AddDeathResultState.NO_PLAYER, null);
         }
-
         try {
             factionPlayer.setDeaths(factionPlayer.getDeaths() + 1);
-            com.arkflame.mineclans.services.ConfigService configs = MineClans.getInstance().getConfigService();
             double powerLoss = com.arkflame.mineclans.claims.ClaimRules.sanitizedDeathLoss(
-                    configs == null ? 0D : configs.getDouble("power", "power-loss-on-death", 0D));
+                    ports.configuredPowerLoss());
+            double applied = 0D;
             if (powerLoss > 0) {
+                double before = factionPlayer.getPower();
                 factionPlayer.addPower(-powerLoss);
-                Faction faction = factionPlayer.getFaction();
-                if (ClanCombatRules.powerLossRefreshesFaction(powerLoss, faction != null)) {
+                // The floor may cut the loss short; other servers must apply the same amount that was lost here
+                applied = factionPlayer.getPower() - before;
+                Faction clan = ports.clanOf(factionPlayer);
+                if (ClanCombatRules.powerLossRefreshesFaction(powerLoss, clan != null)) {
                     // Without this the clan total keeps the pre-death power until some other update runs
-                    faction.updatePower();
+                    ports.refreshClanPower(clan);
                 }
             }
-            ctx.factionPlayerManager.save(factionPlayer);
+            ports.persist(factionPlayer);
+            if (applied != 0D && factionPlayer.getPlayerId() != null) {
+                ports.publishPowerChange(factionPlayer.getPlayerId(), applied);
+            }
             return new AddDeathResult(AddDeathResult.AddDeathResultState.SUCCESS, factionPlayer);
         } catch (Exception e) {
             return new AddDeathResult(AddDeathResult.AddDeathResultState.ERROR, factionPlayer);
+        }
+    }
+
+    /** Production ports: the real config, clan, database and redis bus. */
+    private static final class PluginDeathPorts implements DeathPorts {
+        private final ApiContext ctx;
+
+        PluginDeathPorts(ApiContext ctx) {
+            this.ctx = ctx;
+        }
+
+        @Override
+        public double configuredPowerLoss() {
+            com.arkflame.mineclans.services.ConfigService configs = MineClans.getInstance().getConfigService();
+            return configs == null ? 0D : configs.getDouble("power", "power-loss-on-death", 0D);
+        }
+
+        @Override
+        public Faction clanOf(FactionPlayer player) {
+            return player.getFaction();
+        }
+
+        @Override
+        public void refreshClanPower(Faction clan) {
+            clan.updatePower();
+        }
+
+        @Override
+        public void persist(FactionPlayer player) {
+            ctx.factionPlayerManager.save(player);
+        }
+
+        @Override
+        public void publishPowerChange(UUID playerId, double delta) {
+            ctx.redisProvider.updatePower(playerId, delta);
         }
     }
 

@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -743,14 +744,23 @@ public class Faction {
     }
 
     public void updatePower() {
-        int total = 0;
+        List<Double> memberPower = new ArrayList<>();
         for (UUID uuid : getMembers()) {
             FactionPlayer player = MineClans.getInstance().getAPI().getFactionPlayer(uuid);
             if (player != null) {
-                total += player.getPower();
+                memberPower.add(player.getPower());
             }
         }
-        power = total;
+        power = sumMemberPower(memberPower);
+    }
+
+    /** Clan total: member powers add up as doubles and truncate once at the end. */
+    static int sumMemberPower(List<Double> powers) {
+        double total = 0D;
+        for (double p : powers) {
+            total += p;
+        }
+        return (int) total;
     }
 
     /**
