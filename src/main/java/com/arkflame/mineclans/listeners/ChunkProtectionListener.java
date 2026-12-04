@@ -1,6 +1,5 @@
 package com.arkflame.mineclans.listeners;
 
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -9,20 +8,14 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 
-import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
-import org.bukkit.block.BlockState;
-import org.bukkit.block.DoubleChest;
-import org.bukkit.entity.Animals;
-import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.FallingBlock;
 import org.bukkit.entity.Hanging;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
-import org.bukkit.entity.Projectile;
 import org.bukkit.event.Cancellable;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -55,12 +48,9 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.vehicle.VehicleDamageEvent;
 import org.bukkit.event.vehicle.VehicleDestroyEvent;
 import org.bukkit.event.vehicle.VehicleEnterEvent;
-import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 
 import com.arkflame.mineclans.MineClans;
-import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.utils.Materials;
 
@@ -182,7 +172,7 @@ public class ChunkProtectionListener implements Listener {
         // Only the owning clan's members stand as OWN. Allies and truce partners pass only where the owner granted
         // this capability in protection.yml. Clanless players and enemies are always denied.
         ProtectionRules.Capability capability = ProtectionRules.capabilityOf(action,
-                action == ProtectionRules.Action.INTERACT_BLOCKS && isContainer(block));
+                action == ProtectionRules.Action.INTERACT_BLOCKS && ChunkProtectionTargets.isContainer(block));
         Membership member = members.cached(player.getUniqueId(), claimingFactionId);
         if (member == null) {
             // Membership is not in memory yet: deny, and warm the cache for the player's next action
@@ -234,11 +224,6 @@ public class ChunkProtectionListener implements Listener {
         return ProtectionRules.dispenserProjectileMayFire(protectDispensers, ownerOf(dispenser), ownerOf(target));
     }
 
-    /** True when the block is a container (chest, barrel, hopper, furnace, shulker box and similar). */
-    private static boolean isContainer(Block block) {
-        return block.getState() instanceof InventoryHolder;
-    }
-
     /** Owning faction of the chunk holding the block, or null when unclaimed. Cache only. */
     private UUID ownerOf(Block block) {
         return block == null ? null : claims.ownerOf(block);
@@ -248,45 +233,8 @@ public class ChunkProtectionListener implements Listener {
         return ownerOf(block) != null;
     }
 
-    /** The player behind a damage source: the player itself or a projectile's player shooter. */
-    private static Player playerSource(Entity entity) {
-        if (entity instanceof Player) {
-            return (Player) entity;
-        }
-        if (entity instanceof Projectile && ((Projectile) entity).getShooter() instanceof Player) {
-            return (Player) ((Projectile) entity).getShooter();
-        }
-        return null;
-    }
-
-    /** Block behind an inventory, used for hopper and dispenser transfers. Null when unknown. */
-    private static Block blockOf(Inventory inventory) {
-        InventoryHolder holder = inventory == null ? null : inventory.getHolder();
-        if (holder instanceof BlockState) {
-            return ((BlockState) holder).getBlock();
-        }
-        if (holder instanceof DoubleChest) {
-            Location location = ((DoubleChest) holder).getLocation();
-            return location == null ? null : location.getBlock();
-        }
-        if (holder instanceof Entity) {
-            return ((Entity) holder).getLocation().getBlock();
-        }
-        return null;
-    }
-
     private boolean protectsMob(Entity entity) {
-        return ProtectionRules.entityGuarded(mobKind(entity), protectAnimals, protectArmorStands);
-    }
-
-    private static ProtectionRules.MobKind mobKind(Entity entity) {
-        if (!(entity instanceof LivingEntity)) {
-            return ProtectionRules.MobKind.NON_LIVING;
-        }
-        if (entity instanceof ArmorStand) {
-            return ProtectionRules.MobKind.ARMOR_STAND;
-        }
-        return entity instanceof Animals ? ProtectionRules.MobKind.ANIMAL : ProtectionRules.MobKind.OTHER_LIVING;
+        return ProtectionRules.entityGuarded(ChunkProtectionTargets.mobKind(entity), protectAnimals, protectArmorStands);
     }
 
     /** Claims the player's message cooldown slot; false while the previous message is still in its window. */
@@ -389,7 +337,7 @@ public class ChunkProtectionListener implements Listener {
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onEntityDamage(EntityDamageByEntityEvent event) {
         // Skip if not caused by a player (directly or by a projectile)
-        Player player = playerSource(event.getDamager());
+        Player player = ChunkProtectionTargets.playerSource(event.getDamager());
         if (player == null)
             return;
 
@@ -411,7 +359,7 @@ public class ChunkProtectionListener implements Listener {
     public void onVehicleDamage(VehicleDamageEvent event) {
         if (!protectVehicles)
             return;
-        Player player = playerSource(event.getAttacker());
+        Player player = ChunkProtectionTargets.playerSource(event.getAttacker());
         if (player != null) {
             canPlayerModifyInChunk(player, event.getVehicle().getLocation().getBlock(), event,
                     ProtectionRules.Action.DAMAGE_ENTITIES);
@@ -422,7 +370,7 @@ public class ChunkProtectionListener implements Listener {
     public void onVehicleDestroy(VehicleDestroyEvent event) {
         if (!protectVehicles)
             return;
-        Player player = playerSource(event.getAttacker());
+        Player player = ChunkProtectionTargets.playerSource(event.getAttacker());
         if (player != null) {
             canPlayerModifyInChunk(player, event.getVehicle().getLocation().getBlock(), event,
                     ProtectionRules.Action.DAMAGE_ENTITIES);
@@ -433,7 +381,7 @@ public class ChunkProtectionListener implements Listener {
     public void onVehicleEnter(VehicleEnterEvent event) {
         if (!protectVehicles)
             return;
-        Player player = playerSource(event.getEntered());
+        Player player = ChunkProtectionTargets.playerSource(event.getEntered());
         if (player != null) {
             canPlayerModifyInChunk(player, event.getVehicle().getLocation().getBlock(), event,
                     ProtectionRules.Action.USE_VEHICLES);
@@ -459,7 +407,7 @@ public class ChunkProtectionListener implements Listener {
         if (!protectHangings)
             return;
         Block block = event.getEntity().getLocation().getBlock();
-        Player player = playerSource(event.getRemover());
+        Player player = ChunkProtectionTargets.playerSource(event.getRemover());
         if (player != null) {
             canPlayerModifyInChunk(player, block, event, ProtectionRules.Action.BREAK_BLOCKS);
         } else if (isClaimed(block)) {
@@ -568,7 +516,7 @@ public class ChunkProtectionListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDispense(BlockDispenseEvent event) {
         Block dispenser = event.getBlock();
-        BlockFace facing = dispenserFacing(dispenser);
+        BlockFace facing = ChunkProtectionTargets.dispenserFacing(dispenser);
         if (facing == null)
             return;
         Block target = dispenser.getRelative(facing);
@@ -577,54 +525,10 @@ public class ChunkProtectionListener implements Listener {
         }
     }
 
-    /** org.bukkit.block.data.Directional and Block#getBlockData are 1.13+. Looked up reflectively so 1.8 never links them. */
-    private static final Class<?> MODERN_DIRECTIONAL = optionalClass("org.bukkit.block.data.Directional");
-    private static final Method MODERN_BLOCK_DATA = optionalMethod(Block.class, "getBlockData");
-    private static final Method MODERN_FACING = MODERN_DIRECTIONAL == null ? null
-            : optionalMethod(MODERN_DIRECTIONAL, "getFacing");
-
-    /**
-     * Facing of a dispenser or dropper, or null when the block is not directional. 1.13+ reads the block data; 1.8
-     * falls back to the legacy material data, which is the only directional API that exists there.
-     */
-    static BlockFace dispenserFacing(Block dispenser) {
-        if (MODERN_BLOCK_DATA != null && MODERN_FACING != null) {
-            try {
-                Object data = MODERN_BLOCK_DATA.invoke(dispenser);
-                if (!MODERN_DIRECTIONAL.isInstance(data)) {
-                    return null;
-                }
-                return (BlockFace) MODERN_FACING.invoke(data);
-            } catch (ReflectiveOperationException | RuntimeException e) {
-                return null;
-            }
-        }
-        org.bukkit.material.MaterialData data = dispenser.getState().getData();
-        return data instanceof org.bukkit.material.Directional
-                ? ((org.bukkit.material.Directional) data).getFacing()
-                : null;
-    }
-
-    private static Class<?> optionalClass(String className) {
-        try {
-            return Class.forName(className);
-        } catch (ClassNotFoundException | LinkageError e) {
-            return null;
-        }
-    }
-
-    private static Method optionalMethod(Class<?> owner, String name) {
-        try {
-            return owner.getMethod(name);
-        } catch (NoSuchMethodException | LinkageError e) {
-            return null;
-        }
-    }
-
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onInventoryMove(InventoryMoveItemEvent event) {
-        Block source = blockOf(event.getSource());
-        Block destination = blockOf(event.getDestination());
+        Block source = ChunkProtectionTargets.blockOf(event.getSource());
+        Block destination = ChunkProtectionTargets.blockOf(event.getDestination());
         if (ProtectionRules.transferBlocked(protectHoppers, ownerOf(source), ownerOf(destination))) {
             event.setCancelled(true);
         }
