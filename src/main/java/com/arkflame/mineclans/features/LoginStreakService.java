@@ -57,15 +57,39 @@ public final class LoginStreakService {
 
     /** Database lane: reads the stored streak, applies the rule and writes only when the day counts. */
     Step claim(UUID id, long now, ZoneId zone, int cap) {
-        PlayerLoginStreakDAO dao = plugin.getDatabaseProvider().getPlayerLoginStreakDAO();
-        PlayerLoginStreakDAO.Row row = dao.find(id);
-        long today = LoginStreakRules.dayOf(now, zone);
-        Step step = LoginStreakRules.step(row == null ? null : row.lastDay, row == null ? 0 : row.streak, today, cap);
-        if (step.rewarded) {
-            dao.save(id, step.lastDay, step.streak);
-            return step;
+        return claimOn(plugin.getDatabaseProvider().getPlayerLoginStreakDAO(), id, now, zone, cap);
+    }
+
+    /** The read-then-write of {@link #claim} against a given DAO. Returns the step when the day counts, else null. */
+    static Step claimOn(PlayerLoginStreakDAO dao, UUID id, long now, ZoneId zone, int cap) {
+        // The database executor has two lanes, so two joins of one player can run at once. The lock makes the
+        // read, the rule and the write one step per player within this server; the lock is striped by player.
+        synchronized (claimLock(id)) {
+            PlayerLoginStreakDAO.Row row = dao.find(id);
+            long today = LoginStreakRules.dayOf(now, zone);
+            Step step = LoginStreakRules.step(row == null ? null : row.lastDay, row == null ? 0 : row.streak, today,
+                    cap);
+            if (step.rewarded) {
+                dao.save(id, step.lastDay, step.streak);
+                return step;
+            }
+            return null;
         }
-        return null;
+    }
+
+    private static final int CLAIM_LOCKS = 64;
+    private static final Object[] CLAIM_LOCK_STRIPES = newLocks(CLAIM_LOCKS);
+
+    private static Object[] newLocks(int count) {
+        Object[] locks = new Object[count];
+        for (int i = 0; i < count; i++) {
+            locks[i] = new Object();
+        }
+        return locks;
+    }
+
+    private static Object claimLock(UUID id) {
+        return CLAIM_LOCK_STRIPES[Math.floorMod(id.hashCode(), CLAIM_LOCKS)];
     }
 
     private void reward(Player player, Step step) {
