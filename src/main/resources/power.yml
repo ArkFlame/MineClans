@@ -1,8 +1,6 @@
-# Enable periodic player power recovery and clan power commands.
+# Master switch for clan power (default true, which keeps the behaviour of earlier versions).
+# false: power gates nothing. The claim cap is the plain hard cap (40, plus the Power Cap upgrade when it raises the
+# limit), no clan can be raided through power, no power is lost on death, power recovery does not run, and
+# /f power and the power placeholders show no power (%factions_power% and %factions_max_power% return 0).
+# true: power caps claims, decides raids, takes power on death and recovers as configured below.
 enabled: true
-# Maximum power tiers granted by mineclans.power.<tier>.
-max-power-permissions: [15, 20, 25, 30, 40]
-# Power recovery multipliers granted by mineclans.power-multiplier.<multiplier>.
-power-multipliers: [2, 3, 4, 5, 6]
-# Power a player loses on each death. 0 disables the loss.
-power-loss-on-death: 0

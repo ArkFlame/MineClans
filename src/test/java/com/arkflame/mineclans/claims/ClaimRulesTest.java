@@ -58,4 +58,17 @@ public class ClaimRulesTest {
         assertEquals(0D, ClaimRules.sanitizedDeathLoss(Double.POSITIVE_INFINITY), 0D);
         assertEquals(1.5D, ClaimRules.sanitizedDeathLoss(1.5D), 0D);
     }
+
+    @Test
+    public void disabledPowerNeverMakesAClanRaidable() {
+        assertFalse(ClaimRules.canOverclaim(-5, 0, false, false));
+        assertFalse(ClaimRules.canOverclaim(0, 50, true, false));
+        assertTrue(ClaimRules.canOverclaim(-5, 0, false, true));
+    }
+
+    @Test
+    public void disabledPowerCostsNoDeathLoss() {
+        assertEquals(0D, ClaimRules.sanitizedDeathLoss(2D, false), 0D);
+        assertEquals(2D, ClaimRules.sanitizedDeathLoss(2D, true), 0D);
+    }
 }

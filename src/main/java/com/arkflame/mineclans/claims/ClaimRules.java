@@ -35,6 +35,17 @@ public final class ClaimRules {
      * of chunks the faction holds, so over-extended factions become vulnerable.
      */
     public static boolean canOverclaim(double power, int claimCount, boolean claimsRule) {
+        return canOverclaim(power, claimCount, claimsRule, true);
+    }
+
+    /**
+     * Overclaim check with the power switch. With {@code powerEnabled} false power plays no part in raids,
+     * so no faction is raidable at all.
+     */
+    public static boolean canOverclaim(double power, int claimCount, boolean claimsRule, boolean powerEnabled) {
+        if (!powerEnabled) {
+            return false;
+        }
         if (!claimsRule) {
             return power < 0;
         }
@@ -43,6 +54,14 @@ public final class ClaimRules {
 
     /** Power lost per death. Negative, zero or non-finite configuration means no loss. */
     public static double sanitizedDeathLoss(double configured) {
+        return sanitizedDeathLoss(configured, true);
+    }
+
+    /** Power lost per death with the power switch: a disabled power system never takes power on death. */
+    public static double sanitizedDeathLoss(double configured, boolean powerEnabled) {
+        if (!powerEnabled) {
+            return 0D;
+        }
         return Double.isFinite(configured) && configured > 0 ? configured : 0D;
     }
 

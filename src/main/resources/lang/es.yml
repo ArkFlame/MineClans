@@ -217,6 +217,8 @@ factions:
     deactivated: "&c¡Modo dios desactivado! (Hay enemigos cerca o estás fuera del territorio reclamado)"
     enabled_but_conditions_not_met: "&cEl modo dios se activará automáticamente cuando sea seguro. (Hay enemigos cerca o estás fuera del territorio reclamado)"
   power:
+    # Shown by /f power when power.enabled is false in power.yml.
+    disabled: "&cEl poder está desactivado en este servidor, así que no hay poder de clan que mostrar."
     self: "&aTu poder actual: &f%power%&7/&f%max_power%"
     other: "&aPoder actual de %player%: &f%power%&7/&f%max_power%"
     not_in_faction_other: "&c%player% no pertenece a ningún clan"

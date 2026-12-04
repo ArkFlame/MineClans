@@ -757,7 +757,17 @@ public class Faction {
         com.arkflame.mineclans.services.ConfigService configs = plugin == null ? null : plugin.getConfigService();
         boolean powerCapRaisesLimit = configs == null
                 || configs.getBoolean("claims", "power-cap-upgrade-raises-claim-limit", true);
-        return claimLimit(power, upgradeEffect(UpgradeType.POWER_CAP), powerCapRaisesLimit);
+        return claimLimit(power, upgradeEffect(UpgradeType.POWER_CAP), powerCapRaisesLimit, powerEnabled());
+    }
+
+    /**
+     * The power switch ({@code power.enabled}, default true). When false, power gates nothing: no claim cap,
+     * no raids, no death loss, no power display.
+     */
+    public static boolean powerEnabled() {
+        MineClans plugin = MineClans.getInstance();
+        com.arkflame.mineclans.services.ConfigService configs = plugin == null ? null : plugin.getConfigService();
+        return configs == null || configs.getBoolean("power", "enabled", true);
     }
 
     /**
@@ -765,8 +775,16 @@ public class Faction {
      * otherwise {@code min(40, power)}. A negative power yields a negative limit, as before.
      */
     public static int claimLimit(int power, long powerCapEffect, boolean powerCapRaisesLimit) {
+        return claimLimit(power, powerCapEffect, powerCapRaisesLimit, true);
+    }
+
+    /**
+     * Claim cap with the power switch. With {@code powerEnabled} false the cap is the plain hard cap
+     * ({@code 40 + powerCapEffect} when the upgrade raises it, else 40) and power no longer limits it.
+     */
+    public static int claimLimit(int power, long powerCapEffect, boolean powerCapRaisesLimit, boolean powerEnabled) {
         long base = BASE_CLAIM_LIMIT + (powerCapRaisesLimit ? powerCapEffect : 0L);
-        return (int) Math.min(base, power);
+        return (int) (powerEnabled ? Math.min(base, power) : base);
     }
 
     public void updatePower() {
@@ -822,7 +840,8 @@ public class Faction {
         com.arkflame.mineclans.services.ConfigService configs = MineClans.getInstance().getConfigService();
         boolean claimsRule = configs != null
                 && configs.getBoolean("claims", "overclaim-when-power-below-claims", false);
-        return com.arkflame.mineclans.claims.ClaimRules.canOverclaim(getPower(), getClaimedLandCount(), claimsRule);
+        return com.arkflame.mineclans.claims.ClaimRules.canOverclaim(getPower(), getClaimedLandCount(), claimsRule,
+                powerEnabled());
     }
 
     public int getClaimedLandCount() {

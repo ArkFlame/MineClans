@@ -279,7 +279,7 @@ server to apply them:
 | `perks.yml` | Temporary potion perks bought with clan bank money. | `enabled: true` |
 | `playtime.yml` | Member playtime tracking (`/f playtime`) and how often it is written (`flush-minutes`). | `enabled: true` |
 | `plugin.yml` | Plugin metadata, command aliases and permission declarations. | none (plugin descriptor) |
-| `power.yml` | Power recovery, permission-based power tiers and multipliers, and `power-loss-on-death` (power lost per death; `0` disables it). Loss stops at -10. `enabled: false` stops recovery and `/f power`; it does not switch off the claim cap or the raid rule (see the FAQ below). | `enabled: true` |
+| `power.yml` | Power recovery, permission-based power tiers and multipliers, and `power-loss-on-death` (power lost per death; `0` disables it). Loss stops at -10. `enabled: false` switches the whole power system off: no claim cap, raids, death loss, recovery or power display (see the FAQ below). | `enabled: true` |
 | `protection.yml` | Per-action switches for allies and truce partners inside your claims: `ally.build`, `ally.break`, `ally.interact`, `ally.container-access`, and the same four under `truce`. All default to `false`, so nothing changes until an owner turns one on. Enemies, neutral clans and clanless players are never granted. Boarding a vehicle uses the `interact` switch. `ender-chest-in-foreign-claims` (default `true`) lets any player open an ender chest inside a claim they do not belong to, because ender chests are personal storage; breaking or placing one still follows the claim rules. `structure-growth` (default `true`, 1.13+ only) stops tree and mushroom growth from crossing into a claim owned by another clan or from the wilderness; growth into unclaimed land or inside the sapling's own claim is unchanged. `projectile-interact` (default `true`, 1.11+) stops a player's arrow or other projectile from switching a button, pressure plate, target or bell inside a claim the player may not interact with; the allies, truce and trust interact grants apply. `lectern` (default `true`, 1.14+) applies the same interact grant to taking a book from a lectern. | `enabled: true` |
 | `quests.yml` | Daily and weekly clan quests and their rewards. | `enabled: true` |
 | `redis.yml` | Cross-server updates: host, port, TLS, channel and auth. | `enabled: true` |
@@ -331,10 +331,13 @@ read by the claim commands, and the overclaim (raid) rule is only read by chunk 
 has no claim effect. Power still does its other jobs: `/f power`, recovery, tiers, death loss, and the clan power shown
 in stats and leaderboards.
 
-**Can I turn power off while keeping claims?** Not cleanly. `power.yml` `enabled: false` stops periodic recovery and
-the `/f power` command, but the claim cap and the raid rule keep reading the clan's stored power. So a clan's claims are
-still capped by its last stored power, and a low stored power still makes it raidable. Separating them would need a new
-cap and raid model, which this version does not have. Power-related limits can only be changed by leaving power on.
+**Can I turn power off entirely?** Yes. `power.yml` `enabled: false` (default `true`) switches the whole power system
+off. Power then gates nothing: the claim cap is the plain hard cap (40, plus the Power Cap upgrade effect when it raises
+the limit), no clan can be raided through power, no power is lost on death, power recovery does not run, `/f power`
+says power is turned off, and `%factions_power%` and `%factions_max_power%` return `0`. Claiming itself stays on
+or off through `claims.yml` `enabled`, and turning claims off does not change how power behaves. Servers that already
+had `enabled: false` in `power.yml` (which only stopped recovery before) now also lose the power cap and raid rule,
+so check that setting before upgrading.
 
 ## Placeholders
 
