@@ -331,6 +331,10 @@ public class FactionsCommand extends ModernCommand {
                     }
                 }
                 // /f untrust <name> completes from the trusted list; the feature name is "trust", so route it here.
+                // /f accept and /f deny complete requester names from the cached pending list, never the database.
+                if ((first.equalsIgnoreCase("accept") || first.equalsIgnoreCase("deny")) && args.length == 2) {
+                    suggestions.addAll(JoinRequestFeature.completePending((Player) sender, args[1]));
+                }
                 if (first.equalsIgnoreCase("untrust") && args.length == 2) {
                     MineClans trustPlugin = MineClans.getInstance();
                     if (trustPlugin != null && trustPlugin.getClaimTrust() != null) {

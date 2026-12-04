@@ -78,4 +78,82 @@ public class JoinRequestRulesTest {
         assertEquals(1, JoinRequestRules.clampCap(-5));
         assertEquals(20, JoinRequestRules.clampCap(20));
     }
+
+    @Test
+    public void aRecentDenyBlocksANewRequestBeforeTheCapIsChecked() {
+        assertEquals(Decision.DENIED_RECENTLY, JoinRequestRules.decideRequest(false, false, false, false, 0, 20, true));
+        assertEquals(Decision.ALREADY_PENDING, JoinRequestRules.decideRequest(false, false, false, true, 0, 20, true));
+        assertEquals(Decision.ALLOWED, JoinRequestRules.decideRequest(false, false, false, false, 0, 20, false));
+    }
+
+    @Test
+    public void aStoredRequestCarriesItsTimeAndName() {
+        String stored = JoinRequestRules.encode(1_000L, "Sam");
+        assertEquals("1000|Sam", stored);
+        assertEquals(1_000L, JoinRequestRules.createdAt(stored));
+        assertEquals("Sam", JoinRequestRules.name(stored));
+    }
+
+    @Test
+    public void aLegacyValueWithoutATimeIsNamedAndNeverExpires() {
+        assertEquals("Sam", JoinRequestRules.name("Sam"));
+        assertEquals(0L, JoinRequestRules.createdAt("Sam"));
+        assertFalse(JoinRequestRules.expired(0L, Long.MAX_VALUE / 2, 3_600_000L));
+    }
+
+    @Test
+    public void aRequestExpiresOnceItIsOlderThanTheWindow() {
+        long hour = 3_600_000L;
+        assertFalse(JoinRequestRules.expired(1_000L, 1_000L + 72 * hour - 1, 72 * hour));
+        assertTrue(JoinRequestRules.expired(1_000L, 1_000L + 72 * hour, 72 * hour));
+    }
+
+    @Test
+    public void zeroExpiryHoursKeepsRequestsForever() {
+        assertFalse(JoinRequestRules.expired(1_000L, Long.MAX_VALUE / 2, 0L));
+    }
+
+    @Test
+    public void expiredKeysAreListedWithoutTouchingLiveOnes() {
+        long hour = 3_600_000L;
+        java.util.Map<String, String> pending = new java.util.LinkedHashMap<>();
+        pending.put("old", JoinRequestRules.encode(0L + 1, "Old"));
+        pending.put("new", JoinRequestRules.encode(100 * hour, "New"));
+        pending.put("legacy", "Legacy");
+        java.util.Set<String> expired = JoinRequestRules.expiredKeys(pending, 100 * hour + 1, 72 * hour);
+        assertEquals(java.util.Collections.singleton("old"), expired);
+    }
+
+    @Test
+    public void aDenyCooldownRunsForItsWholeWindowOnly() {
+        long hour = 3_600_000L;
+        assertTrue(JoinRequestRules.deniedRecently(10L, 10L + hour, 24 * hour));
+        assertFalse(JoinRequestRules.deniedRecently(10L, 10L + 24 * hour, 24 * hour));
+        assertFalse(JoinRequestRules.deniedRecently(0L, 5L, 24 * hour));
+        assertFalse(JoinRequestRules.deniedRecently(10L, 11L, 0L));
+    }
+
+    @Test
+    public void aClanAlertIsThrottledByItsCooldown() {
+        assertTrue(JoinRequestRules.alertDue(0L, 5_000L, 60_000L));
+        assertFalse(JoinRequestRules.alertDue(5_000L, 30_000L, 60_000L));
+        assertTrue(JoinRequestRules.alertDue(5_000L, 65_000L, 60_000L));
+        assertTrue(JoinRequestRules.alertDue(5_000L, 5_001L, 0L));
+    }
+
+    @Test
+    public void anAlertReachesOnlyReviewersWhoHoldTheInvitePermission() {
+        assertTrue(JoinRequestRules.alertsRecipient(Rank.MODERATOR, true));
+        assertFalse(JoinRequestRules.alertsRecipient(Rank.RECRUIT, true));
+        assertFalse(JoinRequestRules.alertsRecipient(Rank.MODERATOR, false));
+        assertFalse(JoinRequestRules.alertsRecipient(null, true));
+    }
+
+    @Test
+    public void completionOffersOnlyPrefixMatchesInNameOrder() {
+        java.util.List<String> names = java.util.Arrays.asList("Zed", "alex", "Alpha", "Bo");
+        assertEquals(java.util.Arrays.asList("alex", "Alpha"), JoinRequestRules.namesStartingWith(names, "AL"));
+        assertEquals(java.util.Arrays.asList("alex", "Alpha", "Bo", "Zed"), JoinRequestRules.namesStartingWith(names, ""));
+        assertTrue(JoinRequestRules.namesStartingWith(names, "q").isEmpty());
+    }
 }

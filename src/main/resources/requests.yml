@@ -5,3 +5,10 @@
 enabled: true
 # Most pending requests a clan keeps at once. A request past this cap is refused until one is reviewed.
 max-pending: 20
+# Hours a pending request waits before it expires and is dropped. Expired requests are removed the next time the
+# clan's list is read. Set to 0 to keep requests until they are reviewed.
+expire-hours: 72
+# Hours a player must wait before asking the same clan again after it denied them. Set to 0 to allow an immediate retry.
+deny-cooldown-hours: 24
+# Seconds between alerts to a clan's reviewers about new requests, so a burst of requests sends one alert.
+alert-cooldown-seconds: 60

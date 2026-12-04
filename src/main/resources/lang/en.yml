@@ -1032,6 +1032,10 @@ features:
     not-found: "&cThere is no request from %player%."
     accepted: "&a%player% was accepted. They can now join with /f join."
     denied: "&aRequest from %player% denied."
+    denied-recently: "&c%clan% denied your last request. You can ask again later."
+    alert: "&e%player% asked to join your clan. Review it with /f requests."
+    accepted-self: "&aYour request to join %clan% was accepted. Run /f join %clan% to enter."
+    denied-self: "&cYour request to join %clan% was denied."
   audit:
     usage: "&eUsage: /f audit [page]"
     no-permission: "&cYou do not have permission to view the clan audit log."

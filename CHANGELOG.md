@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- Join requests (`requests.yml`) get five extras. A requester who is online hears the answer to `/f accept` or `/f deny` on their own thread. Reviewers who can accept requests get one alert when a request arrives, at most once per `alert-cooldown-seconds`. A request older than `expire-hours` (72 by default, 0 keeps them) is dropped when the clan's list is read, with no timer. A clan's denial blocks the same player's new request for `deny-cooldown-hours` (24 by default). `/f accept` and `/f deny` complete requester names from an in-memory list that never reads the database on a tab press.
+
 ### Fixed (review notes)
 - A chest page save that fails is retried on a timer instead of sleeping on the database thread, so a failing clan no longer delays other clans' saves. The clan's own later saves still wait behind its retry, so page order is kept.
 - Bank money calls are classified the same way for withdrawals and deposits. A clean refusal (Vault answers failure, no provider, or the call never reached Vault because the server-thread hop was rejected) is rolled back or reported as an error. A throw from Vault after the call may have run is UNCERTAIN: the debit or charge is kept and staff get a severe log line. A deposit whose charge throws reports the new `UNCERTAIN` deposit result (`deposit.uncertain` message) instead of a plain error. A throw from the balance check counts as "cannot afford" with a warning. `EconomyThread` documents which outcomes return and which throw.

@@ -241,6 +241,21 @@ These are the features that changed the most. Each one is a click table, so test
 - Command: `/f compare LiveTest <other clan>`. Expected: both clans' power, members and balance. No error.
 - Inspect: console for `Exception`.
 
+### P3.8 Join requests: alerts, answers, deny cooldown, tab completion (`requests.yml`)
+
+- As `Gamma` (not in a clan) run `/f request <closed clan>`. As a moderator of that clan (online, role has `invite`),
+  expect one alert line `asked to join your clan`. A second request from another player within 60 seconds gives no
+  second alert.
+- As the moderator run `/f deny Gamma`. Expected: `Gamma` (online) sees the denial at once. `Gamma` runs
+  `/f request <clan>` again: expect `denied your last request`, not a new request.
+- As the moderator run `/f accept <other player>`, then type `/f accept ` and press Tab. Expected: the pending
+  requester names come up without a delay. The accepted player sees the accept line and runs `/f join`.
+- Set `expire-hours: 0.001` (about 3.6 seconds), `/f reload`, make a request, wait, then run `/f requests`. Expected:
+  the request is gone and the list says there are no pending requests.
+- Failure looks like: a second alert within the cooldown, a denied player able to ask again at once, a Tab press that
+  lags while the database is busy, an expired request still listed.
+- Inspect: `requests.yml`, the database `features` rows for feature `requests` and `request-denied`.
+
 ## Folia (about 10 minutes; needs a Folia server)
 
 1. Start on Folia. Expected: no scheduler errors in the console.
