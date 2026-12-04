@@ -1,5 +1,7 @@
 package com.arkflame.mineclans.api;
 
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
@@ -17,6 +19,10 @@ final class ClanChestOps {
     private final ApiContext ctx;
     /** Per-clan ordering of chest saves; retries transient SQL failures inside each clan's disband guard. */
     private final ChestSaveSequencer chestSaves;
+    /** Pages whose save failed after all retries; saved again on later chest activity. */
+    private final ParkedChestPages parked = new ParkedChestPages();
+    /** Makes the loud "page held in memory" log fire once per process. */
+    private final AtomicBoolean heldOnce = new AtomicBoolean(false);
 
     ClanChestOps(ApiContext ctx) {
         this.ctx = ctx;
@@ -34,6 +40,7 @@ final class ClanChestOps {
             return new OpenChestResult(OpenChestResultType.NO_PERMISSION, faction, factionPlayer);
         }
 
+        retryParkedPages();
         try {
             FactionChestPage.open(player, faction, 0);
             return new OpenChestResult(OpenChestResultType.SUCCESS, faction, factionPlayer);
@@ -44,6 +51,7 @@ final class ClanChestOps {
     }
 
     boolean startChestUpdate(Faction faction) {
+        retryParkedPages();
         synchronized (faction) {
             if (faction.isEditingChest()) return false;
             faction.setEditingChest(true);
@@ -68,9 +76,13 @@ final class ClanChestOps {
      */
     void endChestUpdate(Faction faction, int page, String data) {
         MineClans plugin = MineClans.getInstance();
-        CheckedRunnable write = data == null ? null
-                : () -> ctx.provider.getChestDAO().savePage(faction.getId(), page, data);
-        chestSaves.submit(faction.getId(), write, (outcome, error) -> {
+        UUID clan = faction.getId();
+        if (data != null) {
+            // This edit is newer than any page held for the same slot; the sequencer runs it after any queued retry.
+            parked.supersede(clan, page);
+        }
+        CheckedRunnable write = data == null ? null : pageWrite(clan, page, data);
+        chestSaves.submit(clan, write, (outcome, error) -> {
             boolean saved = outcome == ChestSaveSequencer.Outcome.SAVED;
             if (saved) ctx.redisProvider.endChestUpdate(faction, page);
             else ctx.redisProvider.endChestUpdate(faction, false);
@@ -78,8 +90,37 @@ final class ClanChestOps {
             if (outcome == ChestSaveSequencer.Outcome.SKIPPED_DISBANDED) {
                 plugin.getLogger().warning("MineClans discarded a chest edit: the clan no longer exists");
             }
+            if (outcome == ChestSaveSequencer.Outcome.FAILED && data != null) {
+                // Keep the edit in memory rather than dropping it; it is saved again on the next chest activity.
+                parked.park(clan, page, data);
+                if (heldOnce.compareAndSet(false, true)) {
+                    plugin.getLogger().severe("MineClans could not save a chest page after all retries. The edit is "
+                            + "held in memory and saved again on the next chest activity; it is lost if the server "
+                            + "restarts first. Further failures are held silently.");
+                }
+            }
             if (error != null) plugin.getLogger().log(java.util.logging.Level.WARNING, "MineClans chest save failed", error);
         });
+        retryParkedPages();
+    }
+
+    private CheckedRunnable pageWrite(UUID clan, int page, String data) {
+        return () -> ctx.provider.getChestDAO().savePage(clan, page, data);
+    }
+
+    /** Submits one save for every held page that has no retry queued yet. Runs on each chest open, edit and close. */
+    private void retryParkedPages() {
+        for (ParkedChestPages.Entry entry : parked.snapshot()) {
+            if (!parked.beginRetry(entry.clan, entry.page)) continue;
+            chestSaves.submit(entry.clan, pageWrite(entry.clan, entry.page, entry.data), (outcome, error) -> {
+                parked.endRetry(entry.clan, entry.page);
+                if (outcome == ChestSaveSequencer.Outcome.SAVED
+                        || outcome == ChestSaveSequencer.Outcome.SKIPPED_DISBANDED) {
+                    // Saved, or the clan is gone and the page can never be written: either way it is no longer held.
+                    parked.saved(entry.clan, entry.page, entry.data);
+                }
+            });
+        }
     }
 
     /** Lane for chest saves: inline while shutdown runs, otherwise the database pool. */
