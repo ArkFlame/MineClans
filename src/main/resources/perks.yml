@@ -2,33 +2,58 @@
 enabled: true
 # Seconds between re-applying purchased perk effects inside clan claims.
 apply-interval-seconds: 5
+# Perks offered in the perk menu, keyed by an internal id.
 perks:
+  # Example perk: faster movement.
   swiftness:
+    # Display name shown in the menu.
     name: "Swiftness"
+    # Icon material in the menu.
     material: SUGAR
+    # Clan bank cost to buy the perk.
     price: 500
+    # How long the purchased effects last, in minutes.
     duration-minutes: 60
+    # Potion effects granted, as EFFECT,amplifier (0 is level I, 1 is level II).
     effects:
       - "SPEED,1"
+  # Example perk: extra melee damage.
   strength:
+    # Display name shown in the menu.
     name: "Strength"
+    # Icon material in the menu.
     material: BLAZE_POWDER
+    # Clan bank cost to buy the perk.
     price: 750
+    # How long the purchased effects last, in minutes.
     duration-minutes: 60
+    # Potion effects granted, as EFFECT,amplifier (0 is level I).
     effects:
       - "INCREASE_DAMAGE,0"
+  # Example perk: damage and fire protection.
   resilience:
+    # Display name shown in the menu.
     name: "Resilience"
+    # Icon material in the menu.
     material: IRON_CHESTPLATE
+    # Clan bank cost to buy the perk.
     price: 1000
+    # How long the purchased effects last, in minutes.
     duration-minutes: 60
+    # Potion effects granted, as EFFECT,amplifier (0 is level I).
     effects:
       - "DAMAGE_RESISTANCE,0"
       - "FIRE_RESISTANCE,0"
+  # Example perk: see in the dark.
   night-vision:
+    # Display name shown in the menu.
     name: "Night Vision"
+    # Icon material in the menu.
     material: GOLDEN_CARROT
+    # Clan bank cost to buy the perk.
     price: 300
+    # How long the purchased effects last, in minutes.
     duration-minutes: 120
+    # Potion effects granted, as EFFECT,amplifier (0 is level I).
     effects:
       - "NIGHT_VISION,0"

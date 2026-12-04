@@ -1,23 +1,36 @@
 # Ally, truce, enemy and neutral relations with requests and limits.
 enabled: true
-# Maximum allies a clan may hold; 0 disables the limit.
+# Maximum allies and enemies a clan may hold; 0 disables the limit.
 limits:
+  # Maximum number of allied clans.
   max-allies: 10
+  # Maximum number of enemy clans.
   max-enemies: 10
 # How long an ally or truce request stays valid.
 requests:
+  # Minutes before a pending ally or truce request expires.
   expiry-minutes: 60
 # Whether damage between two clans with this relation is allowed.
 friendly-fire:
+  # Allow damage between members of the same clan.
   same-faction: false
+  # Allow damage between allied clans.
   ally: false
+  # Allow damage between clans in a truce.
   truce: false
+  # Allow damage between neutral clans.
   neutral: true
+  # Allow damage between enemy clans.
   enemy: true
 # Chat colors used for each relation.
 chat-colors:
+  # Chat colour for your own clan's members.
   same-faction: "&a"
+  # Chat colour for allied clans.
   ally: "&b"
+  # Chat colour for clans in a truce.
   truce: "&6"
+  # Chat colour for neutral clans.
   neutral: "&e"
+  # Chat colour for enemy clans.
   enemy: "&c"
