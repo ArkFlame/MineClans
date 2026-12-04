@@ -5,12 +5,12 @@ owner, who needs a trustworthy picture without re-reading the history.
 
 Status as of `main` at `820f87f` (2026-12-03).
 
-## 0. Last four rounds: what each one changed and what is still unverified
+## 0. Recent rounds: what each one changed and what is still unverified
 
 Automated tests here are JUnit 4 run by hand with `javac` against the local Maven jars, because Maven was
 blocked in the working session. The full suite passed (1,633 tests before the bank prompt round, plus the new
 ones listed below). "Unverified" means no human has seen it on a running Paper, 1.8 or Folia server.
-The last full run of all 250 test classes passed 1,638 tests (1,633 before this round's fuzz class, which adds five).
+The last full run of all 251 test classes passed 1,656 tests (1,638 before round 5, which adds 18).
 
 ### Round 1: roles editor (`/f roles`)
 
@@ -56,13 +56,31 @@ The last full run of all 250 test classes passed 1,638 tests (1,633 before this 
   in Spanish on a real client; a login streak across a real midnight in the server timezone; and `/f compare` layout
   on a narrow chat window.
 
-### Argument fuzz (this round)
+### Round 5: bank off the region thread, prompt cleanup, command fuzz
+
+- Changed: `/f deposit`, `/f withdraw`, the chat amount prompt and the personal bank menu call `depositAsync` and
+  `withdrawAsync` and reply by hopping back to the player (`BankMoveFlow`). The menu used to say "success" for every
+  result; it now sends the real outcome. Deposit `CANCELLED` and `NO_VAULT` used to be silent and now get a line.
+  A pending bank prompt is dropped on quit (`QuitCleanup`) and for every member when a clan is deleted or disbanded
+  (`FactionLifecycleService`, shared cleanup table). The personal bank click checks are one pure policy
+  (`BankClickPolicy`) read at click time.
+- Automated: `BankMoveFlowTest` (controllable future and hop queue, reply once after the hop, not on the completing
+  thread, refusals never say success), `QuitCleanupTest` (bank prompt in the order table), the disband cleanup test
+  (`disbandDropsEveryMembersPendingBankPrompt`), `BankClickPolicyTest` (every combination in order, a revoked withdraw
+  role refused on the next click, in-flight refusal), `FactionsCommandHostileFuzzTest` (below).
+- Not covered by a test: the balance after a failed deposit (the economy layer keeps that rule, see
+  `ClanBankOpsRefundTest`); perks, buffs and quests menus have no host seam yet, so their cancel-all-click and
+  disband-closes behaviour is unverified here; the menu's own `MenuListener` wiring for the bank menu.
+- Unverified on a running server: the async reply timing under Folia, and a real Vault balance after a failed move.
+
+### Argument fuzz (round 4)
 
 - `HostileArgumentFuzzTest` runs hostile tokens (empty, 10k characters, unicode, `%s`, `{0}`, `&k`, newline, `null`,
   huge and negative numbers) through `ModernArguments`, `AmountParser` and the routing and completion helpers.
-- Not covered: a full `onCommand` or `tabComplete` run for a console sender, a player without permission and a player
-  with permission. Those need the plugin singleton and a Bukkit server. This is the next gap to close, with a host
-  seam like the menus have.
+- Round 5 adds `FactionsCommandHostileFuzzTest`: every registered subcommand (`list` and `help` skipped) with 40
+  hostile tokens in three positions, through `execute` and `tabComplete`, for console, a player without permission and
+  a permitted player. Proxy senders, no singleton reads on the paths it reaches; it asserts no exception and bounded
+  output. Commands that read the live clan table are not covered beyond what the proxy reaches.
 
 ## 1. What automated tests verify
 

@@ -12,7 +12,21 @@
 - `features.roles.locked` and `features.roles.disbanded` messages, in `en`, `es` and `messages.yml`.
 - `menus.role-editor.*` menu messages, in `en`, `es` and `messages.yml`.
 
+### Added
+- `BankMoveFlow`: one deposit or withdraw from `/f deposit`, `/f withdraw` and the chat amount prompt, run through the
+  async API with the reply sent back on the player's thread once.
+- `BankClickPolicy`: the clan, withdraw-role and in-flight checks for a personal bank click, as one pure decision.
+- `FactionsCommandHostileFuzzTest`: hostile tokens through every subcommand and tab completion for console, an
+  unpermitted player and a permitted player.
+
 ### Fixed
+- Deposits and withdrawals from `/f deposit`, `/f withdraw`, the chat prompt and the personal bank menu ran the Vault
+  call on the region thread. They now use the async API and never block the region.
+- The personal bank menu said "success" for every deposit or withdraw result, including refusals. It now sends the
+  real outcome.
+- A deposit that came back `CANCELLED` or `NO_VAULT` got no reply at all. It now gets the error or no-economy line.
+- A pending bank amount prompt survived a quit, so a rejoin could accept a stale chat line as a deposit. Quit now
+  drops it, and so does deleting or disbanding the clan, for every member.
 - `ClanTitleCache` kept one generation entry for every forgotten clan for the life of the server. Entries are now
   removed as soon as no token for that clan is outstanding, so a stale grant or load still cannot write back, and the
   map no longer grows with disbanded clans.
