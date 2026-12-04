@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import org.junit.Test;
 
+import com.arkflame.mineclans.claims.ClaimTrustRules;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.listeners.ProtectionRules.Capability;
 import com.arkflame.mineclans.listeners.ProtectionRules.Grants;
@@ -72,6 +73,26 @@ public class ProtectionRulesTrustTest {
         for (Capability capability : Capability.values()) {
             EnumSet<Capability> all = EnumSet.allOf(Capability.class);
             assertEquals(Verdict.DENY, verdict(RelationType.ENEMY, capability, true, all, Grants.NONE));
+        }
+    }
+
+    /**
+     * Enemy in either direction blocks a stored trust grant. The actor-declared direction reaches the verdict as an
+     * ENEMY standing; the owner-declared direction reaches it as the trust answer the listener builds, which must be
+     * FALSE even when the cached row says TRUE.
+     */
+    @Test
+    public void enemyInEitherDirectionIgnoresAnExistingGrant() {
+        EnumSet<Capability> all = EnumSet.allOf(Capability.class);
+        for (Capability capability : Capability.values()) {
+            // Actor's clan declared the owner an enemy.
+            assertEquals(Verdict.DENY, verdict(RelationType.ENEMY, capability, true, all, Grants.NONE));
+            // Owner's clan declared the actor's clan an enemy; the actor's own standing is neutral.
+            Boolean ownerSaysNo = ClaimTrustRules.trustAnswer(true, Boolean.TRUE);
+            assertEquals(Verdict.DENY, verdict(RelationType.NEUTRAL, capability, ownerSaysNo, all, Grants.NONE));
+            // Neither direction declared: the existing grant still applies.
+            Boolean noEnemy = ClaimTrustRules.trustAnswer(false, Boolean.TRUE);
+            assertEquals(Verdict.ALLOW, verdict(RelationType.NEUTRAL, capability, noEnemy, all, Grants.NONE));
         }
     }
 

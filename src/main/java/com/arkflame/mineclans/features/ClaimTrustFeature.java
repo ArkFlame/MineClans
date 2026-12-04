@@ -114,8 +114,9 @@ public final class ClaimTrustFeature extends FeatureCommand {
         Faction targetClan = targetMember.getFaction();
         boolean self = target.getUniqueId().equals(player.getUniqueId());
         boolean member = targetClan != null && clan.getId().equals(targetClan.getId());
-        boolean enemy = targetClan != null && (clan.getRelationType(targetClan.getId()) == RelationType.ENEMY
-                || targetClan.getRelationType(clan.getId()) == RelationType.ENEMY);
+        boolean enemy = targetClan != null && ClaimTrustRules.enemyEitherWay(
+                clan.getRelationType(targetClan.getId()) == RelationType.ENEMY,
+                targetClan.getRelationType(clan.getId()) == RelationType.ENEMY);
         int max = maxTrusted();
         UUID clanId = clan.getId();
         UUID targetId = target.getUniqueId();

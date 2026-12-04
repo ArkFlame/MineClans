@@ -54,6 +54,28 @@ public final class ClaimTrustRules {
     }
 
     /**
+     * Enemies are declared one side at a time, so two clans are enemies when either side has declared the other ENEMY.
+     *
+     * @param firstDeclaresSecond the first clan's relation toward the second is ENEMY
+     * @param secondDeclaresFirst the second clan's relation toward the first is ENEMY
+     */
+    public static boolean enemyEitherWay(boolean firstDeclaresSecond, boolean secondDeclaresFirst) {
+        return firstDeclaresSecond || secondDeclaresFirst;
+    }
+
+    /**
+     * The trust answer the claim listener hands to the protection rules. An owner that has declared the actor's clan
+     * an enemy never trusts that actor, whatever the stored list says; otherwise the cached answer passes through
+     * unchanged (null while the list is still loading).
+     *
+     * @param ownerDeclaresActorEnemy the claim owner's relation toward the actor's clan is ENEMY
+     * @param cachedTrust the cached trust answer for the actor, or null while not loaded
+     */
+    public static Boolean trustAnswer(boolean ownerDeclaresActorEnemy, Boolean cachedTrust) {
+        return ownerDeclaresActorEnemy ? Boolean.FALSE : cachedTrust;
+    }
+
+    /**
      * Checks in this order; the first failing check wins.
      *
      * @param targetIsSelf the target is the acting player

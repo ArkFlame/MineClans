@@ -11,6 +11,10 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Changed: the trust enemy check is a pure rule (`ClaimTrustRules.enemyEitherWay`, `ClaimTrustRules.trustAnswer`). Both
+  the add path and the protection path read it, and tests cover the full add-decision matrix and both enemy directions.
+- Changed: `/c` routing is a pure rule (`FactionsCommand.routesToChat`). `/c` with no words takes the same dispatch as
+  `/f`, and `/c <subcommand>` never chats. Covered by a routing matrix test.
 - Fixed: `/f claim fill` is all-or-nothing on the database side. All chunks are written in one transaction and cached
   only after it commits. A database failure caches nothing and tells the player the fill failed.
 - Fixed: `/f untrust <name>` no longer looks up an offline player's UUID on the main thread. Offline names match the

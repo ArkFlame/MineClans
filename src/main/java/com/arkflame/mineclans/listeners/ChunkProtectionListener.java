@@ -60,6 +60,7 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.claims.ClaimTrustRules;
 import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.models.Faction;
@@ -776,17 +777,16 @@ public class ChunkProtectionListener implements Listener {
             }
             FactionPlayer actor = plugin.getFactionPlayerManager().getIfCached(playerId);
             Faction actorClan = actor == null ? null : actor.getFaction();
+            boolean ownerDeclaresActorEnemy = false;
             if (actorClan != null) {
                 Faction owner = plugin.getFactionManager().getFactionIfCached(ownerId);
                 if (owner == null) {
                     plugin.getFactionManager().preloadFactionAsync(ownerId);
                     return null;
                 }
-                if (owner.getRelationType(actorClan.getId()) == RelationType.ENEMY) {
-                    return Boolean.FALSE;
-                }
+                ownerDeclaresActorEnemy = owner.getRelationType(actorClan.getId()) == RelationType.ENEMY;
             }
-            return trust.cachedTrust(playerId, ownerId);
+            return ClaimTrustRules.trustAnswer(ownerDeclaresActorEnemy, trust.cachedTrust(playerId, ownerId));
         }
     }
 

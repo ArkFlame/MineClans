@@ -343,6 +343,15 @@ public class FactionsCommand extends ModernCommand {
         return "c".equalsIgnoreCase(label);
     }
 
+    /**
+     * Whether a typed line goes to clan chat instead of the subcommand dispatcher. Only {@code /c} with a first word
+     * that is not a subcommand or feature name chats. {@code /c} with no words, and {@code /f} in every form, take the
+     * same dispatch path as {@code /f} does.
+     */
+    static boolean routesToChat(String label, boolean hasFirstArg, boolean knownSubcommand) {
+        return isChatAlias(label) && hasFirstArg && !knownSubcommand;
+    }
+
     /** A first token that names a subcommand, alias or feature; anything else typed after {@code /c} is chat. */
     boolean isKnownSubcommand(String name) {
         if (COMMANDS.containsKey(name)) {
@@ -368,7 +377,7 @@ public class FactionsCommand extends ModernCommand {
             return;
         }
         Player player = (Player) sender;
-        if (isChatAlias(args.getLabel()) && args.hasArg(0) && !isKnownSubcommand(name)) {
+        if (routesToChat(args.getLabel(), args.hasArg(0), isKnownSubcommand(name))) {
             // "/c hello world" is clan chat: the whole line is sent as if typed, so chat.yml routing applies.
             MineClans plugin = MineClans.getInstance();
             if (plugin != null && !plugin.getConfigService().isEnabled("chat")) {

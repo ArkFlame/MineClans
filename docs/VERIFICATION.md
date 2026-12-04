@@ -620,3 +620,24 @@ console excerpt.
 - Not verified: `mvn test` (hook-blocked); the full suite; the `/f trusted` and `/f untrust` commands in a live
   server; the two-way enemy check against a real `Faction` relation pair (the listener seam is not exercised by a
   test); tab completion in a client; Folia thread behaviour of the alert path. Run these before merging.
+
+## Trust enemy rule and /c routing matrix (2026-12-03)
+
+- Pure rules: `ClaimTrustRules.enemyEitherWay` and `ClaimTrustRules.trustAnswer` now carry the enemy check for
+  `/f trust` and the protection listener's trust lookup. `ClaimTrustRulesTest.fullDecisionMatrixMatchesTheWrittenRule`
+  walks all 16 combinations of self, member, enemy and already-trusted, across limits 1, 2 and 25 and counts below, at
+  and above the limit. `ProtectionRulesTrustTest.enemyInEitherDirectionIgnoresAnExistingGrant` checks that a stored
+  grant is ignored for an enemy in either direction.
+- `/c` routing: `FactionsCommand.routesToChat` is the single decision. `FactionsCommandDispatchTest` covers the routing
+  matrix and checks that `/c` with a registered subcommand word never chats.
+- Run method: no Maven (hook-blocked here). Main sources and the trust, dispatch and protection test classes were
+  compiled with `javac` against the local `~/.m2` jars and run with JUnitCore. Result: `ClaimTrustRulesTest`,
+  `ProtectionRulesTrustTest`, `FactionsCommandDispatchTest`, `ClaimTrustCacheTest` and `ClaimTrustPagingTest` pass
+  (51 tests).
+- Not run: the whole suite shows 49 failures in SQLite, HikariCP and Bukkit registry initialisation under this
+  hand-built classpath. None are in the trust, command or protection classes changed here. They are unverified in the
+  real Maven build.
+- Not compiled here: `ChunkProtectionListenerTest` and `FactionsCommandTest` do not compile against the local
+  spigot-api jar (constructor signature mismatch). This predates this change; the file was not edited.
+- Not done: the optional projectile-on-interactables and lectern guards (`projectile-interact`, `lectern`) and tests
+  for the subcommand argument-validation paths. Those need a plugin instance or a version-gated listener seam.

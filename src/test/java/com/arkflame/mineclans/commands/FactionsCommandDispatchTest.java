@@ -137,6 +137,37 @@ public class FactionsCommandDispatchTest {
         assertTrue(new TreeSet<>(Arrays.asList(LABELS)).containsAll(fromYml));
     }
 
+    /**
+     * Routing matrix for the original /c bug: /c with words chats unless the first word is a subcommand or feature;
+     * /c with no words and every /f label never chat, so they take the same dispatch path as /f.
+     */
+    @Test
+    public void cRoutingMatrixMatchesFAliasExceptForChatWords() {
+        for (String label : LABELS) {
+            for (boolean knownFirst : new boolean[] {false, true}) {
+                assertFalse("no words never chats: " + label,
+                        FactionsCommand.routesToChat(label, false, knownFirst));
+            }
+            assertFalse("/f never chats: " + label,
+                    label.equalsIgnoreCase("f") && FactionsCommand.routesToChat(label, true, false));
+        }
+        assertTrue(FactionsCommand.routesToChat("c", true, false));
+        assertTrue(FactionsCommand.routesToChat("C", true, false));
+        assertFalse("/c trust is the trust feature, not chat", FactionsCommand.routesToChat("c", true, true));
+        assertFalse(FactionsCommand.routesToChat("c", false, false));
+    }
+
+    /** {@code /c <word>} for a registered subcommand name is dispatched, never sent as chat. */
+    @Test
+    public void cAliasWithRegisteredSubcommandNamesNeverChats() {
+        FactionsCommand command = new FactionsCommand();
+        List<String> chats = new ArrayList<>();
+        for (String word : new String[] {"claim", "disband", "trusted"}) {
+            command.execute(chattingPlayer(chats), "c", new String[] {word, "x"});
+        }
+        assertTrue("subcommand words must not be chatted: " + chats, chats.isEmpty());
+    }
+
     @Test
     public void chatAliasRecognisesOnlyTheShortLabel() {
         assertTrue(FactionsCommand.isChatAlias("c"));
