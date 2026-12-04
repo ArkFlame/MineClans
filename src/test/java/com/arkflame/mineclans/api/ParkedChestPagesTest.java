@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.Test;
 
+import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.providers.DatabaseExecutor.CheckedRunnable;
 
 /**
@@ -53,7 +54,7 @@ public class ParkedChestPagesTest {
     public void parkedPageIsKeptUntilItIsSavedSuccessfully() {
         ParkedChestPages parked = new ParkedChestPages();
         UUID clan = UUID.randomUUID();
-        parked.park(clan, 2, "page-two");
+        parked.park(new Faction(clan), 2, "page-two");
         assertFalse(parked.isEmpty());
 
         parked.saved(clan, 2, "page-two");
@@ -64,8 +65,8 @@ public class ParkedChestPagesTest {
     public void newerParkReplacesTheHeldCopyForTheSamePage() {
         ParkedChestPages parked = new ParkedChestPages();
         UUID clan = UUID.randomUUID();
-        parked.park(clan, 0, "old");
-        parked.park(clan, 0, "new");
+        parked.park(new Faction(clan), 0, "old");
+        parked.park(new Faction(clan), 0, "new");
 
         List<ParkedChestPages.Entry> entries = parked.snapshot();
         assertEquals(1, entries.size());
@@ -76,8 +77,8 @@ public class ParkedChestPagesTest {
     public void successfulSaveOfOneCopyDoesNotRemoveANewerHeldCopy() {
         ParkedChestPages parked = new ParkedChestPages();
         UUID clan = UUID.randomUUID();
-        parked.park(clan, 0, "first");
-        parked.park(clan, 0, "second");
+        parked.park(new Faction(clan), 0, "first");
+        parked.park(new Faction(clan), 0, "second");
 
         parked.saved(clan, 0, "first");
         assertEquals("second", parked.snapshot().get(0).data);
@@ -87,7 +88,7 @@ public class ParkedChestPagesTest {
     public void supersedeDropsTheHeldCopyWhenANewerEditIsBeingSaved() {
         ParkedChestPages parked = new ParkedChestPages();
         UUID clan = UUID.randomUUID();
-        parked.park(clan, 1, "stale");
+        parked.park(new Faction(clan), 1, "stale");
         parked.supersede(clan, 1);
         assertTrue(parked.isEmpty());
     }
@@ -97,10 +98,21 @@ public class ParkedChestPagesTest {
         ParkedChestPages parked = new ParkedChestPages();
         UUID a = UUID.randomUUID();
         UUID b = UUID.randomUUID();
-        parked.park(a, 0, "a0");
-        parked.park(a, 1, "a1");
-        parked.park(b, 0, "b0");
+        parked.park(new Faction(a), 0, "a0");
+        parked.park(new Faction(a), 1, "a1");
+        parked.park(new Faction(b), 0, "b0");
         assertEquals(3, parked.snapshot().size());
+    }
+
+    @Test
+    public void heldEntryKeepsTheFactionSoASuccessfulRetryCanPublishItToOtherServers() {
+        ParkedChestPages parked = new ParkedChestPages();
+        Faction faction = new Faction(UUID.randomUUID());
+        parked.park(faction, 3, "page-three");
+
+        ParkedChestPages.Entry entry = parked.snapshot().get(0);
+        assertTrue(entry.faction == faction);
+        assertEquals(3, entry.page);
     }
 
     @Test
@@ -123,7 +135,7 @@ public class ParkedChestPagesTest {
         String data = "chest-data";
         sequencer.submit(clan, () -> written.add(data), (outcome, error) -> {
             if (outcome == ChestSaveSequencer.Outcome.FAILED) {
-                parked.park(clan, 4, data);
+                parked.park(new Faction(clan), 4, data);
             }
         });
         assertEquals(1, parked.snapshot().size());

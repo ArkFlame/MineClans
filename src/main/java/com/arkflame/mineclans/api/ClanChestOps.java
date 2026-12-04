@@ -95,11 +95,12 @@ final class ClanChestOps {
             }
             if (outcome == ChestSaveSequencer.Outcome.FAILED && data != null) {
                 // Keep the edit in memory rather than dropping it; it is saved again on the next chest activity.
-                parked.park(clan, page, data);
+                parked.park(faction, page, data);
                 if (heldOnce.compareAndSet(false, true)) {
-                    plugin.getLogger().severe("MineClans could not save a chest page after all retries. The edit is "
-                            + "held in memory and saved again on the next chest activity; it is lost if the server "
-                            + "restarts first. Further failures are held silently.");
+                    plugin.getLogger().severe("MineClans could not save chest page " + page + " of clan "
+                            + clan + " (" + faction.getName() + ") after all retries. The edit is held in memory and "
+                            + "saved again on the next chest activity; it is lost if the server restarts first. "
+                            + "Further failures are held silently; the clan id above names the affected chest.");
                 }
             }
             if (error != null) plugin.getLogger().log(java.util.logging.Level.WARNING, "MineClans chest save failed", error);
@@ -121,6 +122,11 @@ final class ClanChestOps {
                         || outcome == ChestSaveSequencer.Outcome.SKIPPED_DISBANDED) {
                     // Saved, or the clan is gone and the page can never be written: either way it is no longer held.
                     parked.saved(entry.clan, entry.page, entry.data);
+                }
+                if (outcome == ChestSaveSequencer.Outcome.SAVED) {
+                    // The original save published its refresh only on success; a retry must do the same so other
+                    // servers reload the page they now have stale.
+                    ctx.redisProvider.endChestUpdate(entry.faction, entry.page);
                 }
             });
         }
