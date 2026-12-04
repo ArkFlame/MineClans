@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed (review notes)
+- Dynmap marker updates are never applied from a non-server thread when no scheduler exists. The batch is drained and the change is skipped with a one-time warning; on the server thread the flush runs at once.
 - A clan deposit whose clan store throws after the player was charged refunds the player, and the throw is logged at severe once.
 - A withdrawal whose Vault payment throws is no longer rolled back, because the player may already have the money. The clan keeps the debit, the severe log names the player, clan and amount for staff, and the player is told to contact staff (new `UNCERTAIN` result, `withdraw.uncertain` message). A payment Vault refuses is still rolled back.
 - MySQL players and invites key migrations are crash-safe: the new table is built under a shadow name, copied, row-counted, then swapped with one atomic `RENAME TABLE`. A failure leaves the original table in place and drops only the shadow; a shadow left by an earlier start is rebuilt.

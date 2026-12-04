@@ -22,6 +22,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 
 public class DynmapIntegration implements Listener {
@@ -102,13 +103,43 @@ public class DynmapIntegration implements Listener {
         }
     }
 
+    /** How a flush request is carried out. Dynmap's marker API must only be touched on the server thread. */
+    enum FlushPlan {
+        /** The scheduler runs the flush after the debounce delay. */
+        SCHEDULE,
+        /** No scheduler, but this is already the server thread, so flush now. */
+        RUN_NOW,
+        /** No scheduler and another thread: never call Dynmap from here. The pending changes are dropped. */
+        SKIP
+    }
+
+    static FlushPlan planFlush(boolean hasScheduler, boolean onServerThread) {
+        if (hasScheduler) {
+            return FlushPlan.SCHEDULE;
+        }
+        return onServerThread ? FlushPlan.RUN_NOW : FlushPlan.SKIP;
+    }
+
+    private final AtomicBoolean skipLogged = new AtomicBoolean();
+
     private void scheduleFlush() {
         SchedulerProvider scheduler = plugin instanceof MineClans ? ((MineClans) plugin).getSchedulerProvider() : null;
-        if (scheduler == null) {
-            flush();
-            return;
+        switch (planFlush(scheduler != null, MineClans.isServerTickThread())) {
+            case SCHEDULE:
+                scheduler.runTaskLater(this::flush, FLUSH_DELAY_TICKS);
+                return;
+            case RUN_NOW:
+                flush();
+                return;
+            default:
+                // Drain, not just skip: the batch stays "scheduled" until it is drained, so later changes would never
+                // schedule a flush again.
+                batch.drain();
+                if (skipLogged.compareAndSet(false, true)) {
+                    plugin.getLogger().warning("Dynmap marker updates were skipped: no scheduler is available and the "
+                            + "change came from a non-server thread. Affected claim markers stay stale until they change again.");
+                }
         }
-        scheduler.runTaskLater(this::flush, FLUSH_DELAY_TICKS);
     }
 
     /**
