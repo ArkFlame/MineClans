@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added: `ColorCodeHygieneTest` guards every `messages.yml`, `lang/en.yml` and `lang/es.yml` value against a doubled
+  `&&`, a stray `&` that is not a colour code, and an unfinished `&#` hex colour.
 - Added: `/f radar` (permission `mineclans.radar`) toggles an action-bar compass with nearby clan members (green),
   allies (blue) and enemies (red), with direction arrows from the viewer's yaw and distances in blocks. Configured in
   `radar.yml`: `radius`, `include-enemies`, `max-targets`, `update-interval-ticks` and the colours. The PacketEvents
