@@ -14,6 +14,11 @@ import com.arkflame.mineclans.providers.daos.sql.FactionPlayerDAO;
 import com.arkflame.mineclans.providers.daos.sql.SchemaMigrationDAO;
 
 public class DatabaseMigrationRunner {
+    /** Suffix of the copy a key migration builds before it is renamed into place. */
+    static final String SHADOW_SUFFIX = "__mc_migrate_20260614";
+    /** Suffix of the original table kept after a key migration. */
+    static final String BACKUP_SUFFIX = "__mc_backup_20260614";
+
     private final DatabaseProvider provider;
     private final Logger logger;
     private final SchemaMigrationDAO migrationDao;
@@ -47,6 +52,14 @@ public class DatabaseMigrationRunner {
      */
     public void runMigrations() {
         migrationDao.createTable();
+        try {
+            repairMissingKeyedTables();
+        } catch (Exception e) {
+            // Running the key migrations now would see the table as missing and create it empty, hiding the data.
+            logger.severe("MineClans could not repair the players or invites table left missing by an earlier migration: "
+                    + e.getMessage() + ". The migrations were NOT run this start. Restore the table by hand, then restart.");
+            return;
+        }
         for (Step step : steps()) {
             try {
                 step.body.run();
@@ -111,13 +124,45 @@ public class DatabaseMigrationRunner {
         });
     }
 
+    /**
+     * Puts back a players or invites table that an earlier, non-atomic run of the MySQL key migration left missing.
+     * When the table is gone and a leftover copy exists, the copy is renamed back: the original backup first (the
+     * untouched old data, which the key migration then converts), otherwise the shadow (a new-key copy). Each restore is
+     * logged at severe with what was renamed. Does nothing on SQLite, when the table exists, or when no copy is left.
+     */
+    void repairMissingKeyedTables() throws SQLException {
+        if (provider.isSqlite()) {
+            return;
+        }
+        restoreMissingTable(MineClans.getSqlTableNames().getPlayers(), "players");
+        restoreMissingTable(MineClans.getSqlTableNames().getInvited(), "invites");
+    }
+
+    private void restoreMissingTable(String table, String label) throws SQLException {
+        if (tableExists(table)) {
+            return;
+        }
+        String backup = table + BACKUP_SUFFIX;
+        String shadow = table + SHADOW_SUFFIX;
+        String source = tableExists(backup) ? backup : tableExists(shadow) ? shadow : null;
+        if (source == null) {
+            return;
+        }
+        try (Connection conn = provider.getConnection();
+             Statement stmt = conn.createStatement()) {
+            stmt.executeUpdate("RENAME TABLE " + source + " TO " + table);
+        }
+        logger.severe("The " + label + " table was missing after an earlier key migration. Restored it by renaming "
+                + source + " back to " + table + ". Check the rows, then drop the leftover copy by hand once you are sure.");
+    }
+
     private void migratePlayersUuidKeyV2() throws Exception {
         String playersTable = MineClans.getSqlTableNames().getPlayers();
         if (!tableExists(playersTable) || !hasTextBlobPrimaryKey(playersTable)) {
             return;
         }
-        String shadowTable = playersTable + "__mc_migrate_20260614";
-        String backupTable = playersTable + "__mc_backup_20260614";
+        String shadowTable = playersTable + SHADOW_SUFFIX;
+        String backupTable = playersTable + BACKUP_SUFFIX;
         String createShadow = "CREATE TABLE " + shadowTable + " (" +
                 "player_id CHAR(36) NOT NULL PRIMARY KEY," +
                 "faction_id CHAR(36) NULL," +
@@ -144,8 +189,8 @@ public class DatabaseMigrationRunner {
         if (!tableExists(invitedTable) || !hasSingleColumnPrimaryKey(invitedTable)) {
             return;
         }
-        String shadowTable = invitedTable + "__mc_migrate_20260614";
-        String backupTable = invitedTable + "__mc_backup_20260614";
+        String shadowTable = invitedTable + SHADOW_SUFFIX;
+        String backupTable = invitedTable + BACKUP_SUFFIX;
         String createShadow = "CREATE TABLE " + shadowTable + " (" +
                 "faction_id CHAR(36) NOT NULL," +
                 "member_id CHAR(36) NOT NULL," +
