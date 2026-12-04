@@ -37,6 +37,8 @@ public class InventoryClickListener implements Listener {
         event.setCancelled(true);
 
         if (top && raw >= FactionChestPage.STORAGE) {
+            // Page arrows turn the page only on a plain click; other click types are cancelled above and do nothing.
+            if (!turnsPage(click)) return;
             int target = raw == FactionChestPage.PREVIOUS ? view.getPage() - 1
                     : raw == FactionChestPage.NEXT ? view.getPage() + 1 : -1;
             if (FactionChestPage.isValidPage(target, faction.getChestPageCount())) {
@@ -74,6 +76,11 @@ public class InventoryClickListener implements Listener {
                 }
             }, release, 1);
         });
+    }
+
+    /** Pure: only a plain left or right click may turn a chest page. */
+    static boolean turnsPage(ClickType click) {
+        return click == ClickType.LEFT || click == ClickType.RIGHT;
     }
 
     private boolean canEdit(Player player, MineClansAPI api, FactionChestPage view) {

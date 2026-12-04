@@ -15,6 +15,12 @@ import com.arkflame.mineclans.services.PerkService;
  * Clan perk shop: every perk shows its price, ownership and duration.
  */
 public final class PerksMenu extends Menu {
+    /** A perk purchase charges the clan bank; only a plain click may start one. */
+    @Override
+    public boolean plainClicksOnly() {
+        return true;
+    }
+
     private final PerkService service;
     private final Faction faction;
     private final Player viewer;

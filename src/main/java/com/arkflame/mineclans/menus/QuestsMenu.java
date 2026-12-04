@@ -19,6 +19,12 @@ import com.arkflame.mineclans.utils.Paginator;
  * Paginated menu showing every daily and weekly clan quest with its progress.
  */
 public final class QuestsMenu extends Menu {
+    /** Page arrows only; a shift, double or middle click does not page through the list. */
+    @Override
+    public boolean plainClicksOnly() {
+        return true;
+    }
+
     private static final int PAGE_SIZE = 21;
 
     private final QuestService service;

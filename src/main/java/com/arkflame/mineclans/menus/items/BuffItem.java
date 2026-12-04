@@ -8,9 +8,13 @@ import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.modernlib.menus.items.MenuItem;
 import com.arkflame.mineclans.modernlib.utils.ChatColors;
+import com.arkflame.mineclans.services.BankClickGate;
 import com.arkflame.mineclans.utils.Materials;
 
 public class BuffItem extends MenuItem {
+    /** One buff charge in flight per player, so two quick clicks charge once. */
+    private static final BankClickGate PAYMENT = new BankClickGate();
+
     private Buff buff;
 
     public BuffItem(Buff buff) {
@@ -33,7 +37,12 @@ public class BuffItem extends MenuItem {
             // The click stays on this region; the Vault charge hops to the server thread and does not block here.
             // The continuation returns to the player's region before any message or effect.
             final Buff clicked = buff;
-            clicked.withdraw(player).thenAccept(paid -> MineClans.runForEntity(player, () -> {
+            if (!PAYMENT.tryBegin(player.getUniqueId())) {
+                // A charge for this player is already running; a second click must not charge again.
+                return;
+            }
+            clicked.withdraw(player).whenComplete((paid, error) -> PAYMENT.end(player.getUniqueId()))
+                    .thenAccept(paid -> MineClans.runForEntity(player, () -> {
                 if (!paid) {
                     clicked.sendNoMoney(player);
                     return;

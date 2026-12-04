@@ -11,6 +11,12 @@ import com.arkflame.mineclans.modernlib.menus.Menu;
 import com.arkflame.mineclans.utils.Materials;
 
 public class BuffsMenu extends Menu {
+    /** A buy click charges the clan bank; only a plain click may start one. */
+    @Override
+    public boolean plainClicksOnly() {
+        return true;
+    }
+
 
     /** Built per viewer so the title follows that player's language. */
     public BuffsMenu(Player viewer, Collection<Buff> buffs) {
