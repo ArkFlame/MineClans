@@ -146,12 +146,24 @@ public final class HomesFeature extends FeatureCommand {
         UUID id = own.getId();
         final LocationData legacy = own.getHome();
         guardedWrite(player, id, () -> {
-            Map<String, String> stored = dao().getFeatures(id, feature);
-            if (stored.isEmpty() && legacy != null && legacy.getWorldName().indexOf(',') < 0
-                    && legacy.getServerName().indexOf(',') < 0) {
-                String value = LocationUtil.locationDataToString(legacy);
-                dao().setFeature(id, feature, "home", value);
-                stored.put("home", value);
+            Map<String, String> stored = new java.util.LinkedHashMap<>();
+            boolean usable = legacy != null && legacy.getWorldName().indexOf(',') < 0
+                    && legacy.getServerName().indexOf(',') < 0;
+            try {
+                stored.putAll(dao().getFeatures(id, feature));
+                if (stored.isEmpty() && usable) {
+                    String value = LocationUtil.locationDataToString(legacy);
+                    dao().setFeature(id, feature, "home", value);
+                    stored.put("home", value);
+                }
+            } catch (RuntimeException error) {
+                // Home storage failed: still open the dashboard with the clan's own home so /home keeps working.
+                plugin.getLogger().log(java.util.logging.Level.WARNING,
+                        "MineClans home storage failed; showing the clan home only", error);
+                stored.clear();
+                if (usable) {
+                    stored.put("home", LocationUtil.locationDataToString(legacy));
+                }
             }
             return stored;
         }, homes -> {
