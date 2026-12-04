@@ -58,6 +58,14 @@
 - Perks, buffs, quests and clan chest page arrows acted on every click type. A perk or buff purchase now needs a plain
   click, and so does a page turn. A buff charge takes the same in-flight gate, so two quick clicks charge once.
 
+### Fixed (pending bank prompt on leave, kick and demotion)
+- A pending deposit or withdraw amount prompt is now cancelled when the member leaves the clan, is kicked (both the
+  lifecycle kick and the member-ops kick), or is demoted to a rank without the withdraw permission. A deposit prompt
+  survives a demotion, because it needs no withdraw permission. Rules live in `BankPromptRules`.
+- `RoleGate.allowedForRank` checks a permission for a rank of a clan, under the same roles switch as `RoleGate.allowed`.
+- `EconomyHopCompositionTest` used `Thread.onSpinWait()` (Java 9), so the test tree did not compile at the Java 8
+  source level; it now uses `Thread.yield()`.
+
 ### Fixed (bank amount prompt and typed amounts)
 - One parser, `AmountParser`, reads every typed amount: `/f deposit`, `/f withdraw` and the chat prompt. It accepts a
   plain positive decimal and refuses `NaN`, `Infinity`, `5d`, hex, `1e9`, signs, locale commas and text longer than 15

@@ -1039,3 +1039,27 @@ classpath used every local jar as a fallback, so it is not the pinned dependency
   teams, which are a Folia and packet risk). Not verified: nothing in this unit changed behaviour.
 - Not verified anywhere: the in-game title line, the debounce timer under a real server thread, and the disband race
   where a title load that started before disband can write the title back after `forget`.
+
+## Pending bank prompt, Java 8 compile and menu click coverage (2026-12-04, worktree agent-a8bc22587abdfd226)
+
+- Pending bank prompt. Red: `MemberLeaveStepsTest` failed to compile (no `clearBankPrompt` on the sink);
+  `FactionLifecycleKickTest` failed 3 of 11 (kick sequence, kick prompt, self-leave prompt); `BankPromptRulesTest`
+  failed to compile. Green: `FactionLifecycleKickTest`, `MemberLeaveStepsTest` and `BankPromptRulesTest`, 15 tests OK.
+  The demotion hook in `ClanMemberOps.demote` is covered only through the pure `BankPromptRules`, not by a running demote.
+- Java 8 compile. `javac -proc:none --release 8` over all of `src/main/java` with the full local jar set (spigot-api
+  1.20.1, snakeyaml 2.2, guava 33.8, sqlite-jdbc 3.46.0.0, HikariCP 3.4.5, jedis 5.2.0 with commons-pool2 2.11.1,
+  adventure 4.17.0, packetevents 2.14.0, VaultAPI 1.7, dynmap-api, ProtocolLib 5.3.0, mysql 8.3.0) exits 0. Before the
+  fix the test tree did not compile (`Thread.onSpinWait`). After it, all 254 test classes run: 1664 tests OK.
+- Lint (`-Xlint:all` over main): 17 `this-escape`, 10 `deprecation`, 1 `lossy-conversions`. Deprecations are
+  `Titles` (bungee chat), `PerkService` potion effect, `ExtrasFeature` offline player by name, `ProtocolLibHook` block data,
+  `ChunkProtectionListener` event cancel, `FactionsClaimsInventoryMenu` item stack. Declined: the `Faction.getMaxPower`
+  lossy sum is benign, because every `FactionPlayer.getMaxPower` value is an integer; the deprecations need a version
+  guard per target server, which was not verified on 1.8 to 26.3, so they are left as they are.
+- `catch (Throwable)` audit: 10 sites (`DatabaseExecutor` x3, `BukkitBorderRenderer` x3 ignored, `EconomyThread`,
+  `LifecycleSequence`, `ChestSaveSequencer`, `DisbandDrain`). Not changed in this round: each one needs its own review of
+  what it must keep alive, and the three `BukkitBorderRenderer` sites swallow silently. Unverified.
+- Menu click coverage (through the real `MenuListener`, Proxy fakes). Covered by an existing click test:
+  `RoleEditorMenu`, `UpgradesMenu`, `MembersMenu`, the clan chest page turn (`ChestPageTurnClickTest`). Not covered yet:
+  `PerksMenu`, `BuffsMenu`, `QuestsMenu`, `PersonalBankMenu` and its `DepositWithdrawMenu` (both need a host seam, as
+  `RoleEditorMenu.Host` has, because they read `MineClans.getInstance()` in their constructors). Not done in this round:
+  the all-click-types table for those five and the in-flight double-charge test. Unverified.
