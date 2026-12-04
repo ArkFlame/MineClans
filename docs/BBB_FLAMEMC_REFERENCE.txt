@@ -1,0 +1,160 @@
+[CENTER][MEDIA=youtube]XXrMVioXDJ8[/MEDIA][/CENTER]
+[ATTACH type="full" alt="1793917157626.png"]1619531[/ATTACH]
+[CENTER][ATTACH type="full" alt="1793917216581.png"]1619534[/ATTACH]
+[SIZE=6][B][COLOR=#EF4444]Flame[/COLOR]MC[/B][/SIZE]
+[SIZE=4][B]Folia region threading. Paper plugin compatibility.[/B][/SIZE]
+[COLOR=#B8B8B8]Minecraft 26.3 | Built on Canvas[/COLOR]
+We built FlameMC on Canvas 26.3 to bring traditional Bukkit, Spigot and Paper plugins to Folia region threading.
+[/CENTER]
+[B][COLOR=rgb(226, 80, 65)][SIZE=5]Servers Using FlameMC [/SIZE][/COLOR][/B]
+[LIST]
+[*][LEFT]arcademc.es[/LEFT]
+[*][LEFT]mc.walkingcraft.me[/LEFT]
+[/LIST]
+[CENTER][/CENTER]
+[B][COLOR=rgb(226, 80, 65)][SIZE=5]12 Month License + Permanent[/SIZE][/COLOR][/B]
+[LIST]
+[*][LEFT]After the 12 months pass, you DONT LOSE ACCESS to the latest major MC release you downloaded, aligning to the same style as of UniverseSpigot and other forks.[/LEFT]
+[*][LEFT]Unlike other forks, we also bring a permanent option for you to choose.[/LEFT]
+[/LIST]
+
+[HEADING=2][COLOR=rgb(226, 80, 65)]Do I need 8 cores to run FlameMC?[/COLOR][/HEADING]
+[LIST]
+[*][LEFT][B]No[/B]. FlameMC multi-threading gives benefits even for 2 cores setups. You also benefit from CPU and Memory improvements.[/LEFT]
+[/LIST]
+
+[HEADING=2][COLOR=#EF4444]Canvas + Folia[/COLOR][/HEADING]
+[LIST]
+[*]Independent regions tick across CPU cores.
+[*]Canvas adds region-threading fixes, performance settings and per-region Spark profiling.
+[*][B]Lane threads:[/B] heavy chunks inside a region can tick on extra lane threads while the region thread keeps the rest.
+[*][B]Tick budget:[/B] a per-tick chunk budget skips over-budget chunks for a few ticks, never chunks with players.
+[*]Every module is tunable in [B]flamemc.yml[/B] (default file below).
+[*][B]90% Memory Reduction[/B]: Cutted off memory allocation pressure to x10 times from 600mb to 60mb for block collisions, noise generation and other world quirks.
+[/LIST]
+
+[HEADING=2][COLOR=#EF4444]The Flame compatibility layer[/COLOR][/HEADING]
+Legacy plugins expect a single server thread. We route supported Bukkit calls to the Folia thread that owns the data.
+
+[LIST]
+[*][B]Bukkit scheduler:[/B] Legacy delayed and repeating tasks, with task tracking.
+[*][B]Thread routing:[/B] Supported player/entity, block/chunk and global calls run on the correct owner, including reads of blocks in other worlds and regions.
+[*][B]Synchronous compatibility:[/B] A separate legacy worker gets results from real owners without blocking Folia tick threads.
+[*][B]Events and commands:[/B] Plugin-aware callback routing for legacy handlers, including cross-region commands such as setting another player's gamemode.
+[*][B]Block state views:[/B] Supported read-after-write behavior across legacy callbacks.
+[*][B]World creation:[/B] Legacy world-creation handling for supported flows.
+[*][B]Task lifecycle:[/B] Pending work is invalidated when a plugin is disabled.
+[*][B]Diagnostics:[/B] Clear errors for unsupported access; options in [B]flamemc.yml[/B].
+[/LIST]
+
+[HEADING=2][COLOR=#EF4444]169 plugins supported (Paper + Folia + Spigot)[/COLOR][/HEADING]
+Most plugins should automatically work thanks to the FlameMC compatibility layer. These are the plugins actively tested and reviewed. New plugins are being added every day!
+
+[B]Worlds & protection:[/B] WorldEdit 7.4.6-beta-02, FastAsyncWorldEdit, WorldGuard 7.0.19, WorldGuardExtraFlagsPlus, Multiverse-Core 5.8.1, OneBlock 1.6.3, Chunky, ProtectionStones, PSAddon, PhenomenalGates, GriefPrevention, AnarchyExploitFixes, BetterRTP, ExploitFixer, Kingdoms, VoidGen, SimpleClaimSystem, CoreProtect, VoidWorld, PlayerWarps
+
+[B]Gameplay & administration:[/B] EssentialsX 2.22.0, Essentials, EssentialsLite, EssentialsSpawn, LifeStealZ 2.21.1, SkyWarsReloaded 5.6.34, EvenMoreFish, Jobs, PlayerKits2, FairPlay 4.1.1, GrimAC 2.3.74, SMPCombat 1.1.5, Apex 0.4.4, FlameGems 0.0.2, spark 1.10.172, PlugManX 3.0.2, LuckPerms, nightcore 2.16.6, AdvancedEnchantments, aNewbie, AuraSkills, AuthMe, AuthMePremiumBukkit, BetonQuest, BountyHunters, DonutOrders, GPAccruals, GSit, JustRTP, LagFixer, Parties, PlayTimeManager, SkinsRestorer, AxEnvoy, AxInventoryRestore, AxKoth, AxRewards, AxShulkers, CommandWhitelist, EcoPets, EcoSkills, EternalCombat, LiteBans, MythicMobs, OldCombatMechanics, OpenInv, PotionStacker, TotemCooldown, UltimateAutoRestart, AdvancedBan, AuraMobs, BestTools, BetterRTP, BetterTeams, BattlePass, CombatLogX, Jobs Reborn, Minepacks, NotBounties, InventoryRollbackPlus, ItemJoin, MendingBeGone, Lootin, OkTreasures, RoseLoot, VillagerOverhaul, Anti-Silverfish-Farm, ExperienceTome, PetTeleport_Improved, UltraCosmetics, HMCCosmetics, Plan, HeadsAnywhere
+
+[B]Economy, shops & crates:[/B] EconomyShopGUI 7.3.2, ExcellentCrates 6.6.1, Vault, AxAuctions, AxGraves, AxTrade, CrazyCrates, QuickShop-Hikari, ShopGUIPlus, AxDarkAuctions, AxSellChests, AxSellWands, AxSpawners, CrazyVouchers, FlameHoppers, PlayerPoints, CoinsEngine, MyPayments, PlayerAuctions, PrimeSeller
+
+[B]Menus, chat & placeholders:[/B] ajLeaderboards, CMILib, DeluxeMenus, PlaceholderAPI, RocketPlaceholders, TAB, ChatCop, InteractiveChat, LPC, skript-placeholders, AxChatGames, ChatColor2, DeluxeTags, ChatControl, ChatBubbles, EasyCommandBlocker, Badword, HexoMiniMap, CustomNameplates
+
+[B]Visuals & NPCs:[/B] DecentHolograms 2.10.1, FancyHolograms 2.11.0+193, FancyNpcs 2.11.0, FancyGlow 4.0.8, ImageFrame, HeadDatabase, HMCCosmetics, ModelEngine, Oraxen, PurpurBars, InteractionVisualizer, CraftEngine, MythicMobs, MythicCrucible, MythicHUD, emotecraft, SetModelData
+
+[B]Scripting, protocols & integrations:[/B] Skript 2.16.2, ViaVersion 5.12.3-SNAPSHOT, ViaBackwards 4.2.0, PacketEvents 2.14.0, floodgate, VotingPlugin, eco, HamsterAPI, HibiscusCommons, NBTAPI, ProtocolLib, Codex, BlueSlimeCore, MapacheeeLib, ExtendedHorizons, PlasmoVoice, pv-addon-discs, pv-addon-lavaplayer-lib, NitroSetupsRPGHorses, NitroSetupsTeams
+
+[B]Compatibility note:[/B] Not every Paper API is supported. Test your production setup before migrating.
+
+[HEADING=2][COLOR=#EF4444]Configuration[/COLOR][/HEADING]
+FlameMC writes [B]flamemc.yml[/B] in the server folder on first start. Defaults are shown below; most servers can leave them as they are.
+
+[SPOILER="flamemc.yml (default configuration)"]
+[CODE=yaml]
+debug: false
+modules:
+# Chunk threading is configured ACTIVE by default, but hands off nothing until an audited type is allowlisted.
+# More than 5 ownership violations or 20% join timeouts in 200 ticks stops all handoff for the run (one WARN).
+# Kill switch:
+  # set enabled: false (no threads, pure vanilla tick). Status: /canvas chunkthreads status
+  chunk-threading:
+    enabled: true                  # master switch; false creates no threads
+    mode: active                   # observe | split | active (active hands allowlisted entities to unit threads)
+    heavy-chunk-ms: 3              # EWMA tick cost (ms) at which a chunk gets a dedicated unit (1-1000)
+    shared-budget-ms: 10           # upper bound on ms of light chunk cost per shared unit each tick (1-25)
+    target-unit-ms: 2              # shared unit fill target; light load splits into ~total/target units; 0 = old rule (fill to shared-budget-ms) (0-25)
+    halo-chunks: 2                 # extra interaction halo around heavy chunks (0-8)
+    max-threads: 0                 # unit thread cap; 0 = auto (min(cores / 2, 8), minimum 1) (0-64)
+    rebalance-interval-ticks: 100  # planner period in ticks (1-72000)
+    demote-ratio: 0.5              # demote below heavy-chunk-ms * ratio (0.05-0.95)
+    demote-ticks: 100              # consecutive cold ticks before a heavy chunk is demoted (1-72000); a plan also lives at least 10 s
+    ewma-alpha: 0.1                # per-tick EWMA smoothing factor (0.01-1.0)
+    metrics: true                  # plan summary log line at most once per 60 s
+    tick-hz: 20                    # synthetic unit tick timer; game ticks are 20 Hz (1-20)
+    sync-hz: 1000                  # cross-unit drain timer; latency resolution is 1/sync-hz (1-1000)
+    region-budget:                 # opt-in runtime budget; requires restart
+      enabled: false               # skipped random block ticks/precipitation are lost (growth, fire, etc.)
+      budget-ms: 45                # integer per-region ms (1-50); callbacks can overrun, no TPS guarantee
+    drain-budget-ms: 15            # per-tick region task drain budget in PRE_TASKS, ms (1-50); requires restart
+    drain-highest-ms: 5            # per-tick cap for Priority.HIGHEST (lane-routed) tasks inside drain-budget-ms (1-drain-budget-ms)
+    tick-budget:                   # per-tick chunk budget; on by default; requires restart
+      enabled: true                # chunks over budget are skipped for a tick, not dropped
+      budget-ms: 50                # per-tick chunk budget in ms (5-50); above 50 is clamped to 50 with one WARN
+      max-skip-ticks: 4            # consecutive skipped ticks before a chunk is forced to tick (0-64)
+      expensive-threshold-micros: 1000  # EWMA cost (us) above which a chunk counts as expensive (0-1000000)
+      protect-player-chunks: true  # chunks with players are never skipped
+      cheap-threshold-micros: 2000  # chunks whose total entity demand (us) is below this ALWAYS tick first in the owner pass (per chunk, 0-1000000); see docs/ARCHITECTURE-V10-TICK-GOVERNOR.md
+      heavy-share-percent: 50      # non-cheap entities may use this % of the entity slice in pass 1; the rest is for cheap work and pass 2 (0-100)
+    census:                        # thread census and bottleneck report (one INFO line per period)
+      report-seconds: 60           # 0 = off; period of the census line in seconds (0-3600)
+    frozen-phase:                  # opt-in off-owner read phase for owner batches; requires restart
+      enabled: false               # false: every submit runs inline on the owner (one volatile read)
+      helper-threads: 0            # helper threads; 0 = auto min(cores / 2, 4) (0-8)
+      join-cap-micros: 5000        # owner wait cap per join; stragglers are discarded (100-50000)
+      min-tasks: 8                 # batches smaller than this run inline on the owner (1-256)
+    async-pathing:                 # off-owner pathfinding; needs frozen-phase.enabled, else forced off
+      enabled: false
+    lanes:                         # intra-region lane threads for heavy chunks; owner keeps the rest; requires restart
+      enabled: true                # false: regions tick on the owner only
+      threads-per-region: 4        # threads per region; 1 = lanes off for it; lanes = threads-1 (1-16). Replaces max-lanes
+      pool-size: 0                 # shared FlameMC-Lane pool size; 0 = auto min(8, cores-2) (0-16)
+      global-cap: 0                # lane slots granted across ALL regions; 0 = auto clamp(cores-2, 1, 8) (0-8)
+      lane-budget-ms: 45           # each lane's own budget from its dispatch, not the owner's tick budget (5-200)
+      chunk-shards-enabled: false  # D1: true splits a sharded lane by footprint CHUNK (chunk-disjoint shards); false: one shard per lane. Enable only after D8 gate 3
+      debug-single-writer: false   # D8 gate 2: detect two threads writing one chunk's entity slices in the same lane phase (tests and debugging; logs once)
+      light-threshold-micros: 1000 # chunk EWMA cost (us): below it a chunk is zero work and stays on the region thread
+      mid-threshold-micros: 5000   # chunk EWMA cost (us): light -> mid
+      heavy-threshold-micros: 20000 # chunk EWMA cost (us): mid -> heavy; a heavy chunk gets its own lane thread (0-1000000)
+      margin-chunks: 2             # neighbour ring around heavy chunks that also runs on the lane (0-8)
+      halo-chunks: 2               # read-only ring a lane may read (not write) around its footprint; read once per config load (0-4)
+      barrier-cap-ms: 8            # owner wait cap at the end of a lane tick (1-50)
+      min-region-cost-ms: 6        # regions cheaper than this per tick stay on the owner (0-1000)
+      safe-mode: true              # true: only Villager, Zombie, Skeleton, Creeper, Spider and non-flying Animals run on lanes
+      block-entities: true         # true: furnace, blast furnace, smoker, brewing stand and mob spawner in lane core chunks tick on their lane; hoppers, droppers, dispensers, comparators, chests, pistons and beacons always stay on the region
+      stable-lanes: true           # true: formation delay, stable lane ids, merge/split hysteresis; false: raw planner output
+      shard-hot-chunk: true        # EXPERIMENTAL kill-switch: false disables entity sharding of one dominant lane; true splits that lane into up to max-lanes shard slots (same owner and footprint) when chunk lanes alone fail the speedup gate
+      debug: false                 # true: [lanes-debug] lines: one region summary per 5 s, plus straggler start/end and safety-drop events (rate-limited)
+      early-fork: true             # true: lanes begin at the start of the level tick, so lane entity work overlaps the owner's block events, raids and chunk work; false: begin after them (old order)
+      relative-heavy-percent: 15   # while the region is over min-region-cost-ms: a chunk holding this percent of region cost is heavy (0 = off, 0-100)
+      top-k-when-over-budget: 2    # while the region is over min-region-cost-ms: the K costliest chunks are heavy (0 = off, 0-8)
+      max-island-chunks: 64        # footprint cap per lane island; over it the margin shrinks (1-256)
+      hold-seconds: 60             # sticky hold (0-3600, 0=off): an island keeps its thread; released only after it stays below hold-renew-ratio x heavy-threshold for this long. One release per tick. Needs stable-lanes. Spec §12.3 D1.
+      hold-renew-ratio: 0.5        # a held island renews while its cost is at least this fraction of heavy-threshold-micros (0.05-0.95). Lower keeps islands longer.
+      laggy-threshold-micros: 40000 # chunk cost (us) at or above which a chunk gets its own island (1000-1000000); heavy is 5 to 40 ms. Contract EXPECTED-BEHAVIOUR s1.
+      island-budget-ms: 50         # per-island budget per tick (1-50): heavy chunks are packed to fit, and an island skips the rest once spent.
+      island-fill-ratio: 0.6       # a held island's planned cost stays at or below this share of its budget (0.1-1.0): 0.6 of 20 ms = 12 ms; over it the island splits
+      async-mode: false            # P4, not implemented yet: true is logged as a WARN and ignored (regions still join lanes per tick)
+    active:                        # ACTIVE mode only; no entity is handed off while the list is empty
+      # Entity type keys (for example minecraft:zombie) allowed to tick on their chunk's unit thread. Empty = none.
+      # Add a type only after its tick path is audited for shared region state (design 12.5).
+      entity-allowlist: []           # no type shipped: every ACTIVE-mode probe of cow showed the entity-thread check failing (see docs)
+      # Block entity type keys (for example minecraft:hopper) allowed to tick on their chunk's unit. Empty = none.
+      block-entity-allowlist: []
+      # Reserved: no scheduled block/fluid tick path consumes this yet. Keep false.
+      scheduled-tick-enabled: false
+[/CODE]
+[/SPOILER]
+
+[HEADING=2][COLOR=#EF4444]Requirements[/COLOR][/HEADING]
+[B]Minecraft:[/B] 26.3 | [B]Java:[/B] 25+ | [B]Type:[/B] Server JAR
+Replace your existing Paper/Folia JAR with FlameMC, then install your plugins normally.
+
+[SIZE=2][COLOR=#888888]Based on [URL='https://github.com/CraftCanvasMC/Canvas']Canvas[/URL], [URL='https://github.com/PaperMC/Folia']Folia[/URL] and [URL='https://github.com/PaperMC/Paper']Paper[/URL].[/COLOR][/SIZE]

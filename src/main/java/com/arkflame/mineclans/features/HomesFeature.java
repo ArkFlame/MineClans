@@ -88,6 +88,9 @@ public final class HomesFeature extends FeatureCommand {
     }
 
     private boolean owns(UUID faction, LocationData location) {
+        if (!plugin.getConfigService().isEnabled("claims")) {
+            return true;
+        }
         ChunkCoordinate claim = plugin.getClaimedChunks().getChunkAt(location);
         return claim != null && faction.equals(claim.getFactionId());
     }

@@ -65,9 +65,12 @@ public final class StuckFeature extends FeatureCommand {
             send(player, "stuck.none");
             return;
         }
-        player.teleport(target);
         recordUse(lastUse, player.getUniqueId(), now, cooldownMillis);
-        send(player, "stuck.teleported");
+        MineClans.teleport(player, target).thenAccept(ok -> {
+            if (Boolean.TRUE.equals(ok)) {
+                MineClans.runForEntity(player, () -> send(player, "stuck.teleported"));
+            }
+        });
     }
 
     /**

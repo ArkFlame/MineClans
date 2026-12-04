@@ -1,0 +1,317 @@
+[CENTER][SIZE=6][B][COLOR=#EF4444]Mine[/COLOR]Clans[/B][/SIZE]
+[SIZE=4][B]Clans, claims, wars and upgrades. One config file per feature.[/B][/SIZE]
+[COLOR=#B8B8B8]Minecraft 1.8 - 26.x | Spigot, Paper, Folia | Vault + PlaceholderAPI[/COLOR]
+
+MineClans gives your server a complete clans system: claim land, rank members, fight wars, compete in events and grow the clan with levels and upgrades. Every feature has its own YAML file with an [B]enabled:[/B] switch, so you only run what you want.
+[/CENTER]
+
+[HEADING=2][COLOR=#EF4444]Requirements[/COLOR][/HEADING]
+[LIST]
+[*][B]Vault[/B] (any economy plugin) for banks, fees and upgrades
+[*][B]PlaceholderAPI[/B] for the placeholders below
+[*]Optional: [B]PacketEvents[/B] (member glow, holograms), [B]DecentHolograms[/B] or [B]FancyHolograms[/B] (claim holograms), [B]WorldGuard[/B] (claim overlap checks), [B]Redis[/B] (cross-server)
+[/LIST]
+
+[HEADING=2][COLOR=#EF4444]Why MineClans[/COLOR][/HEADING]
+[LIST]
+[*][B]Split configuration:[/B] one YAML file per feature instead of one giant config.yml. Missing keys are merged on update.
+[*][B]Folia ready:[/B] works on Spigot, Paper and Folia with region-safe scheduling.
+[*][B]Fast:[/B] all database work runs off the main thread. Leaderboards are cached, so a request never scans the database.
+[*][B]Storage:[/B] SQLite for one server, MySQL for networks, optional Redis for cross-server updates.
+[*][B]Languages:[/B] English and Spanish catalogs with [B]/f lang[/B] and per-player locale detection.
+[*][B]Migration friendly:[/B] /f, /c, /clan, /clans, /guild, /guilds and /factions all work.
+[/LIST]
+
+[HEADING=2][COLOR=#EF4444]Features[/COLOR][/HEADING]
+
+[SIZE=4][B][COLOR=#F59E0B]Territory[/COLOR][/B][/SIZE]
+[LIST]
+[*][B]Chunk claims:[/B] claim, unclaim, [B]claim fill[/B] for enclosed regions, auto-claim, claim map and client-side border particles.
+[*][B]Claim flags:[/B] per-clan PvP, explosion and mob-spawn overrides.
+[*][B]Claim trust:[/B] let allies or neutral players build in your land. Enemies can never be trusted.
+[*][B]Claim alerts:[/B] members are told about raids and intrusions, rate limited per clan.
+[*][B]Claim holograms:[/B] clan name, members, power and claims when entering a claim.
+[*][B]Homes and warps:[/B] a home dashboard with named homes and named warps inside your claims, with warmup and cooldown.
+[/LIST]
+
+[SIZE=4][B][COLOR=#F59E0B]War and relations[/COLOR][/B][/SIZE]
+[LIST]
+[*][B]Relations:[/B] ally, truce, enemy and neutral with requests, limits and colors.
+[*][B]War scoreboard:[/B] kills on a declared enemy are tallied in [B]/f war[/B].
+[*][B]War results:[/B] end by agreement, at a kill target or after a time limit. The winner takes money from the loser's bank. War history is stored and a [B]WarEndedEvent[/B] fires for other plugins.
+[*][B]Radar:[/B] nearby members, allies and enemies on the action bar.
+[*][B]Kill milestones:[/B] the clan is told when it passes 10, 25, 50 and 100 kills (configurable).
+[/LIST]
+
+[SIZE=4][B][COLOR=#F59E0B]Economy and progression[/COLOR][/B][/SIZE]
+[LIST]
+[*][B]Clan bank:[/B] deposit, withdraw, full bank log, optional periodic interest.
+[*][B]Upgrades:[/B] leaders buy permanent member cap, power cap, chest pages and home slots with money, members, kills and items.
+[*][B]Levels:[/B] clans earn XP and levels that award upgrade points and money.
+[*][B]Quests:[/B] daily and weekly clan quests with shared rewards.
+[*][B]Buffs and perks:[/B] a buff shop and temporary perks paid from the clan bank.
+[*][B]Events:[/B] recurring competitions (Diamond Rush, Clan Warfare, Monster Hunt and more) with command and bank rewards. Includes the Bloodbath preset.
+[*][B]Achievements:[/B] tiers on kills, level, claims, members and tasks, with optional rewards.
+[*][B]Shared clan chest:[/B] paginated, more pages through upgrades.
+[*][B]Creation fee:[/B] optional fee with refund on failure or disband.
+[/LIST]
+
+[SIZE=4][B][COLOR=#F59E0B]Members and communication[/COLOR][/B][/SIZE]
+[LIST]
+[*][B]Roles:[/B] per-role permissions that leaders edit in an in-game grid with [B]/f roles[/B].
+[*][B]Clan chat, alliance chat and truce chat:[/B] plus slow mode, mutes, chat history and staff chat spy.
+[*][B]Smart /c shortcut:[/B] [B]/c hello[/B] is chat, [B]/c create Alpha[/B] runs the command.
+[*][B]Join requests:[/B] closed clans take requests with expiry and deny cooldown.
+[*][B]Clan tag, welcome title, MOTD, description, Discord link and announcement.[/B]
+[*][B]Playtime, last seen, stats and clan compare.[/B]
+[*][B]Login streak:[/B] daily streaks with optional rewards.
+[*][B]Inactive member cleanup, rejoin cooldown, clan bans and respawn at clan home.[/B]
+[*][B]Audit log:[/B] joins, leaves, kicks, rank changes, claims, big withdrawals, upgrades and disbands.
+[*][B]Discord webhook:[/B] optional activity feed.
+[/LIST]
+
+[HEADING=2][COLOR=#EF4444]Commands[/COLOR][/HEADING]
+Main command: [B]/mineclans[/B] (aliases [B]/f /c /clan /clans /guild /guilds /factions[/B]).
+[LIST]
+[*][B]Membership:[/B] /f create, disband, open, invite, uninvite, join, leave, kick, promote, demote, transfer, members
+[*][B]Info:[/B] /f who, list, top, stats, seen, compare, achievements, tasks, level, claiminfo, playtime
+[*][B]Territory:[/B] /f claim, unclaim, claims, map, tpclaim, autoclaim, borders, claimflags, trust, power, stuck
+[*][B]Homes:[/B] /f home, sethome, delhome, warp
+[*][B]Economy:[/B] /f bank, deposit, withdraw, banklog, chest, upgrades, quests, perks, buff, events
+[*][B]War and relations:[/B] /f ally, enemy, truce, neutral, relations, war, war history, war end
+[*][B]Chat:[/B] /f chat, motd, mute, unmute, slowchat, chatspy, tl, rally, near
+[*][B]Admin:[/B] /f reload, delete, cooldown clear, audit disbanded
+[/LIST]
+
+[HEADING=2][COLOR=#EF4444]Placeholders[/COLOR][/HEADING]
+[SPOILER="PlaceholderAPI placeholders"]
+[LIST]
+[*][B]Identity:[/B] %factions_name%, %factions_displayname%, %factions_tag%, %factions_prefix%, %factions_color%, %factions_owner%
+[*][B]Members:[/B] %factions_members%, %factions_online%, %factions_playtime%
+[*][B]Economy:[/B] %factions_balance%, %factions_banklog_entries%
+[*][B]Power:[/B] %factions_power%, %factions_max_power%, %factions_power_max%
+[*][B]Level:[/B] %factions_level%, %factions_level_next%, %factions_level_xp%
+[*][B]Upgrades:[/B] %factions_upgrades%, %factions_upgrade_<type>%, %factions_upgrade_points%
+[*][B]Homes:[/B] %factions_homes_count%, %factions_homes_slots%, %factions_warps%
+[*][B]Quests and tasks:[/B] %factions_quests_completed%, %factions_quest_progress_<id>%, %factions_quest_target_<id>%, %factions_tasks_completed%, %factions_perks_active%
+[*][B]Events:[/B] %factions_event_name%, %factions_event_time_left%
+[*][B]Focus:[/B] %factions_focus_name%, %factions_focus_online%
+[*][B]Leaderboard:[/B] %factions_leaderboard_<number>%
+[/LIST]
+[/SPOILER]
+
+[HEADING=2][COLOR=#EF4444]Configuration[/COLOR][/HEADING]
+MineClans writes one file per feature into [B]plugins/MineClans/[/B] on first start. Every file is commented, and a few of the most important ones are shown below.
+
+[SPOILER="database.yml"]
+[CODE=yaml]# Storage backend: SQLITE for a single server or MYSQL for shared network storage.
+type: SQLITE
+# Seconds the server waits at shutdown for queued database writes to finish.
+shutdown-wait-seconds: 10
+# Prefix for MineClans SQL table names.
+table-prefix: mineclans
+sqlite:
+  file: mineclans.db
+mysql:
+  host: localhost
+  port: 3306
+  database: mineclans
+  username: root
+  password: ""
+  use-ssl: false
+  pool-size: 10
+  # Optional full JDBC URL; overrides host, port, database and TLS options.
+  url: ""
+[/CODE]
+[/SPOILER]
+
+[SPOILER="claims.yml"]
+[CODE=yaml]enabled: true
+# Claim teleport warmup in seconds.
+warmup: 10
+# A clan holds at most min(40 + Power Cap upgrade effect, current clan power) chunks.
+power-cap-upgrade-raises-claim-limit: true
+# false: a clan can be raided only at negative power.
+# true: a clan can be raided when its power is below its number of claimed chunks.
+overclaim-when-power-below-claims: false
+# Claim border particles.
+border-particles-enabled: true
+particle-density: 0.5
+view-distance-chunks: 1
+max-points-per-player: 400
+particle-refresh-ticks: 20
+# /f claim fill: the most chunks one fill may claim.
+fill-max-chunks: 25
+[/CODE]
+[/SPOILER]
+
+[SPOILER="war.yml"]
+[CODE=yaml]enabled: true
+# Kills one clan must score on the other to win the war. 0 turns the kill limit off.
+win-kills: 0
+# Hours after the declaration before the war ends on its own. 0 turns the timer off.
+duration-hours: 0
+# PERCENT: take reward-percent of the loser's bank. FIXED: take reward-fixed.
+reward-mode: PERCENT
+reward-percent: 10.0
+reward-fixed: 0.0
+[/CODE]
+[/SPOILER]
+
+[SPOILER="levels.yml"]
+[CODE=yaml]enabled: true
+xp:
+  player-kill: 10
+  block-mine: 1
+  quest: 25
+levels:
+  1:
+    required-xp: 100
+    member-bonus: 1
+    upgrade-points: 1
+    money: 250
+  2:
+    required-xp: 400
+    member-bonus: 1
+    upgrade-points: 2
+    money: 750
+  3:
+    required-xp: 1000
+    member-bonus: 1
+    upgrade-points: 3
+    money: 1500
+  4:
+    required-xp: 2500
+    member-bonus: 2
+    upgrade-points: 4
+    money: 3000
+  5:
+    required-xp: 5000
+    member-bonus: 2
+    upgrade-points: 5
+    money: 5000
+[/CODE]
+[/SPOILER]
+
+[SPOILER="upgrades.yml"]
+[CODE=yaml]enabled: true
+payment-source: player
+base_member_cap: 5
+upgrades:
+  member_cap:
+    levels:
+      - value: 5
+        requirements:
+          money: 1000
+          min_members: 2
+          min_kills: 10
+          items:
+            - material: IRON_INGOT
+              amount: 16
+      - value: 10
+        requirements:
+          money: 2500
+          min_members: 4
+          min_kills: 25
+          items:
+            - material: GOLD_INGOT
+              amount: 16
+  power_cap:
+    levels:
+      - value: 25
+        requirements:
+          money: 1000
+          min_members: 2
+          min_kills: 10
+          items:
+            - material: REDSTONE
+              amount: 32
+[/CODE]
+[/SPOILER]
+
+[SPOILER="buffs.yml"]
+[CODE=yaml]enabled: true
+custom-buffs:
+  speed:
+    display_name: "&b&lSpeed Buff"
+    lore:
+      - "&7Give speed to your clan members"
+    # TYPE,AMPLIFIER,DURATION_SECONDS; amplifier starts at zero.
+    effects:
+      - "SPEED,0,60"
+    price: 10
+    slot: 10
+    material: SUGAR
+  mining_speed:
+    display_name: "&a&lMining Speed Buff"
+    lore:
+      - "&7Increase mining speed for your clan members"
+    effects:
+      - "FAST_DIGGING,0,60"
+    price: 15
+    slot: 12
+    material: IRON_PICKAXE
+[/CODE]
+[/SPOILER]
+
+[SPOILER="events.yml"]
+[CODE=yaml]enabled: true
+# Minutes between competitions.
+interval: 25
+# Maximum duration of a competition in minutes.
+time-limit: 5
+custom-events:
+  diamond-mining-competition:
+    name: "Diamond Rush"
+    description: "Mine 50 diamonds before other clans to claim victory!"
+    objectives:
+      diamond_mine: 50
+    rewards:
+      # {player} is replaced with a clan member's name.
+      commands:
+        - "give {player} diamond_block 1"
+      # Amount deposited in the winning clan's bank.
+      deposit: 5
+  faction-warfare:
+    name: "Clan Warfare"
+    description: "Eliminate 25 enemy clan members to dominate the battlefield!"
+    objectives:
+      faction_kill: 25
+    rewards:
+      commands:
+        - "give {player} golden_apple 1"
+      deposit: 5
+  ore-extraction-challenge:
+    name: "Ore Extraction Race"
+    description: "Extract 500 blocks of ore faster than any other clan!"
+    objectives:
+      block_mine: 500
+    rewards:
+      commands:
+        - "give {player} emerald 1"
+      deposit: 5
+  monster-slaying-competition:
+    name: "Monster Hunt"
+    description: "Slay 250 mobs to prove your clan's combat prowess!"
+    objectives:
+      mob_kill: 250
+    rewards:
+      commands:
+        - "give {player} enchanted_golden_apple 1"
+      deposit: 5
+[/CODE]
+[/SPOILER]
+
+[HEADING=2][COLOR=#EF4444]Updating from an older version[/COLOR][/HEADING]
+[LIST]
+[*]The old single config.yml and the "factions" message tree are now split into per-feature files. Back up your data folder, drop in the new jar and start once; defaults for new files are generated automatically.
+[*]Use [B]/f reload[/B] (needs [B]mineclans.admin[/B]) after editing a file.
+[*]The [B]mysql:[/B] block moved into [B]database.yml[/B] together with SQLite and the table prefix.
+[/LIST]
+
+[HEADING=2][COLOR=#EF4444]Previews[/COLOR][/HEADING]
+[CENTER][ATTACH type="full" alt="faction-leaderboards.jpg"]819430[/ATTACH]
+[ATTACH type="full" alt="comprehensive-help.jpg"]819429[/ATTACH]
+[ATTACH type="full" alt="custom-events.jpg"]819435[/ATTACH][/CENTER]
+
+[CENTER][COLOR=#B8B8B8]Asynchronous by design. Built to stay invisible on your tick profile, even at peak activity.[/COLOR][/CENTER]

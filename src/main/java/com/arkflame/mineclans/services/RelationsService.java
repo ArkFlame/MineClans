@@ -177,7 +177,7 @@ public final class RelationsService {
     public List<String> relationNames(Faction faction) {
         List<String> names = new ArrayList<>();
         for (Relation relation : faction.getRelations().values()) {
-            Faction other = plugin.getFactionManager().getFactionIfCached(relation.getTargetFactionId());
+            Faction other = plugin.getFactionManager().getFaction(relation.getTargetFactionId());
             String name = other != null ? other.getName() : relation.getTargetFactionId().toString();
             names.add(name + ":" + relation.getRelationType().name().toLowerCase(Locale.ROOT));
         }

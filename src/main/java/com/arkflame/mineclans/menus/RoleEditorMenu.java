@@ -285,7 +285,15 @@ public final class RoleEditorMenu extends Menu {
 
         @Override
         public List<String> permissions() {
-            return service().permissions();
+            List<String> all = service().permissions();
+            if (MineClans.getInstance().getConfigService().isEnabled("claims")) {
+                return all;
+            }
+            // Claiming is switched off, so the claim columns would do nothing: leave them out, the rest shift left.
+            List<String> visible = new java.util.ArrayList<>(all);
+            visible.removeIf(permission -> "claim".equalsIgnoreCase(permission)
+                    || "unclaim".equalsIgnoreCase(permission));
+            return visible;
         }
 
         @Override

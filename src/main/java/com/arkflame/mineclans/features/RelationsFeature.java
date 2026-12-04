@@ -35,21 +35,19 @@ public final class RelationsFeature extends FeatureCommand {
             Faction own = faction(player, false);
             if (own != null) {
                 query(player, () -> {
-                    List<String> rows = new ArrayList<>(service().relationNames(own));
-                    Collection<RelationRequest> requests = service().pendingRequests(own);
-                    List<String> incoming = new ArrayList<>();
-                    for (RelationRequest request : requests) {
-                        Faction other = plugin.getFactionManager().getFactionIfCached(request.getRequesterId());
-                        incoming.add((other != null ? other.getName() : request.getRequesterId().toString())
-                                + ":" + request.getRelationType().name().toLowerCase(Locale.ROOT));
+                    List<String[]> rows = new ArrayList<>();
+                    for (Relation relation : own.getRelations().values()) {
+                        Faction other = plugin.getFactionManager().getFaction(relation.getTargetFactionId());
+                        String name = other != null ? other.getName() : relation.getTargetFactionId().toString();
+                        rows.add(new String[] {relation.getRelationType().name().toLowerCase(Locale.ROOT), name});
                     }
-                    return new String[] {String.join(", ", rows), String.join(", ", incoming)};
-                }, values -> {
-                    send(player, values[0].isEmpty() ? "relations.none" : "relations.list", "%relations%", values[0]);
-                    if (!values[1].isEmpty()) {
-                        send(player, "relations.requests", "%requests%", values[1]);
+                    for (RelationRequest request : service().pendingRequests(own)) {
+                        Faction other = plugin.getFactionManager().getFaction(request.getRequesterId());
+                        rows.add(new String[] {"request_" + request.getRelationType().name().toLowerCase(Locale.ROOT),
+                                other != null ? other.getName() : request.getRequesterId().toString()});
                     }
-                });
+                    return rows;
+                }, rows -> showList(player, rows));
             }
             return;
         }
@@ -58,6 +56,38 @@ public final class RelationsFeature extends FeatureCommand {
             return;
         }
         send(player, "relations.usage");
+    }
+
+    private void showList(Player player, List<String[]> rows) {
+        java.util.Map<String, List<String>> groups = new java.util.LinkedHashMap<>();
+        for (String key : new String[] {"ally", "truce", "enemy", "neutral", "request_ally", "request_truce",
+                "request_enemy", "request_neutral"}) {
+            groups.put(key, new ArrayList<>());
+        }
+        for (String[] row : rows) {
+            List<String> group = groups.get(row[0]);
+            if (group != null) {
+                group.add(row[1]);
+            }
+        }
+        send(player, "relations.header");
+        boolean any = false;
+        for (java.util.Map.Entry<String, List<String>> entry : groups.entrySet()) {
+            List<String> names = entry.getValue();
+            if (names.isEmpty()) {
+                continue;
+            }
+            any = true;
+            Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
+            send(player, "relations.group." + entry.getKey(), "%count%", String.valueOf(names.size()));
+            for (String name : names) {
+                send(player, "relations.entry", "%faction%", name);
+            }
+        }
+        if (!any) {
+            send(player, "relations.none");
+        }
+        send(player, "relations.footer");
     }
 
     public static void handle(Player player, String action, String otherName) {

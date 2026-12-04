@@ -9,6 +9,13 @@ Scope: the initial commit `f6500de` (2024-05-16) is the baseline. Most of the
 work below landed in a large refactor and hardening pass in late 2026, so
 "previous version" means the initial import unless a line says otherwise.
 
+## 2.0.1
+
+- Fixed: `/f stuck` threw "Must use teleportAsync while in region threading" on Folia; it now teleports asynchronously.
+- Fixed: `/f relations` shows clans grouped under Allies, Truces, Enemies, Neutral and pending requests, with names instead of clan ids.
+- Fixed: clan homes no longer require owned claims while `claims.yml` is disabled.
+- Changed: the role editor hides the claim and unclaim columns while claims are disabled.
+
 ## Unreleased
 
 - Added: daily login streak. `login-streak.yml` (off by default) sets a `timezone`, a `cap` and per-day money and
