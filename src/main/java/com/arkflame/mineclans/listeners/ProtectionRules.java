@@ -216,6 +216,17 @@ final class ProtectionRules {
     }
 
     /**
+     * Dispenser-fired projectile rule tied to the {@code dispensers} switch in claim-flags.yml. With the switch off
+     * every projectile is allowed, exactly as the item-transfer rule behaves; with it on, {@link #dispenserMayFire}
+     * decides.
+     *
+     * @param flagEnabled the {@code protections.dispensers} switch
+     */
+    static boolean dispenserProjectileMayFire(boolean flagEnabled, UUID dispenserOwner, UUID targetOwner) {
+        return !flagEnabled || dispenserMayFire(dispenserOwner, targetOwner);
+    }
+
+    /**
      * @param cellOwner the faction owning the cell, or null when unclaimed
      * @param actorFaction the actor's faction, or null when clanless
      * @param otherRelation standing toward a different owner (ALLY, TRUCE, NEUTRAL or ENEMY); null means NEUTRAL

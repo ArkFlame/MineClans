@@ -19,9 +19,10 @@ import org.bukkit.projectiles.BlockProjectileSource;
  *
  * <p>A player shooter is decided by {@link ChunkProtectionListener#mayInteractWithBlock}, which reuses the interact grant
  * of protection.yml (ally and truce switches) and the per-player trust list. A dispenser shooter
- * ({@link BlockProjectileSource}, present since 1.8) is decided by the dispenser predicate: allowed when the hit block
- * is unclaimed or the dispenser sits in the same owner's claim, denied otherwise (see
- * {@link ProtectionRules#dispenserMayFire}). Any other shooter, or none, is left alone.
+ * ({@link BlockProjectileSource}, present since 1.8) is decided by the dispenser predicate: with the {@code dispensers}
+ * switch off every shot is allowed; with it on, a shot is allowed when the hit block is unclaimed or the dispenser sits
+ * in the same owner's claim, and denied otherwise (see {@link ProtectionRules#dispenserProjectileMayFire}). Any other
+ * shooter, or none, is left alone.
  *
  * <p>Registered only after {@code ProjectileHitEvent#getHitBlock} is probed, which is 1.11+. Cancelling the event is best
  * effort: the projectile is removed as well, but the server may still apply the switch on versions that ignore the

@@ -40,6 +40,20 @@ public class ProtectionRulesTest {
         assertFalse(ProtectionRules.dispenserMayFire(null, owner));
     }
 
+    @Test
+    public void dispenserProjectileFollowsTheDispensersSwitch() {
+        UUID owner = UUID.fromString("00000000-0000-0000-0000-0000000000c4");
+        UUID other = UUID.fromString("00000000-0000-0000-0000-0000000000c5");
+        // Switch off: every dispenser projectile is allowed, even into a foreign claim.
+        assertTrue(ProtectionRules.dispenserProjectileMayFire(false, other, owner));
+        assertTrue(ProtectionRules.dispenserProjectileMayFire(false, null, owner));
+        // Switch on: the owner-match rule applies.
+        assertTrue(ProtectionRules.dispenserProjectileMayFire(true, owner, owner));
+        assertFalse(ProtectionRules.dispenserProjectileMayFire(true, other, owner));
+        assertFalse(ProtectionRules.dispenserProjectileMayFire(true, null, owner));
+        assertTrue(ProtectionRules.dispenserProjectileMayFire(true, other, null));
+    }
+
     private static final UUID CLAN_A = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID CLAN_B = UUID.fromString("00000000-0000-0000-0000-00000000000b");
 
