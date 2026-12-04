@@ -1,8 +1,13 @@
 package com.arkflame.mineclans.effects;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -15,6 +20,10 @@ import com.arkflame.mineclans.utils.particle.ParticleUtil;
  * the viewer only, so other players never see someone else's border.
  */
 final class BukkitBorderRenderer implements BorderRenderer {
+    private static final Logger LOGGER = Logger.getLogger(BukkitBorderRenderer.class.getName());
+    /** One log line per distinct failure, for the life of the JVM: a failure on every tick must not spam the console. */
+    static final FailureLatch FAILURES = new FailureLatch(LOGGER);
+
     private static final String[][] ALIASES = {
             {"VILLAGER_HAPPY", "HAPPY_VILLAGER"},
             {"HAPPY_VILLAGER", "VILLAGER_HAPPY"},
@@ -79,6 +88,42 @@ final class BukkitBorderRenderer implements BorderRenderer {
     }
 
     /**
+     * Logs each distinct failure at most once. {@link #report} returns true only on the call that logged, so a caller
+     * can tell a first failure from a repeat.
+     */
+    static final class FailureLatch {
+        private final Logger logger;
+        private final Set<String> reported = ConcurrentHashMap.newKeySet();
+
+        FailureLatch(Logger logger) {
+            this.logger = logger;
+        }
+
+        boolean report(Level level, String key, String message, Throwable cause) {
+            if (!reported.add(key)) {
+                return false;
+            }
+            logger.log(level, message + " (" + key + ")", cause);
+            return true;
+        }
+
+        /** How many distinct failures have been logged so far. */
+        int distinctFailures() {
+            return reported.size();
+        }
+    }
+
+    /**
+     * The exception class that identifies a failure, unwrapping the one reflection adds. The message is left out on
+     * purpose: it often carries per-tick data, and a key that changes every tick would never be latched.
+     */
+    static String key(Throwable failure) {
+        Throwable cause = failure instanceof InvocationTargetException && failure.getCause() != null
+                ? failure.getCause() : failure;
+        return cause.getClass().getName();
+    }
+
+    /**
      * Coloured dust is only available on 1.9+, and its enum name and data type
      * changed over the years. Everything is reflective so loading this class
      * on 1.8 never touches {@code org.bukkit.Particle}.
@@ -118,8 +163,11 @@ final class BukkitBorderRenderer implements BorderRenderer {
                 Class<?> optionsClass = Class.forName("org.bukkit.Particle$DustOptions");
                 options = optionsClass.getConstructor(Class.forName("org.bukkit.Color"), float.class);
                 color = Class.forName("org.bukkit.Color").getMethod("fromRGB", int.class);
-            } catch (Throwable ignored) {
+            } catch (ReflectiveOperationException | LinkageError | SecurityException failure) {
+                // Expected on 1.8, where org.bukkit.Particle does not exist: the plain particle path is used.
                 particle = null;
+                FAILURES.report(Level.FINE, "dust-init:" + key(failure),
+                        "Coloured border particles are not available on this server", failure);
             }
             PARTICLE = particle;
             OFFSET_METHOD = offset;
@@ -131,7 +179,9 @@ final class BukkitBorderRenderer implements BorderRenderer {
         private static Object enumValue(Class<?> type, String name) {
             try {
                 return type.getMethod("valueOf", String.class).invoke(null, name);
-            } catch (Throwable ignored) {
+            } catch (ReflectiveOperationException failure) {
+                // Enum names differ across versions (DUST or REDSTONE); a missing name is normal, so it is FINE.
+                FAILURES.report(Level.FINE, "enum:" + name, "Particle " + name + " is not on this server", failure);
                 return null;
             }
         }
@@ -158,7 +208,10 @@ final class BukkitBorderRenderer implements BorderRenderer {
                     }
                 }
                 return true;
-            } catch (Throwable ignored) {
+            } catch (ReflectiveOperationException | IllegalArgumentException failure) {
+                // The server refused the coloured particle; this viewer gets plain particles for this tick.
+                FAILURES.report(Level.WARNING, "dust-spawn:" + key(failure),
+                        "Coloured border particles failed; falling back to plain particles", failure);
                 return false;
             }
         }
