@@ -393,6 +393,7 @@ factions:
       near: "Encuentra jugadores cercanos"
       ban: "Prohibe a un jugador en tu clan"
       unban: "Retira una prohibicion del clan"
+      bans: "Lista los jugadores prohibidos en tu clan"
       motd: "Muestra o define el MOTD del clan"
       mapmode: "Activa o desactiva las particulas del borde del reclamo"
       borders: "Activa o desactiva los bordes de terreno"

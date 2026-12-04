@@ -393,6 +393,7 @@ factions:
       near: "Find nearby players"
       ban: "Ban a player from your clan"
       unban: "Lift a clan ban"
+      bans: "List the players banned from your clan"
       motd: "Show or set the clan MOTD"
       mapmode: "Toggle the claim border particles"
       borders: "Toggle the client-side claim borders"
