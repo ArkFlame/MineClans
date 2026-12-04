@@ -748,6 +748,15 @@ features:
     intrusion: "&e[Alerta de parcela] &f%player%&7 entró en tu parcela en %x%, %z%."
   kill-milestones:
     reached: "&6[Clan] &f%clan%&7 ha alcanzado &e%kills% &7bajas!"
+  slow-chat:
+    no-permission: "&cNo tienes permiso para usar el modo lento del chat del clan."
+    usage: "&eUso: /f slowchat [segundos|off]"
+    off-status: "&7El modo lento del chat del clan está desactivado."
+    status: "&7El modo lento del chat del clan es de &e%seconds% &7segundo(s) entre mensajes."
+    invalid: "&cEl modo lento debe ser off o entre 1 y %max% segundos."
+    cleared: "&aEl modo lento del chat del clan está desactivado."
+    set: "&aEl modo lento del chat del clan es ahora de &e%seconds% &asegundo(s) entre mensajes."
+    wait: "&cModo lento: espera &e%seconds% &csegundo(s) antes de tu próximo mensaje del clan."
   trust:
     trust-usage: "&cUso: /f trust <jugador>"
     untrust-usage: "&cUso: /f untrust <jugador>"

@@ -748,6 +748,15 @@ features:
     intrusion: "&e[Claim alert] &f%player%&7 walked into your claim at %x%, %z%."
   kill-milestones:
     reached: "&6[Clan] &f%clan%&7 has reached &e%kills% &7kills!"
+  slow-chat:
+    no-permission: "&cYou do not have permission to use clan chat slow mode."
+    usage: "&eUsage: /f slowchat [seconds|off]"
+    off-status: "&7Clan chat slow mode is off."
+    status: "&7Clan chat slow mode is &e%seconds% &7second(s) between messages."
+    invalid: "&cSlow mode must be off or between 1 and %max% seconds."
+    cleared: "&aClan chat slow mode is off."
+    set: "&aClan chat slow mode is now &e%seconds% &asecond(s) between messages."
+    wait: "&cSlow mode: wait &e%seconds% &csecond(s) before your next clan message."
   trust:
     trust-usage: "&cUsage: /f trust <player>"
     untrust-usage: "&cUsage: /f untrust <player>"

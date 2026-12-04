@@ -812,3 +812,14 @@ Automated: `RespawnHomeRulesTest` (7) covers the switch, the bed or anchor excep
 2. Walk ten blocks away from the home, then die (for example `/kill`).
 3. Expected: the respawn screen puts you at the home. Repeat with a bed set: the bed respawn wins.
 4. Set the home in a world that is then unloaded, or remove the home: the normal world spawn is used.
+
+## Clan chat slow mode (2026-12-04)
+
+Automated: `SlowChatRulesTest` (8) covers the argument parsing, the cooldown arithmetic and the rounding of the wait. The chat hold and the command need a running server.
+
+### Item 25: Clan chat slow mode (about 4 minutes; one clan with a leader, one plain member, two accounts)
+
+1. As the leader, run `/f slowchat 10`. Expected: `Clan chat slow mode is now 10 second(s) between messages.`
+2. As the plain member, send two clan messages in a row (`/c one`, then `/c two`). Expected: the second is held back with `Slow mode: wait N second(s)`, and the first reached the clan.
+3. As the leader, send two messages in a row: both go through (moderators are not slowed).
+4. Run `/f slowchat` as the member: it shows 10 seconds. Run `/f slowchat 0` as the member: the reply is "You must be a clan moderator or leader." and nothing changes. Run `/f slowchat off` as the leader: slow mode clears.

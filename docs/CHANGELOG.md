@@ -17,6 +17,8 @@ work below landed in a large refactor and hardening pass in late 2026, so
 - Added: respawn at the clan home (`respawn-home.yml`, off by default). A member who dies respawns at the home set with
   `/f sethome`. A player's own bed or respawn anchor still wins, and a home on another server or in an unloaded world
   falls back to the normal respawn.
+- Added: clan chat slow mode (`/f slowchat <seconds|off>`, `slow-chat.yml`). Moderators and above set it from 1 to 3600
+  seconds and are never slowed. It applies to clan and alliance chat and is held in memory, so a restart clears it.
 - Internal: split `UpgradesService` into `UpgradeRequirementCheck` (tier requirement checks, money formatting, unmet
   labels) and `UpgradeDefinitionParser` (upgrades.yml parsing). The service keeps the same static entry points, so the
   upgrade tests are unchanged. Behaviour is unchanged.

@@ -19,7 +19,9 @@ import com.arkflame.mineclans.chat.ChatFormat;
 import com.arkflame.mineclans.chat.ChatSettings;
 import com.arkflame.mineclans.commands.subcommands.FactionsDepositCommand;
 import com.arkflame.mineclans.commands.subcommands.FactionsWithdrawCommand;
+import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.features.MuteFeature;
+import com.arkflame.mineclans.features.SlowChatFeature;
 import com.arkflame.mineclans.menus.EnteringType;
 import com.arkflame.mineclans.managers.ChatSpyManager;
 import com.arkflame.mineclans.models.Faction;
@@ -68,6 +70,17 @@ public class ChatListener implements Listener {
                     event.setCancelled(true); // Muted members cannot speak in clan or alliance chat
                     MuteFeature.notifyMuted(player);
                     return;
+                }
+                if (current != null) {
+                    Rank rank = factionPlayer.getRank();
+                    boolean moderatorOrAbove = rank != null && !rank.isLowerThan(Rank.MODERATOR);
+                    long slowWait = SlowChatFeature.reserve(current.getId(), player.getUniqueId(), moderatorOrAbove,
+                            System.currentTimeMillis());
+                    if (slowWait > 0) {
+                        event.setCancelled(true); // Slow mode holds the line back until the wait has passed
+                        SlowChatFeature.notifyWait(plugin, player, slowWait);
+                        return;
+                    }
                 }
                 FactionChatResult result = sendChannel(channel, player, message);
                 if (result.getState() == FactionChatState.SUCCESS) {

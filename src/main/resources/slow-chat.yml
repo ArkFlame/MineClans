@@ -1,0 +1,3 @@
+# Clan chat slow mode: /f slowchat <seconds|off> makes members wait between clan and alliance messages.
+# Moderators and above are never slowed, and the setting lasts until the server restarts.
+enabled: true
