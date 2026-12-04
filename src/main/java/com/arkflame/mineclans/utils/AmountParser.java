@@ -19,7 +19,7 @@ public final class AmountParser {
 
     /** @return the amount, or {@link Double#NaN} when the text is not a valid positive amount */
     public static double parse(String text) {
-        if (!isPlainDecimal(text)) {
+        if (!isValid(text)) {
             return Double.NaN;
         }
         return Double.parseDouble(text.trim());

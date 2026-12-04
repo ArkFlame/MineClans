@@ -80,5 +80,8 @@ public class AmountParserTest {
     public void invalidInputReturnsNaNSoCallersCanTest() {
         assertTrue(Double.isNaN(AmountParser.parse("nope")));
         assertTrue(Double.isNaN(AmountParser.parse("-1")));
+        // Regression: zero used to come back as 0.0 from parse while isValid refused it.
+        assertTrue(Double.isNaN(AmountParser.parse("0")));
+        assertTrue(Double.isNaN(AmountParser.parse("0.00")));
     }
 }
