@@ -181,9 +181,17 @@ public final class ClanEvent {
             }
 
             String winnerName = winner == null ? null : winner.getName();
+            if (winner == null && isBloodbath()) {
+                announceBloodbathWithoutWinner();
+            }
             for (Player player : Bukkit.getOnlinePlayers()) {
                 MineClans.runForEntity(player, () -> {
                     ConfigWrapper messages = MineClans.getInstance().getMessages(player);
+                    if (winnerName == null && isBloodbath()) {
+                        Titles.sendTitle(player, messages.getText("event.bloodbath.no-winner.title"),
+                                messages.getText("event.bloodbath.no-winner.subtitle"), 10, 70, 20);
+                        return;
+                    }
                     Titles.sendTitle(player, messages.getText("event.end.title"),
                             messages.getText("event.end.subtitle", "%winnerName%",
                                     winnerName == null ? messages.getText("event.end.default_winner") : winnerName),
@@ -251,6 +259,19 @@ public final class ClanEvent {
         return config.isBloodbath();
     }
 
+    /** True for a base-reveal preset: enemy clan homes are hinted to players while the event is active. */
+    public boolean isBaseReveal() {
+        return config.isBaseReveal();
+    }
+
+    /** Chat line for a Bloodbath that ended with no clan kill. Sent on the global thread, not a region. */
+    private void announceBloodbathWithoutWinner() {
+        MineClans.runSync(() -> {
+            ConfigWrapper messages = MineClans.getInstance().getMessages();
+            Bukkit.broadcastMessage(messages.getText("event.bloodbath.no-winner.broadcast"));
+        });
+    }
+
     private void resetBloodbath() {
         bloodbathTally.reset();
         bloodbathClans.clear();
@@ -285,6 +306,8 @@ public final class ClanEvent {
             bloodbathClans.putIfAbsent(killerClan, killerFaction);
             bloodbathTally.recordKill(killerClan, now);
             bloodbathLastKill.put(pair, now);
+            // A clan with a valid kill took part in this run, so the clan task counter credits it.
+            participants.add(killerFaction.getId());
         }
         return verdict;
     }

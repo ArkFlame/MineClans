@@ -125,6 +125,16 @@ custom-events:
         - "give {player} cooked_salmon 1"
       # Amount deposited in the winning clan's bank.
       deposit: 5
+  # Example base-reveal preset (off by default). While it runs, each player's action bar shows the nearest
+  # three enemy clan homes with an arrow and distance; /f events bases lists the nearest ten as chat lines.
+  # Clans the player is in or allied with are skipped. Homes come from the clan cache, not the database.
+  # base-reveal:
+  #   name: "Base Reveal"
+  #   description: "Find the nearest enemy bases."
+  #   mode: base-reveal
+  #   rewards:
+  #     commands: []
+  #     deposit: 0
   # Example Bloodbath preset (off by default): uncomment to add it to the random pool.
   # Winner is the clan with the most kills during the event; zero kills means no winner.
   # bloodbath:

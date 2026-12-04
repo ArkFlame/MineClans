@@ -45,7 +45,7 @@ public final class RadarRules {
      * Classifies a target. Null clan means no clan. Same clan is a member, allied clans are allies, everything else is an
      * enemy only when {@code includeEnemies} is set; otherwise it is ignored.
      */
-    public static Relation classify(String viewerClan, String targetClan, boolean allied, boolean includeEnemies) {
+    public static Relation classify(Object viewerClan, Object targetClan, boolean allied, boolean includeEnemies) {
         if (viewerClan == null || targetClan == null) {
             return Relation.IGNORE;
         }
@@ -91,13 +91,26 @@ public final class RadarRules {
      * Arrow pointing from the viewer toward the target, relative to the viewer's yaw (Minecraft convention: yaw 0 faces
      * +z, forward = (-sin(yaw), cos(yaw)), and the viewer's right-hand side is a positive relative bearing).
      */
+    /** The arrow glyph for an index from {@link #arrowIndex}. */
+    public static String arrow(int index) {
+        return ARROWS[index];
+    }
+
     public static String arrowFor(float viewerYawDegrees, double dx, double dz) {
+        return ARROWS[arrowIndex(viewerYawDegrees, dx, dz)];
+    }
+
+    /** Number of arrow directions; {@link #arrowIndex} returns a value in [0, ARROW_COUNT). */
+    public static final int ARROW_COUNT = 8;
+
+    /** Index of the arrow for the offset, without allocating; used by the per-tick radar frame. */
+    public static int arrowIndex(float viewerYawDegrees, double dx, double dz) {
         // The bearing whose forward vector matches (dx, dz) is atan2(-dx, dz).
         double targetYaw = Math.toDegrees(Math.atan2(-dx, dz));
         double relative = wrapDegrees(targetYaw - viewerYawDegrees);
         // Sectors are 45 degrees wide and centred on each arrow; they run clockwise on screen from straight ahead.
         int sector = (int) Math.floor((relative + 22.5) / 45.0);
-        return ARROWS[Math.floorMod(sector, ARROWS.length)];
+        return Math.floorMod(sector, ARROW_COUNT);
     }
 
     /** Wraps an angle to the range [-180, 180). */

@@ -6,6 +6,11 @@ event:
     title: "&cEvent Finished!"
     subtitle: "&eWinner: %winnerName%"
     default_winner: "No Winner"
+  bloodbath:
+    no-winner:
+      title: "&cBloodbath over!"
+      subtitle: "&7No clan scored a valid kill."
+      broadcast: "&cThe Bloodbath ended with no winner: no clan scored a valid kill."
 
 menus:
   buffs:
@@ -636,6 +641,9 @@ factions:
     disabled: "&cEvents are disabled."
     no_permission_start: "&cYou do not have permission to start events."
     no_permission_end: "&cYou do not have permission to end events."
+    bases-inactive: "&cNo base-reveal event is running."
+    bases-none: "&7No enemy clan bases are known in this world."
+    bases-header: "&eNearest enemy bases:"
     start_success: "&aThe event %event% has started!"
     no_event_scheduled: "&cNo event is scheduled to start."
     end_success: "&aThe event %event% has ended!"

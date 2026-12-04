@@ -81,7 +81,7 @@ public class FactionsCommand extends ModernCommand {
         addPlayer("relationdeny", "<faction>", (p, a) -> RelationsFeature.handle(p, "deny", a.getText(1)), "denyrelation");
         addPlayer("melody", "<melody>", FactionsMelodyCommand::onCommand);
         addPlayer("buff", "", FactionsBuffCommand::onCommand);
-        addPlayer("events", "[start|end]", FactionsEventCommand::onCommand, "event");
+        addPlayer("events", "[start|end|bases]", FactionsEventCommand::onCommand, "event");
         addPlayer("list", "[page]", FactionsListCommand::onCommand);
         addPlayer("transfer", "<player>", FactionsTransferCommand::onCommand);
         add("god", "", (s, a) -> FactionsGodCommand.onCommand((Player) s, a), CommandPermissions.gateFor("god"), null);
@@ -111,7 +111,7 @@ public class FactionsCommand extends ModernCommand {
     }
 
     public FactionsCommand() {
-        super("mineclans", "f", "c", "clans", "clan", "guilds", "guild", "factions");
+        super("mineclans", "f", "c", "clans", "clan", "guilds", "guild", "factions", "radar");
         this.features = featureCommands();
     }
 
@@ -494,8 +494,36 @@ public class FactionsCommand extends ModernCommand {
         return command == null || !command.arguments.isEmpty();
     }
 
+    /** True when the command was typed as the {@code /radar} alias (case-insensitive). */
+    static boolean isRadarAlias(String label) {
+        return "radar".equalsIgnoreCase(label);
+    }
+
+    /** {@code /radar} is {@code /f radar}: same permission, same enabled check, same toggle. */
+    private void onRadarAlias(CommandSender sender) {
+        if (!(sender instanceof Player)) {
+            sender.sendMessage(text(sender, "factions.no-console"));
+            return;
+        }
+        Player player = (Player) sender;
+        for (FeatureCommand feature : features) {
+            if (feature.name.equalsIgnoreCase("radar")) {
+                if (feature.enabled()) {
+                    feature.execute(player, new String[0]);
+                } else {
+                    feature.disabled(player);
+                }
+                return;
+            }
+        }
+    }
+
     @Override
     public void onCommand(CommandSender sender, ModernArguments args) {
+        if (isRadarAlias(args.getLabel())) {
+            onRadarAlias(sender);
+            return;
+        }
         String name = args.hasArg(0) ? args.getText(0).toLowerCase(Locale.ROOT) : "help";
         String rest = args.hasArg(1) ? args.getText(1) : null;
         boolean chat = routesToChat(args.getLabel(), args.hasArg(0), dispatchesChatAlias(name, rest));

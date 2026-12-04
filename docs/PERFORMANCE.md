@@ -849,3 +849,33 @@ Checked and not changed:
 Not measured in this unit: the move event path (section 6 and 8 cover it), the full
 `FactionPlaceholders.resolve` path with a real facts source (section 7 covers it), and any server-side
 profile. No live server was run.
+
+## 17. Radar hot path: composition (scoped, one component)
+
+Test: `perf/RadarMicroBenchTest`. One run is 20 radar passes over 100 viewers against 100 players
+(a 10x stress case: radar.yml's default is one pass per 10 ticks). It times the production kernel
+`RadarTopK.consider`, change detection `RadarTopK.prepare`, the action-bar line build, and the snapshot
+comparison that every player does per pass. Allocation is read from `ThreadMXBean` over the scan and
+change detection only. The test prints the shares; the figures below are shares, not absolute times.
+
+Measured composition (two runs on the same machine; the spread between runs is shown):
+
+| Phase | Share, run 1 | Share, run 2 | Note |
+| --- | --- | --- | --- |
+| Candidate scan (`consider`, radius test first) | 59.6% | 45.7% | Largest share; the fixed-size top-K insert is inside it |
+| Change detection (`prepare`) | 13.7% | 10.3% | Arrow index per kept target, compared to the last sent frame |
+| Action-bar line build | 25.8% | 43.3% | The benchmark changes the viewer yaw every pass, so almost every frame differs; real frames are often unchanged and skip this phase |
+| Snapshot comparison (`sameState`) | 0.9% | 0.7% | One compare per player per pass |
+
+Allocation: the scan and change detection allocate nothing per candidate. The test asserts under 64 KB
+for the whole 20-pass scan (2000 viewer passes, 200,000 candidates). The per-viewer ally lambda is built once
+per viewer in the test; in the live service one small lambda is built per viewer per pass.
+
+Before this change the render built a `RadarRules.Target` per candidate, sorted the full list, and
+built the line every pass. It read `radar.yml` and translated the colour codes for every viewer on every
+pass. Those costs are gone: settings are cached and reloaded, colours are translated once, the buffer is
+fixed at 20 targets, and an unchanged frame is skipped until a 30-tick keepalive.
+
+Not measured: the per-player region hop (one `runForEntity` per online player per pass while radar or a
+Bloodbath is active). Its cost depends on the server's scheduler and is not reproducible in a unit test.
+On Folia that is one task per player per interval; on Paper it runs inline on the primary thread.

@@ -38,6 +38,9 @@ public class FactionsEventCommand {
                     ChatColors.sendMessage(player, plugin.getMessages(player).getText(basePath + "no_permission_end"));
                 }
                 return;
+            } else if (args.getText(1).equalsIgnoreCase("bases")) {
+                showBases(player, eventScheduler, plugin);
+                return;
             }
         } else {
             showEventStatus(player, eventScheduler, plugin);
@@ -45,6 +48,28 @@ public class FactionsEventCommand {
         }
 
         return;
+    }
+
+    /** {@code /f events bases}: the nearest enemy clan homes, while a base-reveal event is running. Cache only. */
+    private static void showBases(Player player, ClanEventScheduler eventScheduler, MineClans plugin) {
+        String basePath = "factions.event.";
+        ClanEvent current = eventScheduler.getEvent();
+        if (current == null || !current.isActive() || !current.isBaseReveal()) {
+            ChatColors.sendMessage(player, plugin.getMessages(player).getText(basePath + "bases-inactive"));
+            return;
+        }
+        org.bukkit.Location at = player.getLocation();
+        java.util.List<String> lines = com.arkflame.mineclans.events.BaseRevealRules.hintLines(
+                com.arkflame.mineclans.events.BaseRevealHint.enemyHomes(plugin, player), at.getX(), at.getZ(),
+                at.getYaw(), com.arkflame.mineclans.events.BaseRevealRules.LIST_COUNT);
+        if (lines.isEmpty()) {
+            ChatColors.sendMessage(player, plugin.getMessages(player).getText(basePath + "bases-none"));
+            return;
+        }
+        ChatColors.sendMessage(player, plugin.getMessages(player).getText(basePath + "bases-header"));
+        for (String line : lines) {
+            ChatColors.sendMessage(player, line);
+        }
     }
 
     private static void showEventStatus(Player player, ClanEventScheduler eventScheduler, MineClans plugin) {

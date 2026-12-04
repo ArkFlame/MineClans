@@ -76,7 +76,10 @@ public class ClanEventManager {
                                                 config.getInt(bb + ".repeat-cooldown-seconds",
                                                         BloodbathSettings.DEFAULT_REPEAT_COOLDOWN_SECONDS));
                                     }
-                                    return new EventConfig(name, description, objectives, commands, deposit, bloodbath);
+                                    boolean baseReveal = "base-reveal"
+                                            .equalsIgnoreCase(config.getString(path + ".mode", ""));
+                                    return new EventConfig(name, description, objectives, commands, deposit, bloodbath,
+                                            baseReveal);
                                 })));
         return Collections.unmodifiableMap(parsed);
     }

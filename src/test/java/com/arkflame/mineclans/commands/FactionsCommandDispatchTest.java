@@ -30,7 +30,7 @@ import com.arkflame.mineclans.modernlib.commands.ModernArguments;
  */
 public class FactionsCommandDispatchTest {
     private static final String NO_CONSOLE = "factions.no-console";
-    private static final String[] LABELS = {"mineclans", "f", "c", "clans", "clan", "guilds", "guild", "factions"};
+    private static final String[] LABELS = {"mineclans", "f", "c", "clans", "clan", "guilds", "guild", "factions", "radar"};
     /** Argument shapes: none, one, many. */
     private static final String[][] SHAPES = {{}, {"x"}, {"alpha", "beta", "gamma"}};
     /** Unusual tokens: blank, unicode, non-breaking space, mixed case. */

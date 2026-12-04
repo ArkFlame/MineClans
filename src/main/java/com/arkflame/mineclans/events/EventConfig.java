@@ -23,13 +23,22 @@ public class EventConfig {
 
     public EventConfig(String name, String description, Map<EventObjectiveType, Integer> objectives, List<String> commands, int deposit,
             BloodbathSettings bloodbath) {
+        this(name, description, objectives, commands, deposit, bloodbath, false);
+    }
+
+    /** {@code baseReveal} is true for {@code mode: base-reveal}: enemy clan homes are hinted while the event runs. */
+    public EventConfig(String name, String description, Map<EventObjectiveType, Integer> objectives, List<String> commands,
+            int deposit, BloodbathSettings bloodbath, boolean baseReveal) {
         this.name = name;
         this.description = description;
         this.objectives = objectives;
         this.commands = commands;
         this.deposit = deposit;
         this.bloodbath = bloodbath;
+        this.baseReveal = baseReveal;
     }
+
+    private final boolean baseReveal;
 
     public BloodbathSettings getBloodbath() {
         return bloodbath;
@@ -37,6 +46,11 @@ public class EventConfig {
 
     public boolean isBloodbath() {
         return bloodbath != null;
+    }
+
+    /** True for a base-reveal preset (mode: base-reveal in events.yml). */
+    public boolean isBaseReveal() {
+        return baseReveal;
     }
 
     public String getName() {

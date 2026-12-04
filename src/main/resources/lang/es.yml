@@ -6,6 +6,11 @@ event:
     title: "&c¡Evento terminado!"
     subtitle: "&eGanador: %winnerName%"
     default_winner: "Sin ganador"
+  bloodbath:
+    no-winner:
+      title: "&c¡Baño de sangre terminado!"
+      subtitle: "&7Ningún clan logró una baja válida."
+      broadcast: "&cEl Baño de sangre terminó sin ganador: ningún clan logró una baja válida."
 
 menus:
   buffs:
@@ -636,6 +641,9 @@ factions:
     disabled: "&cLos eventos están desactivados."
     no_permission_start: "&cNo tienes permiso para iniciar eventos."
     no_permission_end: "&cNo tienes permiso para terminar eventos."
+    bases-inactive: "&cNo hay ningún evento de revelación de bases en curso."
+    bases-none: "&7No se conocen bases de clanes enemigos en este mundo."
+    bases-header: "&eBases enemigas más cercanas:"
     start_success: "&a¡El evento %event% ha comenzado!"
     no_event_scheduled: "&cNo hay ningún evento programado para comenzar."
     end_success: "&a¡El evento %event% ha terminado!"

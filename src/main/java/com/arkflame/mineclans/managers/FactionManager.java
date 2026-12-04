@@ -1,5 +1,6 @@
 package com.arkflame.mineclans.managers;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -177,6 +178,21 @@ public class FactionManager {
 
     public Faction getFactionIfCached(UUID id) {
         return id == null ? null : factionCacheByID.get(id);
+    }
+
+    /**
+     * Read-only snapshot of every cached clan that has a valid home. Built from the in-memory cache only, so it never
+     * reads the database; used by the base-reveal hint on the timer path. The list is a copy.
+     */
+    public List<Faction> cachedFactionsWithHome() {
+        List<Faction> homes = new ArrayList<>();
+        for (Faction faction : factionCacheByID.values()) {
+            LocationData home = faction.getHome();
+            if (home != null && home.isValidLocation()) {
+                homes.add(faction);
+            }
+        }
+        return Collections.unmodifiableList(homes);
     }
 
     public Set<String> getCachedNames() {

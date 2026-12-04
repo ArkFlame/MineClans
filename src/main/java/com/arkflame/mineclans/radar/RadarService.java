@@ -1,18 +1,19 @@
 package com.arkflame.mineclans.radar;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.enums.RelationType;
+import com.arkflame.mineclans.events.BaseRevealHint;
 import com.arkflame.mineclans.events.BloodbathSettings;
 import com.arkflame.mineclans.events.ClanEvent;
 import com.arkflame.mineclans.models.Faction;
@@ -20,12 +21,19 @@ import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.utils.Titles;
 
 /**
- * Per-viewer radar state and the action-bar renderer. Toggled with /f radar. Each tick hops to every viewer's own
- * region and scans the online players in that viewer's world. While a Bloodbath is running, nearby players are also
- * shown to everyone as enemies, without needing the toggle.
+ * Radar state and the action-bar renderer, toggled with /f radar.
  *
- * <p>Renderer chain: PacketEvents glow is not implemented in this build, so the action-bar compass is used on every
- * version. The choice is logged once.
+ * <p>Thread model. Each timer pass hops to every online player's own region ({@link MineClans#runForEntity}) and, in
+ * that hop, writes that player's {@link RadarSnapshot}. A viewer then renders from the snapshot map only, so no thread
+ * reads another player's live Bukkit state. A Bloodbath death check reads the killer's snapshot the same way. The
+ * snapshot map is a {@link ConcurrentHashMap}, pruned on quit and by the timer.
+ *
+ * <p>Snapshots are at most one radar interval old (10 ticks by default). Rendering is the only cost of a viewer:
+ * per-pass allocation is limited to one snapshot per player whose position changed, and the action-bar string only when
+ * the frame changes or on the keepalive.
+ *
+ * <p>Renderer: the action-bar compass on every version. A PacketEvents glow renderer is not part of this build; see
+ * docs/PERFORMANCE.md and radar.yml.
  */
 public final class RadarService {
     public static final String PERMISSION = "mineclans.radar";
@@ -33,8 +41,15 @@ public final class RadarService {
 
     private static final RadarService INSTANCE = new RadarService();
 
+    /** Toggled viewers. */
     private final Map<UUID, Viewer> viewers = new ConcurrentHashMap<>();
+    /** Bloodbath reveal viewers: every online player sees the reveal without toggling radar on. Reused per player. */
+    private final Map<UUID, Viewer> revealViewers = new ConcurrentHashMap<>();
+    /** Latest position of every player, written by that player's own region thread. */
+    private final Map<UUID, RadarSnapshot> snapshots = new ConcurrentHashMap<>();
     private final AtomicBoolean rendererLogged = new AtomicBoolean(false);
+    private final AtomicLong passes = new AtomicLong();
+    private volatile RadarSettings settings;
 
     private RadarService() {
     }
@@ -43,9 +58,10 @@ public final class RadarService {
         return INSTANCE;
     }
 
-    /** Per-viewer state. The target buffer is reused every tick, owned by that viewer's region thread. */
+    /** Per-viewer state. The top-K buffer is preallocated and only touched by that viewer's region thread. */
     static final class Viewer {
-        final List<RadarRules.Target> buffer = new ArrayList<>(32);
+        final RadarTopK top = new RadarTopK();
+        long sentPass = Long.MIN_VALUE;
     }
 
     /** Flips the toggle; returns true when radar is now on. */
@@ -61,115 +77,184 @@ public final class RadarService {
         return viewers.containsKey(playerId);
     }
 
-    /** Drops the viewer state on quit so the map cannot grow with departed players. */
+    /** Latest recorded position of a player, or null when none has been recorded yet. Safe from any thread. */
+    public RadarSnapshot snapshotOf(UUID playerId) {
+        return snapshots.get(playerId);
+    }
+
+    /** Drops the viewer state and the snapshot on quit so the maps cannot grow with departed players. */
     public void forget(UUID playerId) {
         viewers.remove(playerId);
+        revealViewers.remove(playerId);
+        snapshots.remove(playerId);
     }
 
-    /** One timer pass: renders for toggled viewers and, during a Bloodbath, for every online player. */
+    /** Re-reads radar.yml. Called by the reload path; the timer interval is restarted separately. */
+    public void reload(MineClans plugin) {
+        settings = RadarSettings.read(plugin);
+    }
+
+    private RadarSettings settings(MineClans plugin) {
+        RadarSettings current = settings;
+        if (current == null) {
+            current = RadarSettings.read(plugin);
+            settings = current;
+        }
+        return current;
+    }
+
+    /** One timer pass, on the async timer thread. Hops to every player's region; see the class comment. */
     public void tick(MineClans plugin) {
-        boolean reveal = bloodbathRevealing(plugin);
-        if (viewers.isEmpty() && !reveal) {
+        ClanEvent bloodbath = currentBloodbath(plugin);
+        boolean baseReveal = currentBaseReveal(plugin);
+        ClanEvent scheduled = plugin.getAPI() == null ? null : plugin.getAPI().getCurrentEvent();
+        boolean wanted = !viewers.isEmpty() || (scheduled != null && scheduled.isBloodbath()) || baseReveal;
+        if (!wanted) {
+            snapshots.clear();
+            revealViewers.clear();
             return;
         }
+        logRendererOnce(plugin);
+        final long pass = passes.incrementAndGet();
+        final RadarSettings cfg = settings(plugin);
         for (Player player : Bukkit.getOnlinePlayers()) {
-            Viewer state = viewers.get(player.getUniqueId());
-            if (state == null && !reveal) {
-                continue;
+            UUID id = player.getUniqueId();
+            Viewer state = viewers.get(id);
+            if (state == null && bloodbath != null) {
+                state = revealViewers.computeIfAbsent(id, key -> new Viewer());
             }
-            if (state == null) {
-                state = new Viewer();
-            }
-            final Viewer viewerState = state;
-            MineClans.runForEntity(player, () -> render(plugin, player, viewerState, reveal));
+            final Viewer viewer = state;
+            MineClans.runForEntity(player,
+                    () -> refreshAndRender(plugin, cfg, player, viewer, bloodbath, baseReveal, pass));
         }
         // Drop state for players who are no longer online.
-        for (UUID id : viewers.keySet()) {
-            if (Bukkit.getPlayer(id) == null) {
-                viewers.remove(id);
-            }
+        snapshots.keySet().removeIf(id -> Bukkit.getPlayer(id) == null);
+        viewers.keySet().removeIf(id -> Bukkit.getPlayer(id) == null);
+        revealViewers.keySet().removeIf(id -> Bukkit.getPlayer(id) == null);
+    }
+
+    /** Runs on the player's own region: records the player's position, then renders if the player is a viewer. */
+    private void refreshAndRender(MineClans plugin, RadarSettings cfg, Player player, Viewer viewer,
+            ClanEvent bloodbath, boolean baseReveal, long pass) {
+        if (!player.isOnline()) {
+            return;
+        }
+        recordSnapshot(plugin, player, pass);
+        if (baseReveal) {
+            // The base-reveal hint takes the action bar while the event runs; the radar line is not sent then.
+            BaseRevealHint.show(plugin, player);
+            return;
+        }
+        if (viewer != null) {
+            render(plugin, cfg, player, viewer, bloodbath, pass);
         }
     }
 
-    /** True while a Bloodbath is running; its reveal applies to all players, not only toggled viewers. */
-    static boolean bloodbathRevealing(MineClans plugin) {
+    /** True while a base-reveal event is running. Its hint is sent to every player from the timer pass. */
+    static boolean currentBaseReveal(MineClans plugin) {
         if (plugin == null || plugin.getAPI() == null) {
             return false;
         }
         ClanEvent event = plugin.getAPI().getCurrentEvent();
-        return event != null && event.isBloodbath() && event.isActive();
+        return event != null && event.isBaseReveal() && event.isActive();
     }
 
-    void render(MineClans plugin, Player viewer, Viewer state, boolean bloodbath) {
-        if (!viewer.isOnline()) {
+    /** Writes this player's position, clan and world. Allocates only when the state actually changed. */
+    private void recordSnapshot(MineClans plugin, Player player, long pass) {
+        UUID id = player.getUniqueId();
+        Location at = player.getLocation();
+        World world = at.getWorld();
+        if (world == null) {
+            snapshots.remove(id);
             return;
         }
-        logRendererOnce(plugin);
-        RadarSettings settings = RadarSettings.read(plugin);
-        if (!settings.isEnabled()) {
+        UUID clan = clanIdOf(plugin, player);
+        RadarSnapshot previous = snapshots.get(id);
+        if (previous != null && previous.sameState(player.getName(), world.getUID(), at.getX(), at.getY(), at.getZ(),
+                clan)) {
             return;
         }
-        boolean includeEnemies = settings.isIncludeEnemies() || bloodbath;
-        double radius = settings.getRadius();
-        ClanEvent event = bloodbath ? plugin.getAPI().getCurrentEvent() : null;
-        if (event != null && event.isBloodbath() && event.isActive()) {
-            BloodbathSettings bb = event.getConfig().getBloodbath();
+        snapshots.put(id, new RadarSnapshot(id, player.getName(), world.getUID(), at.getX(), at.getY(), at.getZ(), clan,
+                pass));
+    }
+
+    private static UUID clanIdOf(MineClans plugin, Player player) {
+        FactionPlayer data = plugin.getAPI().getFactionPlayer(player);
+        Faction clan = data == null ? null : data.getFaction();
+        return clan == null ? null : clan.getId();
+    }
+
+    /** The running Bloodbath, or null. Its reveal applies to all players, not only toggled viewers. */
+    static ClanEvent currentBloodbath(MineClans plugin) {
+        if (plugin == null || plugin.getAPI() == null) {
+            return null;
+        }
+        ClanEvent event = plugin.getAPI().getCurrentEvent();
+        return event != null && event.isBloodbath() && event.isActive() ? event : null;
+    }
+
+    /** Builds the frame for one viewer from snapshots and sends it when it changed or the keepalive is due. */
+    private void render(MineClans plugin, RadarSettings cfg, Player viewer, Viewer state, ClanEvent bloodbath,
+            long pass) {
+        if (!cfg.isEnabled() && bloodbath == null) {
+            return;
+        }
+        Location from = viewer.getLocation();
+        World world = from.getWorld();
+        if (world == null) {
+            return;
+        }
+        boolean reveal = bloodbath != null;
+        double radius = cfg.getRadius();
+        if (reveal) {
+            BloodbathSettings bb = bloodbath.getConfig().getBloodbath();
             radius = bb.isRevealAll() ? Double.MAX_VALUE : bb.getRevealRadius();
-        } else {
-            bloodbath = false;
+        } else if (!cfg.isEnabled()) {
+            return;
         }
+        boolean includeEnemies = cfg.isIncludeEnemies() || reveal;
 
         FactionPlayer self = plugin.getAPI().getFactionPlayer(viewer);
-        Faction myClan = self == null ? null : self.getFaction();
-        String myId = myClan == null ? null : myClan.getId().toString();
+        final Faction mine = self == null ? null : self.getFaction();
+        final UUID myClan = mine == null ? null : mine.getId();
+        RadarTopK.AllyLookup allies = mine == null ? NO_ALLIES : clan -> mine.getRelationType(clan) == RelationType.ALLY;
 
-        state.buffer.clear();
-        Location from = viewer.getLocation();
-        for (Player other : Bukkit.getOnlinePlayers()) {
-            if (other.equals(viewer)) {
-                continue;
-            }
-            Location to = other.getLocation();
-            if (to.getWorld() == null || !to.getWorld().equals(from.getWorld())) {
-                continue;
-            }
-            double dx = to.getX() - from.getX();
-            double dy = to.getY() - from.getY();
-            double dz = to.getZ() - from.getZ();
-            if (!RadarRules.inRadius(dx, dy, dz, radius)) {
-                continue;
-            }
-            FactionPlayer theirs = plugin.getAPI().getFactionPlayer(other);
-            Faction theirClan = theirs == null ? null : theirs.getFaction();
-            String theirId = theirClan == null ? null : theirClan.getId().toString();
-            boolean allied = myClan != null && theirClan != null
-                    && myClan.getRelationType(theirClan.getId()) == RelationType.ALLY;
-            RadarRules.Relation relation = RadarRules.classify(myId, theirId, allied, includeEnemies);
-            if (bloodbath && relation == RadarRules.Relation.IGNORE) {
-                relation = RadarRules.Relation.ENEMY;
-            }
-            if (relation == RadarRules.Relation.IGNORE) {
-                continue;
-            }
-            state.buffer.add(new RadarRules.Target(other.getName(), relation, dx * dx + dy * dy + dz * dz, dx, dz));
+        RadarTopK top = state.top;
+        top.setLimit(cfg.getMaxTargets());
+        top.clear();
+        UUID viewerId = viewer.getUniqueId();
+        UUID worldId = world.getUID();
+        double radiusSq = radius * radius;
+        for (RadarSnapshot other : snapshots.values()) {
+            RadarTopK.consider(top, other, viewerId, worldId, from.getX(), from.getY(), from.getZ(), radiusSq, myClan,
+                    allies, includeEnemies, reveal);
         }
-        if (state.buffer.isEmpty()) {
+        if (top.size() == 0) {
             return;
         }
+        boolean changed = top.prepare(from.getYaw());
+        if (!changed && pass - state.sentPass < cfg.getKeepalivePasses()) {
+            return;
+        }
+        Titles.sendActionBar(viewer, buildLine(cfg, top));
+        top.markSent();
+        state.sentPass = pass;
+    }
 
-        List<RadarRules.Target> nearest = RadarRules.nearest(state.buffer, settings.getMaxTargets());
-        StringBuilder line = new StringBuilder();
-        float yaw = from.getYaw();
-        for (RadarRules.Target target : nearest) {
-            if (line.length() > 0) {
+    /** Only built when the frame changed or the keepalive is due, so the hot path skips the string work. */
+    private static String buildLine(RadarSettings cfg, RadarTopK top) {
+        StringBuilder line = new StringBuilder(64);
+        for (int i = 0; i < top.size(); i++) {
+            if (i > 0) {
                 line.append("  ");
             }
-            line.append(settings.colourFor(target.relation)).append(RadarRules.arrowFor(yaw, target.dx, target.dz))
-                    .append(' ').append(target.name).append(' ')
-                    .append((int) Math.sqrt(target.distanceSq)).append('m');
+            line.append(cfg.colourFor(top.relationAt(i))).append(RadarRules.arrow(top.arrowAt(i))).append(' ')
+                    .append(top.nameAt(i)).append(' ').append(top.metersAt(i)).append('m');
         }
-        Titles.sendActionBar(viewer, line.toString());
+        return line.toString();
     }
+
+    private static final RadarTopK.AllyLookup NO_ALLIES = clan -> false;
 
     private void logRendererOnce(MineClans plugin) {
         if (rendererLogged.compareAndSet(false, true) && plugin != null) {

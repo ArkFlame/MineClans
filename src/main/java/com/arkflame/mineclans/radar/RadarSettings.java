@@ -13,9 +13,10 @@ public final class RadarSettings {
     private final String memberColour;
     private final String allyColour;
     private final String enemyColour;
+    private final int intervalTicks;
 
     private RadarSettings(boolean enabled, double radius, boolean includeEnemies, int maxTargets, String memberColour,
-            String allyColour, String enemyColour) {
+            String allyColour, String enemyColour, int intervalTicks) {
         this.enabled = enabled;
         this.radius = radius;
         this.includeEnemies = includeEnemies;
@@ -23,6 +24,7 @@ public final class RadarSettings {
         this.memberColour = memberColour;
         this.allyColour = allyColour;
         this.enemyColour = enemyColour;
+        this.intervalTicks = Math.max(1, Math.min(200, intervalTicks));
     }
 
     /** Reads radar.yml through ConfigService. The radius is clamped to 1..512 blocks, the cap to 1..20 targets. */
@@ -33,17 +35,28 @@ public final class RadarSettings {
         radius = Math.max(1, Math.min(512, radius));
         int cap = configs.getInt(feature, "max-targets", 5);
         cap = Math.max(1, Math.min(20, cap));
+        int interval = configs.getInt(feature, "update-interval-ticks", 10);
         return new RadarSettings(configs.isEnabled(feature), radius,
                 configs.getBoolean(feature, "include-enemies", true), cap,
-                text(configs, feature, "colours.member", "&a"),
-                text(configs, feature, "colours.ally", "&9"),
-                text(configs, feature, "colours.enemy", "&c"));
+                colour(configs, feature, "colours.member", "&a"),
+                colour(configs, feature, "colours.ally", "&9"),
+                colour(configs, feature, "colours.enemy", "&c"), interval);
     }
 
-    private static String text(com.arkflame.mineclans.services.ConfigService configs, String feature, String path,
+    private static String colour(com.arkflame.mineclans.services.ConfigService configs, String feature, String path,
             String fallback) {
         Object value = configs.get(feature, path);
-        return value instanceof String ? (String) value : fallback;
+        String raw = value instanceof String ? (String) value : fallback;
+        return ChatColor.translateAlternateColorCodes('&', raw);
+    }
+
+    /** Passes per {@link #KEEPALIVE_TICKS} window: how many radar passes go by before an unchanged line is re-sent. */
+    public int getKeepalivePasses() {
+        return Math.max(1, (KEEPALIVE_TICKS + intervalTicks - 1) / intervalTicks);
+    }
+
+    public int getIntervalTicks() {
+        return intervalTicks;
     }
 
     public boolean isEnabled() {
@@ -62,15 +75,18 @@ public final class RadarSettings {
         return maxTargets;
     }
 
-    /** Colour prefix for a relation; the line is built once per tick, so this only translates the stored codes. */
+    /** Colour prefix for a relation. Translated once when the settings are read, so a render only looks it up. */
     public String colourFor(RadarRules.Relation relation) {
         switch (relation) {
             case MEMBER:
-                return ChatColor.translateAlternateColorCodes('&', memberColour);
+                return memberColour;
             case ALLY:
-                return ChatColor.translateAlternateColorCodes('&', allyColour);
+                return allyColour;
             default:
-                return ChatColor.translateAlternateColorCodes('&', enemyColour);
+                return enemyColour;
         }
     }
+
+    /** Ticks between forced re-sends of an unchanged line, so the action bar does not fade out between updates. */
+    public static final int KEEPALIVE_TICKS = 30;
 }

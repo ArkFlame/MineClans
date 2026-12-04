@@ -301,7 +301,7 @@ public class MineClans extends JavaPlugin {
     }
 
     /** Removes expired rejoin cooldown rows every ten minutes, off the server thread and off the join path. */
-    /** Radar refresh timer. Each pass hops to the viewers' regions; the interval is read once at enable. */
+    /** Radar refresh timer. Each pass hops to each player's region; the interval is re-read on reload. */
     private void scheduleRadar() {
         SchedulerProvider provider = scheduler();
         if (provider == null) {
@@ -1393,7 +1393,15 @@ public class MineClans extends JavaPlugin {
             features.optional("chunk-protection", chunkProtectionListener::reloadSettings);
         }
         features.optional("listeners", this::syncFeatureListeners);
+        features.optional("radar", this::restartRadarTimer);
         runIsolated(features);
+    }
+
+    /** Re-reads radar.yml and restarts its timer, so a changed update-interval-ticks applies without a restart. */
+    private void restartRadarTimer() {
+        com.arkflame.mineclans.radar.RadarService.getInstance().reload(this);
+        tasks.stop(RADAR_TASK);
+        scheduleRadar();
     }
 
     /** Runs a nested sequence whose stages are all optional; failures are logged and the others still run. */
