@@ -90,9 +90,7 @@ public class FactionsWhoCommand {
         // The title line is dropped entirely (its newline too) when the clan has not earned a title.
         String titleLine = earnedTitle == null ? ""
                 : messages.getText("features.achievements.title", "%title%", earnedTitle);
-        return messages.getText(BASE_PATH + "format")
-                .replace("%achievement_title%" + "\n", titleLine.isEmpty() ? "" : titleLine + "\n")
-                .replace("%achievement_title%", titleLine)
+        return applyTitleLine(messages.getText(BASE_PATH + "format"), titleLine)
                 .replace("%faction_name%", factionName)
                 .replace("%online_count%", String.valueOf(onlineCount))
                 .replace("%member_count%", String.valueOf(memberCount))
@@ -111,6 +109,15 @@ public class FactionsWhoCommand {
                 .replace("%max_power%", NumberUtil.formatPower(faction.getMaxPower()));
     }
     
+    /**
+     * Puts the title line into the info format. An empty line removes the token together with its newline, so a clan
+     * without a title shows no blank line.
+     */
+    static String applyTitleLine(String format, String titleLine) {
+        return format.replace("%achievement_title%\n", titleLine.isEmpty() ? "" : titleLine + "\n")
+                .replace("%achievement_title%", titleLine);
+    }
+
     static String buildMemberList(ConfigWrapper messages, Faction faction, MineClansAPI api) {
         Map<Rank, StringBuilder> memberLists = new HashMap<>();
         MineClans plugin = MineClans.getInstance();

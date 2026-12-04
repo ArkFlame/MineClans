@@ -55,6 +55,14 @@ public final class ChatSpyManager {
     }
 
     /**
+     * The whole per-player gate used by {@link #notifySpies}: the player must still be spying, must still hold the
+     * staff permission, and must not be in the sender's clan. A null spy clan (no clan) is not the sender's clan.
+     */
+    static boolean shouldNotify(boolean spying, boolean permitted, UUID spyFactionId, UUID senderFactionId) {
+        return permitted && shouldReceive(spying, spyFactionId, senderFactionId);
+    }
+
+    /**
      * Sends a copy of a faction or alliance message to every online spy whose
      * faction is not the sender's. Called after the message was delivered.
      */
@@ -83,7 +91,7 @@ public final class ChatSpyManager {
             }
             Faction spyFaction = mineClans.getAPI().getFaction(spy);
             UUID spyFactionId = spyFaction == null ? null : spyFaction.getId();
-            if (shouldReceive(true, spyFactionId, senderFactionId)) {
+            if (shouldNotify(true, true, spyFactionId, senderFactionId)) {
                 MineClans.runForEntity(spy, () -> spy.sendMessage(text));
             }
         }

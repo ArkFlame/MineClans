@@ -71,7 +71,7 @@ public final class AchievementsFeature extends FeatureCommand {
         return member == null ? null : member.getFaction();
     }
 
-    private static Map<String, List<Integer>> thresholds(Map<String, List<Tier>> tracks) {
+    static Map<String, List<Integer>> thresholds(Map<String, List<Tier>> tracks) {
         Map<String, List<Integer>> out = new java.util.HashMap<>();
         for (Map.Entry<String, List<Tier>> track : tracks.entrySet()) {
             List<Integer> values = new ArrayList<>();
