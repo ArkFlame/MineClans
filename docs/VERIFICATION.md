@@ -5,6 +5,65 @@ owner, who needs a trustworthy picture without re-reading the history.
 
 Status as of `main` at `820f87f` (2026-12-03).
 
+## 0. Last four rounds: what each one changed and what is still unverified
+
+Automated tests here are JUnit 4 run by hand with `javac` against the local Maven jars, because Maven was
+blocked in the working session. The full suite passed (1,633 tests before the bank prompt round, plus the new
+ones listed below). "Unverified" means no human has seen it on a running Paper, 1.8 or Folia server.
+The last full run of all 250 test classes passed 1,638 tests (1,633 before this round's fuzz class, which adds five).
+
+### Round 1: roles editor (`/f roles`)
+
+- Changed: a leader-only permission grid (`RoleEditorMenu`), pure rules in `RolePermissionRules`, normalised
+  permission names in `roles.yml`, plain-click only, click wiring tested through the real `MenuListener`.
+- Automated: `RolePermissionRulesTest` and the role editor click tests.
+- Unverified: the grid look on a 1.8 client, the label wrapping of long permission names, and a real leader toggling
+  cells while a member watches read-only.
+
+### Round 2: menu click hardening
+
+- Changed: `Menu.plainClicksOnly()` opt-in. Upgrades, members, perks, buffs, quests and clan chest arrows act only on
+  plain left and right clicks. Members and upgrades menus read the plugin through host seams and close on disband.
+- Automated: `UpgradesMenuClickTest`, `MembersMenuClickTest`, `RoleEditorMenuClickTest`.
+- Not automated: click tables for the personal bank, perks, buffs and quests menus. They read the plugin singleton
+  directly and have no host seam yet, so they are covered only by code review and by the live plan.
+- Unverified: a real shift-click, number-key and drop-click on each menu on a live server.
+
+### Round 3: personal bank gate
+
+- Changed: the withdraw role is checked on percentage and specific-amount clicks; `BankClickGate` refuses a second
+  in-flight move per player. Typed amounts (chat prompt, `/f deposit`, `/f withdraw`) now share one parser,
+  `AmountParser`, which refuses NaN, Infinity, `5d`, `1e9`, signs, locale commas and text over 15 characters. The
+  chat prompt is one-shot, can be cancelled with the word `cancel`, keeps the prompt open after a refused amount,
+  and takes the line before clan routing, so a typed amount never reaches clan chat. The expiry notice fires only for
+  the prompt it was scheduled for. (`BankPromptStateTest`, `AmountParserTest`, `ClanBankRulesTest` and
+  `ClanBankOpsRefundTest`.)
+- Unverified: the chat prompt on a live server; a quit or disband while a prompt is pending (the prompt is not
+  cleared on quit; it ends at its 30 second window, which is the only guard); and the bank call still runs on the
+  region thread through `FactionsWithdrawCommand` and `FactionsDepositCommand`, as `/f deposit` always has. The API
+  javadoc asks for async or database threads only. Moving the chat path onto an async lane is declined this round
+  because the messages in those commands are sent directly and would need a region hop.
+
+### Round 4: title cache, reward triggers, login streak, compare and achievements
+
+- Changed: `ClanTitleCache` evicts generation entries once no token is outstanding. Achievement rewards are evaluated
+  after kills, level changes, claim fills, kicks and membership changes, on the server scheduler. The daily login
+  streak is off by default. `/f compare` and `/f achievements` read pure report classes.
+- Automated: `ClanTitleCacheTest`, `AchievementRewardsTest`, `AchievementEvaluationDebouncerTest`,
+  `AchievementEvaluationTimerTest`, `FactionLifecycleKickTest`, `ClanCompareRulesTest`, `CompareReportTest`,
+  `AchievementReportTest`, `LoginStreakRulesTest` and `PlayerLoginStreakDAOTest`.
+- Unverified: titles appearing on a live nametag or chat line after a load on the database lane; the reward messages
+  in Spanish on a real client; a login streak across a real midnight in the server timezone; and `/f compare` layout
+  on a narrow chat window.
+
+### Argument fuzz (this round)
+
+- `HostileArgumentFuzzTest` runs hostile tokens (empty, 10k characters, unicode, `%s`, `{0}`, `&k`, newline, `null`,
+  huge and negative numbers) through `ModernArguments`, `AmountParser` and the routing and completion helpers.
+- Not covered: a full `onCommand` or `tabComplete` run for a console sender, a player without permission and a player
+  with permission. Those need the plugin singleton and a Bukkit server. This is the next gap to close, with a host
+  seam like the menus have.
+
 ## 1. What automated tests verify
 
 - Clan achievement rewards and login streak (2026-12-04). javac with `--release 8` main and `--release 11` tests against

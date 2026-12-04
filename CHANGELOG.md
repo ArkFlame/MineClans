@@ -44,6 +44,24 @@
 - Perks, buffs, quests and clan chest page arrows acted on every click type. A perk or buff purchase now needs a plain
   click, and so does a page turn. A buff charge takes the same in-flight gate, so two quick clicks charge once.
 
+### Fixed (bank amount prompt and typed amounts)
+- One parser, `AmountParser`, reads every typed amount: `/f deposit`, `/f withdraw` and the chat prompt. It accepts a
+  plain positive decimal and refuses `NaN`, `Infinity`, `5d`, hex, `1e9`, signs, locale commas and text longer than 15
+  characters. Refused text is echoed back capped at 32 characters with colour codes removed. Behaviour change: `1e9`
+  typed into `/f deposit` is now refused; type `1000000000`.
+- The bank chat prompt stayed armed after a successful amount, so the next 30 seconds of chat were answered as bad
+  amounts. It is now one-shot.
+- A typed amount in clan or alliance chat mode went to clan chat. A pending bank prompt now takes the line first.
+- The word `cancel` ends a bank prompt (`factions.bank.cancelled` in `en`, `es` and `messages.yml`). A refused amount
+  keeps the prompt open until the 30 second window ends.
+- The "time expired" notice could fire after a deposit or for a newer prompt. It fires only for the prompt it was set
+  for.
+
+### Tests
+- `HostileArgumentFuzzTest`: hostile tokens through the argument accessors, `AmountParser` and the routing and
+  completion helpers. The full `onCommand` and `tabComplete` fuzz needs a server and is not in this round.
+
 ### Docs
+- `docs/VERIFICATION.md` section 0 lists the last four rounds, what each one changed, and what is still unverified.
 - `docs/LIVE-TEST-PLAN.md`: a prioritised checklist for a human on Paper 1.8, 1.20 and 26.x and Folia (about 60
   minutes), linked from `README.md` and `docs/HANDOFF.md`. Nothing in it has been run on a live server yet.
