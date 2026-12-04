@@ -11,6 +11,7 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Added: claim alerts (`claim-alerts.yml`). Online clan members get a chat line when an outsider is stopped from changing blocks in their claim (raid) or an enemy or clanless player walks into a claimed chunk (intrusion). Each kind has its own per-clan cooldown (60 seconds by default, capped at one hour), and `moderators-only` limits alerts to moderators and above. Nothing is stored, and alerts only reach online members. Pure rules in `ClaimAlertRules`, tested in `ClaimAlertRulesTest`.
 - Fixed: enabling the plugin with `events.enabled: true` threw "The embedded resource config.yml cannot be found" because `ClanEventManager` called `saveDefaultConfig()` and the jar ships no config.yml. The call is removed and `NoLegacyConfigResourceTest` guards it.
 
 - Fixed: a feature file in the data folder that is not valid YAML no longer aborts enable. The broken file is moved to

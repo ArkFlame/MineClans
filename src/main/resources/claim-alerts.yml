@@ -1,0 +1,12 @@
+# Claim alerts: online clan members hear when someone touches their land.
+# Turning this off stops every alert below.
+enabled: true
+# Raid alert: an outsider is stopped from building, breaking or using blocks in a claim.
+raid-alerts: true
+# Intrusion alert: an enemy or clanless player walks into a claimed chunk.
+intrusion-alerts: true
+# Seconds before the same clan hears the same kind of alert again. Each kind has its own timer.
+# Capped at 3600 (one hour).
+cooldown-seconds: 60
+# true: only moderators, co-leaders and leaders get alerts. false: every online member does.
+moderators-only: false

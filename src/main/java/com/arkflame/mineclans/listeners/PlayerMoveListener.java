@@ -178,6 +178,9 @@ public class PlayerMoveListener implements Listener {
                 "%z%", String.valueOf(toZ),
                 "%owner%", toFactionName));
         plugin.getSounds().playClaimEnter(player);
+        if (plugin.getClaimAlerts() != null) {
+            plugin.getClaimAlerts().intrusion(player, toFactionId, isSameTeam, toX, toZ);
+        }
         if (showHologram) {
             if (toFaction == null) {
                 MineClans.runDatabaseThenForEntity(player, () -> plugin.getFactionManager().getFaction(toFactionId),

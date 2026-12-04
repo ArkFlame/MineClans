@@ -725,6 +725,9 @@ features:
     saved: "&aClan welcome saved. New members will see it when they join."
     cleared: "&aClan welcome removed. New members see the default join title."
     too-long: "&cEach part of the clan welcome can have at most %max% characters."
+  claim-alerts:
+    raid: "&c[Claim alert] &f%player%&7 was stopped from changing blocks in your claim at %x%, %z%."
+    intrusion: "&e[Claim alert] &f%player%&7 walked into your claim at %x%, %z%."
   tag:
     no-permission: "&cYou do not have permission to set a clan tag."
     leader-only: "&cOnly the clan leader can change the clan tag."

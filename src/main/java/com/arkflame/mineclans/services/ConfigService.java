@@ -90,6 +90,7 @@ public final class ConfigService {
         route("bank-interest");
         route("language");
         route("stuck");
+        route("claim-alerts");
     }
 
     private static void route(String feature, String... paths) {

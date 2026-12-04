@@ -197,6 +197,9 @@ public class ChunkProtectionListener implements Listener {
         // Otherwise, cancel the event and notify the player, at most once per cooldown window
         if (event != null) {
             event.setCancelled(true);
+            if (verdict == ProtectionRules.Verdict.DENY) {
+                notices.raided(player, claimingFactionId, block);
+            }
             if (takeMessageSlot(player.getUniqueId())) {
                 if (verdict == ProtectionRules.Verdict.DENY_LOADING) {
                     notices.loading(player);
@@ -668,6 +671,10 @@ public class ChunkProtectionListener implements Listener {
         /** Tells the player their clan is still loading and to try again. */
         void loading(Player player);
 
+        /** A player was denied an action in the clan's claim; the owner's members may be alerted. Default: nothing. */
+        default void raided(Player player, UUID ownerId, Block block) {
+        }
+
         /** Re-sends the real block to the client after a cancelled interaction. */
         void refreshBlock(Player player, Block block);
 
@@ -754,6 +761,14 @@ public class ChunkProtectionListener implements Listener {
         @Override
         public void loading(Player player) {
             ChatColors.sendMessage(player, plugin.getMessages(player).getText("factions.membership_loading"));
+        }
+
+        @Override
+        public void raided(Player player, UUID ownerId, Block block) {
+            com.arkflame.mineclans.features.ClaimAlertFeature alerts = plugin.getClaimAlerts();
+            if (alerts != null && block != null) {
+                alerts.raid(player, ownerId, block.getX(), block.getZ());
+            }
         }
 
         @Override

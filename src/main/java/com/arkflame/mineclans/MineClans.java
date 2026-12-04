@@ -481,6 +481,12 @@ public class MineClans extends JavaPlugin {
         return claimFlags;
     }
 
+    private com.arkflame.mineclans.features.ClaimAlertFeature claimAlerts;
+
+    public com.arkflame.mineclans.features.ClaimAlertFeature getClaimAlerts() {
+        return claimAlerts;
+    }
+
     private RelationsService relationsService;
     private RolesService rolesService;
     private com.arkflame.mineclans.services.TagService tagService;
@@ -824,6 +830,7 @@ public class MineClans extends JavaPlugin {
         factionManager = new FactionManager(databaseExecutor);
         factionPlayerManager = new FactionPlayerManager(databaseExecutor);
         claimFlags = new com.arkflame.mineclans.features.ClaimFlagsFeature(this);
+        claimAlerts = new com.arkflame.mineclans.features.ClaimAlertFeature(this);
         relationsService = new RelationsService(this);
         rolesService = new RolesService(this);
         autoClaim = new com.arkflame.mineclans.features.AutoClaimFeature(this);

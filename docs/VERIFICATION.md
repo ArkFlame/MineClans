@@ -279,6 +279,19 @@ your head and one at your feet), or stand in a one-block gap.
 2. Run `/f stuck` again straight away. Expected: the cooldown message with about 300 seconds left, and no move.
 3. Wait out the cooldown in open ground and run `/f stuck`. Expected: the "none" message, and you do not move.
 
+### Item 19: Claim alerts (about 4 minutes; two accounts, one clan member online, one outsider)
+
+Setup: `claim-alerts.yml` has `cooldown-seconds: 60` and `moderators-only: false`. The clan owns a claim. The
+outsider has no clan or is in an enemy clan.
+
+1. The outsider breaks a block inside the claim. Expected: the outsider is stopped, and the online member sees
+   "[Claim alert] ... was stopped from changing blocks in your claim at X, Z" with the right coordinates.
+2. The outsider breaks another block at once. Expected: no second raid line for about 60 seconds.
+3. The outsider walks from wilderness into the claim. Expected: a "walked into your claim" line for the member,
+   after the cooldown has passed since step 1.
+4. A same-clan member walks in or out of the claim. Expected: no intrusion line.
+5. Set `moderators-only: true` and `/f reload`. Expected: a plain member gets no alert; a moderator does.
+
 ### Item 15: Clan creation fee charge and refund (about 5 minutes; needs Vault and an economy plugin)
 
 Setup: `creation-fee.yml` with `enabled: true`, `cost: 1000.0`, `refund-on-disband: true`. Restart.
