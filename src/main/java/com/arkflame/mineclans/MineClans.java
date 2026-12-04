@@ -58,6 +58,8 @@ import com.arkflame.mineclans.listeners.PlayerKillListener;
 import com.arkflame.mineclans.listeners.PlayerMoveListener;
 import com.arkflame.mineclans.listeners.PlayerQuitListener;
 import com.arkflame.mineclans.listeners.PlayerTeleportListener;
+import com.arkflame.mineclans.listeners.StructureGrowthListener;
+import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.managers.FactionBenefitsManager;
 import com.arkflame.mineclans.services.FactionLifecycleService;
 import com.arkflame.mineclans.services.ConfigService;
@@ -890,10 +892,37 @@ public class MineClans extends JavaPlugin {
         warService.register();
     }
 
+    /**
+     * Tree and mushroom growth guard. StructureGrowEvent exists only on 1.13+; the probe runs first so 1.8 to 1.12
+     * never resolve the event type. The listener itself reads protection.yml {@code structure-growth} per event.
+     */
+    private void enableStructureGrowthGuard(PluginManager pluginManager) {
+        try {
+            Class.forName("org.bukkit.event.world.StructureGrowEvent", false, getClass().getClassLoader());
+        } catch (ClassNotFoundException | LinkageError notModern) {
+            return;
+        }
+        pluginManager.registerEvents(new StructureGrowthListener(this::claimOwnerOf, this::structureGrowthEnabled),
+                this);
+    }
+
+    private boolean structureGrowthEnabled() {
+        return configService != null && configService.isEnabled("protection")
+                && configService.getBoolean("protection", "structure-growth", true);
+    }
+
+    /** Owning clan of the cell holding a block, or null when the cell is unclaimed. Cache only. */
+    private UUID claimOwnerOf(org.bukkit.block.Block block) {
+        ClaimedChunks chunks = claimedChunks;
+        ChunkCoordinate chunk = chunks == null ? null : chunks.getChunkAt(block);
+        return chunk == null ? null : chunk.getFactionId();
+    }
+
     /** Event listeners. Dynmap's listener is registered only once Dynmap is enabled. */
     private void enableListenersStage() {
         PluginManager pluginManager = getServer().getPluginManager();
         chunkProtectionListener = new ChunkProtectionListener(this);
+        enableStructureGrowthGuard(pluginManager);
         if (autoClaim.enabled()) {
             pluginManager.registerEvents(autoClaim, this);
             pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.ClickTracker(), this);
@@ -914,7 +943,9 @@ public class MineClans extends JavaPlugin {
         playtimeTracker.register();
         pluginManager.registerEvents(new PlayerTeleportListener(), this);
         pluginManager.registerEvents(new MenuListener(), this);
-        if (dynmapIntegration != null && pluginManager.isPluginEnabled("dynmap")) {
+        // Always registered: Dynmap may load after MineClans, and its PluginEnableEvent / PluginDisableEvent
+        // are how the integration picks the marker API up or lets go of it. Other plugins' events are no-ops.
+        if (dynmapIntegration != null) {
             pluginManager.registerEvents(dynmapIntegration, this);
         }
         pluginManager.registerEvents(new FactionBenefitsListener(), this);

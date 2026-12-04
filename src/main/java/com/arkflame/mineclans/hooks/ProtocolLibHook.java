@@ -121,15 +121,16 @@ public class ProtocolLibHook {
         if (!enabled || protocolManager == null)
             return;
 
-        PacketContainer packet = protocolManager.createPacket(PacketType.Play.Server.BLOCK_CHANGE);
-        BlockPosition position = new BlockPosition(loc.getBlockX(), loc.getBlockY(), loc.getBlockZ());
-
-        packet.getBlockPositionModifier().write(0, position);
-        packet.getBlockData().write(0, WrappedBlockData.createData(mat));
-
         try {
+            PacketContainer packet = protocolManager.createPacket(PacketType.Play.Server.BLOCK_CHANGE);
+            BlockPosition position = new BlockPosition(loc.getBlockX(), loc.getBlockY(), loc.getBlockZ());
+
+            packet.getBlockPositionModifier().write(0, position);
+            packet.getBlockData().write(0, WrappedBlockData.createData(mat));
             protocolManager.sendServerPacket(player, packet);
-        } catch (Exception e) {
+        } catch (RuntimeException | LinkageError e) {
+            // A ProtocolLib build that differs from the compiled API, or a packet error, must not escape into
+            // the move or interact event that asked for the beacon.
             Bukkit.getLogger().severe("[ProtocolLibHook] Failed to send block change packet: " + e.getMessage());
         }
     }
@@ -145,7 +146,8 @@ public class ProtocolLibHook {
             for (Location loc : originalLocations) {
                 World world = loc.getWorld();
                 if (!world.isChunkLoaded(loc.getBlockX() >> 4, loc.getBlockZ() >> 4)) {
-                    return;
+                    // An unloaded chunk is skipped, not the rest of the beacon: the other cells still need restoring.
+                    continue;
                 }
                 sendBlockChange(player, loc.getBlock());
             }
