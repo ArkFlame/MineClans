@@ -11,6 +11,7 @@
 - Claim trust is not granted for a clan the sender has just left.
 - The event timer reads the current event once per pass, so clearing the event on the command thread cannot throw a NullPointerException on the timer. The countdown title captures the event name before its region-thread lambda runs.
 - A chest page that fails to save after every retry is held in memory and saved again on the next chest open, edit or close, instead of being dropped. The first such failure logs a severe message; the edit is still lost if the server restarts before a retry succeeds.
+- A malformed Redis clan or player update, or a handler failure on one, is logged and skipped. Before, it ended the subscription and every server missed updates until the reconnect.
 - A missing Vault economy provider counts as a failed bank call instead of a NullPointerException.
 - A Vault deposit that throws after a clan withdrawal is rolled back to the clan, and a failed refund that throws is logged at severe level instead of escaping.
 - The event table is published as an immutable snapshot. A reload swaps the whole table, so the timer thread never reads a map that is being rebuilt.

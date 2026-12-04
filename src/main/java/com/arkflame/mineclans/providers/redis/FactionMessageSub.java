@@ -53,11 +53,22 @@ public class FactionMessageSub extends JedisPubSub {
     @Override
     public void onMessage(String channel, String message) {
         if (channel.equals(channelName)) {
-            String instanceId = message.substring(0, message.indexOf(":"));
+            int separator = message.indexOf(':');
+            if (separator < 0) {
+                logger.warning("MineClans ignored a Redis message without a sender: " + message);
+                return;
+            }
+            String instanceId = message.substring(0, separator);
             if (instanceId.equals(this.instanceId)) {
                 return;
             }
-            processMessage(message.substring(instanceId.length() + 1));
+            // Jedis drops the whole subscription when onMessage throws, so one malformed packet (or a handler
+            // failure) would cut updates from every server until the reconnect. Contain it to this message.
+            try {
+                processMessage(message.substring(separator + 1));
+            } catch (RuntimeException error) {
+                logger.log(Level.WARNING, "MineClans ignored a malformed or failed Redis update", error);
+            }
         }
     }
 
