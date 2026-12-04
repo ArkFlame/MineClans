@@ -1,0 +1,17 @@
+Polish and finish MineClans 2.0.x from the owner chat. Already merged (do not redo, verify and improve): /c smart routing (any known subcommand, else chat, `/c chat <word>` forces chat), commands.yml disable-labels so /f can be removed, branding.yml (%brand% default MineClans, one key to "Clans"), claims FAQ, unified TASKS counter (quests + events feed clan_task_stats; /f tasks, /f compare row, achievements `tasks` track, /f top tasks, upgrade requirement `tasks:`, %factions_tasks_completed%), Bloodbath event (reveal nearby players, winner = most kills > 0, ties to earliest), /f radar and /radar (members green, allies blue, enemies red, action bar compass, snapshot based), base-reveal event, /f events bases.
+
+Remaining work, in order:
+1. Radar PacketEvents team-colour glow (visible only to the viewer) behind `radar.yml glow.enabled` (default false), soft-dep and reflection safe, 1.8 safe, falling back to the action bar. Optional particle trail.
+2. Make /c, /radar and /f tasks tab completion and help respect disabled labels and disabled features everywhere; test the label rules end to end.
+3. Separate power from claiming if it can be done cleanly: `power.enabled` toggle so power gates nothing claim-related when claiming is off; otherwise keep the README FAQ exact.
+4. Tasks polish: tasks in the upgrades menu lore, `/f tasks` pretty layout, PlaceholderAPI %mineclans_*% aliases, per-period (daily/weekly) task caps in tasks.yml, anti-abuse (one credit per quest per period already; add event participation minimum score).
+5. Bloodbath polish: scheduled start in events.yml, countdown title, kill feed lines, end summary top 3 clans, rewards, per-event reveal radius, and a safe `bloodbath` preset documented.
+6. Visual polish: consistent colours/symbols across menus and messages (EssentialsLite colour formats, hex on 1.16+, legacy fallback), symmetric menu layouts, sounds 1.8 to 26.3 safe, per-player language everywhere.
+7. Performance and memory: re-measure hot paths (chat, move, placeholder, radar, protection) with scoped micro-benchmarks in docs/PERFORMANCE.md (composition share, not absolute); remove per-call allocation; bound every cache; prune on quit/disband.
+8. Remaining known gaps in docs/HANDOFF.md (open items): parked chest pages are memory only, RedisJedis reconnect, MapMarkers, v2 migrations review, javac deprecation lint. Resolve or document.
+9. Refactor for sustainability: split oversized classes (ChunkProtectionListener, FactionsCommand, MineClans) along existing seams, no behaviour change, tests first.
+10. Docs: README tables (features, commands, permissions, config files, placeholders), CHANGELOG, LIVE-TEST-PLAN.
+
+Rules: no live server, no background shells, sleep loops, python or ctx_execute scripts; Java 8 source, 1.8 to 26.3 safe; no Mockito; each new yml has `enabled` first and a comment above every key; strings in messages.yml, lang/en.yml, lang/es.yml; use %label% and %brand%, never literal /f or Factions. Use native Claude subagents in worktrees, up to 4 in parallel, broad tasks; agents build with the scratchpad mc-all.sh harness, I run `mvn -o clean install` after each merge. Failing test first for every bug. Commit trailer: Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>.
+
+Done when: every item above is implemented or precisely documented as declined with reason, `mvn -o clean install` passes with zero failures, version is bumped if needed, and the final report names the jar path and lists what is unverified without a live server.
