@@ -33,32 +33,7 @@ public class FactionsCommand extends ModernCommand {
 
     public FactionsCommand() {
         super("mineclans", "f", "c", "clans", "clan", "guilds", "guild", "factions", "radar");
-        this.features = featureCommands();
-    }
-
-    private static List<FeatureCommand> featureCommands() {
-        MineClans plugin = MineClans.getInstance();
-        if (plugin == null) {
-            return Collections.emptyList();
-        }
-        List<FeatureCommand> commands = new ArrayList<>();
-        for (FeatureCommand feature : Arrays.asList(new WarpsFeature(plugin), new com.arkflame.mineclans.features.HomesFeature(plugin), new DescriptionFeature(plugin),
-                plugin.getClaimFlags(), new LeaderboardFeature(plugin), new InviteExpiryFeature(plugin),
-                new com.arkflame.mineclans.features.BordersFeature(plugin),
-                new RelationsFeature(plugin), new RolesFeature(plugin), plugin.getAutoClaim(),
-                new QuestsFeature(plugin), new PerksFeature(plugin), new LevelFeature(plugin),
-                new ChatSpyFeature(plugin), new SeenFeature(plugin), new CompareFeature(plugin),
-                new AchievementsFeature(plugin), new ClaimInfoFeature(plugin),
-                new BankLogFeature(plugin), new StatsFeature(plugin), new WarsFeature(plugin),
-                new TagFeature(plugin), new WelcomeFeature(plugin), new PlaytimeFeature(plugin),
-                new StuckFeature(plugin), new com.arkflame.mineclans.features.SlowChatFeature(plugin),
-                new com.arkflame.mineclans.features.RadarFeature(plugin),
-                new com.arkflame.mineclans.features.TasksFeature(plugin))) {
-            if (feature != null) {
-                commands.add(feature);
-            }
-        }
-        return commands;
+        this.features = FactionsFeatureRegistry.load();
     }
 
     /** Localised message text, or the raw key when no plugin instance exists (unit tests). */
@@ -76,7 +51,7 @@ public class FactionsCommand extends ModernCommand {
                 usages.put(name, label + name + (command.arguments.isEmpty() ? "" : " " + command.arguments));
             }
         });
-        for (FeatureCommand feature : featureCommands()) {
+        for (FeatureCommand feature : FactionsFeatureRegistry.load()) {
             if (feature.enabled() && !usages.containsKey(feature.name)) {
                 usages.put(feature.name, label + feature.name);
             }
