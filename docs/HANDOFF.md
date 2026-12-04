@@ -247,15 +247,20 @@ Second adversarial pass over code outside the last 60 commits. Confirmed bugs we
 - `FactionMessageSub.onMessage` threw on a message without a sender separator, and on truncated packets. Jedis ends the subscription on any exception from `onMessage`, so every server missed updates until the reconnect. Each message is now contained. Test: `FactionMessageSubMalformedTest`. Commit `90eda4f`.
 - `PendingServerReplies.ask` could add to a queue that `answer` had just removed from the map, so the request was never answered or expired. The add now runs inside `compute`. The stress test (`concurrentAskAndAnswerLoseNoRequest`) lost 445 of 6000 requests before the fix and passes after. Commit `7105add`.
 
+### Resolved in the review of the open notes (commits e143b3f, 393734a, 8f7fb1c, 8da0d29)
+
+- `DatabaseMigrationRunner.migratePlayersUuidKeyV2` (MySQL): a failed second rename lost the `players` table. Fixed by a shadow table, a row-count check and one atomic `RENAME TABLE players TO backup, shadow TO players`. A failure drops only the shadow. Test: `MigrationSequenceTest` (JDBC fake through `Proxy`). Commit `e143b3f`.
+- A shadow table left by a failed copy made every later start stop for manual intervention. A leftover shadow is now dropped and rebuilt on the next start. Test: `MigrationSequenceTest.leftoverShadowFromEarlierFailureIsRebuilt`. Commit `e143b3f`.
+- `DatabaseMigrationRunner.runMigrations` had no per-migration try, so one failing migration stopped database startup. Each migration now logs at severe with its id, is not marked applied, and stops the migrations after it in that start. Test: `runMigrationsStopsAtTheFirstFailureAndNamesIt`. Commit `e143b3f`.
+- `ClanBankOps.deposit`: a `factionManager.deposit` throw after the charge now refunds the player and logs severe once. Test: `ClanBankSettleTest`. Commit `393734a`.
+- `ClanBankOps.withdraw`: a Vault payment that throws no longer rolls back the clan debit. It is logged at severe with player, clan and amount, and the player is told to contact staff (`UNCERTAIN`). A Vault refusal still rolls back. Test: `ClanBankSettleTest`. Commit `393734a`.
+- `DynmapIntegration.scheduleFlush` with no scheduler ran `flush()` on any thread. It now flushes inline only on the server thread and otherwise drains the batch with a one-time warning. Test: `DynmapIntegrationTest`. Commit `8f7fb1c`.
+- `BlueMapIntegration.enqueue` and `bluemapEnabled` called `scheduler().runTaskLater` and `scheduler().runTask` with no null check. A missing scheduler threw into the claim path. Same plan as Dynmap. Test: `BlueMapNoSchedulerTest`. Commit `8da0d29`.
+
 ### Suspicions (not confirmed by a test)
 
-- `DatabaseMigrationRunner.migratePlayersUuidKeyV2` (MySQL only): the two renames are not in a transaction. If `RENAME TABLE players TO backup` succeeds and `RENAME shadow TO players` fails, the `players` table is gone. The migration is not marked, but the next start sees no `players` table, skips it and marks it applied. Fix: on a failed second rename, rename the backup back. Needs a MySQL or JDBC fake to test. Confirmed by reading only.
-- `DatabaseMigrationRunner.migratePlayersUuidKeyV2`: a failure during the copy leaves the shadow table. Every later start then logs "Manual intervention required" and returns without repair. Fix: drop a shadow table that exists while `players` still has the TEXT key and no backup exists. Needs MySQL to test.
-- `DatabaseMigrationRunner.runMigrations`: there is no per-migration try. A failing `createTable` stops every later migration in the same run. The caller's handling was not read.
-- `ClanBankOps.deposit`: if `ctx.factionManager.deposit` throws after the player was charged, no refund runs. Only a false return is refunded.
-- `ClanBankOps.withdraw`: a Vault deposit that throws after it actually credited the player rolls back the clan debit, so the money is duplicated. A Vault call cannot be checked for partial effect. The safer rule is to log and not roll back on a throw. Needs a decision.
-- `DynmapIntegration.scheduleFlush`: when the scheduler is null, `flush()` runs on the calling thread, which may be a region thread. Dynmap's marker API is documented as main-thread only.
 - `ChestSaveSequencer` retry settle: `RetryPolicy` backoff sleeps on the database lane. A long outage queues every clan's chest saves behind it. Not measured.
+- `ClanBankOps.withdraw` and `ClanBankOps.deposit` now rely on `EconomyThread.await` rethrowing a failed hop's cause. A non-Vault economy adapter that throws on a clean refusal would be reported as UNCERTAIN instead of an error. Not checked against any other economy plugin.
 
 ### Clean areas checked
 
@@ -277,6 +282,7 @@ Second adversarial pass over code outside the last 60 commits. Confirmed bugs we
 
 ### Not reviewed in this pass
 
-- `WarService` (539 lines, war and raid state), `BungeeUtil` (server-switch plumbing), `RedisJedis` reconnect and publish paths, `BlueMapIntegration` (312 lines, not read), `MapMarkers`, and the rest of `DatabaseMigrationRunner` (the v2 migrations other than the players key, and the caller's error handling). Dynmap was read only for its flush path.
+- `RedisJedis` reconnect and publish paths, `MapMarkers`, and the v2 migrations other than the players and invites keys.
+- Read in the adversarial pass, no defect confirmed by a test: `WarService` (539 lines: settle hops, claim by row removal, rollback on a failed winner credit, announce only after admitted writes), `BungeeUtil` (reply registered before send, answered on the async pool, expiry task). `BlueMapIntegration` was read in full; its scheduler null path is fixed above.
 - `BankMoveFlow` and `ClanBankOps.deposit` beyond the refund path: the `factionManager.deposit` throw case is listed above.
 - Maven was blocked by a hook in this environment. Tests were compiled and run with `javac` and `org.junit.runner.JUnitCore` against `~/.m2` jars.
