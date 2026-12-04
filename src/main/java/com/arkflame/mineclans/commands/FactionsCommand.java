@@ -260,8 +260,23 @@ public class FactionsCommand extends ModernCommand {
         }
     }
 
+    /**
+     * Same blank-token rule as execute() for the words already typed, so "/f  cl" completes as ["cl"].
+     * The last token is the word being completed and is kept even when empty ("/f " gives [""]).
+     */
+    static String[] completionTokens(String[] rawArgs) {
+        if (rawArgs == null || rawArgs.length == 0) {
+            return new String[] {""};
+        }
+        String[] earlier = dropBlankTokens(Arrays.copyOf(rawArgs, rawArgs.length - 1));
+        String[] out = Arrays.copyOf(earlier, earlier.length + 1);
+        out[earlier.length] = rawArgs[rawArgs.length - 1] == null ? "" : rawArgs[rawArgs.length - 1];
+        return out;
+    }
+
     @Override
-    public List<String> tabComplete(CommandSender sender, String alias, String[] args) {
+    public List<String> tabComplete(CommandSender sender, String alias, String[] rawArgs) {
+        String[] args = completionTokens(rawArgs);
         LanguageService languages = MineClans.getInstance() == null ? null : MineClans.getInstance().getLanguages();
         if (sender instanceof Player && languages != null && languages.isEnabled()
                 && args.length == 2 && "lang".equalsIgnoreCase(args[0])) {

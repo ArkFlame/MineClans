@@ -55,7 +55,7 @@ public abstract class ModernCommand extends Command implements CommandExecutor, 
      * arrives as ["", "create", "x"]. Blank tokens are removed here so the
      * subcommand name is always the first real token.
      */
-    static String[] dropBlankTokens(String[] args) {
+    protected static String[] dropBlankTokens(String[] args) {
         if (args == null) {
             return new String[0];
         }
