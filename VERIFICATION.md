@@ -30,3 +30,33 @@ and `src/main/resources` was on the test classpath ahead of the compiled classes
 - Folia thread placement was reasoned from the existing menus (clicks arrive on the player's thread, writes go through
   `RolesService` to the database executor), not run on Folia.
 - Legacy (1.8) material and data fallbacks follow the `MenuConfig` pattern used by `members`; not run on a 1.8 server.
+
+## Session: permission names, editor clicks, trigger tests
+
+Same method as above: `javac` against `~/.m2` jars, JUnit 4.13.2, no Maven, no live server. The classpath pinned
+spigot-api 1.20.1, snakeyaml 2.7, guava 33.8.0-jre, sqlite-jdbc 3.46.0.0, slf4j-api 2.0.17, and the optional hook jars
+the sources import (HikariCP 3.4.5, jedis 5.2.0, packetevents 2.14.0, Vault 1.7.1, dynmap-api 3.3, ProtocolLib 5.3.0,
+placeholderapi 2.11.5, bungeecord-chat 1.20, gson 2.10.1).
+
+| Unit | Red | Green |
+| --- | --- | --- |
+| 1. roles.yml permission names | `RolePermissionCatalogueTest` did not compile (class absent). | 22 of 22 OK with `RolePermissionRulesTest`. |
+| 2. Role editor clicks | Table run on the shared listener: shift, double, number-key, middle and drop clicks each flipped a permission (6 writes). | 19 of 19 OK with `OpenMenusTest` and `MembersMenuNameTest`; `RoleEditorMenuClickTest` 10 of 10 after the `plainClicksOnly` fix. |
+| 3. Kick and claim-fill triggers | `MemberLeaveStepsTest` and `ClaimFillSettleTest` did not compile (seams absent). | 14 of 14 OK with `ClanMemberOpsTest`; the new suites are in the full run. |
+
+Full suite after each unit: 1584 OK (unit 2), 1582 OK (unit 3, list before the two new classes), 1591 OK (unit 3, all
+243 classes). The last full run is the one to trust.
+
+Caveat on unit 1: the red step was a missing class, not a failing assertion. The shipped bug (uppercase entries refused
+by `set`) is covered by `setAndCheckAgreeOnAMixedCaseConfiguredPermission`, which fails if the list is not normalised.
+`RolesService` itself needs a `MineClans` instance, so its wiring is not run in a test; the pure catalogue is.
+
+## Not verified (this session)
+
+- No server ran. The click table proves the menu's dispatch on Bukkit events with proxy fakes; it does not prove what a
+  player sees in the grid.
+- `UpgradesMenu` and `MembersMenu` click tables were declined: both need the live upgrade and membership services, and
+  a cheap seam was not available in this session. Their click handling is unchanged.
+- The async API kick (`FactionLifecycleService.kickPlayer`) keeps a source check; it needs `Bukkit.getPlayer` and
+  `MineClans.runSync`.
+- The nametag feature (task 4) was declined; see `docs/HANDOFF.md`.

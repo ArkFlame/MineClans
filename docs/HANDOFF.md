@@ -135,3 +135,28 @@ pass: `PacketParticleUtil.getEnum`, `modernlib/utils/ServerUtils.java`, `modernl
   `commands/FactionsCommand.java`, so they are live.
 - Private methods: 571 names were checked. Only `getEnum` had zero references. Names with one call site are live. The
   check does not separate same-named overloads or methods in other classes.
+
+## Clan nametag and tab colour: declined (not safely feasible without a live server)
+
+Task: an opt-in `nametag.yml` (default `enabled: false`) that prefixes the clan tag through Bukkit scoreboard teams per
+viewer. It was evaluated and not built.
+
+What the project has: PacketEvents soft-hook code (`holograms/PacketEventsBackend`, `effects/PacketGlowRenderer`,
+`effects/PacketBorderRenderer`). There is no Bukkit scoreboard, team or tab integration anywhere in `src/main/java`.
+So the feature would be new, not an extension.
+
+Why it was not built:
+- Per-viewer teams need a separate `Scoreboard` for each viewer, applied with `viewer.setScoreboard`. That replaces the
+  viewer's board. Any scoreboard or tab plugin already owns that board, and this plugin cannot see a plugin that sets
+  its board later. The "no other owner" rule can only check the main board, so it cannot be enforced safely.
+- 1.8 caps a team prefix at 16 characters. Clan tags would need clamping there, which changes what the tag says.
+- Folia: `setScoreboard` and team membership changes must run on the viewer's entity scheduler. The current code has
+  no such path, and the existing scheduler provider is not per-entity for this.
+- Verifying it means seeing nametags in a running game. This work had no live server, and the rules here do not
+  allow a feature to be marked done on compilation alone.
+
+Nothing was added: no `nametag.yml`, no config row (`ReadmeConfigTableTest` would require one), no code.
+
+Next step if this is revisited: a scoped spike on a Folia-capable test server, with the owner check based on
+`Bukkit.getScoreboardManager()` plus a list of known scoreboard plugins from `plugin.yml`'s soft-depends, and a
+written 1.8 clamp rule. Keep it opt-in.
