@@ -135,6 +135,7 @@ public final class SlowChatFeature extends FeatureCommand {
             return 0;
         }
         synchronized (SEND_LOCK) {
+            pruneSent(LAST_SENT, now);
             long last = LAST_SENT.containsKey(playerId) ? LAST_SENT.get(playerId) : SlowChatRules.NEVER;
             long remaining = SlowChatRules.remainingMillis(last, now, seconds * 1000L);
             if (remaining > 0) {
@@ -142,6 +143,30 @@ public final class SlowChatFeature extends FeatureCommand {
             }
             LAST_SENT.put(playerId, now);
             return 0;
+        }
+    }
+
+    /**
+     * Drops send times that are older than the longest window any clan can set. Such a send can no longer hold anyone
+     * back, so only live waits stay in the map. Quit does not clear entries: that would let a relog skip the wait, the
+     * same reasoning StuckFeature uses. Called under SEND_LOCK.
+     */
+    static void pruneSent(Map<UUID, Long> sent, long now) {
+        long longestWindow = SlowChatRules.MAX_SECONDS * 1000L;
+        sent.values().removeIf(lastSent -> now - lastSent >= longestWindow);
+    }
+
+    /** Number of players whose last slowed send is still recorded. For tests. */
+    static int trackedSenders() {
+        synchronized (SEND_LOCK) {
+            return LAST_SENT.size();
+        }
+    }
+
+    /** Forgets every recorded send so tests start from an empty map. */
+    static void clearSendsForTests() {
+        synchronized (SEND_LOCK) {
+            LAST_SENT.clear();
         }
     }
 

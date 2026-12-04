@@ -23,6 +23,7 @@ public class SlowChatFeatureTest {
     public void setUp() {
         originalCheck = SlowChatFeature.enabledCheck;
         SlowChatFeature.enabledCheck = () -> true;
+        SlowChatFeature.clearSendsForTests();
         clan = UUID.randomUUID();
         player = UUID.randomUUID();
     }
@@ -31,6 +32,7 @@ public class SlowChatFeatureTest {
     public void tearDown() {
         SlowChatFeature.enabledCheck = originalCheck;
         SlowChatFeature.forget(clan);
+        SlowChatFeature.clearSendsForTests();
     }
 
     /** A message that never reaches the clan must not hold the player back for the next one. */
@@ -69,5 +71,33 @@ public class SlowChatFeatureTest {
         SlowChatFeature.forget(clan);
 
         assertEquals(0, SlowChatFeature.seconds(clan));
+    }
+
+    /** A send older than the longest slow-mode window can never hold anyone back, so it is dropped on the next send. */
+    @Test
+    public void sendsOlderThanTheLongestWindowArePrunedOnTheNextSend() {
+        long start = 1_000_000L;
+        SlowChatFeature.set(clan, 10);
+        for (int i = 0; i < 50; i++) {
+            assertEquals(0, SlowChatFeature.reserve(clan, UUID.randomUUID(), false, start));
+        }
+        assertEquals(50, SlowChatFeature.trackedSenders());
+
+        long later = start + SlowChatRules.MAX_SECONDS * 1000L;
+        assertEquals(0, SlowChatFeature.reserve(clan, player, false, later));
+
+        assertEquals("only the fresh send is still tracked", 1, SlowChatFeature.trackedSenders());
+    }
+
+    /** A recent send is kept, so a player cannot skip the wait by quitting and rejoining. */
+    @Test
+    public void recentSendsSurviveThePruneSoRelogDoesNotSkipTheWait() {
+        long start = 1_000_000L;
+        SlowChatFeature.set(clan, 30);
+        assertEquals(0, SlowChatFeature.reserve(clan, player, false, start));
+        assertEquals(0, SlowChatFeature.reserve(clan, UUID.randomUUID(), false, start + 1000));
+
+        assertTrue(SlowChatFeature.reserve(clan, player, false, start + 2000) > 0);
+        assertEquals(2, SlowChatFeature.trackedSenders());
     }
 }
