@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed (review notes)
+- BlueMap claim updates and the enable refresh no longer throw a NullPointerException when no scheduler exists. Without a scheduler they run inline on the server thread, and are otherwise dropped with a one-time warning.
 - Dynmap marker updates are never applied from a non-server thread when no scheduler exists. The batch is drained and the change is skipped with a one-time warning; on the server thread the flush runs at once.
 - A clan deposit whose clan store throws after the player was charged refunds the player, and the throw is logged at severe once.
 - A withdrawal whose Vault payment throws is no longer rolled back, because the player may already have the money. The clan keeps the debit, the severe log names the player, clan and amount for staff, and the player is told to contact staff (new `UNCERTAIN` result, `withdraw.uncertain` message). A payment Vault refuses is still rolled back.

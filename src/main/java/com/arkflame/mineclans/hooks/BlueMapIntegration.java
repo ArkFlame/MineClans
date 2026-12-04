@@ -48,7 +48,8 @@ public final class BlueMapIntegration {
     /** The BlueMapAPI instance, set once BlueMap reports that it is enabled. */
     private volatile Object api;
     private boolean warnedMissing;
-    private boolean warnedFailure;
+    private volatile boolean warnedFailure;
+    private volatile boolean warnedNoScheduler;
 
     public BlueMapIntegration(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -84,11 +85,19 @@ public final class BlueMapIntegration {
         }
         api = mapApi;
         // BlueMap can start after the claims were loaded, so publish every claim again on the global thread.
-        scheduler().runTask(() -> {
+        Runnable refresh = () -> {
             if (!closed) {
                 MineClans.getInstance().getClaimedChunks().refreshDynmap();
             }
-        });
+        };
+        SchedulerProvider scheduler = scheduler();
+        if (scheduler != null) {
+            scheduler.runTask(refresh);
+        } else if (MineClans.isServerTickThread()) {
+            refresh.run();
+        } else {
+            warnNoScheduler();
+        }
     }
 
     public void updateFactionClaim(int x, int z, String worldName, UUID factionId) {
@@ -107,13 +116,40 @@ public final class BlueMapIntegration {
         if (!enabled || closed || api == null) {
             return;
         }
-        if (batch.add(markerId, change)) {
-            scheduler().runTaskLater(this::flush, FLUSH_DELAY_TICKS);
+        if (!batch.add(markerId, change)) {
+            return;
+        }
+        SchedulerProvider scheduler = scheduler();
+        if (scheduler != null) {
+            scheduler.runTaskLater(this::flush, FLUSH_DELAY_TICKS);
+            return;
+        }
+        // No scheduler: flush inline only on the server thread, otherwise drop the batch so it can re-arm later.
+        if (noSchedulerPlan(MineClans.isServerTickThread()) == DynmapIntegration.FlushPlan.RUN_NOW) {
+            flush();
+        } else {
+            batch.drain();
+            warnNoScheduler();
         }
     }
 
+    /** What to do with queued edits when there is no scheduler: never BlueMap calls from a non-server thread. */
+    static DynmapIntegration.FlushPlan noSchedulerPlan(boolean onServerThread) {
+        return DynmapIntegration.planFlush(false, onServerThread);
+    }
+
+    private void warnNoScheduler() {
+        if (warnedNoScheduler) {
+            return;
+        }
+        warnedNoScheduler = true;
+        plugin.getLogger().warning("BlueMap marker updates were skipped: no scheduler is available and the change "
+                + "came from a non-server thread.");
+    }
+
     private SchedulerProvider scheduler() {
-        return MineClans.getInstance().getSchedulerProvider();
+        MineClans clans = MineClans.getInstance();
+        return clans == null ? null : clans.getSchedulerProvider();
     }
 
     /** Applies every queued change. Runs on the global or main thread, where BlueMap's marker API is used. */
