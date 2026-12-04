@@ -7,6 +7,15 @@ Status as of `main` at `820f87f` (2026-12-03).
 
 ## 1. What automated tests verify
 
+- /c routing, kill milestones, slow chat pruning and clan rename case (2026-12-04). javac with spigot-api 1.20.1 and
+  snakeyaml 2.2 first, Guava 33.8.0, sqlite-jdbc 3.46.0.0, adventure-api 4.17.0 added at runtime for `MessageType`, and
+  every ~/.m2 artifact at its newest version except Paper/Bukkit/Spigot server jars (they clash with spigot-api).
+  JUnitCore: `FactionsCommandDispatchTest` (routing and tab completion), `ChatAliasRulesTest`, `KillMilestoneRulesTest`,
+  `SlowChatFeatureTest`, `SlowChatRulesTest`, `FactionManagerTest`, `ChatSettingsTest`: 77 tests, all passing.
+  `ClanLifecycleOpsRenameTest`: 3 tests, passing. Not run on a live server. Not verified: `ConfigServiceTest` and most
+  of `SqliteStorageTest` fail on this classpath with `NoSuchMethodError` in snakeyaml (classpath only, not checked
+  against a clean baseline). The rename's database write (`saveFactionToDatabase`) has no new SQLite test.
+
 - Claim fill WorldGuard resolution (2026-12-04, PERFORMANCE 12.8). javac (sqlite-jdbc 3.46.0.0, spigot-api 1.20.1 first,
   Guava 33.8.0 and failureaccess 1.0.3 first at runtime), JUnitCore: `OverlapMemoTest`, `ClaimFillRulesTest`,
   `ProjectileProtectionListenerTest`, 28 tests, all passing. Not run on a live server; WorldGuard was a fake hook.

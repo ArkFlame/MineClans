@@ -106,14 +106,45 @@ public class FactionsCommandDispatchTest {
         assertEquals(Arrays.asList("Hi! ßé 玉家"), chats);
     }
 
-    /** Known subcommands typed after {@code /c} are never sent as chat, and {@code /f} never chats. */
+    /**
+     * Subcommands that are not on the /c allow-list are chat text after {@code /c}, even when they are real
+     * subcommands: "/c create Alpha" says "create Alpha" to the clan. {@code /f} never chats.
+     */
     @Test
-    public void knownSubcommandsAndFAliasNeverChat() {
+    public void nonAllowListedSubcommandsAfterCAreChatAndFAliasNeverChats() {
         FactionsCommand command = new FactionsCommand();
         List<String> chats = new ArrayList<>();
         command.execute(chattingPlayer(chats), "c", new String[] {"create", "Alpha"});
         command.execute(chattingPlayer(chats), "c", new String[] {"CREATE", "Alpha"});
-        assertTrue("subcommands must not be chatted: " + chats, chats.isEmpty());
+        assertEquals(Arrays.asList("create Alpha", "CREATE Alpha"), chats);
+
+        chats.clear();
+        command.execute(chattingPlayer(chats), "f", new String[] {"create", "Alpha"});
+        assertTrue("/f must never chat: " + chats, chats.isEmpty());
+    }
+
+    /** Destructive words after {@code /c} are chat: "/c leave now" does not leave the clan. */
+    @Test
+    public void destructiveWordsAfterCAreChatNotCommands() {
+        FactionsCommand command = new FactionsCommand();
+        List<String> chats = new ArrayList<>();
+        for (String word : new String[] {"leave", "disband", "kick", "ban", "claim", "unclaim", "transfer"}) {
+            command.execute(chattingPlayer(chats), "c", new String[] {word, "now"});
+        }
+        assertEquals(Arrays.asList("leave now", "disband now", "kick now", "ban now", "claim now", "unclaim now",
+                "transfer now"), chats);
+    }
+
+    /** Allow-listed words typed alone run the command and are not chatted. */
+    @Test
+    public void allowListedWordsAloneAfterCDispatchNotChat() {
+        FactionsCommand command = new FactionsCommand();
+        List<String> chats = new ArrayList<>();
+        // "top", "seen" and "map" are features, which only exist with a running plugin, so they are not used here.
+        for (String word : new String[] {"who", "info", "list", "motd"}) {
+            command.execute(chattingPlayer(chats), "c", new String[] {word});
+        }
+        assertTrue("allow-listed words must not be chatted: " + chats, chats.isEmpty());
     }
 
     /** Every alias that plugin.yml declares must be the same set the executor registers, so none routes differently. */
@@ -157,15 +188,34 @@ public class FactionsCommandDispatchTest {
         assertFalse(FactionsCommand.routesToChat("c", false, false));
     }
 
-    /** {@code /c <word>} for a registered subcommand name is dispatched, never sent as chat. */
+    /**
+     * {@code /c <word> x} for a registered subcommand that is not on the allow-list is chat. Before the allow-list
+     * this dispatched; the change is deliberate so {@code /c claim}, {@code /c disband} and {@code /c trusted} say the
+     * words in clan chat.
+     */
     @Test
-    public void cAliasWithRegisteredSubcommandNamesNeverChats() {
+    public void cAliasWithRegisteredSubcommandNotOnTheAllowListChats() {
         FactionsCommand command = new FactionsCommand();
         List<String> chats = new ArrayList<>();
         for (String word : new String[] {"claim", "disband", "trusted"}) {
             command.execute(chattingPlayer(chats), "c", new String[] {word, "x"});
         }
-        assertTrue("subcommand words must not be chatted: " + chats, chats.isEmpty());
+        assertEquals(Arrays.asList("claim x", "disband x", "trusted x"), chats);
+    }
+
+    /** Tab completion after {@code /c} offers only allow-listed words, so it never suggests a word that would chat. */
+    @Test
+    public void cAliasTabCompletionOffersOnlyAllowListedWords() {
+        FactionsCommand command = new FactionsCommand();
+        List<String> offered = command.tabComplete(fakePlayer(true), "c", new String[] {""});
+        assertTrue("allow-listed words are offered: " + offered, offered.containsAll(Arrays.asList("who", "info", "help")));
+        for (String word : new String[] {"leave", "disband", "kick", "claim", "transfer"}) {
+            assertFalse("/c must not suggest " + word + ": " + offered, offered.contains(word));
+        }
+        assertEquals("nothing is offered once the first word is chat", Arrays.asList(),
+                command.tabComplete(fakePlayer(true), "c", new String[] {"leave", ""}));
+        assertTrue("/f keeps the full list", command.tabComplete(fakePlayer(true), "f", new String[] {""})
+                .contains("leave"));
     }
 
     @Test

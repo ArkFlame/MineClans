@@ -1,6 +1,31 @@
 # Allow players to switch into clan, alliance or truce chat.
 enabled: true
 
+# The /c shortcut. Only the short /c label follows this block; /f, /clan, /clans, /guild, /guilds and /factions
+# keep running every subcommand. A word after /c runs a command only when it is on allow-list and either stands
+# alone (/c who) or the command takes arguments (/c seen Steve). Every other first word, such as leave, kick or
+# disband, is sent to clan chat as typed (/c leave now says "leave now").
+command-alias:
+  # Turn off to send every /c line to clan chat, whatever the first word is. Subcommands still work with /f.
+  enabled: true
+  # Words that /c runs as subcommands. Matching ignores case and surrounding spaces. An empty list allows none.
+  allow-list:
+    - help
+    - info
+    - who
+    - list
+    - top
+    - chat
+    - seen
+    - motd
+    - home
+    - bank
+    - upgrades
+    - perks
+    - claims
+    - map
+    - invites
+
 # Symbols shown before a member's name in clan chat. Keys are the rank names.
 # Empty text means no symbol. Colors use & codes or hex (#RRGGBB).
 roles:

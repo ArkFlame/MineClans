@@ -94,6 +94,12 @@ is switched off in its `enabled:` file answers with the "feature disabled" messa
 `/clans`, `/clan`, `/guild`, `/guilds` and `/factions` are the registered aliases,
 kept for servers migrating from other clans plugins.
 
+`/c` is the clan chat shortcut, so `/c` followed by words is chat, not a command. Only the words in the
+`command-alias.allow-list` of `chat.yml` (help, info, who, list, top, chat, seen, motd, home, bank, upgrades, perks,
+claims, map, invites by default) run a subcommand, and only when typed alone or when the subcommand takes arguments.
+`/c leave now` says "leave now" in clan chat. Set `command-alias.enabled: false` to make every `/c` line chat. `/f`
+and the other aliases are unchanged.
+
 ## Permissions
 
 Defaults are taken from `plugin.yml`. `op` means only operators have the node by

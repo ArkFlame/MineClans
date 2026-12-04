@@ -277,6 +277,9 @@ public class FactionsCommand extends ModernCommand {
     @Override
     public List<String> tabComplete(CommandSender sender, String alias, String[] rawArgs) {
         String[] args = completionTokens(rawArgs);
+        if (isChatAlias(alias)) {
+            return chatAliasCompletions(sender, rawArgs, args);
+        }
         LanguageService languages = MineClans.getInstance() == null ? null : MineClans.getInstance().getLanguages();
         if (sender instanceof Player && languages != null && languages.isEnabled()
                 && args.length == 2 && "lang".equalsIgnoreCase(args[0])) {
@@ -360,16 +363,16 @@ public class FactionsCommand extends ModernCommand {
 
     /**
      * Whether a typed line goes to clan chat instead of the subcommand dispatcher. Only {@code /c} with a first word
-     * that is not a subcommand or feature name chats. {@code /c} with no words, and {@code /f} in every form, take the
-     * same dispatch path as {@code /f} does.
+     * that does not dispatch chats. {@code /c} with no words, and {@code /f} in every form, take the same dispatch path
+     * as {@code /f} does. {@code dispatched} is {@link #dispatchesChatAlias} for the first word.
      */
-    static boolean routesToChat(String label, boolean hasFirstArg, boolean knownSubcommand) {
-        return isChatAlias(label) && hasFirstArg && !knownSubcommand;
+    static boolean routesToChat(String label, boolean hasFirstArg, boolean dispatched) {
+        return isChatAlias(label) && hasFirstArg && !dispatched;
     }
 
-    /** A first token that names a subcommand, alias or feature; anything else typed after {@code /c} is chat. */
+    /** A first token that names a subcommand, alias or feature. */
     boolean isKnownSubcommand(String name) {
-        if (COMMANDS.containsKey(name)) {
+        if ("help".equals(name) || COMMANDS.containsKey(name)) {
             return true;
         }
         for (FeatureCommand feature : features) {
@@ -380,10 +383,63 @@ public class FactionsCommand extends ModernCommand {
         return false;
     }
 
+    /**
+     * Whether {@code /c <name>} runs the subcommand rather than chat. Reads the {@code command-alias} block of chat.yml;
+     * without a running plugin (tests) the defaults apply.
+     */
+    boolean dispatchesChatAlias(String name, boolean hasRest) {
+        MineClans plugin = MineClans.getInstance();
+        boolean enabled = true;
+        Object configured = null;
+        if (plugin != null && plugin.getConfigService() != null) {
+            enabled = plugin.getConfigService().getBoolean("chat", "command-alias.enabled", true);
+            configured = plugin.getConfigService().get("chat", "command-alias.allow-list");
+        }
+        return ChatAliasRules.dispatches(enabled, ChatAliasRules.allowList(configured), name,
+                isKnownSubcommand(name), hasRest, takesArguments(name));
+    }
+
+    /**
+     * Tab completion after {@code /c}. The first word offers only allow-listed words that would dispatch, because any
+     * other word is chat. Once the first word dispatches, later words complete the way {@code /f} does.
+     */
+    private List<String> chatAliasCompletions(CommandSender sender, String[] rawArgs, String[] args) {
+        if (args.length >= 2) {
+            if (!dispatchesChatAlias(args[0].toLowerCase(Locale.ROOT), true)) {
+                return new ArrayList<>();
+            }
+            return tabComplete(sender, "f", rawArgs);
+        }
+        String prefix = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+        MineClans plugin = MineClans.getInstance();
+        Object configured = plugin == null || plugin.getConfigService() == null ? null
+                : plugin.getConfigService().get("chat", "command-alias.allow-list");
+        List<String> offered = new ArrayList<>();
+        for (String word : ChatAliasRules.allowList(configured)) {
+            if (!word.startsWith(prefix) || !dispatchesChatAlias(word, false)) {
+                continue;
+            }
+            Subcommand command = COMMANDS.get(word);
+            boolean visible = command == null ? sender instanceof Player : command.isVisible(sender);
+            if (visible) {
+                offered.add(word);
+            }
+        }
+        Collections.sort(offered);
+        return offered;
+    }
+
+    /** Whether a subcommand takes arguments. Features parse their own arguments, so they count as taking them. */
+    private static boolean takesArguments(String name) {
+        Subcommand command = COMMANDS.get(name);
+        return command == null || !command.arguments.isEmpty();
+    }
+
     @Override
     public void onCommand(CommandSender sender, ModernArguments args) {
         String name = args.hasArg(0) ? args.getText(0).toLowerCase(Locale.ROOT) : "help";
-        if ("help".equals(name)) {
+        boolean chat = routesToChat(args.getLabel(), args.hasArg(0), dispatchesChatAlias(name, args.hasArg(1)));
+        if (!chat && "help".equals(name)) {
             FactionsHelpCommand.onCommand(sender, args.getNumber(1));
             return;
         }
@@ -392,7 +448,7 @@ public class FactionsCommand extends ModernCommand {
             return;
         }
         Player player = (Player) sender;
-        if (routesToChat(args.getLabel(), args.hasArg(0), isKnownSubcommand(name))) {
+        if (chat) {
             // "/c hello world" is clan chat: the whole line is sent as if typed, so chat.yml routing applies.
             MineClans plugin = MineClans.getInstance();
             if (plugin != null && !plugin.getConfigService().isEnabled("chat")) {

@@ -11,6 +11,17 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Changed: `/c` no longer runs destructive subcommands. After `/c`, a first word runs a command only when it is on the
+  `command-alias.allow-list` in `chat.yml` (read-only and navigation words by default) and either stands alone or the
+  command takes arguments. Every other word, such as `/c leave now`, `/c kick`, `/c disband` or `/c claim`, is clan chat
+  text. `command-alias.enabled: false` sends every `/c` line to chat. Tab completion after `/c` offers only the
+  allow-listed words. `/f` and the other aliases are unchanged.
+- Fixed: `kill-milestones.yml` accepts quoted numbers such as `'10'`, and each invalid entry is logged once as a warning
+  instead of being dropped silently.
+- Fixed: slow chat no longer keeps a send time for players whose wait has run out for good. Entries older than the
+  longest slow-mode window (3600 seconds) are dropped on the next slow-chat send.
+- Fixed: a clan can be renamed to another case of its own name (for example `silver` to `Silver`). Only a different
+  clan holding the name blocks the rename.
 - Added: clan kill milestones (`kill-milestones.yml`, on by default). Online members get a line when the clan's kill
   count reaches each value in `milestones` (10, 25, 50, 100 by default). Each milestone is announced once, on the kill
   that passes it. Nothing new is stored; the count is the one the kill already saves.
