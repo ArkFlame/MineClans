@@ -24,10 +24,13 @@ import com.arkflame.mineclans.utils.Paginator;
  * A click after the viewer has left the clan, or after the clan was disbanded, closes the menu instead.
  */
 public final class QuestsMenu extends Menu {
-    private static final int PAGE_SIZE = 21;
-    private static final int PREVIOUS_SLOT = 48;
-    private static final int PAGE_SLOT = 49;
-    private static final int NEXT_SLOT = 50;
+    private static final int ROWS = 6;
+    /** Quest icons fill the inner grid (columns 1..7 of rows 1..4), so they never sit on the border ring. */
+    private static final int[] CONTENT_SLOTS = MenuStyle.innerSlots(ROWS);
+    private static final int PAGE_SIZE = CONTENT_SLOTS.length;
+    private static final int PREVIOUS_SLOT = MenuStyle.navSlots(ROWS)[0];
+    private static final int PAGE_SLOT = MenuStyle.navSlots(ROWS)[1];
+    private static final int NEXT_SLOT = MenuStyle.navSlots(ROWS)[2];
 
     /** One quest as the menu shows it: the live service reduced to plain values. */
     static final class Entry {
@@ -85,7 +88,7 @@ public final class QuestsMenu extends Menu {
     }
 
     QuestsMenu(Host host, Faction faction, Player viewer, int page) {
-        super(host.text(viewer, "menus.quests.title"), 6);
+        super(host.text(viewer, "menus.quests.title"), ROWS);
         this.host = host;
         this.faction = faction;
         this.viewer = viewer;
@@ -109,15 +112,9 @@ public final class QuestsMenu extends Menu {
     }
 
     private void render() {
-        Material pane = Material.getMaterial("GRAY_STAINED_GLASS_PANE");
-        short data = 0;
-        if (pane == null) {
-            pane = Material.getMaterial("STAINED_GLASS_PANE");
-            data = 7;
-        }
         for (int slot = 0; slot < getSize(); slot++) {
-            if (slot < 9 || slot >= 45 || slot % 9 == 0 || slot % 9 == 8) {
-                setItem(slot, new MenuItem(pane, 1, data, " "));
+            if (MenuStyle.isBorder(slot, ROWS)) {
+                setItem(slot, MenuStyle.filler());
             }
         }
         Paginator<Entry> paginator = new Paginator<>(host.entries(faction), PAGE_SIZE);
@@ -127,7 +124,7 @@ public final class QuestsMenu extends Menu {
         }
         int slot = 0;
         for (Entry entry : paginator.getPage(page)) {
-            setItem(9 + slot++, icon(entry));
+            setItem(CONTENT_SLOTS[slot++], icon(entry));
         }
         setItem(PREVIOUS_SLOT, nav(Material.getMaterial("ARROW"), text("menus.quests.previous"), page > 1, page - 1));
         setItem(NEXT_SLOT, nav(Material.getMaterial("ARROW"), text("menus.quests.next"), page < pages, page + 1));
@@ -158,7 +155,7 @@ public final class QuestsMenu extends Menu {
 
     private MenuItem icon(Entry entry) {
         List<String> lore = new ArrayList<>();
-        lore.add("&7" + entry.description);
+        lore.add(MenuStyle.LABEL + entry.description);
         lore.add(text("menus.quests.progress", "%progress%", String.valueOf(entry.progress),
                 "%target%", String.valueOf(entry.target)));
         lore.add(entry.completed
@@ -168,7 +165,8 @@ public final class QuestsMenu extends Menu {
         if (entry.points > 0) lore.add(text("menus.quests.reward_points", "%amount%", String.valueOf(entry.points)));
         if (entry.xp > 0) lore.add(text("menus.quests.reward_xp", "%amount%", String.valueOf(entry.xp)));
         Material material = Material.getMaterial(entry.daily ? "PAPER" : "BOOK");
-        return new MenuItem(material == null ? Material.PAPER : material, 1, (short) 0, "&6" + entry.name, lore);
+        return new MenuItem(material == null ? Material.PAPER : material, 1, (short) 0,
+                MenuStyle.TITLE + entry.name, lore);
     }
 
     /** The server-backed host: every call goes to the live plugin, as the menu did before the seam. */

@@ -91,9 +91,10 @@ public final class MembersMenu extends Menu {
         this.host = host;
         this.entriesPerPage = Math.max(1, host.number("entries-per-page", 28));
         this.entrySlots = innerSlots(getSize() / 9, entriesPerPage);
-        this.previousSlot = host.number("previous-page-slot", (getSize() / 9 - 1) * 9 + 3);
-        this.nextSlot = host.number("next-page-slot", (getSize() / 9 - 1) * 9 + 5);
-        this.pageSlot = host.number("page-slot", (getSize() / 9 - 1) * 9 + 4);
+        int[] nav = MenuStyle.navSlots(getSize() / MenuStyle.COLUMNS);
+        this.previousSlot = host.number("previous-page-slot", nav[0]);
+        this.nextSlot = host.number("next-page-slot", nav[2]);
+        this.pageSlot = host.number("page-slot", nav[1]);
         this.closeSlot = host.number("close-slot", getSize() - 1);
         this.members = new ArrayList<>(faction.getMembers());
         this.paginator = new Paginator<>(members, entriesPerPage);

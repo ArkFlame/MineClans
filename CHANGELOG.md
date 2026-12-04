@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Fixed: the clan quests menu drew quest icons over the left and right border columns. Quests now fill the inner
+  7-column grid, 28 per page, so the frame stays whole and page 1 holds more quests.
+- Changed: the menus share one style (`menus/MenuStyle`): the same title, label and requirement colours, the same grey
+  filler pane for the perks and quests menus, and the same bottom-row previous, page and next slots for members and
+  quests. Config keys and the shipped `menus.yml` values are unchanged.
+- Added: `MenuStyleLayoutTest` checks that navigation sits on the bottom row, content never lands on the border or the
+  navigation row, and the inner grid has seven columns at every row count.
 - Added: `ColorCodeHygieneTest` guards every `messages.yml`, `lang/en.yml` and `lang/es.yml` value against a doubled
   `&&`, a stray `&` that is not a colour code, and an unfinished `&#` hex colour.
 - Added: radar team-colour glow (`glow.enabled` in `radar.yml`, default off). Each viewer gets green member, blue ally

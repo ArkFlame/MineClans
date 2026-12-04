@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-import org.bukkit.Material;
 import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
@@ -74,14 +73,8 @@ public final class PerksMenu extends Menu {
     }
 
     private void render() {
-        Material pane = Material.getMaterial("GRAY_STAINED_GLASS_PANE");
-        short data = 0;
-        if (pane == null) {
-            pane = Material.getMaterial("STAINED_GLASS_PANE");
-            data = 7;
-        }
         for (int slot = 0; slot < getSize(); slot++) {
-            setItem(slot, new MenuItem(pane, 1, data, " "));
+            setItem(slot, MenuStyle.filler());
         }
         int slot = 0;
         for (PerkService.Perk perk : host.perks()) {
@@ -101,7 +94,7 @@ public final class PerksMenu extends Menu {
             lore.add(host.text(viewer, "menu-buy"));
         }
         lore.add(host.text(viewer, "menu-effects"));
-        return new MenuItem(perk.material, 1, (short) 0, "&6" + perk.name, lore) {
+        return new MenuItem(perk.material, 1, (short) 0, MenuStyle.TITLE + perk.name, lore) {
             @Override
             public void onClick(Player player, int slot) {
                 buy(player, perk);
