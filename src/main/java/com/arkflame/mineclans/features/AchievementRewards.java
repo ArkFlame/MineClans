@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import java.util.UUID;
 
 import com.arkflame.mineclans.providers.daos.sql.ClanAchievementDAO;
@@ -155,6 +156,20 @@ public final class AchievementRewards {
      */
     public static String command(String template, String player, String clan) {
         return template.replace("%player%", safeToken(player)).replace("%clan%", safeToken(clan));
+    }
+
+    /**
+     * The players that pass {@code online}, in order. Call it on the server thread, where {@code isOnline} is a safe
+     * Bukkit call, and hand the result to the economy thread: the list is fixed before the hop.
+     */
+    public static <P> List<P> onlineOf(List<P> players, Predicate<P> online) {
+        List<P> out = new ArrayList<>(players.size());
+        for (P player : players) {
+            if (online.test(player)) {
+                out.add(player);
+            }
+        }
+        return out;
     }
 
     /** True when a reward command names {@code %player%}; such a command runs once per online member, others once. */

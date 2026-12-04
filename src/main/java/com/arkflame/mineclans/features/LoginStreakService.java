@@ -71,22 +71,14 @@ public final class LoginStreakService {
     private void reward(Player player, Step step) {
         double money = LoginStreakRules.money(number("money-per-day"), step.streak);
         List<String> commands = commands();
-        if (money > 0.0 && plugin.isVaultHooked()) {
-            // Vault is not thread-safe, so the deposit hops to the economy thread first.
-            EconomyThread.server().call(() -> {
-                Economy economy = plugin.getVaultEconomy();
-                if (economy != null && player.isOnline()) {
-                    economy.depositPlayer(player, money);
-                }
-                return null;
-            }).exceptionally(error -> {
-                plugin.getLogger().log(Level.WARNING, "MineClans could not pay a login streak reward", error);
-                return null;
-            });
-        }
+        boolean pay = money > 0.0 && plugin.isVaultHooked();
         MineClans.runForEntity(player, () -> {
+            // The online check runs here, on the player's own thread; the economy thread never touches the player.
             if (!player.isOnline()) {
                 return;
+            }
+            if (pay) {
+                depositOnEconomyThread(player, money);
             }
             for (String command : commands) {
                 Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
@@ -95,6 +87,23 @@ public final class LoginStreakService {
             String key = step.reset ? "reset" : "day";
             player.sendMessage(plugin.getLanguages().messages(player.getUniqueId())
                     .getText("features." + FEATURE + "." + key, "%streak%", Integer.toString(step.streak)));
+        });
+    }
+
+    /**
+     * Vault is not thread-safe, so the deposit hops to the economy thread. The caller has already checked that the
+     * player is online on the player's thread; the economy lambda does not call Bukkit player state.
+     */
+    private void depositOnEconomyThread(Player player, double money) {
+        EconomyThread.server().call(() -> {
+            Economy economy = plugin.getVaultEconomy();
+            if (economy != null) {
+                economy.depositPlayer(player, money);
+            }
+            return null;
+        }).exceptionally(error -> {
+            plugin.getLogger().log(Level.WARNING, "MineClans could not pay a login streak reward", error);
+            return null;
         });
     }
 

@@ -301,14 +301,14 @@ public final class AchievementRewardService {
         if (tier.money <= 0.0 || !plugin.isVaultHooked()) {
             return;
         }
-        // Non-blocking, like the clan event payout: a Vault provider is not thread-safe, so the call hops first.
+        // Called on the server thread (deliver), so the online check happens there; the economy thread gets the fixed
+        // list. Non-blocking, like the clan event payout: a Vault provider is not thread-safe, so the call hops first.
+        List<Player> paying = AchievementRewards.onlineOf(online, Player::isOnline);
         EconomyThread.server().call(() -> {
             Economy economy = plugin.getVaultEconomy();
             if (economy != null) {
-                for (Player player : online) {
-                    if (player.isOnline()) {
-                        economy.depositPlayer(player, tier.money);
-                    }
+                for (Player player : paying) {
+                    economy.depositPlayer(player, tier.money);
                 }
             }
             return null;
