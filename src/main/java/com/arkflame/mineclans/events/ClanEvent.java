@@ -195,7 +195,9 @@ public class ClanEvent {
         // every other region's call on the global thread (EconomyHopCompositionTest: most hop time is that wait).
         double reward = config.getDeposit();
         if (reward > 0 && MineClans.getInstance().isVaultHooked()) {
-            EconomyThread.server().await(() -> {
+            // Non-blocking: finish() can run on a region thread (a kill or objective), and the global thread may be
+            // waiting on that region. The payout is fire-and-forget; its failure is logged.
+            EconomyThread.server().call(() -> {
                 Economy economy = MineClans.getInstance().getVaultEconomy();
                 if (economy != null) {
                     for (Player player : online) {
@@ -204,6 +206,10 @@ public class ClanEvent {
                         }
                     }
                 }
+                return null;
+            }).exceptionally(error -> {
+                MineClans.getInstance().getLogger().log(java.util.logging.Level.WARNING,
+                        "MineClans could not pay the event reward", error);
                 return null;
             });
         }

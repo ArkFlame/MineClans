@@ -199,22 +199,29 @@ class DepositWithdrawMenu extends Menu {
                 ChatColors.sendMessage(player,
                         MineClans.getInstance().getMessages(player).getText("factions.bank.no_faction"));
             } else if (enteringType == EnteringType.DEPOSIT) {
+                // Vault balance read hops to the server thread without blocking this region. The clan bank call
+                // blocks on the server thread, so it runs on an async thread; the message returns to the region.
                 Economy economy = MineClans.getInstance().getVaultEconomy();
-                double balance = EconomyThread.server().await(() -> economy.getBalance(player));
-                double amount = balance * (percentage / 100.0);
-                MineClans.getInstance().getAPI().deposit(player, amount);
-                ChatColors.sendMessage(player,
-                        MineClans.getInstance().getMessages(player).getText("factions.deposit.success_menu")
-                                .replace("%amount%", NumberUtil.formatBalance(amount))
-                                .replace("%percentage%", String.valueOf(percentage)));
+                EconomyThread.server().call(() -> economy.getBalance(player)).thenAccept(balance -> {
+                    double amount = balance * (percentage / 100.0);
+                    MineClans.runAsync(() -> {
+                        MineClans.getInstance().getAPI().deposit(player, amount);
+                        MineClans.runForEntity(player, () -> ChatColors.sendMessage(player,
+                                MineClans.getInstance().getMessages(player).getText("factions.deposit.success_menu")
+                                        .replace("%amount%", NumberUtil.formatBalance(amount))
+                                        .replace("%percentage%", String.valueOf(percentage))));
+                    });
+                });
             } else {
                 double balance = faction.getBalance();
                 double amount = balance * (percentage / 100.0);
-                MineClans.getInstance().getAPI().withdraw(player, amount);
-                ChatColors.sendMessage(player,
-                        MineClans.getInstance().getMessages(player).getText("factions.withdraw.success_menu")
-                                .replace("%amount%", NumberUtil.formatBalance(amount))
-                                .replace("%percentage%", String.valueOf(percentage)));
+                MineClans.runAsync(() -> {
+                    MineClans.getInstance().getAPI().withdraw(player, amount);
+                    MineClans.runForEntity(player, () -> ChatColors.sendMessage(player,
+                            MineClans.getInstance().getMessages(player).getText("factions.withdraw.success_menu")
+                                    .replace("%amount%", NumberUtil.formatBalance(amount))
+                                    .replace("%percentage%", String.valueOf(percentage))));
+                });
             }
         }
     }

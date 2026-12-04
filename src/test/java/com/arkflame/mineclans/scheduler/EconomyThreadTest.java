@@ -96,6 +96,49 @@ public class EconomyThreadTest {
         }
     }
 
+    /**
+     * A region caller must return from call() while the global task is still pending. The global task is parked on a
+     * latch; the region thread records that it came back from call() before the latch is opened.
+     */
+    @Test
+    public void regionCallerDoesNotBlockWhileGlobalTaskIsPending() throws Exception {
+        String region = "test-region-thread";
+        ExecutorService regionThread = Executors.newSingleThreadExecutor(r -> new Thread(r, region));
+        java.util.concurrent.CountDownLatch globalStarted = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        try {
+            EconomyThread economy = new EconomyThread(EconomyThreadTest::onServer, server::execute);
+            Future<Boolean> regionReturned = regionThread.submit(() -> {
+                CompletableFuture<String> pending = economy.call(() -> {
+                    globalStarted.countDown();
+                    try {
+                        release.await(10, TimeUnit.SECONDS);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return Thread.currentThread().getName();
+                });
+                // Still on the region thread, and the global task has not been released: call() did not wait.
+                boolean stillPending = !pending.isDone() && release.getCount() == 1;
+                release.countDown();
+                String ranOn = pending.get(5, TimeUnit.SECONDS);
+                return stillPending && SERVER.equals(ranOn);
+            });
+            assertTrue("a region caller must get its future back before the global task finishes",
+                    regionReturned.get(10, TimeUnit.SECONDS));
+        } finally {
+            release.countDown();
+            regionThread.shutdownNow();
+            regionThread.awaitTermination(5, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    public void callIsNonBlockingAndCompletesOnServerThread() throws Exception {
+        String ranOn = hop().call(() -> Thread.currentThread().getName()).get(5, TimeUnit.SECONDS);
+        assertEquals(SERVER, ranOn);
+    }
+
     @Test
     public void rejectedHopCompletesExceptionally() {
         EconomyThread rejecting = new EconomyThread(() -> false, task -> {

@@ -11,6 +11,7 @@ import com.arkflame.mineclans.api.results.CreateResult.CreateResultState;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
+import com.arkflame.mineclans.services.CreationFeeLedger.Settlement;
 import com.arkflame.mineclans.services.CreationFeeService;
 import com.arkflame.mineclans.utils.Titles;
 import com.arkflame.mineclans.utils.FactionNamingUtil;
@@ -21,9 +22,9 @@ public class FactionsCreateCommand {
     public static void onCommand(Player player, ModernArguments args) {
         ConfigWrapper messages = MineClans.getInstance().getMessages(player);
         MineClans mineClans = MineClans.getInstance();
-        String basePath = "factions.create."; 
+        String basePath = "factions.create.";
         String rawName = args.getText(1);
-        
+
         // 1. Check if null or empty first
         if (rawName == null || rawName.trim().isEmpty()) {
             ChatColors.sendMessage(player, messages.getText(basePath + "usage"));
@@ -44,11 +45,21 @@ public class FactionsCreateCommand {
             return;
         }
 
-        // The fee is taken on the creator's thread before the clan is written; settleCreationFee
-        // returns it if the creation does not succeed.
+        // The fee is taken before the clan is written; settleCreationFee returns it if the creation does not succeed.
+        // The charge is a Vault call that blocks on the server thread, so it runs on an async thread here and the
+        // continuation returns to the creator's region. The command thread never waits on the global thread.
         CreationFeeService fees = mineClans.getCreationFeeService();
         final double fee = fees.cost();
-        final CreationFeeService.Charge charge = fees.charge(player);
+        MineClans.runAsync(() -> {
+            final CreationFeeService.Charge charge = fees.charge(player);
+            MineClans.runForEntity(player, () -> afterCharge(player, messages, factionName, fees, charge, fee));
+        });
+    }
+
+    /** Creator's region, after the fee decision. Refuses with the reason, or runs the database create. */
+    private static void afterCharge(Player player, ConfigWrapper messages, String factionName,
+            CreationFeeService fees, CreationFeeService.Charge charge, double fee) {
+        String basePath = "factions.create.";
         if (charge == CreationFeeService.Charge.INSUFFICIENT) {
             ChatColors.sendMessage(player, ChatColors.color(messages.getText(basePath + "fee-insufficient")
                     .replace("%cost%", String.valueOf(fee))));
@@ -58,7 +69,7 @@ public class FactionsCreateCommand {
             ChatColors.sendMessage(player, ChatColors.color(messages.getText(basePath + "fee-no-economy")));
             return;
         }
-
+        MineClans mineClans = MineClans.getInstance();
         MineClans.runDatabaseThenForEntity(player, () -> mineClans.getAPI().create(player, factionName),
                 createResult -> reportCreateResult(player, messages, factionName, fees, charge, fee, createResult));
     }
@@ -91,11 +102,27 @@ public class FactionsCreateCommand {
         }
     }
 
-    /** Creator's thread, after the database create. Settles the fee, then tells the player the outcome. */
+    /**
+     * Creator's region, after the database create. The fee settlement is a Vault call, so it runs on an async thread
+     * first; the settlement message and the outcome then return to the creator's region, in the same order as before.
+     */
     private static void reportCreateResult(Player player, ConfigWrapper messages, String factionName,
             CreationFeeService fees, CreationFeeService.Charge charge, double fee, CreateResult createResult) {
+        boolean saved = createResult != null && createResult.getState() == CreateResultState.SUCCESS
+                && createResult.getFaction() != null;
+        UUID savedClan = saved ? createResult.getFaction().getId() : null;
+        MineClans.runAsync(() -> {
+            Settlement settlement = fees.settle(player, savedClan, charge, fee);
+            MineClans.runForEntity(player, () -> {
+                announceSettlement(player, messages, fee, settlement);
+                reportOutcome(player, messages, factionName, createResult);
+            });
+        });
+    }
+
+    private static void reportOutcome(Player player, ConfigWrapper messages, String factionName,
+            CreateResult createResult) {
         String basePath = "factions.create.";
-        settleCreationFee(player, messages, fees, charge, fee, createResult);
         Faction faction = createResult == null ? null : createResult.getFaction();
         CreateResultState state = createResult == null ? null : createResult.getState();
         String key = messageKey(state, faction != null);
@@ -112,13 +139,10 @@ public class FactionsCreateCommand {
         ChatColors.sendMessage(player, messages.getText(basePath + key));
     }
 
-    /** Creator's thread. Keeps the fee when the clan exists, otherwise pays it back. */
-    private static void settleCreationFee(Player player, ConfigWrapper messages, CreationFeeService fees,
-            CreationFeeService.Charge charge, double fee, CreateResult result) {
+    /** Creator's region. Tells the player whether the fee was kept or returned. */
+    private static void announceSettlement(Player player, ConfigWrapper messages, double fee, Settlement settlement) {
         String basePath = "factions.create.";
-        boolean saved = result != null && result.getState() == CreateResultState.SUCCESS && result.getFaction() != null;
-        UUID savedClan = saved ? result.getFaction().getId() : null;
-        switch (fees.settle(player, savedClan, charge, fee)) {
+        switch (settlement) {
             case KEPT:
                 ChatColors.sendMessage(player, ChatColors.color(messages.getText(basePath + "fee-charged")
                         .replace("%cost%", String.valueOf(fee))));
@@ -136,4 +160,3 @@ public class FactionsCreateCommand {
         }
     }
 }
-

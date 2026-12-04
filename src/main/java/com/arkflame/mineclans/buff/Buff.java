@@ -1,6 +1,7 @@
 package com.arkflame.mineclans.buff;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import org.bukkit.entity.Player;
 
@@ -63,24 +64,30 @@ public class Buff {
         return material;
     }
 
-    public boolean withdraw(Player player) {
+    /**
+     * Charges the buff price on the server thread without blocking the caller (a menu click runs on a region thread).
+     * The future completes on the server thread with true when the buff may be activated; the caller must hop back to
+     * the player's region before sending messages or applying effects.
+     */
+    public CompletableFuture<Boolean> withdraw(Player player) {
         double price = getPrice();
-        if (price > 0) {
-            // Vault runs on the server thread: a purchase can be reached from a menu or an async continuation.
-            boolean affordable = EconomyThread.server().await(() -> {
-                Economy economy = MineClans.getInstance().getVaultEconomy();
-                if (!economy.has(player, price)) {
-                    return false;
-                }
-                economy.withdrawPlayer(player, price);
-                return true;
-            });
-            if (!affordable) {
-                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText("factions.buffs.no_money").replace("%price%", String.valueOf(price)).replace("%buff%", displayName));
+        if (price <= 0) {
+            return CompletableFuture.completedFuture(true);
+        }
+        // Vault runs on the server thread: a purchase can be reached from a menu or an async continuation.
+        return EconomyThread.server().call(() -> {
+            Economy economy = MineClans.getInstance().getVaultEconomy();
+            if (!economy.has(player, price)) {
                 return false;
             }
-        }
-        return true;
+            economy.withdrawPlayer(player, price);
+            return true;
+        });
+    }
+
+    /** Message for a purchase the player cannot afford. Call on the player's region thread. */
+    public void sendNoMoney(Player player) {
+        ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText("factions.buffs.no_money").replace("%price%", String.valueOf(getPrice())).replace("%buff%", displayName));
     }
 
     public void giveEffects(Faction faction) {

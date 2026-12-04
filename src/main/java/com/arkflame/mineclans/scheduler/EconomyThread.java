@@ -43,7 +43,16 @@ public final class EconomyThread {
         });
     }
 
-    /** Runs the work on the server thread (inline when already there). Failures complete the future exceptionally. */
+    /**
+     * Non-blocking form for callers on a region, entity or main thread: returns at once. The work runs on the server
+     * thread (inline when the caller already is there) and the future completes there, so a continuation must hop
+     * back to its own region before touching players or inventories. Failures complete the future exceptionally.
+     */
+    public <T> CompletableFuture<T> call(Supplier<T> work) {
+        return submit(work);
+    }
+
+    /** Same as {@link #call}; kept for existing callers. Runs the work on the server thread (inline when already there). */
     public <T> CompletableFuture<T> submit(Supplier<T> work) {
         CompletableFuture<T> future = new CompletableFuture<>();
         Runnable task = () -> {
@@ -68,6 +77,9 @@ public final class EconomyThread {
     /**
      * Runs the work on the server thread and returns its result, or rethrows what it threw. Inline when the caller is
      * already on the server thread.
+     * <p>
+     * Blocking: only for callers on an async or database thread. A region or entity thread must use {@link #call}
+     * and chain its continuation, because the global thread may itself be waiting on that region.
      */
     public <T> T await(Supplier<T> work) {
         if (onServerThread.getAsBoolean()) {
