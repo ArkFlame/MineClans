@@ -267,77 +267,53 @@ Next step if this is revisited: a scoped spike on a Folia-capable test server, w
 `Bukkit.getScoreboardManager()` plus a list of known scoreboard plugins from `plugin.yml`'s soft-depends, and a
 written 1.8 clamp rule. Keep it opt-in.
 
-## Review notes (adversarial review of the last 60 commits)
+## Review history
 
-No open suspicions. Each item below was fixed with a test that failed before the change.
+Each fix below was made with a test that failed first, unless the item says otherwise. Only the items under "Open" are unresolved.
 
-### Resolved
+### Resolved in the 2.0.0 pass
 
-- Achievement tier set remembered before the grant write (`AchievementRewardService.settle`): `5598e3c`. Failed write now leaves the set unremembered and is retried.
-- Economy lambdas calling `player.isOnline()` off the server thread: `e7acc12`. Recipients are filtered on the server or player thread before the economy hop.
-- Reward money NaN, Infinity, negative or huge (`AchievementRewards.moneyOf`): `8766e7a`. Invalid amounts pay 0 with a one-time warning.
-- `LoginStreakService.claim` read-then-write across two database lanes: `244da59`. Striped per-player lock around read, rule and write.
-- MySQL `INSERT IGNORE` hiding real errors (`ClanAchievementDAO.grantIfAbsent`): `5038c11`. Only error 1062 means already granted.
-- `ClaimTrustFeature.trust` leaving-the-clan race: `2c47040`. Membership is re-checked on the database lane inside the write.
+- A chest page that saves on a retry from the parked queue now publishes the Redis chest refresh, as a first save does. Before, other servers kept the older chest until their next read. `ClanChestOps.retryParkedPages`, test `ParkedChestPagesTest.heldEntryKeepsTheFactionSoASuccessfulRetryCanPublishItToOtherServers`.
+- The severe log for a parked chest page names the clan id, the clan name and the page number.
+- A join request left at a clan is dropped, not turned into an invite, when the requester has joined another clan since asking. `JoinRequestRules.inviteOnAccept`, test `JoinRequestRulesTest`.
+- `FactionBenefitsManager` chunk index: a prune of an emptied chunk could race an add to the same chunk and drop the player from the index. Index mutations now hold the manager lock, and a location with no world clears the player's entry. Test `FactionBenefitsManagerTest.concurrentMovesKeepTheChunkIndexConsistent` is a stress guard; it can pass without the lock, so it is not proof of the race.
+- `QuestsMenu` has one constructor that takes a viewer. `QuestsFeature` passes the player, so the title uses the viewer's language instead of the default. The null-viewer overload is gone.
+- `MembersMenu.handleClick` removed. It had no caller: page clicks go through the click listener.
+- Thirteen leaf classes marked `final` to clear `this-escape` lint with no behaviour change. Classes that are subclassed (`Menu`, `MenuItem`, `ModernCommand`, `ConfigWrapper`) or subclassed by tests (`DatabaseProvider`, `ClaimedChunks`) stay open.
 
+### Resolved earlier
 
-## Review notes: older code (events, DB transactions, chests, caches)
+- Chest saves: a failed save is held in memory and retried through the sequencer (`ParkedChestPages`). The retry delay runs on a timer thread, not on the database lane (`ChestSaveSequencer`, commit 9382017).
+- Bank deposits and withdrawals: a throw after the charge refunds the player or keeps the clan debit, and the call is classified as clean refusal or uncertain (commits 393734a and acd3a05).
+- Dynmap and BlueMap: a missing scheduler no longer throws or runs flushes on the wrong thread. `DynmapIntegration.scheduleFlush`, `BlueMapIntegration.enqueue`.
+- `DatabaseMigrationRunner`: MySQL players and invites key migrations build a shadow table, check row counts and swap with one atomic rename. A failing migration logs at severe with its id and stops the later ones for that start.
+- `DatabaseProvider.withTransaction` rolls back on any `RuntimeException`, not only on `SQLException`.
+- `ClanEvent.finish` is a compare-and-set (`claimEnd`), so two region threads cannot pay the winner twice. `ClanEventScheduler.tick(now)` reads each field once; `ClanEventManager` publishes an immutable table.
+- `FactionMessageSub.onMessage` tolerates a message with no sender separator or a truncated packet, so one bad message no longer ends the Redis subscription.
+- `PendingServerReplies.ask` adds to its queue inside `compute`, so a reply that arrives at the same moment is not lost.
+- `AchievementRewardService.settle` remembers a reached tier only after the grant write succeeds (`5598e3c`).
+- Achievement and login-streak money that is NaN, infinite, negative or huge pays 0 with a one-time warning (`8766e7a`). Reward commands replace `%clan%` with a sanitised name (`AchievementRewards.command`).
+- `LoginStreakService.claim` is guarded by a striped per-player lock (`244da59`).
+- `ClanAchievementDAO.grantIfAbsent` treats only MySQL error 1062 as "already granted" (`5038c11`).
+- `ClaimTrustFeature.trust` re-checks membership inside the database write (`2c47040`).
+- Economy calls check whether the player is online on the player's thread, not the economy thread (`e7acc12`).
+- A held Vault refund that throws is logged at severe, and the player is refunded when the clan store throws after the charge.
 
-Second adversarial pass over code outside the last 60 commits. Confirmed bugs were fixed with a test that failed first.
+### Open
 
-### Resolved in this pass
+- Held chest pages live only in memory. A restart before a retry succeeds loses them. The severe log names the clan and page, so staff can tell which chest was affected; nothing is persisted.
+- Not reviewed: `RedisJedis` reconnect and publish paths, `MapMarkers`, and the v2 migrations other than the players and invites keys.
+- `EconomyThread.await` rethrows a failed hop's cause, and the bank code turns a throw into a refusal at the adapter. A non-Vault economy adapter that throws on a clean refusal would be reported as uncertain. Not tested against a second economy adapter.
+- `BankMoveFlow` and `ClanBankOps.deposit` are reviewed only on the refund path.
+- Lint, declined: 17 deprecation warnings are Bukkit API calls (`getOfflinePlayer(String)`, `playEffect`, `ItemStack` durability and data, `PlayerInteractEvent.isCancelled`, and similar). Each replacement changes behaviour on at least one supported server version, so they stay.
+- Lint, declined: 6 `this-escape` warnings remain on classes that are subclassed (see above).
 
-- Event winner paid twice when two region threads finished the same event (`ClanEvent.finish`, check-then-set on `isActive`): fixed by `ClanEvent.claimEnd()`, a compare-and-set. Test: `ClanEventEndOnceTest`.
-- `DatabaseProvider.withTransaction` skipped the rollback on a runtime failure (`DatabaseException` is unchecked), and the `finally` restore of auto-commit then committed partial writes. Fixed: rollback on `RuntimeException` too. Test: `WithTransactionRollbackTest`.
+### Checked, no defect found
 
-### Resolved in the third pass (Part A, then Part B)
-
-- `ClanEventScheduler` timer read `event` twice, so a clear from the command thread could throw an NPE. The pass is now `tick(now)`, which snapshots each field once. Fields are volatile. Test: `ClanEventSchedulerTickTest`. Commit `55b1093`.
-- `ClanEventScheduler.handleCountdown` read `nextEvent` inside a later lambda. The name is captured first. Covered by the same commit (no test: the title path needs a live Bukkit server).
-- `ClanEventManager.eventConfigs` was a shared `HashMap`. It is now an immutable map from `parse(FileConfiguration)`, swapped through a volatile field on `reload()`. Test: `ClanEventManagerParseTest`. Commit `42f035f`.
-- `ClanEvent`: `isActive` was already an `AtomicBoolean`. The `config` field is now `final`. Commit `acc5459`.
-- `ClanChestOps.endChestUpdate` dropped a page after the last retry. The page is now held in memory (`ParkedChestPages`) and re-queued through `ChestSaveSequencer` on the next chest open, edit start or edit end, including the close-edits stage at shutdown. A newer edit supersedes the held copy. The first failure logs at severe. Test: `ParkedChestPagesTest`, which drives the real sequencer. Commit `2de7f3b`.
-  Still open: a held page is lost if the server restarts before a retry succeeds. Nothing is persisted. A page that saves on retry does not publish a Redis refresh, so other servers may show the older chest until their next read.
-- `VaultBankEconomy` threw NullPointerException on a missing economy provider. It now returns false. `ClanBankOps.depositOrFalse` treats a throwing deposit as failed, so the withdraw rollback runs and the refund log fires. Test: `ClanBankThrowingEconomyTest`. Commit `290883d`.
-- `FactionMessageSub.onMessage` threw on a message without a sender separator, and on truncated packets. Jedis ends the subscription on any exception from `onMessage`, so every server missed updates until the reconnect. Each message is now contained. Test: `FactionMessageSubMalformedTest`. Commit `90eda4f`.
-- `PendingServerReplies.ask` could add to a queue that `answer` had just removed from the map, so the request was never answered or expired. The add now runs inside `compute`. The stress test (`concurrentAskAndAnswerLoseNoRequest`) lost 445 of 6000 requests before the fix and passes after. Commit `7105add`.
-
-### Resolved in the review of the open notes (commits e143b3f, 393734a, 8f7fb1c, 8da0d29)
-
-- `DatabaseMigrationRunner.migratePlayersUuidKeyV2` (MySQL): a failed second rename lost the `players` table. Fixed by a shadow table, a row-count check and one atomic `RENAME TABLE players TO backup, shadow TO players`. A failure drops only the shadow. Test: `MigrationSequenceTest` (JDBC fake through `Proxy`). Commit `e143b3f`.
-- A shadow table left by a failed copy made every later start stop for manual intervention. A leftover shadow is now dropped and rebuilt on the next start. Test: `MigrationSequenceTest.leftoverShadowFromEarlierFailureIsRebuilt`. Commit `e143b3f`.
-- `DatabaseMigrationRunner.runMigrations` had no per-migration try, so one failing migration stopped database startup. Each migration now logs at severe with its id, is not marked applied, and stops the migrations after it in that start. Test: `runMigrationsStopsAtTheFirstFailureAndNamesIt`. Commit `e143b3f`.
-- `ClanBankOps.deposit`: a `factionManager.deposit` throw after the charge now refunds the player and logs severe once. Test: `ClanBankSettleTest`. Commit `393734a`.
-- `ClanBankOps.withdraw`: a Vault payment that throws no longer rolls back the clan debit. It is logged at severe with player, clan and amount, and the player is told to contact staff (`UNCERTAIN`). A Vault refusal still rolls back. Test: `ClanBankSettleTest`. Commit `393734a`.
-- `DynmapIntegration.scheduleFlush` with no scheduler ran `flush()` on any thread. It now flushes inline only on the server thread and otherwise drains the batch with a one-time warning. Test: `DynmapIntegrationTest`. Commit `8f7fb1c`.
-- `BlueMapIntegration.enqueue` and `bluemapEnabled` called `scheduler().runTaskLater` and `scheduler().runTask` with no null check. A missing scheduler threw into the claim path. Same plan as Dynmap. Test: `BlueMapNoSchedulerTest`. Commit `8da0d29`.
-
-### Suspicions (not confirmed by a test)
-
-- `ChestSaveSequencer` retry settle: `RetryPolicy` backoff sleeps on the database lane. A long outage queues every clan's chest saves behind it. Not measured.
-- `ClanBankOps.withdraw` and `ClanBankOps.deposit` now rely on `EconomyThread.await` rethrowing a failed hop's cause. A non-Vault economy adapter that throws on a clean refusal would be reported as UNCERTAIN instead of an error. Not checked against any other economy plugin.
-
-### Clean areas checked
-
-- `ClanEventManager.loadConfiguration`: `Collectors.toMap` cannot throw on null values here. The mapper always returns a non-null `EventConfig`, and map keys are unique.
-- `ClanAchievementDAO`: duplicate handling is limited to MySQL 1062 (already covered above).
-- `MineClans.onDisable` stage order: chests close first, then tasks stop, flush, detach, drain the executor, close pools. Chest saves during shutdown run inline.
-- Per-player static maps in `HomesFeature`, `SlowChatFeature`, `MuteFeature`, `KillMilestoneFeature`: each has a removal path (quit, prune or expiry).
+- `ClanEventManager.loadConfiguration`: `Collectors.toMap` cannot throw here. The mapper never returns null and the keys are unique.
+- `ClanAchievementDAO`: duplicate handling is limited to MySQL 1062.
+- `MineClans.onDisable` stage order: chests close first, then tasks stop, flush, detach, drain the executor and close pools. Chest saves during shutdown run inline.
+- Per-player static maps in `HomesFeature`, `SlowChatFeature`, `MuteFeature` and `KillMilestoneFeature` each have a removal path (quit, prune or expiry).
 - `MineClansPlaceholder.onPlaceholderRequest0`: null player guarded, exceptions caught, unloaded data resolves to empty.
-- `ClanEvent.isActive` is an `AtomicBoolean`; `objectives` is a `ConcurrentHashMap`; `claimEnd` is a compare-and-set.
-- `EconomyThread.await` rethrows the cause of a failed hop. That is why the bank fixes above convert throws to false at the adapter, not the caller.
-
-### Clean areas checked
-
-- `ClanEventManager.loadConfiguration`: `Collectors.toMap` cannot throw on null values here. The mapper always returns a non-null `EventConfig`, and map keys are unique.
-- `ClanAchievementDAO`: duplicate handling is limited to MySQL 1062 (already covered above).
-- `MineClans.onDisable` stage order: chests close first, then tasks stop, flush, detach, drain the executor, close pools. Chest saves during shutdown run inline.
-- Per-player static maps in `HomesFeature`, `SlowChatFeature`, `MuteFeature`, `KillMilestoneFeature`: each has a removal path (quit, prune or expiry).
-- `MineClansPlaceholder.onPlaceholderRequest0`: null player guarded, exceptions caught, unloaded data resolves to empty.
-
-### Not reviewed in this pass
-
-- `RedisJedis` reconnect and publish paths, `MapMarkers`, and the v2 migrations other than the players and invites keys.
-- Read in the adversarial pass, no defect confirmed by a test: `WarService` (539 lines: settle hops, claim by row removal, rollback on a failed winner credit, announce only after admitted writes), `BungeeUtil` (reply registered before send, answered on the async pool, expiry task). `BlueMapIntegration` was read in full; its scheduler null path is fixed above.
-- `BankMoveFlow` and `ClanBankOps.deposit` beyond the refund path: the `factionManager.deposit` throw case is listed above.
-- Maven was blocked by a hook in this environment. Tests were compiled and run with `javac` and `org.junit.runner.JUnitCore` against `~/.m2` jars.
+- `ClanEvent.isActive` is an `AtomicBoolean`, `objectives` is a `ConcurrentHashMap`.
+- `WarService` (settle hops, claim by row removal, rollback on a failed winner credit, announcements only after admitted writes): read in the adversarial pass, no defect confirmed by a test.

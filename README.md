@@ -197,6 +197,22 @@ Invalid values never stop the plugin. They are logged as `MineClans config:` war
 and replaced with the bundled default in memory. At startup the log also shows one
 `MineClans feature enabled:` line per enabled feature and a `self-check` summary.
 
+### Upgrading to 2.0.0
+
+Version 2.0.0 is a feature release over 1.2.1. Stop the server, back up the plugin folder and your database, then
+replace the jar and start the server once. What to check afterwards:
+
+- Two new tables appear on first start, named with your table prefix: `<prefix>_player_joins` and
+  `<prefix>_marker_preferences`. No table is dropped or renamed unless a MySQL players or invites migration runs.
+- New feature files are written with their defaults and then merged on each start, as described above. Review
+  `requests.yml`, `motd.yml` and `role-editor.yml` to set the limits and switches for the new features.
+- Deprecated keys are reported in the start-up log: `holograms.yml` `distance` (now `max-horizontal-distance`),
+  `holograms.yml` `offset` (now `height-offset`) and `extras.yml` `motd-max-length` (now `max-length` in `motd.yml`).
+- `/c` only runs a first word that is on the `allow-list` under `command-alias` in `chat.yml`. Other words go to clan
+  chat as typed. Add any shortcut you relied on to the list.
+- The `%clan%` placeholder in reward commands is sanitised: spaces become underscores and selector or separator
+  characters are removed. `Blue Clan` becomes `Blue_Clan`. Update reward commands that expected the raw name.
+
 ### Reloading without a restart
 
 `/f reload` re-reads every feature file, language catalog, upgrade, clan level,

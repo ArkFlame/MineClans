@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+## 2.0.0 - 2026-12-04
+
+Headline features: clan join requests (`/f request`, `/f requests`, `/f accept`, `/f deny`), clan rename with a
+database-checked unique name, `/f bans`, `/f roles` as a leader-only permission grid, clan MOTD settings in `motd.yml`,
+`/f compare`, `/f achievements` with tiered rewards, a daily login streak, clan chat slow mode and history, kill
+milestones, respawn at clan home, and a `/c` shortcut that only runs allow-listed words.
+
+Fixes of note: database work moved off the server thread, chest saves that fail after every retry are held and
+retried, bank money calls are classified as refused or uncertain, and migrations for MySQL players and invites keys
+are crash-safe.
+
+### Upgrading from 1.2.1
+
+- **New tables.** Two tables are created on first start, named with your table prefix: `<prefix>_player_joins` (join
+  history) and `<prefix>_marker_preferences` (map marker settings). Join requests need no table; they are stored per clan.
+- **New files.** Each feature has its own `.yml` file, including `requests.yml`, `motd.yml`, `role-editor.yml`,
+  `rename.yml`, `login-streak.yml`, `kill-milestones.yml`, `slow-chat.yml`, `respawn-home.yml`, `chat-history.yml`,
+  `compare.yml` and `achievements.yml`. Missing files get their defaults on start; see the README upgrade section.
+- **Deprecated keys** are listed in the start-up deprecation log: `holograms.yml` `distance` is now
+  `max-horizontal-distance`, and `offset` is now `height-offset`; `extras.yml` `motd-max-length` moved to `motd.yml`
+  `max-length`.
+- **`/c` routing.** A first word after `/c` runs a command only when it is on the `allow-list` under `command-alias` in
+  `chat.yml`. Every other first word, such as `leave`, `kick` or `disband`, is sent to clan chat as typed. `/f`, `/clan`,
+  `/clans`, `/guild`, `/guilds` and `/factions` still run every subcommand.
+- **Reward commands.** The `%clan%` placeholder is sanitised for the console: spaces become underscores and selector,
+  separator and argument characters are removed, so the clan `Blue Clan` reaches the command as `Blue_Clan`. Check
+  any reward command that expected the raw name.
+- **Chest pages** that cannot be saved are held in memory and retried; they are lost if the server restarts before a
+  retry succeeds. The severe log names the clan and page.
+
 ### Added
 - `/f rename <name>` (leader only) checks the name against the database on the database lane, so two clans cannot take the same name, ignoring case. Its cooldown and optional Vault cost come from `rename.yml`, which is enabled by default and set to a 60-second cooldown and a free rename. A paid rename that does not finish is refunded. A rename writes an audit row, tells online members on their own threads, and updates the cached name. A database error after the name changed in memory is logged for staff.
 - `/f bans [page]` lists the clan's banned players, ten per page, for moderators. `/f unban` completes names from the cached ban list, so a Tab press never reads the database.
@@ -12,6 +42,10 @@
 - The MOTD is cleaned on save and on display: obfuscation codes, click and hover JSON and interactive tags are removed.
 
 ### Fixed (review notes)
+- A chest page saved on a retry from the held queue now publishes the Redis chest refresh, so other servers reload it.
+- A join request left at a clan is dropped when the requester has joined another clan, instead of inviting them again.
+- The chunk index for faction benefits no longer loses a player when a move and a prune of the same chunk race.
+- The clan quests menu title uses the opening player's language; the menu was built with no viewer before.
 - `/f rename` refreshes the Dynmap and BlueMap marker descriptions, the live claim holograms and the cached leaderboard pages, so none of them shows the old name after the rename. Open inventory titles still show the old name until the menu is reopened, because Bukkit cannot retitle an open inventory.
 - A disbanded clan's ban list is cleared from memory, so `/f unban` completion no longer offers names for a clan that is gone.
 - A chest page save that fails is retried on a timer instead of sleeping on the database thread, so a failing clan no longer delays other clans' saves. The clan's own later saves still wait behind its retry, so page order is kept.
