@@ -12,7 +12,9 @@ import java.util.stream.Collectors;
 
 public class ClanEventManager {
     private final JavaPlugin plugin;
-    private final Map<String, EventConfig> eventConfigs = new HashMap<>();
+    // Immutable snapshot. reload() builds a new map and swaps this reference, so the timer thread always reads a
+    // complete map and never one being mutated by the command thread.
+    private volatile Map<String, EventConfig> eventConfigs = Collections.emptyMap();
 
     public ClanEventManager(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -20,18 +22,21 @@ public class ClanEventManager {
     }
 
     private void loadConfiguration() {
-        eventConfigs.clear();
-        FileConfiguration config = plugin.getConfig();
+        eventConfigs = parse(plugin.getConfig());
+    }
+
+    /** Builds an unmodifiable event table from events.yml content. Package-private so tests can parse a string. */
+    static Map<String, EventConfig> parse(FileConfiguration config) {
         if (!config.getBoolean("events.enabled")) {
-            return;
+            return Collections.emptyMap();
         }
 
         ConfigurationSection section = config.getConfigurationSection("events.custom-events");
         if (section == null) {
-            return;
+            return Collections.emptyMap();
         }
-        this.eventConfigs
-                .putAll(section.getValues(false).entrySet().stream()
+        Map<String, EventConfig> parsed = new HashMap<>();
+        parsed.putAll(section.getValues(false).entrySet().stream()
                         .collect(Collectors.toMap(
                                 Map.Entry::getKey,
                                 e -> {
@@ -60,7 +65,7 @@ public class ClanEventManager {
                                     int deposit = config.getInt(path + ".rewards.deposit");
                                     return new EventConfig(name, description, objectives, commands, deposit);
                                 })));
-
+        return Collections.unmodifiableMap(parsed);
     }
 
     public Map<String, EventConfig> getEventConfigs() {
