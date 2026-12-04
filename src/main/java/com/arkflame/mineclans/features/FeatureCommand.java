@@ -134,7 +134,13 @@ public abstract class FeatureCommand {
             }
             MineClans.runForEntity(player, () -> {
                 if (error == null) {
-                    reply.accept(result);
+                    try {
+                        reply.accept(result);
+                    } catch (RuntimeException failure) {
+                        // A broken reply must never fail silently: log it and tell the player something went wrong.
+                        plugin.getLogger().log(Level.WARNING, "MineClans " + feature + " reply failed", failure);
+                        send(player, "error");
+                    }
                 } else {
                     send(player, "error");
                 }

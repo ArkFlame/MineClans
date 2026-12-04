@@ -17,6 +17,8 @@ work below landed in a large refactor and hardening pass in late 2026, so
 - Fixed: events nobody listens to are no longer dispatched through a blocking hop to the primary thread, which delayed `/f sethome` by several seconds on Folia.
 - Fixed: `/f home` opens the dashboard with the clan home even when the extra homes storage query fails, and logs the cause.
 - Fixed: `/f sethome` fires its cancellable event without blocking the database thread, so the reply no longer waits on the primary thread.
+- Fixed: `/f sethome` also updates the `home` entry of the `/f home` dashboard, so the two no longer drift apart.
+- Changed: a failing reply in any feature command is logged and answered with the generic error instead of failing silently.
 - Changed: the role editor hides the claim and unclaim columns while claims are disabled.
 
 ## Unreleased

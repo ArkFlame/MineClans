@@ -37,7 +37,14 @@ public class FactionsSetHomeCommand {
                             return;
                         }
                         MineClans.runDatabaseThenForEntity(player,
-                                () -> MineClans.getInstance().getAPI().setHomeAfterEvent(player, data),
+                                () -> {
+                                    SetHomeResult result = MineClans.getInstance().getAPI()
+                                            .setHomeAfterEvent(player, data);
+                                    if (result.getState() == SetHomeResult.SetHomeResultState.SUCCESS) {
+                                        mirrorToHomesDashboard(clan, data);
+                                    }
+                                    return result;
+                                },
                                 result -> showResult(player, result));
                     });
         };
@@ -46,6 +53,29 @@ public class FactionsSetHomeCommand {
             MineClans.getInstance().getBungeeUtil().getCurrentServer(player, callback);
         } else {
             callback.accept(null);
+        }
+    }
+
+    /**
+     * Keeps the /home dashboard in step with the clan home: it keeps its homes in separate storage, so without this a
+     * later /sethome would not show there. Best effort on the database lane; a failure only logs.
+     */
+    private static void mirrorToHomesDashboard(com.arkflame.mineclans.models.Faction clan, LocationData data) {
+        MineClans plugin = MineClans.getInstance();
+        try {
+            if (!plugin.getConfigService().isEnabled("homes")
+                    || data.getWorldName().indexOf(',') >= 0 || data.getServerName().indexOf(',') >= 0) {
+                return;
+            }
+            java.util.Map<String, String> homes = plugin.getDatabaseProvider().getFactionDAO()
+                    .getFeatures(clan.getId(), "home");
+            if (homes.containsKey("home")
+                    || homes.size() < com.arkflame.mineclans.features.HomesFeature.slotsFor(plugin, clan)) {
+                plugin.getDatabaseProvider().getFactionDAO().setFeature(clan.getId(), "home", "home",
+                        com.arkflame.mineclans.utils.LocationUtil.locationDataToString(data));
+            }
+        } catch (RuntimeException error) {
+            plugin.getLogger().log(java.util.logging.Level.WARNING, "MineClans could not mirror the clan home", error);
         }
     }
 
