@@ -31,6 +31,12 @@ The last full run of all 251 test classes passed 1,656 tests (1,638 before round
   fake: plain clicks buy once, shift, double, number-key, middle and drop clicks are cancelled and buy nothing, a
   demoted, stale-clan, non-owner or disbanded viewer is refused, and disband closes the menu via `OpenMenus`. The
   in-flight purchase gate is `PerkService.PurchaseGate`, tested in `PerkServicePurchaseTest`, not in the menu test.
+- Automated (buffs): `BuffsMenuClickTest` runs the buff shop through the real `MenuListener` with `BuffsMenu.Host` and
+  `BuffItem.Host` fakes: plain clicks charge once and activate only after payment, two quick clicks charge once through
+  the real `BankClickGate`, a failed charge activates nothing, a player with no clan is refused before any charge, and
+  disband closes the menu. The buff shop has no rank gate by design, so there is no demoted-rank case to test.
+- Unverified (both menus): a real shift-click, number-key and drop-click on a live server, and a real double charge
+  attempt against Vault.
 - Unverified: a real shift-click, number-key and drop-click on each menu on a live server.
 
 ### Round 3: personal bank gate
