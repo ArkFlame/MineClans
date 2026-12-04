@@ -58,6 +58,8 @@ import com.arkflame.mineclans.listeners.PlayerKillListener;
 import com.arkflame.mineclans.listeners.PlayerMoveListener;
 import com.arkflame.mineclans.listeners.PlayerQuitListener;
 import com.arkflame.mineclans.listeners.PlayerTeleportListener;
+import com.arkflame.mineclans.listeners.LecternProtectionListener;
+import com.arkflame.mineclans.listeners.ProjectileProtectionListener;
 import com.arkflame.mineclans.listeners.StructureGrowthListener;
 import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.managers.FactionBenefitsManager;
@@ -928,6 +930,41 @@ public class MineClans extends JavaPlugin {
                 && configService.getBoolean("protection", "structure-growth", true);
     }
 
+    /**
+     * Projectiles switching buttons, plates, targets and bells in foreign claims. ProjectileHitEvent exists on every
+     * supported version, but getHitBlock is 1.11+, so the method is probed before the listener is created.
+     */
+    private void enableProjectileProtectionGuard(PluginManager pluginManager) {
+        try {
+            org.bukkit.event.entity.ProjectileHitEvent.class.getMethod("getHitBlock");
+        } catch (NoSuchMethodException | LinkageError notModern) {
+            return;
+        }
+        pluginManager.registerEvents(new ProjectileProtectionListener(this::projectileProtectionEnabled,
+                chunkProtectionListener::mayInteractWithBlock), this);
+    }
+
+    private boolean projectileProtectionEnabled() {
+        return configService != null && configService.isEnabled("protection")
+                && configService.getBoolean("protection", "projectile-interact", true);
+    }
+
+    /** Taking a book from a lectern. PlayerTakeLecternBookEvent is 1.14+, so its class is probed first. */
+    private void enableLecternProtectionGuard(PluginManager pluginManager) {
+        try {
+            Class.forName("org.bukkit.event.player.PlayerTakeLecternBookEvent", false, getClass().getClassLoader());
+        } catch (ClassNotFoundException | LinkageError notModern) {
+            return;
+        }
+        pluginManager.registerEvents(new LecternProtectionListener(this::lecternProtectionEnabled,
+                chunkProtectionListener::mayInteractWithBlock), this);
+    }
+
+    private boolean lecternProtectionEnabled() {
+        return configService != null && configService.isEnabled("protection")
+                && configService.getBoolean("protection", "lectern", true);
+    }
+
     /** Owning clan of the cell holding a block, or null when the cell is unclaimed. Cache only. */
     private UUID claimOwnerOf(org.bukkit.block.Block block) {
         ClaimedChunks chunks = claimedChunks;
@@ -940,6 +977,8 @@ public class MineClans extends JavaPlugin {
         PluginManager pluginManager = getServer().getPluginManager();
         chunkProtectionListener = new ChunkProtectionListener(this);
         enableStructureGrowthGuard(pluginManager);
+        enableProjectileProtectionGuard(pluginManager);
+        enableLecternProtectionGuard(pluginManager);
         if (autoClaim.enabled()) {
             pluginManager.registerEvents(autoClaim, this);
             pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.ClickTracker(), this);

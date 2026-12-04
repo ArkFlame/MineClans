@@ -11,6 +11,13 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Added: projectile protection. A player's projectile cannot switch a button, pressure plate, target or bell in a claim
+  the player may not interact with (`projectile-interact` in `protection.yml`, default `true`, 1.11+). Registered only
+  after a `getHitBlock` probe. Best effort: the projectile is removed; unverified on a live server.
+- Added: lectern protection. Taking a book from a lectern in a claim follows the interact grant (`lectern` in
+  `protection.yml`, default `true`, 1.14+). Registered only after a `PlayerTakeLecternBookEvent` class probe.
+- Changed: feature commands read the clan, rank, switches and settings through `FeatureSeam`, a plugin-free interface.
+  Public behaviour is unchanged; the trust, untrust and trusted check order stays clan, then switch, then arguments.
 - Changed: the trust enemy check is a pure rule (`ClaimTrustRules.enemyEitherWay`, `ClaimTrustRules.trustAnswer`). Both
   the add path and the protection path read it, and tests cover the full add-decision matrix and both enemy directions.
 - Changed: `/c` routing is a pure rule (`FactionsCommand.routesToChat`). `/c` with no words takes the same dispatch as

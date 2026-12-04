@@ -46,11 +46,20 @@ public class VersionSafetyTest {
     private static final List<String> MODERN_ONLY_LISTENERS = java.util.Arrays.asList(
             "StructureGrowthListener.java");
 
+    /**
+     * Listeners that name a 1.11+ or 1.14+ member, registered only after a reflection or class probe in MineClans:
+     * ProjectileHitEvent#getHitBlock (1.11+) and PlayerTakeLecternBookEvent (1.14+). They are kept out of the 1.8 scan.
+     */
+    private static final List<String> PROBED_LISTENERS = java.util.Arrays.asList(
+            "ProjectileProtectionListener.java",
+            "LecternProtectionListener.java");
+
     @Test
     public void listenerSourcesDoNotReferenceTypesMissingOn18() throws IOException {
         List<String> offenders = Files.walk(LISTENERS)
                 .filter(path -> path.toString().endsWith(".java"))
                 .filter(path -> !MODERN_ONLY_LISTENERS.contains(path.getFileName().toString()))
+                .filter(path -> !PROBED_LISTENERS.contains(path.getFileName().toString()))
                 .flatMap(VersionSafetyTest::offendingLines)
                 .collect(Collectors.toList());
         assertTrue("1.8-unsafe references: " + offenders, offenders.isEmpty());

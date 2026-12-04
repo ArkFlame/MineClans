@@ -223,6 +223,14 @@ public class ChunkProtectionListener implements Listener {
         return false;
     }
 
+    /**
+     * Interact decision for a non-event actor, such as a projectile's shooter or a lectern book taken by a player. Uses
+     * the same owner, relation, grant and trust rules as a right-click on the block, and never cancels anything.
+     */
+    public boolean mayInteractWithBlock(Player player, Block block) {
+        return canPlayerModifyInChunk(player, block, null, ProtectionRules.Action.INTERACT_BLOCKS);
+    }
+
     /** True when the block is a container (chest, barrel, hopper, furnace, shulker box and similar). */
     private static boolean isContainer(Block block) {
         return block.getState() instanceof InventoryHolder;

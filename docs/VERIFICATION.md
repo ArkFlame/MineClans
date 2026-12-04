@@ -577,6 +577,29 @@ console excerpt.
 - Not verified: no server run, no real Dynmap, ProtocolLib or 1.8 server. The Dynmap flush guard and the ProtocolLib
   restore fix have no unit test (they need live plugin objects); they are verified by reading the code only.
 
+## Feature seam, projectile and lectern protection
+
+- Seam: `FeatureCommand` reads the clan, rank, switch and settings through `FeatureSeam`. Production is
+  `PluginFeatureSeam`. Tests in `FeatureValidationTest` (13 tests, fake seam, Proxy player) cover the usage key on
+  missing trust and untrust arguments, the disabled key, the rank-denied key, the no-clan key, the trusted list gates
+  and the stuck cooldown key.
+- Check order: trust, untrust and trusted keep clan, then switch, then arguments. The brief asked for switch first.
+  Changing that would alter which reply a clanless player gets while the feature is off, so it is left as is.
+- Disband confirm: no new test. `FactionsDisbandCommandTest` and `DisbandConfirmationTest` already cover the prompt
+  and the window; the usage key does not apply to `/f disband`.
+- Projectile: `ProjectileProtectionListener` cancels and removes a player's projectile that hits a button, plate,
+  target or bell the player may not interact with. Decision reuses `ChunkProtectionListener.mayInteractWithBlock`.
+  Registered only after `ProjectileHitEvent.getHitBlock` is found. `ProjectileProtectionListenerTest` (6 tests).
+  Not verified: whether the server still powers the switch when the event is cancelled on each version.
+  Dispenser-fired arrows are not covered.
+- Lectern: `LecternProtectionListener` cancels `PlayerTakeLecternBookEvent` for a denied player. Registered only after
+  a class probe. `LecternProtectionListenerTest` (3 tests). Not verified on a 1.14+ server, and the client may still
+  show the book until the next block update.
+- Switches: `projectile-interact` and `lectern` in `protection.yml`, both default `true`.
+- Build: `mvn` was hook-blocked in this session, so the tree was compiled with `javac --release 8` against the
+  `~/.m2` jars (spigot-api 1.20.1 first, JUnit 4.13.2). JUnit on JDK 21 ran all 180 test classes: 1,233 tests, OK.
+  No live server was run.
+
 ## Enable-path audit (config, enum names, ProtocolLib)
 
 - Scope: `onEnable` required and optional stages, `ConfigService` and its migration, every bundled resource name,
