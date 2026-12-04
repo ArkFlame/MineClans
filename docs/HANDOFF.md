@@ -88,3 +88,21 @@ Other open items:
 - Result on 2026-12-04: 1243 JUnit 4 tests pass in that run. The earlier 45 failures came from old guava and
   snakeyaml jars on the classpath, not from the code.
 - Tests run without a Minecraft server. Bukkit types are real API jars, but no world, player or client exists.
+
+## Proposed seams in MineClans.java (not split)
+
+`onEnable` is already a 22-line sequence of `enable*Stage` calls, so the stage methods are the seams. The largest
+bodies, measured on 2026-12-04, are the candidates for a later pass, and none of them was split because no
+characterization test pins their order yet:
+
+- `syncTasks()` (about 99 lines): one block per scheduled task. Seam: one `sync<Task>()` method per task, called in the
+  same order.
+- `enableListenersStage()` (about 40 lines): the listener registration order matters for priorities. Seam: keep the
+  order, move each conditional `registerEvents` block into its own helper, as the `enableStructureGrowthGuard`
+  family already does.
+- `onDisable()` (about 15 lines) delegates to `stopTasksForShutdown`, `detachIntegrationsForShutdown`,
+  `drainDatabaseExecutorForShutdown`, `closePoolsForShutdown`, `closeOpenFactionChests` and `flushDurableState`. That
+  order is already a seam; a `ShutdownSequenceTest` exists for it.
+
+Before splitting any of these, add a test that records the call order (the `LifecycleSequence` and `ReloadPlan` tests
+are the pattern to copy).

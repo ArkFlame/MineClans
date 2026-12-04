@@ -11,6 +11,11 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Internal: split `ChunkProtectionListener` (about 900 lines) into `ChunkProtectionAdapters` (production seam wiring),
+  `ChunkProtectionTargets` (stateless block, entity and dispenser-facing lookups), `ProtectionMessageThrottle` (denial
+  message cooldown) and `ProtectionSettings` (immutable toggle and trust snapshot). Event handlers, their priorities and
+  the listener's public name and constructors are unchanged. Behaviour is unchanged; the listener test suite is the
+  evidence (`ChunkProtectionListenerTest`, `ProtectionRulesTest`, `VersionSafetyTest` and the other listener tests).
 - Added: clan chat history (`chat-history.yml`, off by default). The newest clan chat lines are kept in memory per clan
   and shown again, in the member's language, when they join the server. Nothing is written to disk; a disband clears the
   clan's lines. Test: `ClanChatHistoryTest`.
