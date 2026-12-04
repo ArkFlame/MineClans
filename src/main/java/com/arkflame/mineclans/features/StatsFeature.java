@@ -65,8 +65,8 @@ public final class StatsFeature extends FeatureCommand {
         int kills = 0;
         int deaths = 0;
         for (UUID memberId : faction.getMembers()) {
-            OfflinePlayer offline = Bukkit.getOfflinePlayer(memberId);
-            online.add(offline.isOnline());
+            // Same answer as OfflinePlayer.isOnline(), without building an offline player per member.
+            online.add(Bukkit.getPlayer(memberId) != null);
             FactionPlayer member = plugin.getAPI().getFactionPlayer(memberId);
             if (member != null) {
                 kills += member.getKills();

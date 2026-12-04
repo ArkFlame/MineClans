@@ -11,6 +11,13 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Fixed: a clan disband looked up the owner's Bukkit offline player on the disband callback before the refund. The owner
+  UUID now goes to `CreationFeeService.giveBack`, and the lookup happens inside the server-thread hop. Test:
+  `CreationFeeRefundHopTest`.
+- Changed: clan event winners are paid in one economy hop instead of one per member (`ClanEvent.rewardWinnerFaction`).
+  Commands still run per player. Measured with `EconomyHopCompositionTest`: about 84 percent of hop time was queue wait.
+- Fixed: stats, inactive-member sweep and `/f who` built an offline player per member on the database thread. Online
+  members are now checked with `Bukkit.getPlayer`, and `/f who` uses the cached clan name first.
 - Fixed: Vault economy calls ran on whatever thread made them. Bank deposit, withdraw and refund, the clan creation fee
   (including the disband refund), upgrade payments, buff purchases, clan event rewards and the personal bank balance now
   run on the server thread (the global thread on Folia) through `scheduler/EconomyThread`. A caller already on that

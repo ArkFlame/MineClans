@@ -71,6 +71,10 @@ public final class InactiveMemberTask implements Runnable {
             }
             UUID leader = faction.getOwner();
             for (UUID memberId : new ArrayList<>(row.getValue())) {
+                // Online members are never kicked, so skip them before any offline lookup (kickable() needs !online).
+                if (Bukkit.getPlayer(memberId) != null) {
+                    continue;
+                }
                 OfflinePlayer offline = Bukkit.getOfflinePlayer(memberId);
                 if (!kickable(offline.isOnline(), memberId.equals(leader), offline.getLastPlayed(), cutoff)) {
                     continue;

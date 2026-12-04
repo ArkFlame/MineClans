@@ -114,11 +114,13 @@ public class FactionsWhoCommand {
                 continue;
             }
             Rank rank = faction.getRank(memberUUID);
-            OfflinePlayer offlinePlayer = Bukkit.getOfflinePlayer(memberUUID);
+            // The cached clan name first: Bukkit's name lookup can wait on a profile fetch, so it is only the fallback.
+            String memberName = factionPlayer.getName() != null ? factionPlayer.getName()
+                    : Bukkit.getOfflinePlayer(memberUUID).getName();
             String power = NumberUtil.formatPower(factionPlayer.getPower());
             String maxPower = NumberUtil.formatPower(factionPlayer.getMaxPower());
-            String playerInfo = (offlinePlayer.isOnline() ? "&a" : "&7") +
-                    offlinePlayer.getName() + "&7[&f" + power + "/" + maxPower + "&7]";
+            String playerInfo = (Bukkit.getPlayer(memberUUID) != null ? "&a" : "&7") +
+                    memberName + "&7[&f" + power + "/" + maxPower + "&7]";
             if (playtimeTracker != null && playtimeTracker.enabled()) {
                 // Cached totals only: a member still loading shows the pending mark instead of waiting.
                 Long seconds = playtimeTracker.cachedTotal(memberUUID);

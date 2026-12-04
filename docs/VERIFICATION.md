@@ -7,6 +7,14 @@ Status as of `main` at `820f87f` (2026-12-03).
 
 ## 1. What automated tests verify
 
+- Disband refund, counter race and hop composition (2026-12-04, PERFORMANCE sections 9 and 10). Same javac and JUnit
+  setup as above; `mvn` blocked. Passed: `CounterUpsertSqliteTest` (3 with the lock; 2 of 3 fail with the lock removed,
+  recorded in the test history), `CreationFeeRefundHopTest` (5), `EconomyHopCompositionTest` (1, prints hops 2000, waiting
+  share 83.7 percent), and the 67 tests that touch the changed classes (`FactionsDisbandCommandTest`,
+  `FactionsWhoCommandTest`, `InactiveMemberTaskTest`, `ClanEventScoringTest`, `ClanEventsTest`, `CreationFeeLedgerTest`,
+  `CreationFeeRulesTest`, `SoftDependencyIsolationTest`, and others). Not run: about 15 test classes that need jars
+  missing from the javac classpath, and the Maven gate. Not verified in a live server or on Folia.
+
 - Thread-safety unit (2026-12-04, PERFORMANCE section 9). Ran with javac against `~/.m2` (Maven was blocked by the
   sandbox hook), then JUnit 4 directly. Passed: `EconomyThreadTest` (5), `VaultBankEconomyHopTest` (4),
   `MembersMenuNameTest` (6), `ClanBankOpsRefundTest`, `CounterUpsertSqliteTest` (2, SQLite file, four writer

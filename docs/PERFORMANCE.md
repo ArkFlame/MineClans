@@ -345,12 +345,18 @@ work, and Vault economy. No live server was used. Verdicts come from reading the
 | `MembersMenu.nameOf` (was `Bukkit.getOfflinePlayer(id).getName()`) | viewer thread, menu build | FIXED: cached name, then UUID prefix. No Bukkit lookup. |
 | `MembersMenu` `applyOwner(Bukkit.getOfflinePlayer(memberId), ...)` | viewer thread, menu build | FIXED: online members own the skull, a cached offline name uses `setOwner(String)`, others keep a plain skull. No `getOfflinePlayer(UUID)`. Test: `MembersMenuNameTest` (`ownerSource`). |
 | `PlayerJoinListener.onAsyncPlayerPreLogin` `preloadAsync(id).join()` | async login thread | FIXED: bounded `get` with a 10 s wait. A late preload keeps running and join loads it. |
-| `StatsFeature.lines`, `SeenFeature.rows`, `InactiveMemberTask.sweep`, `ClaimTrustFeature.displayName` | database executor | OK: offline lookups already run off the server thread. |
-| `FactionsWhoCommand.buildFactionInfoMessage` and `buildMemberList` | database executor (`runDatabaseThenForEntity`) | OK. |
+| `StatsFeature.lines` (`getOfflinePlayer` only for `isOnline`) | database executor | FIXED: `Bukkit.getPlayer(id) != null`, same answer, no offline object per member. |
+| `InactiveMemberTask.sweep` (per member of every clan, every sweep) | database executor | FIXED: online members are skipped with `Bukkit.getPlayer` before any offline lookup. Offline members keep `getOfflinePlayer` (needed for `getLastPlayed` and the kick name). |
+| `SeenFeature.rows` (`getOfflinePlayer` per member) | database executor, via `query` | OK: the offline object is needed for `getLastPlayed`; the name uses the cache first. Not changed. |
+| `ClaimTrustFeature.displayName` (`getOfflinePlayer(UUID).getName()` when not in the local name map) | database executor | OK: runs only on a miss, and the result is remembered. Not changed. |
+| `FactionsWhoCommand.buildMemberList` (`getOfflinePlayer` for the name) | database executor (`runDatabaseThenForEntity`) | FIXED: the clan player's cached name is used first; `getOfflinePlayer(UUID).getName()` is only the fallback. Online flag from `Bukkit.getPlayer`. |
 | `MuteFeature.resolve`, `ExtrasFeature`, `RejoinCooldownFeature`, `FactionsPowerCommand`: `Bukkit.getOfflinePlayer(String)` | database executor | OK: name lookup can use a network call, and it runs off the server thread. |
-| `FactionsDisbandCommand.refundCreationFee` (`Bukkit.getOfflinePlayer(UUID)` and Vault deposit) | entity callback after disband | FIXED for Vault: the deposit goes through `CreationFeeService` and `EconomyThread` to the server thread. The `getOfflinePlayer(UUID)` call itself is unchanged (see Not verified). |
+| `FactionsDisbandCommand.refundCreationFee` (was `Bukkit.getOfflinePlayer(UUID)` on the entity callback) | entity callback after disband | FIXED: the owner UUID is passed to `CreationFeeService.giveBack(UUID, amount)`; the `OfflinePlayer` is built inside the `EconomyThread` server-thread hop. Test: `CreationFeeRefundHopTest`. |
 | `CreationFeeService.VaultEconomy` `has`, `withdraw`, `deposit` | command thread, creation path | FIXED: each call hops through `EconomyThread.await`. Inline on the server thread. |
-| `Buff`, `UpgradesService` wallets, `PersonalBankMenu` `getBalance`, `ClanBankOps` via API, `ClanEvent` deposit | player thread or event task | FIXED: every Vault call goes through `EconomyThread` (`VaultBankEconomy` for `ClanBankOps`). |
+| `Buff`, `UpgradesService` wallets, `PersonalBankMenu` `getBalance`, `ClanBankOps` via API | player thread or event task | FIXED: every Vault call goes through `EconomyThread` (`VaultBankEconomy` for `ClanBankOps`). One hop per click. |
+| `ClanEvent.rewardWinnerFaction` deposits (one hop per winning member, each queued behind other regions) | event end, then each member's region for commands | FIXED: all winner deposits run in one server-thread hop; commands still run per player on that player's thread. See section 10. |
+| `BankInterestTask.payInterest` | database executor | OK: no Vault call; pure database work with a single-payout guard. |
+| `Faction.getOwnerName()` (Bukkit overload) | no caller in `src/main` | Dead code. Off-thread only by its own javadoc. Left in place (public model API). |
 | `WebhookService` `HttpURLConnection` | dedicated `MineClans-Webhook` single thread | OK: HTTP never runs on the server thread. |
 | Update checker HTTP | none found in `src/main` | N/A |
 | `RedisProvider` publish (Jedis `publish`) | publisher executor | OK: queued off the server thread. |
@@ -364,7 +370,6 @@ work, and Vault economy. No live server was used. Verdicts come from reading the
 | `FactionPlayerManager.getOrLoad` on the server thread | server thread | OK: a cache hit returns at once. A miss schedules an async preload and returns null. |
 | `DatabaseProvider` JDBC from the server tick thread | guarded by `mainThreadWarningCount` | Existing guard: warns and counts. |
 | `WarDAO`, `WarKillDAO`, `PlaytimeDAO` JDBC methods | database thread | FIXED: every caller traced. One server-thread caller (`RelationsService.apply`) now goes through `WarService.forget` on the database executor. The rest already run on the database executor. Counter writes use `CounterUpsert` (lock), tested on SQLite. |
-| `Faction.getOwnerName()` (Bukkit overload) | no server-thread caller left | Kept for off-thread callers. New overload `getOwnerName(Function)` is the server-thread form. |
 
 ### Fixes in this change
 
@@ -382,15 +387,42 @@ work, and Vault economy. No live server was used. Verdicts come from reading the
 - `providers/daos/sql/CounterUpsert`: the update and insert of a counter run under one lock.
   Test: `CounterUpsertSqliteTest`.
 
+- `ClanEvent.rewardWinnerFaction`: winners' deposits batched into one hop (section 10).
+- `StatsFeature`, `InactiveMemberTask`, `FactionsWhoCommand`: no offline object for online members, cached name first.
+- `CounterUpsertSqliteTest`: `simultaneousFirstInsertOfEachKeyLosesNothing` added. Without the lock 2 of 3 tests fail
+  (the single-key test passes by chance), with the lock 3 of 3 pass.
+
 ### Not verified
 
 - No Folia server was run. The Folia rows need a region-thread check. Vault calls from a region thread now block that
-  thread until the global thread runs them. That is a short wait per call, but it is unmeasured.
-- `FactionsDisbandCommand.refundCreationFee` still calls `Bukkit.getOfflinePlayer(UUID)` inside the disband callback.
-  Its cost on Folia and Paper was not measured.
+  thread until the global thread runs them. Section 10 measures the queue wait with a simulated global thread, not on
+  Folia.
 - The skull profile fetch on Paper was not measured live. The fix removes the lookup by construction, not by timing.
-- The SQLite test passes with the lock. It was not run against the unlocked code, so it has not shown that it fails
-  without the lock.
+- The unit tests were compiled and run with `javac` and JUnit against `~/.m2` jars, because `mvn` is blocked in this
+  session. No full-suite run: about 15 test classes (holograms, hooks, listeners, perf micro-benches, one SQLite lifecycle test)
+need dependencies missing from that classpath, so they were left out. The 67 tests touching the changed classes ran.
+
+## 10. Economy hop composition (scoped, one component)
+
+Test: `EconomyHopCompositionTest`. One `EconomyThread` with an injected single-thread "global" executor, 8 caller
+threads, 250 economy calls each, each call a simulated Vault call of 20 microseconds busy work. The test counts hops
+and splits each hop's time into waiting (queued before the global thread picks it up) and doing (the Vault work). It
+asserts only the hop count, and prints the composition.
+
+Measured on this machine (one run): 2000 hops, waiting 551.6 ms, doing 107.1 ms, waiting share 83.7 percent.
+Most of the time a caller spends in a hop is queue time behind the one global thread, not the Vault call itself.
+
+Decision: a loop that makes one hop per member is worth batching. Applied to:
+
+- `ClanEvent.rewardWinnerFaction`: was one hop per winning member, each on the member's region. Now one hop for all
+  winner deposits. Commands still run per member.
+- `BankInterestTask`: no hop at all (database only). Nothing to batch.
+- Disband refund: one hop per disband (one owner). No mass refund exists in `src/main`, so nothing to batch.
+- `Buff`, `UpgradesService`, `PersonalBankMenu`, `ClanBankOps`: one hop per player action. Not a loop. Kept.
+
+Not verified: the composition is from a simulated global thread on this machine. The real share on Folia and on a busy
+Paper tick is unmeasured.
+
 - `BankInterestTask` does not touch Vault. Its only mention of a lock is for the bank balance, so no hop was added.
 - Maven was blocked by the sandbox hook, so the build was checked with javac against the local repository. The tests
   listed above were run with JUnit 4 directly, not through `mvn test`.
