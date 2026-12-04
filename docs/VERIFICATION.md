@@ -480,4 +480,27 @@ console excerpt.
   run by javac and JUnit against the local Maven jars.
 - Not verified on a server: `/f disband` followed by `/f disband confirm` on a real clan, the clan actually disbanding
   after the second run, the creation fee refund still paying out, and a late confirm after 30 seconds re-prompting.
-  Also check that a member who is not the leader gets the prompt and then the normal "must be LEADER" reply.
+  Also check that a member who is not the leader gets the normal "must be LEADER" reply straight away, with no prompt
+  first (the prompt is now skipped for a cached non-leader; see the 2026-12-03 version-safety section below).
+
+## Version safety, disband role check, denied placement (2026-12-03)
+
+- Audit: every `org.bukkit` import in `src/main` was checked against the local spigot-api 1.8.8 and 26.3 jars. All
+  classes exist on 1.8 except `org.bukkit.block.data.Directional` (1.13+) and `org.bukkit.Particle` (1.9+). Both are
+  now reached only reflectively. `PlayerFishEvent.State.CAUGHT_ENTITY`, `VehicleEnterEvent`, `EntityChangeBlockEvent`,
+  `HangingPlaceEvent` and `Player.updateInventory()` were confirmed by `javap` on the 1.8.8 jar.
+- Fixed on 1.8: `ChunkProtectionListener.onDispense` called `Block.getBlockData()` and `Directional`, which do not
+  exist there, so every dispense threw. It now uses block data by reflection on 1.13+ and `getState().getData()` on 1.8.
+- Fixed on 1.8: `ParticleUtil.spawnParticle(Location, ...)` ran `instanceof Particle` on every resolved value, so an
+  Effect (the only thing a 1.8 name resolves to) threw `NoClassDefFoundError`. It now uses `isParticle`, which is false
+  when the class is missing.
+- Fixed: `/f disband` no longer prompts a cached non-leader or a clanless player; they get the real reply at once.
+  An uncached player still gets the prompt, because the disband checks the rank before anything is removed.
+- Fixed: a denied armor stand, end crystal, boat or minecart placement now resends the placed-at block and the
+  inventory (`Player.updateInventory()`, present on 1.8 through 26.3), so the item does not show as gone.
+- Automated: `FactionsDisbandCommandTest` (rank gate), `VersionSafetyTest` (no direct 1.9+/1.13+ references in the
+  listener sources), `ParticleUtilTest`, and `ChunkProtectionListenerTest` (armor stand denial now asserts one block and
+  one inventory refresh). With `DisbandConfirmationTest`: 71 tests, 0 failures, run with `javac` (JDK 8 target) and
+  JUnit on JDK 21, because Maven is blocked in this environment.
+- Not verified on a server: any of the above on a real 1.8, 1.12 or 26.3 server. The reflection paths are checked by
+  reading the code, not by running the old server.

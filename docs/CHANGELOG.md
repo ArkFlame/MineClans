@@ -11,6 +11,13 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Fixed: `/f disband` asks for confirmation only from a leader. A clanless player or a lower rank gets the real
+  "must be LEADER" reply straight away.
+- Fixed (1.8): dispensers no longer throw on every event, because `Block#getBlockData` and `Directional` are 1.13+ and
+  are now reached by reflection with a 1.8 fallback. Particle spawning no longer throws `NoClassDefFoundError` on 1.8.
+- Changed: a denied armor stand, end crystal, boat or minecart placement resends the placed-at block and the inventory,
+  so the item does not show as placed on the client.
+
 - Added: claim protection gap closures in `ChunkProtectionListener`, all through `ProtectionRules` with the same relation
   and grant policy as the existing rules. Version-safe: every new event class is in the Bukkit API since 1.8, and item
   and mob checks match material and entity names, so a missing constant on an old server cannot break loading.

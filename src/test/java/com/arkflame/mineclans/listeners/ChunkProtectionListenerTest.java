@@ -93,6 +93,7 @@ public class ChunkProtectionListenerTest {
     private final AtomicLong now = new AtomicLong(0L);
     private int loadingNotices;
     private int refreshes;
+    private int inventoryRefreshes;
     private int warms;
     private int hops;
     private ProtectionRules.Grants grants = ProtectionRules.Grants.NONE;
@@ -129,6 +130,11 @@ public class ChunkProtectionListenerTest {
                     @Override
                     public void refreshBlock(Player player, Block block) {
                         refreshes++;
+                    }
+
+                    @Override
+                    public void refreshInventory(Player player) {
+                        inventoryRefreshes++;
                     }
                 },
                 (player, task) -> {
@@ -973,6 +979,9 @@ public class ChunkProtectionListenerTest {
                 new ItemStack(Material.ARMOR_STAND), block(5, 64, 5, Material.STONE), BlockFace.UP, null);
         listener.onPlayerInteract(place);
         assertTrue("armor stand placement is cancelled", place.isCancelled());
+        // Denied placement must not leave a ghost item: the block and the inventory are resent to the client
+        assertEquals("denied placement resends the placed-at block", 1, refreshes);
+        assertEquals("denied placement resends the inventory", 1, inventoryRefreshes);
 
         flags.put("entity-placement", false);
         listener.reloadSettings();

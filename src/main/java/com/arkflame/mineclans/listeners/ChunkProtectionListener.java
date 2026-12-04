@@ -1,5 +1,6 @@
 package com.arkflame.mineclans.listeners;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -13,7 +14,6 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.DoubleChest;
-import org.bukkit.block.data.Directional;
 import org.bukkit.entity.Animals;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
@@ -313,6 +313,14 @@ public class ChunkProtectionListener implements Listener {
             Block placedAt = event.getClickedBlock().getRelative(event.getBlockFace());
             canPlayerModifyInChunk(event.getPlayer(), placedAt, event, ProtectionRules.Action.PLACE_BLOCKS);
             if (event.isCancelled()) {
+                // The client already showed the item leaving the hand, so resend the block and the inventory
+                Player player = event.getPlayer();
+                hop.run(player, () -> {
+                    if (player.isOnline()) {
+                        notices.refreshBlock(player, placedAt);
+                        notices.refreshInventory(player);
+                    }
+                });
                 return;
             }
         }
@@ -534,11 +542,56 @@ public class ChunkProtectionListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDispense(BlockDispenseEvent event) {
         Block dispenser = event.getBlock();
-        if (!(dispenser.getBlockData() instanceof Directional))
+        BlockFace facing = dispenserFacing(dispenser);
+        if (facing == null)
             return;
-        Block target = dispenser.getRelative(((Directional) dispenser.getBlockData()).getFacing());
+        Block target = dispenser.getRelative(facing);
         if (ProtectionRules.transferBlocked(protectDispensers, ownerOf(dispenser), ownerOf(target))) {
             event.setCancelled(true);
+        }
+    }
+
+    /** org.bukkit.block.data.Directional and Block#getBlockData are 1.13+. Looked up reflectively so 1.8 never links them. */
+    private static final Class<?> MODERN_DIRECTIONAL = optionalClass("org.bukkit.block.data.Directional");
+    private static final Method MODERN_BLOCK_DATA = optionalMethod(Block.class, "getBlockData");
+    private static final Method MODERN_FACING = MODERN_DIRECTIONAL == null ? null
+            : optionalMethod(MODERN_DIRECTIONAL, "getFacing");
+
+    /**
+     * Facing of a dispenser or dropper, or null when the block is not directional. 1.13+ reads the block data; 1.8
+     * falls back to the legacy material data, which is the only directional API that exists there.
+     */
+    static BlockFace dispenserFacing(Block dispenser) {
+        if (MODERN_BLOCK_DATA != null && MODERN_FACING != null) {
+            try {
+                Object data = MODERN_BLOCK_DATA.invoke(dispenser);
+                if (!MODERN_DIRECTIONAL.isInstance(data)) {
+                    return null;
+                }
+                return (BlockFace) MODERN_FACING.invoke(data);
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                return null;
+            }
+        }
+        org.bukkit.material.MaterialData data = dispenser.getState().getData();
+        return data instanceof org.bukkit.material.Directional
+                ? ((org.bukkit.material.Directional) data).getFacing()
+                : null;
+    }
+
+    private static Class<?> optionalClass(String className) {
+        try {
+            return Class.forName(className);
+        } catch (ClassNotFoundException | LinkageError e) {
+            return null;
+        }
+    }
+
+    private static Method optionalMethod(Class<?> owner, String name) {
+        try {
+            return owner.getMethod(name);
+        } catch (NoSuchMethodException | LinkageError e) {
+            return null;
         }
     }
 
@@ -617,6 +670,9 @@ public class ChunkProtectionListener implements Listener {
 
         /** Re-sends the real block to the client after a cancelled interaction. */
         void refreshBlock(Player player, Block block);
+
+        /** Resends the player's inventory after a cancelled item use, so a denied item is not shown as gone. */
+        void refreshInventory(Player player);
     }
 
     /** Runs a task on the player's own thread (Folia region or main thread). */
@@ -703,6 +759,12 @@ public class ChunkProtectionListener implements Listener {
         @Override
         public void refreshBlock(Player player, Block block) {
             plugin.getProtocolLibHook().sendBlockChange(player, block);
+        }
+
+        @Override
+        public void refreshInventory(Player player) {
+            // Present on every supported version, 1.8 through 26.x
+            player.updateInventory();
         }
     }
 

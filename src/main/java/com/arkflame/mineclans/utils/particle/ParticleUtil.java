@@ -23,6 +23,22 @@ public class ParticleUtil {
      */
     private static final Map<String, Object> resolvedCache = new ConcurrentHashMap<>();
 
+    /** org.bukkit.Particle is 1.9+. Looked up by name so 1.8 never resolves it in an instanceof check. */
+    private static final Class<?> PARTICLE_TYPE = optionalClass("org.bukkit.Particle");
+
+    private static Class<?> optionalClass(String className) {
+        try {
+            return Class.forName(className);
+        } catch (ClassNotFoundException | LinkageError e) {
+            return null;
+        }
+    }
+
+    /** True for a Particle. Safe on 1.8, where the class is missing and nothing is ever a Particle. */
+    static boolean isParticle(Object value) {
+        return PARTICLE_TYPE != null && PARTICLE_TYPE.isInstance(value);
+    }
+
     private static boolean doesClassExist(String className) {
         return classExistsCache.computeIfAbsent(className, key -> {
             try {
@@ -47,7 +63,7 @@ public class ParticleUtil {
             return false;
         }
 
-        if (particleOrEffect instanceof Particle) {
+        if (isParticle(particleOrEffect)) {
             player.spawnParticle((Particle) particleOrEffect, location, count, offsetX, offsetY, offsetZ, extra);
             return true;
         } else if (particleOrEffect instanceof Effect) {
@@ -66,7 +82,7 @@ public class ParticleUtil {
         if (particleOrEffect == null)
             return;
 
-        if (particleOrEffect instanceof Particle) {
+        if (isParticle(particleOrEffect)) {
             try {
                 location.getWorld().spawnParticle((Particle) particleOrEffect, location, count, offsetX, offsetY,
                         offsetZ, extra);
