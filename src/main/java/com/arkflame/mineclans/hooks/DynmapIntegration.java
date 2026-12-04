@@ -200,6 +200,8 @@ public class DynmapIntegration implements Listener {
             marker = createMarker(change.x, change.z, change.world, markerId, factionName);
         }
         if (marker != null) {
+            // The label is the clan name as Dynmap shows it; an existing marker keeps its old label after a rename.
+            syncMarkerLabel(marker, factionName);
             int color = relationColor(change.relation);
             marker.setFillStyle(0.5, color);
             marker.setLineStyle(1, 1, color);
@@ -271,6 +273,16 @@ public class DynmapIntegration implements Listener {
 
     public void updateFactionClaim(ChunkCoordinate chunk, UUID factionId) {
         updateFactionClaim(chunk.getX(), chunk.getZ(), chunk.getWorldName(), factionId);
+    }
+
+    /**
+     * Makes the marker's label the given clan name. Writes only when it differs, so an unchanged marker costs no
+     * Dynmap call beyond the read. Package-private so the label rule is tested without a Dynmap server.
+     */
+    static void syncMarkerLabel(AreaMarker marker, String clanName) {
+        if (!clanName.equals(marker.getLabel())) {
+            marker.setLabel(clanName, false);
+        }
     }
 
     private AreaMarker createMarker(int chunkX, int chunkZ, String worldName, String markerId, String factionName) {
