@@ -117,6 +117,18 @@ public class FactionLifecycleService {
             if (plugin.getRolesService() != null) {
                 plugin.getRolesService().forgetFaction(factionId);
             }
+            // The in-game disband (FactionManager.disbandFaction and ClanLifecycleOps) clears these too. The admin
+            // delete path used to skip them, so a deleted clan kept its quest, perk, slow-chat and chat-history state.
+            if (plugin.getQuestService() != null) {
+                plugin.getQuestService().forget(factionId);
+            }
+            if (plugin.getPerkService() != null) {
+                plugin.getPerkService().forget(factionId);
+            }
+            com.arkflame.mineclans.features.SlowChatFeature.forget(factionId);
+            if (plugin.getClanChatHistory() != null) {
+                plugin.getClanChatHistory().forget(factionId);
+            }
         }
 
         @Override

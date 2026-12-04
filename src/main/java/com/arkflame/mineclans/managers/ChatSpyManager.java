@@ -1,8 +1,6 @@
 package com.arkflame.mineclans.managers;
 
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -21,7 +19,7 @@ public final class ChatSpyManager {
 
     private static final ChatSpyManager INSTANCE = new ChatSpyManager();
 
-    private final Set<UUID> spies = ConcurrentHashMap.newKeySet();
+    private final ChatSpyState spies = new ChatSpyState();
 
     private ChatSpyManager() {
     }
@@ -31,7 +29,7 @@ public final class ChatSpyManager {
     }
 
     public boolean isSpying(UUID playerId) {
-        return spies.contains(playerId);
+        return spies.isSpying(playerId);
     }
 
     /**
@@ -40,11 +38,12 @@ public final class ChatSpyManager {
      * @return true if the player is now spying, false if spying was turned off
      */
     public boolean toggle(UUID playerId) {
-        if (spies.add(playerId)) {
-            return true;
-        }
-        spies.remove(playerId);
-        return false;
+        return spies.toggle(playerId);
+    }
+
+    /** Ends spying for a player who left the server. Called from the quit listener. */
+    public void forget(UUID playerId) {
+        spies.forget(playerId);
     }
 
     /** Pure rule: a spy sees faction chat from every faction except their own. */
@@ -66,6 +65,7 @@ public final class ChatSpyManager {
     /** Same as above with an explicit channel label, for example TRUCE. */
     public void notifySpies(Player sender, Faction senderFaction, String type, String message) {
         if (spies.isEmpty() || senderFaction == null) {
+            // isEmpty is the cheap early exit: no spy means no formatting and no online scan.
             return;
         }
         MineClans mineClans = MineClans.getInstance();
@@ -78,7 +78,7 @@ public final class ChatSpyManager {
         UUID senderFactionId = senderFaction.getId();
         for (Player spy : Bukkit.getOnlinePlayers()) {
             UUID spyId = spy.getUniqueId();
-            if (!spies.contains(spyId) || !spy.hasPermission(PERMISSION)) {
+            if (!spies.isSpying(spyId) || !spy.hasPermission(PERMISSION)) {
                 continue;
             }
             Faction spyFaction = mineClans.getAPI().getFaction(spy);

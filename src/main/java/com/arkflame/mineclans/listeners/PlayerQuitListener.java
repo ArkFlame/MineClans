@@ -37,6 +37,7 @@ public class PlayerQuitListener implements Listener {
             plugin.getHolograms().hide(player);
         }
         plugin.getLanguages().forget(player);
+        com.arkflame.mineclans.managers.ChatSpyManager.getInstance().forget(id);
         FactionPlayer factionPlayer = factionPlayerManager.getIfCached(id);
         Faction faction = factionPlayer != null ? factionPlayer.getFaction() : null;
         if (faction != null) {

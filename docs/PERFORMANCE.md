@@ -710,11 +710,12 @@ Verdicts: **bounded** (fixed key set or hard cap), **cleaned** (removed on quit,
 | `tasks/PlaytimeLedger` | `stored`, `pendingMillis`, `inFlight` (UUID) | per player | `remove` after flush and quit | cleaned |
 | `tasks/PlaytimeTracker` | `sessionStart` (UUID) | online players | `remove` on quit | cleaned |
 | `tasks/TeleportWarmups` | `pending` (UUID) | players with a warm-up | `remove` on use or cancel, `clear()` | cleaned |
+| `tasks/ClaimedChunksParticleTask` | `viewers` (UUID to state) | online viewers | not on quit: the timer pass drops entries whose player is offline (`removeIf`), so an entry lives at most one pass | cleaned (corrected: was listed as "remove on quit") |
 | `managers/FactionManager` | `factionCacheByName`, `factionCacheByID`, `savedScores` | loaded clans | `evictIfOversized()` at 4096, idle clans first; `remove` on disband | bounded |
 | `managers/FactionManager` | `pendingNames`, `pendingIds` | loads in flight | removed on completion | cleaned |
-| `managers/FactionPlayerManager` | `factionPlayerCacheById`, `...ByName`, `online`, `offline` | loaded players | `remove` on quit, `clear()` on reload | cleaned |
+| `managers/FactionPlayerManager` | `factionPlayerCacheById`, `...ByName`, `online`, `offline` | loaded players | `online` removed on quit; quit moves the player to `offline`, capped at `offlineLimit`; `clear()` on reload | bounded (corrected from "remove on quit") |
 | `managers/FactionBenefitsManager` | `playersInChunks`, `playerChunks` | online players | `remove` on move and quit, `clear()` | cleaned |
-| `managers/ChatSpyManager` | `spies` (UUID) | spy toggles | `remove` on quit | cleaned |
+| `managers/ChatSpyManager` | `spies` (UUID) | spy toggles | `forget` on quit (`PlayerQuitListener`) | **fixed**: no quit path existed, so a staff member who quit while spying stayed in the set (tested in `ChatSpyStateTest`) | fixed |
 | `scheduler/TaskRegistry` | `running`, `fingerprints` | named tasks | `remove` on cancel, `clear()` | bounded |
 | `hooks/MineClansPlaceholder` | `warpCounts`, `featureCounts` | clans, feature names | `clear()` on refresh | cleaned |
 | `hooks/ProtocolLibHook` | `beaconCache` (UUID) | per player | `remove` on quit, `clear()` | cleaned |
@@ -736,5 +737,29 @@ old prune could drop a clan's fresh array while another thread was about to reco
 thread could win the same slot. `ClaimAlertCooldownsTest.concurrentClaimsGiveExactlyOneWinnerPerClanAndKind` failed
 3 of 3 runs on the old logic (two winners for one slot) and passes on the new logic 3 of 3 runs.
 
-Not verified: the trigger of each "remove on quit" row was read from the call site only, not traced end to end. No
-server was run, so there is no heap measurement. The per-class audit did not measure growth on a live server.
+### Quit and disband trace (2026-12-04, end to end)
+
+Each quit or disband row was followed from the event or command to the cleanup call. Registration was checked in
+`MineClans.enableListenersStage` and `listeners/ListenerPlan`.
+
+| Row | Path traced | Verdict |
+| --- | --- | --- |
+| `LanguageService.detected` | `PlayerQuitListener` calls `getLanguages().forget` (always registered) | wired |
+| `PlayerQuitListener` borders, glow, teleport, holograms, effects | same listener; `BorderService.quit`, `GlowService.quit`, `HologramService.hide`, `Faction.removeEffects` | wired |
+| `FactionPlayerManager` cache | `PlayerQuitListener` calls `saveOnQuit`, which saves, removes from `online`, and moves the player to the `offline` set. That set is capped at `offlineLimit` and drops its oldest entry (corrected: quit does not remove the player outright) | wired, bounded |
+| `AutoClaimFeature` toggles, cooldowns | `AutoClaimFeature.onQuit`; registered when auto-claim is enabled (`ListenerPlan.AUTO_CLAIM`) | wired |
+| `HomesFeature` `LAST_CLICK` | `HomesFeature.ClickTracker.onQuit`; registered with the auto-claim gate that also gates the writer | wired |
+| `MuteFeature` `ACTIVE`, `SESSIONS` | `MuteFeature.onQuit` calls `endSession`; always registered | wired |
+| `FactionFriendlyFireListener` cooldowns | `onQuit`; always registered | wired |
+| `PlayerMoveListener` holograms | `onQuit` calls `holograms.forget`; always registered | wired |
+| `PlaytimeTracker` `sessionStart` | `onQuit`; registered with the tracker | wired |
+| `FactionBenefitsManager` `playerChunks`, `players` | `FactionBenefitsListener.onPlayerQuit` calls `setChunk(null)`, which removes both | wired |
+| `ChunkProtectionListener` throttle | `onQuit` calls `messageThrottle.forget`. The listener is registered only while claims are enabled, so a disable during a session leaves entries until restart (small, bounded by players seen while enabled) | wired, minor gap noted |
+| `ChatSpyManager` `spies` | no quit handler existed | **was not wired, fixed** (`PlayerQuitListener` calls `forget`) |
+| `ClaimedChunksParticleTask` `viewers` | no quit handler; the timer pass removes offline entries | row wording corrected |
+| Disband: player `/f disband` | `ClanLifecycleOps.disband` clears chat history, claims, members, then `FactionManager.disbandFaction`, which clears quest, perk, level, slow-chat, tag, welcome, war, claim flags, roles | wired |
+| Disband: admin `/f delete` | `FactionLifecycleService.commitDelete` cleared levels, tags, welcome, wars, claim flags, roles only | **was not wired for quest, perk, slow-chat and chat history, fixed** in `SingletonHost.forgetPluginServices`. Singleton wiring is not unit tested (it needs the plugin singleton) |
+| `ClanChatHistory`, `SlowChatFeature`, `QuestService`, `PerkService` on the async `FactionLifecycleService.disbandFaction` path | that method is not called from any command in `src/main` (only tests use it) | not reachable from a player |
+
+Not verified: no server was run, so there is no heap measurement. The quit and disband traces are read from source and
+registration code; the singleton-wired lines are not executed by any test.
