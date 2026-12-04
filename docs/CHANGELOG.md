@@ -11,6 +11,17 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Fixed: `/f claim fill` is all-or-nothing on the database side. All chunks are written in one transaction and cached
+  only after it commits. A database failure caches nothing and tells the player the fill failed.
+- Fixed: `/f untrust <name>` no longer looks up an offline player's UUID on the main thread. Offline names match the
+  clan's trusted list on the database thread.
+- Fixed: trust is refused when the owner's clan has declared the actor's clan an enemy, even if the actor's clan has
+  not declared the owner an enemy back.
+- Added: `/f trusted [page]` pages the list, eight names per page. `/f untrust <name>` tab-completes trusted names.
+- Changed: claim alerts keep their cooldown in a per-clan, per-kind slot with no string keys. The cooldown is only spent
+  when an online member can receive the alert.
+- Changed: trust checks on the protection path reuse three precomputed trust states instead of copying an action set
+  per event.
 - Added: claim trust (`trust.yml`). `/f trust <player>`, `/f untrust <player>` and `/f trusted` let a clan moderator
   grant a clanless, neutral or allied player build, break and interact access inside the clan's claims. Enemies are
   refused at command time and ignored at check time. The list is stored per clan, capped by `max-trusted-per-clan`,

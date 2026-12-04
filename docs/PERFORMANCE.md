@@ -272,6 +272,36 @@ conditional remove, and 200k random operations against `HashMap`) and
 `claims/WorldChunkMapConcurrencyTest` (real threads, bounded awaits: writers resize and remove
 while readers check that every hit is the requested coordinate).
 
+## 8. Per-event allocation composition after the trust, alert and fill work
+
+Static reading of the event paths, not a timed run. Shares are per event in normal use
+(a player walking inside claimed land, breaking and placing in their own clan's claim, and
+taking damage). "None" means no object is created on that path.
+
+| Path | Allocations per event (after this change) | Share of the work |
+| --- | --- | --- |
+| `PlayerMoveListener.onPlayerMove`, same chunk | None | Fast path returns before any list or string is built |
+| `PlayerMoveListener.handleChunkChange`, claim crossing | Action-bar text only when the message is sent | Most of the cost is the claim lookup, not the text |
+| `ChunkProtectionListener.canPlayerModifyInChunk`, break/place/interact | Before: one `EnumSet` copy per event in `Trust.of`. After: none (`Trust.state` picks one of three precomputed instances) | Trust lookup is a map read plus a boxed `Boolean` from the cache (`Boolean.TRUE`/`FALSE`, no new object) |
+| `ChunkProtectionListener.PluginMembers.trusted` | None; two map reads (`getIfCached`) and an enemy check | Runs only for a non-member, non-ally actor |
+| `ClaimAlertFeature.raid` / `intrusion`, not sent (cooldown open or not) | None: config reads and a `long[]` slot check | Denied and crossing events reach here often |
+| `ClaimAlertFeature.notifyClan`, alert sent | One `ArrayList` of recipients and one replacement array, only when a member is online | Rare: at most once per cooldown per clan and kind |
+
+Changes in this unit:
+
+- `Trust.of` per event replaced by `Trust.states` built on config load (`ChunkProtectionListener.reloadSettings`).
+- Claim alert cooldown: `long[]` per clan indexed by `Kind.ordinal()` replaces the string key `kind:clanId`.
+  The check is primitive (`ClaimAlertRules.due`) and happens before any recipient list is built.
+- The cooldown is only spent when at least one member is online, so an offline clan does not silence its next alert.
+
+Not changed, and still open:
+
+1. `ClaimAlertFeature` reads config (`getBoolean`, `getInt`) on every raid and intrusion check.
+   Caching these values on reload would remove that cost. Not done, because the config reads were
+   already present and no timing was taken to show they matter.
+2. `FactionsCommand` and the protection tab path were not re-measured.
+3. No timed or counter-based test was added for this unit. The composition above is from reading the code.
+
 ## Known remaining costs (next units)
 
 1. Claim border particles: shared-edge and interior-edge removal is done (section 5).

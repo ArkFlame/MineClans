@@ -607,3 +607,16 @@ console excerpt.
 - Full javac run: 1,108 tests, 28 failures, all in DB or Redis fixtures (`SqlIndexesTest`, `FactionLifecycle*SqliteTest`,
   `TickThreadGuardTest`, `SqlTablePrefixTest`). The cause is the hand-built classpath: an slf4j JUL binding
   breaks HikariCP and sqlite-jdbc static init. Those classes were not changed here. Maven is the authoritative run and was not available.
+
+### Item 22: Claim fill atomicity, trust review and per-event allocation (javac and JUnit, no live server)
+
+- Build: `javac --release 8 -proc:none` over all of `src/main/java` (373 files) with the ~/.m2 spigot-api 1.20.1
+  classpath first. Compiles with notes only.
+- Tests run with JUnitCore on the claim and protection subset: `ClaimBatchSqliteTest` (4, includes the injected
+  closed-provider failure), `ClaimTrustRulesTest`, `ClaimTrustPagingTest` (new), `ClaimAlertRulesTest` (incl. the
+  primitive cooldown check), `ClaimFillRulesTest`, `ClaimedChunksPersistenceTest`, `ClaimReleaseListenerTest`,
+  `ProtectionRulesTrustTest` (incl. precomputed trust states), `ProtectionRulesTest`, `ChunkProtectionListenerTest`.
+  Result: OK (147 tests).
+- Not verified: `mvn test` (hook-blocked); the full suite; the `/f trusted` and `/f untrust` commands in a live
+  server; the two-way enemy check against a real `Faction` relation pair (the listener seam is not exercised by a
+  test); tab completion in a client; Folia thread behaviour of the alert path. Run these before merging.
