@@ -563,3 +563,6 @@ console excerpt.
 - Not verified: no live server on 1.8, 1.12, 1.20 or 26.3. The ProtocolLib restore path and the 26.3 block-state
   restore are verified by reading only. Modern restores still send the material without block state (stairs, slabs)
   because the bundled ProtocolLib 5.0 has no BlockData overload; the code uses one if a newer build provides it.
+- Full javac run: 1,108 tests, 28 failures, all in DB or Redis fixtures (`SqlIndexesTest`, `FactionLifecycle*SqliteTest`,
+  `TickThreadGuardTest`, `SqlTablePrefixTest`). The cause is the hand-built classpath: an slf4j JUL binding
+  breaks HikariCP and sqlite-jdbc static init. Those classes were not changed here. Maven is the authoritative run and was not available.
