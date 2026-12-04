@@ -6,21 +6,37 @@ max-entries: 200
 page-size: 8
 # Per-event toggles: set an event to false to keep it out of the audit log.
 events:
+  # Record members joining the clan.
   join: true
+  # Record members leaving the clan.
   leave: true
+  # Record members kicked from the clan.
   kick: true
+  # Record members promoted to a higher role.
   promote: true
+  # Record members demoted to a lower role.
   demote: true
+  # Record chunks claimed for the clan.
   claim: true
+  # Record chunks unclaimed from the clan.
   unclaim: true
+  # Record clan home locations being set.
   home-set: true
+  # Record clan home locations being deleted.
   home-delete: true
+  # Record relation changes (ally, truce, enemy, neutral).
   relation: true
+  # Record bank withdrawals at or above the threshold below.
   bank-withdraw: true
+  # Record clan upgrades being bought.
   upgrade: true
+  # Record clan renames.
   rename: true
+  # Record clan disbands.
   disband: true
+  # Record members being muted in clan chat.
   mute: true
+  # Record members being unmuted in clan chat.
   unmute: true
 # Bank withdrawals at or above this amount are recorded; smaller ones are not.
 bank-withdraw-threshold: 1000

@@ -5,5 +5,7 @@ enabled: true
 max-length: 32
 # Title timing in ticks (20 ticks = 1 second): fade in, stay on screen, fade out.
 fade-in: 10
+# Ticks the title stays fully visible.
 stay: 40
+# Ticks the title takes to fade out.
 fade-out: 10

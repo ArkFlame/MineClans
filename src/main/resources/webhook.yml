@@ -1,14 +1,22 @@
 # Send clan activity to a Discord-compatible webhook. Disabled by default.
 enabled: false
+# Webhook URL to post to; leave empty to send nothing.
 url: ""
+# Display name the webhook posts under.
 username: "MineClans"
+# Avatar image URL for the webhook posts; leave empty for none.
 avatar-url: ""
 # Minimum seconds between webhook requests.
 rate-limit-seconds: 2
 # Maximum queued messages before new ones are dropped.
 queue-limit: 64
+# Seconds to wait for the webhook server before giving up on a request.
 timeout-seconds: 5
+# Which clan events are posted to the webhook.
 events:
+  # Post new clan creations.
   create: true
+  # Post clan disbands.
   disband: true
+  # Post war declarations and results.
   war: true

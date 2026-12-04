@@ -5,4 +5,5 @@
 enabled: true
 # Visible characters (colour codes do not count).
 min-length: 2
+# Longest allowed tag, in visible characters (colour codes do not count).
 max-length: 5
