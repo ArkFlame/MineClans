@@ -80,10 +80,6 @@ public final class QuestsMenu extends Menu {
     private final Player viewer;
     private int page;
 
-    public QuestsMenu(QuestService service, Faction faction, int page) {
-        this(service, faction, null, page);
-    }
-
     public QuestsMenu(QuestService service, Faction faction, Player viewer, int page) {
         this(Host.live(service), faction, viewer, page);
     }

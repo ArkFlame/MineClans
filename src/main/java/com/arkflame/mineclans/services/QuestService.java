@@ -32,7 +32,7 @@ import com.arkflame.mineclans.providers.daos.sql.QuestDAO;
  * Daily and weekly clan quests. Progress is buffered in memory and flushed to
  * SQL asynchronously; each period is keyed so a new day or week starts clean.
  */
-public class QuestService {
+public final class QuestService {
     public static final String FEATURE = "quests";
 
     public enum Period {

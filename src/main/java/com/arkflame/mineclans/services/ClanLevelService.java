@@ -24,7 +24,7 @@ import com.arkflame.mineclans.providers.daos.sql.ClanProgressDAO;
  * unspent upgrade points and a one-off bank deposit, and therefore feed both
  * the upgrade system and the perks/quest rewards.
  */
-public class ClanLevelService {
+public final class ClanLevelService {
     public static final String FEATURE = "levels";
 
     public static final class LevelDefinition {

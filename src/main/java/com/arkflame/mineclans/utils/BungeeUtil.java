@@ -14,7 +14,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.function.Consumer;
 
-public class BungeeUtil implements PluginMessageListener {
+public final class BungeeUtil implements PluginMessageListener {
 
     /** A GetServer request with no reply after this long hands its caller a null server name. */
     static final long REPLY_TIMEOUT_MILLIS = 20_000L;

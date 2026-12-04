@@ -302,21 +302,6 @@ public final class MembersMenu extends Menu {
         return totalPages();
     }
 
-    /** Returns true when the click was consumed by page navigation. */
-    public boolean handleClick(int slot) {
-        if (slot == previousSlot && page > 1) {
-            page--;
-            refresh();
-            return true;
-        }
-        if (slot == nextSlot && page < totalPages()) {
-            page++;
-            refresh();
-            return true;
-        }
-        return false;
-    }
-
     public Collection<UUID> getMembers() {
         return members;
     }

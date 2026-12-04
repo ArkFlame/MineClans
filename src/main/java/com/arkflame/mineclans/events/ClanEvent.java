@@ -26,7 +26,7 @@ import com.arkflame.mineclans.utils.Materials;
 import com.arkflame.mineclans.utils.MelodyUtil;
 import com.arkflame.mineclans.utils.MelodyUtil.Melody;
 
-public class ClanEvent {
+public final class ClanEvent {
     // Container of static information
     private final EventConfig config;
 

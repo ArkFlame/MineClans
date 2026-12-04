@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-public class FactionsClaimsMenuListener implements Listener {
+public final class FactionsClaimsMenuListener implements Listener {
     private final Map<UUID, FactionsClaimsInventoryMenu> openMenus;
 
     public FactionsClaimsMenuListener(MineClans plugin) {

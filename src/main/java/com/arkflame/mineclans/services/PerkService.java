@@ -30,7 +30,7 @@ import com.arkflame.mineclans.providers.daos.sql.PerkDAO;
  * Clan shop-lite: leaders buy temporary potion perks with clan bank money. The
  * effects are only applied while a member stands inside their own claims.
  */
-public class PerkService {
+public final class PerkService {
     public static final String FEATURE = "perks";
 
     public static final class Perk {

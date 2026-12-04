@@ -10,7 +10,7 @@ import com.arkflame.mineclans.utils.LocationData;
 
 import java.util.UUID;
 
-public class TeleportScheduler {
+public final class TeleportScheduler {
 
     private final TeleportWarmups<TeleportTask> teleportMap = new TeleportWarmups<>();
 

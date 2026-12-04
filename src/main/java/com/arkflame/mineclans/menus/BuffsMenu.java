@@ -14,7 +14,7 @@ import com.arkflame.mineclans.utils.Materials;
  * Buff shop. Every buff item reads the plugin through {@link BuffItem.Host}; this menu reads only the title and the
  * item host from {@link Host}, so the click wiring runs in tests without the plugin singleton.
  */
-public class BuffsMenu extends Menu {
+public final class BuffsMenu extends Menu {
     /** What the menu reads from the plugin: the localised title and the host for each buff item. */
     interface Host {
         String title(Player viewer);

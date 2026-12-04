@@ -11,7 +11,7 @@ import com.arkflame.mineclans.scheduler.ScheduledTaskHandle;
 import com.arkflame.mineclans.utils.DurationFormat;
 import com.arkflame.mineclans.utils.Titles;
 
-public class ClanEventScheduler {
+public final class ClanEventScheduler {
     // Current event. Written by the command thread and read by the timer, so it is volatile. The timer must read it
     // once into a local (see tick) because another thread can null it between two reads.
     private volatile ClanEvent event = null;

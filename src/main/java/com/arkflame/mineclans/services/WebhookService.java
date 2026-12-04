@@ -23,7 +23,7 @@ import com.arkflame.mineclans.utils.ColorUtil;
  * a dedicated single thread, so a slow or unavailable endpoint never blocks the
  * server and the configured rate limit is always respected.
  */
-public class WebhookService {
+public final class WebhookService {
     public static final String FEATURE = "webhook";
 
     private static final class Payload {

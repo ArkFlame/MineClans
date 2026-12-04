@@ -28,7 +28,7 @@ import net.milkbowl.vault.economy.Economy;
  * The personal bank: deposit and withdraw screens for the viewer's clan. Every click reads the plugin through
  * {@link Host}; the live server supplies {@link Host#live()}, and unit tests supply a fake.
  */
-public class PersonalBankMenu extends Menu {
+public final class PersonalBankMenu extends Menu {
     /** Everything the bank menus read from or do to the plugin. */
     interface Host {
         /** A catalog label (names, lore, titles), raw. */

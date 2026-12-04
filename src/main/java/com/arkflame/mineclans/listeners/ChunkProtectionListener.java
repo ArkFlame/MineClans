@@ -63,7 +63,7 @@ import com.arkflame.mineclans.utils.Materials;
  * a block between two different owners. Each server-wide rule has a toggle under
  * {@code protections} in claim-flags.yml. Lookups use the cached claim map only.
  */
-public class ChunkProtectionListener implements Listener {
+public final class ChunkProtectionListener implements Listener {
 
     private final Claims claims;
     private final Members members;

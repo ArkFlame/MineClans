@@ -39,7 +39,7 @@ import com.arkflame.mineclans.services.UpgradeItemRequirement.Facts;
 
 import net.milkbowl.vault.economy.Economy;
 
-public class UpgradesService implements Listener {
+public final class UpgradesService implements Listener {
     public static final String PERMISSION = "mineclans.upgrades";
     private final MineClans plugin;
     private volatile boolean enabled;

@@ -23,7 +23,7 @@ public final class QuestsFeature extends FeatureCommand {
                 plugin.getQuestService().load(faction,
                         () -> MineClans.runForEntity(player, () -> {
                             if (player.isOnline()) {
-                                new QuestsMenu(plugin.getQuestService(), faction, 1).openInventory(player);
+                                new QuestsMenu(plugin.getQuestService(), faction, player, 1).openInventory(player);
                             }
                         }));
             }
