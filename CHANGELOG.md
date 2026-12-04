@@ -65,6 +65,10 @@
   (`BankClickGate`) refuses the second, for deposits and withdraws.
 - Perks, buffs, quests and clan chest page arrows acted on every click type. A perk or buff purchase now needs a plain
   click, and so does a page turn. A buff charge takes the same in-flight gate, so two quick clicks charge once.
+- Perks menu: a buy click is refused unless the viewer is still the clan's owner-leader, so a demoted, moved or
+  disbanded viewer cannot buy from an open menu. The menu reads the plugin through a host seam (`PerksMenuClickTest`).
+- Buffs menu: a player with no clan is refused before any charge. Before, the buff was charged and then reported as
+  "no clan" with nothing applied. The buff item reads the plugin through a host seam (`BuffsMenuClickTest`).
 
 ### Fixed (pending bank prompt on leave, kick and demotion)
 - A pending deposit or withdraw amount prompt is now cancelled when the member leaves the clan, is kicked (both the

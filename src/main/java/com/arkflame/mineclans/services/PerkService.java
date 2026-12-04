@@ -41,7 +41,7 @@ public class PerkService {
         public final long durationMillis;
         public final List<PotionEffect> effects;
 
-        Perk(String key, String name, Material material, double price, long durationMillis,
+        public Perk(String key, String name, Material material, double price, long durationMillis,
                 List<PotionEffect> effects) {
             this.key = key;
             this.name = name;
