@@ -28,8 +28,11 @@ work below landed in a large refactor and hardening pass in late 2026, so
   region, and shows the result on the region.
 - Reviewed: the 11 blocking `fireCancellable` call sites. None is notification-style: each returns a decision to its
   caller, so none moved to `fireCancellableAsync`. The verdict per site is in PERFORMANCE.md section 13.
-- Open: the disband fee refund blocks for a direct API call from a region; the projectile hit and the claim fill
-  WorldGuard read are not Folia-safe yet. See PERFORMANCE.md section 12.
+- Fixed: the projectile protection guard reads a hit block's material only on the thread that owns its region. A hit in
+  another region is decided from the claim data (fails closed for a claimed foreign hit). Test:
+  `ProjectileProtectionListenerTest`. See PERFORMANCE.md 12.7.
+- Open: the disband fee refund blocks for a direct API call from a region; the claim fill WorldGuard read is not
+  Folia-safe yet. See PERFORMANCE.md section 12.
 
 - Added: `EconomyThread.call`, a non-blocking economy hop. Region and entity callers chain continuations instead of
   `await`. Test: `EconomyThreadTest.regionCallerDoesNotBlockWhileGlobalTaskIsPending`.

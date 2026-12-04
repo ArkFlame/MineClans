@@ -236,4 +236,60 @@ public class ProjectileProtectionListenerTest {
         assertFalse(ProjectileProtectionListener.switchable(Material.STONE));
         assertEquals(false, ProjectileProtectionListener.switchable(Material.CHEST));
     }
+
+    /** A block in another region: its material must not be read on this thread. Reading it fails the test. */
+    private static Block foreignBlock(AtomicBoolean materialRead) {
+        return (Block) Proxy.newProxyInstance(Block.class.getClassLoader(), new Class<?>[] {Block.class},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "getType":
+                            materialRead.set(true);
+                            return Material.OAK_BUTTON;
+                        case "toString":
+                            return "foreign-block";
+                        case "hashCode":
+                            return System.identityHashCode(proxy);
+                        case "equals":
+                            return proxy == args[0];
+                        default:
+                            return method.getReturnType() == boolean.class ? Boolean.FALSE : null;
+                    }
+                });
+    }
+
+    @Test
+    public void deniedShotAtAForeignRegionBlockIsCancelledWithoutReadingItsMaterial() {
+        Shot shot = new Shot(shooter());
+        AtomicBoolean materialRead = new AtomicBoolean();
+        ProjectileHitEvent event = hit(shot, foreignBlock(materialRead));
+        new ProjectileProtectionListener(() -> true, (player, block) -> false, (source, target) -> false,
+                block -> false).onProjectileHit(event);
+        assertFalse(materialRead.get());
+        assertTrue(event.isCancelled());
+        assertTrue(shot.removed.get());
+    }
+
+    @Test
+    public void allowedShotAtAForeignRegionBlockIsLeftAloneWithoutReadingItsMaterial() {
+        Shot shot = new Shot(shooter());
+        AtomicBoolean materialRead = new AtomicBoolean();
+        ProjectileHitEvent event = hit(shot, foreignBlock(materialRead));
+        new ProjectileProtectionListener(() -> true, (player, block) -> true, (source, target) -> true,
+                block -> false).onProjectileHit(event);
+        assertFalse(materialRead.get());
+        assertFalse(event.isCancelled());
+        assertFalse(shot.removed.get());
+    }
+
+    @Test
+    public void ownedBlockStillReadsItsMaterialAndUnswitchableBlocksAreNotAsked() {
+        Shot shot = new Shot(shooter());
+        AtomicBoolean materialRead = new AtomicBoolean();
+        Block owned = foreignBlock(materialRead);
+        ProjectileHitEvent event = hit(shot, owned);
+        new ProjectileProtectionListener(() -> true, (player, block) -> false, (source, target) -> false,
+                block -> true).onProjectileHit(event);
+        assertTrue(materialRead.get());
+        assertTrue(event.isCancelled()); // the fake reports OAK_BUTTON, a switchable block
+    }
 }

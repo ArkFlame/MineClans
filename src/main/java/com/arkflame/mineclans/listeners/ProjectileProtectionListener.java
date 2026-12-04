@@ -2,6 +2,7 @@ package com.arkflame.mineclans.listeners;
 
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -33,17 +34,27 @@ public final class ProjectileProtectionListener implements Listener {
     private final BooleanSupplier enabled;
     private final BiPredicate<Player, Block> mayInteract;
     private final BiPredicate<Block, Block> dispenserMayFire;
+    private final Predicate<Block> ownsBlock;
+
+    /** Region-owned for every block: the test and single-thread server behaviour. */
+    public ProjectileProtectionListener(BooleanSupplier enabled, BiPredicate<Player, Block> mayInteract,
+            BiPredicate<Block, Block> dispenserMayFire) {
+        this(enabled, mayInteract, dispenserMayFire, block -> true);
+    }
 
     /**
      * @param mayInteract decision for a player shooter: may this player interact with the block
      * @param dispenserMayFire decision for a dispenser shooter: first argument is the dispenser block, second the hit
      *        block
+     * @param ownsBlock true when the current thread owns the block's region, so the block's material may be read. On
+     *        Folia a hit block can lie in another region; see the class note.
      */
     public ProjectileProtectionListener(BooleanSupplier enabled, BiPredicate<Player, Block> mayInteract,
-            BiPredicate<Block, Block> dispenserMayFire) {
+            BiPredicate<Block, Block> dispenserMayFire, Predicate<Block> ownsBlock) {
         this.enabled = enabled;
         this.mayInteract = mayInteract;
         this.dispenserMayFire = dispenserMayFire;
+        this.ownsBlock = ownsBlock;
     }
 
     /** Blocks a projectile can switch on hit. Names are matched so the check holds on every supported version. */
@@ -52,13 +63,23 @@ public final class ProjectileProtectionListener implements Listener {
         return name.endsWith("_BUTTON") || name.endsWith("_PLATE") || name.equals("TARGET") || name.equals("BELL");
     }
 
+    /**
+     * The material is read only where this thread owns the hit block. A hit in another region (Folia) is not
+     * readable here, so it is decided from the claim data alone: the claim lookups are in memory and need no block
+     * state. The decision for an unclaimed chunk is always "allowed", so such a hit is left alone. For a claimed chunk
+     * the answer is "deny" for a shooter who may not interact there, and the projectile is removed whatever block it
+     * hit. That is a deliberate over-approximation, limited to hits across a region border.
+     */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onProjectileHit(ProjectileHitEvent event) {
         if (!enabled.getAsBoolean()) {
             return;
         }
         Block block = event.getHitBlock();
-        if (block == null || !switchable(block.getType())) {
+        if (block == null) {
+            return;
+        }
+        if (ownsBlock.test(block) && !switchable(block.getType())) {
             return;
         }
         if (!isAllowed(event.getEntity().getShooter(), block)) {

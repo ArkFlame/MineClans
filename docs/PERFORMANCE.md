@@ -536,14 +536,13 @@ caller returns, so none moved to `fireCancellableAsync` in this pass.
 | Flow | Event or entry thread | What it touches | Verdict |
 | --- | --- | --- | --- |
 | `LecternProtectionListener` (`PlayerTakeLecternBookEvent`) | the region that owns the lectern (Bukkit event thread on Folia) | `event.getLectern().getBlock()` (the event's own block) and the claim lookup, which is in memory | OK. |
-| `ProjectileProtectionListener` (`ProjectileHitEvent`) | the region of the projectile | `hitBlock.getType()`, which can be in another region; for a dispenser shooter, `getBlock()` on the dispenser, which can be in another region. `remove()` on the projectile is on its own region. | OPEN: the material read on a foreign block is a wrong-thread world read on Folia. Fix plan: decide from the claim data (in memory) and read the material only on the owning region, or treat a foreign hit block as protected. Not changed. |
+| `ProjectileProtectionListener` (`ProjectileHitEvent`) | the region of the projectile | `hitBlock.getType()`, which can be in another region; for a dispenser shooter, `getBlock()` on the dispenser, which can be in another region. `remove()` on the projectile is on its own region. | FIXED (section 12.7): the material is read only when the thread owns the hit block's region. A foreign hit is decided from the claim data. |
 | `StructureGrowthListener` (`StructureGrowEvent`) | the region of the sapling or growth origin | the `BlockState` list is removed from in place (no world write); owner lookup is in memory | OK. Grown blocks in other regions are not written by this listener. |
 | `ClaimTrustFeature` (trust menus and commands) | command thread, then the database lane | `Bukkit.getPlayerExact` (a player map read), `Bukkit.getOfflinePlayer(...).getName()` only on a miss, on the database lane | OK. Section 9 covers the name lookups. |
 | Claim fill (`FactionsClaimCommand.fill`, `planAndClaimFill`) | the database lane (`runDatabaseThenForEntity`), result on the player's region | `ClaimedChunks` (memory), and `WorldGuardReflectionUtil.chunkOverlapsRegion`, a WorldGuard region index lookup, called on the database lane | OPEN, unverified: the WorldGuard call is a world-adjacent read off the region thread. Needs a WorldGuard-thread check or a region-side precompute. |
 | Disband confirm (`FactionsDisbandCommand`, `DisbandConfirmation`) | confirm on the player's region; `disband` on the database lane; outcome on the region | `disband` reads and writes the clan (memory and database), `unclaimAllChunks` (memory), and the fee refund (blocking, see 12.2). `FactionDisbandEvent` is non-cancellable and goes through `runTask`. | OK for the command path. The API-direct refund wait is the OPEN item in 12.2. |
 
-Not fixed in this pass: the projectile material read and the claim-fill WorldGuard call. Both are reported as OPEN, not as
-fixed.
+Projectile material read: FIXED in section 12.7. Claim-fill WorldGuard call: section 12.8.
 
 ### 12.5 Verification status for section 12
 
@@ -573,6 +572,26 @@ fixed.
   a stale render is dropped, a failure is passed on through the hop). Menu rendering and the payout's Bukkit calls are
   not unit tested.
 - Not measured: tick time while a menu opens with Vault on Folia. Expected: the region no longer waits for the global thread.
+
+### 12.7 Projectile hit on a block in another region (FIXED)
+
+`ProjectileHitEvent` fires on the projectile's region. The hit block can lie in a different region. Reading its
+`getType()` there is a wrong-thread world read on Folia.
+
+- `ProjectileProtectionListener` reads the hit material only when `ownsBlock` is true. On Folia the default is
+  `SchedulerProvider.isOwnedByCurrentRegion(block.getLocation())`. On Paper it is the primary thread check, so Paper
+  behaviour is unchanged.
+- A hit the thread does not own is decided from the claim data alone. The predicates (`mayInteractWithBlock`,
+  `dispenserMayFireAt`) use the in-memory claim cache, so they read no block state. An unclaimed chunk is always
+  "allowed", so an unclaimed foreign hit is left alone, as before.
+- A claimed foreign hit that the shooter may not switch is cancelled and the projectile removed, whatever the block. The
+  listener cannot know the material there, so it fails closed. This is an over-approximation: a plain wall hit across a
+  region border inside a foreign claim is also removed. The effect is limited to border hits.
+- The dispenser shooter's `getBlock()` is still called. It returns a block handle and the predicate needs only its chunk
+  owner. It is not read for its material.
+- Tests (`ProjectileProtectionListenerTest`, 14 total, 3 new): a denied foreign hit is cancelled with no material read;
+  an allowed foreign hit is left alone with no material read; an owned hit still reads its material.
+- Not verified on Folia. Not verified on a live server.
 
 ## 13. Blocking `EventDispatcher.fireCancellable` call sites (2026-12-04)
 

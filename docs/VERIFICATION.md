@@ -7,6 +7,9 @@ Status as of `main` at `820f87f` (2026-12-03).
 
 ## 1. What automated tests verify
 
+- Projectile hit region seam (2026-12-04, PERFORMANCE 12.7). javac (same classpath) plus JUnitCore:
+  `ProjectileProtectionListenerTest`, 14 tests, all passing (3 new: foreign hits never read material). Not run on Folia.
+
 - Blocking cancellable dispatch review (2026-12-04, PERFORMANCE section 13). No new unit test: the change is a thread hop
   in `FactionsSetHomeCommand`. Compiled with javac (`-sourcepath`, same classpath as above); not run in game. The
   verdicts for the 11 sites come from reading callers, not from a run.
