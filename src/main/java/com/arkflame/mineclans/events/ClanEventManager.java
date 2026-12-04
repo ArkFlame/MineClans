@@ -63,7 +63,20 @@ public class ClanEventManager {
 
                                     List<String> commands = config.getStringList(path + ".rewards.commands");
                                     int deposit = config.getInt(path + ".rewards.deposit");
-                                    return new EventConfig(name, description, objectives, commands, deposit);
+                                    BloodbathSettings bloodbath = null;
+                                    if ("bloodbath".equalsIgnoreCase(config.getString(path + ".mode"))) {
+                                        String bb = path + ".bloodbath";
+                                        bloodbath = new BloodbathSettings(
+                                                config.getDouble(bb + ".reveal-radius",
+                                                        BloodbathSettings.DEFAULT_REVEAL_RADIUS),
+                                                "all".equalsIgnoreCase(config.getString(bb + ".reveal-mode", "nearby")),
+                                                config.getBoolean(bb + ".allies-count", false),
+                                                config.getInt(bb + ".update-ticks",
+                                                        BloodbathSettings.DEFAULT_UPDATE_TICKS),
+                                                config.getInt(bb + ".repeat-cooldown-seconds",
+                                                        BloodbathSettings.DEFAULT_REPEAT_COOLDOWN_SECONDS));
+                                    }
+                                    return new EventConfig(name, description, objectives, commands, deposit, bloodbath);
                                 })));
         return Collections.unmodifiableMap(parsed);
     }
