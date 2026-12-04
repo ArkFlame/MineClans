@@ -93,6 +93,33 @@ reply and logs a warning; the old value stays until restart. Every other switch 
     (P3.4), chat history (P3.5), respawn at clan home (P3.6), menus closing on disband and reload (P3.7), login streak
     and achievements (P1.7), compare (P3.3) and the role grid (P3.1).
 
+## Rename name-copy audit and MOTD (latest pass)
+
+Every copy of a clan name was traced. `ClanRenameRefresh` (services) runs the hooks after a rename; `ClanRenameRefreshTest`
+checks each hook is called with fakes, and that one failing hook does not stop the others.
+
+Refreshed on rename: Dynmap and BlueMap markers (the description line; the marker label keeps its creation-time text
+until the chunk is re-created), live claim holograms (`HologramService.refreshClan`, rebuilt on each viewer's thread),
+leaderboard pages (`LeaderboardFeature.invalidateCache`, the cache is now static). The faction name index, the database
+row, the Redis name and the audit row were already handled by the rename path.
+
+Checked and needing no refresh: chat format and placeholders (read the name on every use), relations, invites and join
+requests (keyed by clan id or player name), bank and audit logs (history keeps the old name by design), the achievement
+title cache (holds no name), the clan tag (separate from the name), welcome titles (stored text), scoreboards, tab list and
+nametags (the plugin writes none).
+
+Declined: open inventory titles. Bukkit cannot change the title of an open inventory, so menus show the old name until
+they are opened again. Closing them would interrupt players for a cosmetic copy.
+
+Unverified: the marker label, the hologram rebuild and the leaderboard refresh were checked by reading code, not on a
+live Dynmap, BlueMap or Folia server. See LIVE-TEST-PLAN P3.10.
+
+Found and fixed in passing: the in-memory ban-name cache of a disbanded clan was never cleared (`ExtrasFeature.forgetClan`
+is now called from the lifecycle forget path).
+
+Unverified for MOTD: join display timing on Folia (runForEntityLater) and the per-player throttle across a real rejoin.
+`/f disband` relies on the lifecycle forget path; confirm the feature rows of a disbanded clan are removed with the clan.
+
 ## Known limitations
 
 From VERIFICATION section 2, none of these has run on a server:

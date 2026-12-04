@@ -436,6 +436,27 @@ public final class HologramService implements ClaimReleaseListener, ViewerHologr
         lastShown.remove(player.getUniqueId());
     }
 
+    /**
+     * Rebuilds the live hologram of every viewer who is looking at {@code clan}, so a rename shows at once. The
+     * viewer's throttle entry is dropped first so the rebuild is not refused. Each rebuild runs on the viewer's thread.
+     */
+    public void refreshClan(Faction clan) {
+        if (clan == null || clan.getId() == null) {
+            return;
+        }
+        for (Shown shown : new ArrayList<>(active.values())) {
+            if (!clan.getId().equals(shown.claim.factionId)) {
+                continue;
+            }
+            Player viewer = shown.viewer;
+            scheduler.runTaskForEntity(viewer, () -> {
+                hide(viewer);
+                lastShown.remove(viewer.getUniqueId());
+                show(viewer, clan);
+            });
+        }
+    }
+
     /** Wraps an action so only its first call runs; later calls are no-ops. Removal may be requested from several paths. */
     static Runnable once(Runnable action) {
         AtomicBoolean ran = new AtomicBoolean();

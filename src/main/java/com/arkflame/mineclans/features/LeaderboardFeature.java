@@ -18,8 +18,14 @@ public final class LeaderboardFeature extends FeatureCommand {
     static final long TTL_MILLIS = TimeUnit.SECONDS.toMillis(30);
     /** Each key is one (sort, page) pair; the cap bounds memory regardless of how many pages players request. */
     static final int MAX_CACHED_PAGES = 64;
-    private final RefreshingCache<String, List<String[]>> cache =
+    /** Shared by every instance so a rename can clear the pages that hold the old clan name. */
+    private static final RefreshingCache<String, List<String[]>> cache =
             new RefreshingCache<>(TTL_MILLIS, MAX_CACHED_PAGES, System::currentTimeMillis);
+
+    /** Drops every cached leaderboard page, so the next request reads the names as they are now. */
+    public static void invalidateCache() {
+        cache.clear();
+    }
 
     public LeaderboardFeature(MineClans plugin) {
         super(plugin, "top", "leaderboard");

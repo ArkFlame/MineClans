@@ -23,6 +23,7 @@ import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.features.AuditLogFeature;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
+import com.arkflame.mineclans.services.ClanRenameRefresh;
 import com.arkflame.mineclans.services.RenameCharge;
 import com.arkflame.mineclans.services.RenameRules;
 import com.arkflame.mineclans.utils.FactionNamingUtil;
@@ -273,6 +274,12 @@ final class ClanLifecycleOps {
         }
 
         AuditLogFeature.record(playerFaction, player.getName(), "rename", oldName + " -> " + newName);
+        // Copies of the name outside the faction object (markers, holograms, leaderboard pages) refresh now.
+        for (String failure : ClanRenameRefresh.run(playerFaction.getId(), oldName, newName,
+                ClanRenameRefresh.production(MineClans.getInstance()))) {
+            MineClans.getInstance().getLogger().log(java.util.logging.Level.WARNING,
+                    "MineClans rename left a name copy stale: " + failure);
+        }
         announceRename(player, playerFaction, oldName, newName);
         return new RenameResult(playerFaction, RenameResultState.SUCCESS);
     }
