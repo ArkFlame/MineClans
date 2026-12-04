@@ -174,7 +174,8 @@ public class DynmapIntegration implements Listener {
             marker.setLineStyle(1, 1, color);
             marker.setDescription(descriptionLine("dynmap.clan", factionName)
                     + descriptionLine("dynmap.power", faction.getPower() + "/" + faction.getMaxPower())
-                    + descriptionLine("dynmap.owner", String.valueOf(faction.getOwnerName())));
+                    + descriptionLine("dynmap.owner", String.valueOf(
+                            faction.getOwnerName(MineClans.getInstance().getFactionPlayerManager()::cachedName))));
         }
     }
 

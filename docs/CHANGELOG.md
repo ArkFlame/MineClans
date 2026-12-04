@@ -11,6 +11,15 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Fixed: a dispenser's projectile was denied into a foreign claim even with `protections.dispensers: false`. The
+  projectile rule now follows that switch: off allows every shot. Test: `ProtectionRulesTest`.
+- Fixed: the hologram owner line, the Dynmap owner text and the `/f members` menu name read the offline profile of the
+  owner or member on the server thread. A profile lookup can block there. They now read the clan player cache. An
+  uncached name shows the label, or a UUID prefix in the menu. Tests: `HologramOwnerNameTest`, `MembersMenuNameTest`.
+- Fixed: the async login preload waited without a limit. It now waits at most 10 seconds, and a late preload keeps
+  running in the background.
+- Docs: `docs/PERFORMANCE.md` section 9 is a blocking-call audit of the main, entity and region threads, with a verdict
+  per call site. Folia economy calls are still open.
 - Fixed: the `/f help` page showed raw keys for `audit`, `cooldown`, `lang`, `mute`, `unmute`, `trust`, `untrust` and
   `trusted`. Their `factions.help.usage` lines now exist in `en.yml`, `es.yml` and `messages.yml`. A test walks the
   subcommand registry and fails when any primary name lacks a usage line in English or Spanish.

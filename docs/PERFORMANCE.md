@@ -330,3 +330,52 @@ Not changed, and still open:
   perf test set (11 classes, 60 tests) passes. Beware: `~/.m2` contains a `MineClans-1.2.1.jar`,
   so a classpath that lists `~/.m2` first loads the old `WorldChunkMap` and silently measures the
   wrong code. The scratch classpath used here excludes `com/arkflame` jars.
+
+## 9. Blocking-call audit: main, entity and region threads (2026-12-04)
+
+Scope: every `src/main/java` call that can block or touch disk or network on the thread that runs gameplay: offline
+UUID and name lookups, file I/O, JDBC, HTTP, `Thread.sleep`, `Future.get` and `join`, `synchronized` around database
+work, and Vault economy. No live server was used. Verdicts come from reading the call site and the thread it runs on.
+"OPEN" means the risk is real or unverified and was not changed.
+
+| Call site | Thread it runs on | Verdict |
+| --- | --- | --- |
+| `HologramService.show` to `Faction.getOwnerName()` (was `Bukkit.getOfflinePlayer(owner).getName()`) | player owning thread (main on Paper, region on Folia) | FIXED: owner name now comes from the clan player cache (`FactionPlayerManager.cachedName`). Uncached owner shows the label. |
+| `DynmapIntegration.applyChange` to `getOwnerName()` | dynmap marker batch flush | FIXED: same cache lookup. |
+| `MembersMenu.nameOf` (was `Bukkit.getOfflinePlayer(id).getName()`) | viewer thread, menu build | FIXED: cached name, then UUID prefix. No Bukkit lookup. |
+| `MembersMenu` `applyOwner(Bukkit.getOfflinePlayer(memberId), ...)` | viewer thread, menu build | OPEN: `setOwningPlayer` on Paper may update a skull profile. Not changed; needs a live check. |
+| `PlayerJoinListener.onAsyncPlayerPreLogin` `preloadAsync(id).join()` | async login thread | FIXED: bounded `get` with a 10 s wait. A late preload keeps running and join loads it. |
+| `StatsFeature.lines`, `SeenFeature.rows`, `InactiveMemberTask.sweep`, `ClaimTrustFeature.displayName` | database executor | OK: offline lookups already run off the server thread. |
+| `FactionsWhoCommand.buildFactionInfoMessage` and `buildMemberList` | database executor (`runDatabaseThenForEntity`) | OK. |
+| `MuteFeature.resolve`, `ExtrasFeature`, `RejoinCooldownFeature`, `FactionsPowerCommand`: `Bukkit.getOfflinePlayer(String)` | database executor | OK: name lookup can use a network call, and it runs off the server thread. |
+| `FactionsDisbandCommand.refundCreationFee` (`Bukkit.getOfflinePlayer(UUID)` and Vault deposit) | entity callback after disband | OK on Paper. OPEN on Folia: Vault writes for an offline owner run on a region thread. Hop to the global thread. |
+| `CreationFeeService.VaultEconomy` `has`, `withdraw`, `deposit` | command thread, creation path | OK on Paper. OPEN on Folia, same as above. |
+| `Buff`, `UpgradesService` economy, `PersonalBankMenu` `getBalance`, `ClanBankOps` via API, `ClanEvent` deposit | player thread or event task | OK on Paper, since Vault is main-thread by design. OPEN on Folia: region-thread economy calls are unverified. |
+| `WebhookService` `HttpURLConnection` | dedicated `MineClans-Webhook` single thread | OK: HTTP never runs on the server thread. |
+| Update checker HTTP | none found in `src/main` | N/A |
+| `RedisProvider` publish (Jedis `publish`) | publisher executor | OK: queued off the server thread. |
+| `RedisJedis` `Thread.sleep(1000)` | Redis subscriber daemon | OK. |
+| `RetryPolicy` `Thread.sleep` (via `ChestSaveSequencer`) | database lane | OK: runs on the database executor. |
+| `DisbandDrain.deleteNow` to `awaitWriters` (bounded) | shutdown branch only, on the disabling thread | OK: bounded by the in-flight drain timeout, and only at shutdown. |
+| `EventDispatcher.fire` for `Cancellable` events from a non-primary thread (`get` 5 s) | caller off the primary thread | OK: bounded. UNVERIFIED on Folia, where `isPrimaryThread` semantics differ. |
+| `DisbandTombstones.awaitWriters` (`get` with timeout) | waiter pool, or shutdown | OK: bounded. |
+| `ConfigService`, `LanguageService`, `ConfigWrapper` file I/O | startup and `/f reload` | OK: small local YAML, not per tick. |
+| `FactionPlayerManager.save` (`runOrInline`) | any thread | OK: queued off the database thread. |
+| `FactionPlayerManager.getOrLoad` on the server thread | server thread | OK: a cache hit returns at once. A miss schedules an async preload and returns null. |
+| `DatabaseProvider` JDBC from the server tick thread | guarded by `mainThreadWarningCount` | Existing guard: warns and counts. |
+| `WarDAO`, `WarKillDAO`, `PlaytimeDAO` `synchronized` JDBC methods | database thread | OPEN: contention only if a main-thread caller exists. Caller set not fully traced. |
+| `Faction.getOwnerName()` (Bukkit overload) | no server-thread caller left | Kept for off-thread callers. New overload `getOwnerName(Function)` is the server-thread form. |
+
+### Fixes in this change
+
+- `Faction.getOwnerName(Function<UUID, String>)` is the non-blocking form. The Bukkit overload is documented as
+  off-thread only.
+- `FactionPlayerManager.cachedName(UUID)` reads the cache only.
+- `HologramService.format` takes the resolved owner name (test: `HologramOwnerNameTest`).
+- `MembersMenu.displayName` is a pure choice of label (test: `MembersMenuNameTest`).
+- `PlayerJoinListener` waits at most `PRELOAD_WAIT_SECONDS` (10) for the clan preload.
+
+### Not verified
+
+- No Folia server was run. The Folia rows marked OPEN need a region-thread check.
+- The Paper skull-owner profile fetch (`MembersMenu.applyOwner`) was not measured.

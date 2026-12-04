@@ -683,3 +683,18 @@ console excerpt.
   spigot-api jar (constructor signature mismatch). This predates this change; the file was not edited.
 - Not done: the optional projectile-on-interactables and lectern guards (`projectile-interact`, `lectern`) and tests
   for the subcommand argument-validation paths. Those need a plugin instance or a version-gated listener seam.
+
+## Dispenser switch, blocking-call audit and cached owner names (2026-12-04)
+
+No live server. Maven is blocked by the hook in this worktree, so the suite was compiled with `javac --release 8`
+against the local `~/.m2` jars (spigot-api 1.20, snakeyaml 2.7, guava 33.8, sqlite-jdbc 3.54.1.0, JUnit 4.13.2). The
+`flamepaper` and stale `MineClans` jars were left off the classpath. The full suite ran with `JUnitCore` over all 184
+`*Test` classes.
+
+- Result: `OK (1268 tests)`, with the test classes built from the merged `main` tree plus this change.
+- New tests: `ProtectionRulesTest.dispenserProjectileFollowsTheDispensersSwitch`, `MembersMenuNameTest` (3),
+  `HologramOwnerNameTest` (2).
+- The dispenser fix was not failing-first on a live server. The unit test proves the pure rule. The listener wiring
+  (`ChunkProtectionListener.dispenserMayFireAt` reads `protectDispensers`) is by reading the code only.
+- Not verified: the Folia rows in `docs/PERFORMANCE.md` section 9, and any Paper skull-profile cost in
+  `MembersMenu.applyOwner`.

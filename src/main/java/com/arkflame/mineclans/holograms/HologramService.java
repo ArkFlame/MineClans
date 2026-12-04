@@ -232,7 +232,10 @@ public final class HologramService implements ClaimReleaseListener, ViewerHologr
             return;
         }
         Location target = placement(player);
-        List<String> lines = format(templates, faction, labels(viewer));
+        Function<UUID, String> knownNames = plugin instanceof MineClans
+                ? ((MineClans) plugin).getFactionPlayerManager()::cachedName
+                : id -> null;
+        List<String> lines = format(templates, faction, labels(viewer), knownNames);
         Location feet = player.getLocation();
         Claim claim = new Claim(faction.getId(), player.getWorld().getName(), feet.getBlockX() >> 4,
                 feet.getBlockZ() >> 4);
@@ -320,8 +323,14 @@ public final class HologramService implements ClaimReleaseListener, ViewerHologr
         }
     }
 
-    static List<String> format(List<String> templates, Faction faction, Labels labels) {
-        String owner = faction.getOwnerName() == null ? labels.unknownOwner : faction.getOwnerName();
+    /**
+     * Owner name comes from {@code knownNames} (the clan player cache), never from Bukkit: this runs on the player's
+     * own thread, where an offline UUID lookup can block on a profile fetch.
+     */
+    static List<String> format(List<String> templates, Faction faction, Labels labels,
+            Function<UUID, String> knownNames) {
+        String known = faction.getOwnerName(knownNames);
+        String owner = known == null ? labels.unknownOwner : known;
         return format(templates, faction.getDisplayName(), owner, faction.getMembers().size(),
                 faction.getOnlineMemberCount(), NumberUtil.formatPower(faction.getPower()),
                 NumberUtil.formatPower(faction.getMaxPower()), faction.getClaimedLandCount(),

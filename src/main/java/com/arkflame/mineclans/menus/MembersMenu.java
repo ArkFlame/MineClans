@@ -158,16 +158,24 @@ public final class MembersMenu extends Menu {
         return item;
     }
 
+    /**
+     * Name shown for a member. The menu is built on the viewer's thread, so an uncached offline UUID is never resolved
+     * through Bukkit (its getName can wait on a profile lookup); it falls back to the UUID prefix instead.
+     */
     private static String nameOf(UUID id, Player online) {
-        if (online != null) {
-            return online.getName();
+        return displayName(online == null ? null : online.getName(),
+                MineClans.getInstance().getFactionPlayerManager().cachedName(id), id);
+    }
+
+    /** Pure choice of the label: live name first, then the cached record, then a short UUID. */
+    static String displayName(String liveName, String cachedName, UUID id) {
+        if (liveName != null) {
+            return liveName;
         }
-        FactionPlayer profile = MineClans.getInstance().getFactionPlayerManager().getIfCached(id);
-        if (profile != null && profile.getName() != null) {
-            return profile.getName();
+        if (cachedName != null) {
+            return cachedName;
         }
-        OfflinePlayer offline = Bukkit.getOfflinePlayer(id);
-        return offline.getName() == null ? id.toString().substring(0, 8) : offline.getName();
+        return id.toString().substring(0, 8);
     }
 
     /** Sets the skull owner across 1.8 to modern Bukkit without hard linking. */

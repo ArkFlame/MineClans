@@ -238,6 +238,15 @@ public class FactionPlayerManager {
         return name == null ? null : factionPlayerCacheByName.get(cacheKey(name));
     }
 
+    /**
+     * The player's last known name from the clan player cache, or null when the record is not cached. Never reads
+     * Bukkit, so it is safe on the server or entity thread, unlike {@code Bukkit.getOfflinePlayer(id).getName()}.
+     */
+    public String cachedName(UUID id) {
+        FactionPlayer cached = getIfCached(id);
+        return cached == null ? null : cached.getName();
+    }
+
     private static String cacheKey(String name) {
         return name == null ? null : name.toLowerCase(Locale.ROOT);
     }

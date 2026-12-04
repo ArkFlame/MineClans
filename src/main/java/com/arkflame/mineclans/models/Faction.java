@@ -638,6 +638,15 @@ public class Faction {
         return false; // Indicate that the value has not changed
     }
 
+    /**
+     * The owner's name from a lookup the caller supplies, such as the clan player cache. Never touches Bukkit, so it is
+     * safe on the server or entity thread. Returns whatever the lookup returns, which may be null.
+     */
+    public String getOwnerName(java.util.function.Function<UUID, String> knownName) {
+        return knownName.apply(getOwner());
+    }
+
+    /** Bukkit lookup of the owner's name. Can block on a profile lookup: off the server thread only. */
     public String getOwnerName() {
         OfflinePlayer offlinePlayer = Bukkit.getOfflinePlayer(getOwner());
         if (offlinePlayer == null) {

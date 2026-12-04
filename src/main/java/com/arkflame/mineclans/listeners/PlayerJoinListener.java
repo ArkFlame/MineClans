@@ -3,6 +3,9 @@ package com.arkflame.mineclans.listeners;
 import java.util.Date;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.logging.Level;
 
 import org.bukkit.Location;
@@ -24,6 +27,9 @@ import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.utils.LocationData;
 
 public class PlayerJoinListener implements Listener {
+    /** Longest the login thread waits for a clan player preload before letting the login continue. */
+    static final long PRELOAD_WAIT_SECONDS = 10L;
+
     private final FactionPlayerManager factionPlayerManager;
 
     public PlayerJoinListener(FactionPlayerManager factionPlayerManager) {
@@ -34,12 +40,19 @@ public class PlayerJoinListener implements Listener {
     public void onAsyncPlayerPreLogin(AsyncPlayerPreLoginEvent event) {
         UUID id = event.getUniqueId();
         String name = event.getName();
+        // This runs on the login thread. The wait is bounded so a stalled database cannot hold logins open; a preload
+        // that misses the bound keeps running in the background and the join handler loads the record as usual.
         try {
-            factionPlayerManager.preloadAsync(id).join();
-        } catch (CompletionException exception) {
+            factionPlayerManager.preloadAsync(id).get(PRELOAD_WAIT_SECONDS, TimeUnit.SECONDS);
+        } catch (TimeoutException timeout) {
+            MineClans.getInstance().getLogger().warning("Clan player preload for " + id + " (" + name
+                    + ") is still running after " + PRELOAD_WAIT_SECONDS + "s; login continues.");
+        } catch (ExecutionException exception) {
             Throwable cause = exception.getCause() != null ? exception.getCause() : exception;
             MineClans.getInstance().getLogger().log(Level.WARNING,
                     "Failed to preload clan player for " + id + " (" + name + ")", cause);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 
