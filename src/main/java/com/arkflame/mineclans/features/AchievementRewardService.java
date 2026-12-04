@@ -211,6 +211,11 @@ public final class AchievementRewardService {
         if (granted.isEmpty()) {
             return;
         }
+        // Called from the database lane. Player and member lookups need the server thread, so the delivery hops there.
+        MineClans.runSync(() -> deliver(faction, granted));
+    }
+
+    private void deliver(Faction faction, List<Tier> granted) {
         for (Tier tier : granted) {
             List<Player> online = onlineMembers(faction);
             if (online.isEmpty()) {
