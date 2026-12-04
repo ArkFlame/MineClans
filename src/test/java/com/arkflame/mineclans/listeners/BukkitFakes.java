@@ -11,6 +11,7 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
+import org.bukkit.block.data.Directional;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.InventoryHolder;
@@ -43,17 +44,56 @@ final class BukkitFakes {
         return proxy(Entity.class, (proxy, method, args) -> objectMethod(proxy, method, args, "fake-entity"));
     }
 
+    /** One fake world for the whole run: Bukkit's Location holds its world by WeakReference, so it must stay strong. */
+    private static final World WORLD = proxy(World.class, (proxy, method, args) -> {
+        if ("getName".equals(method.getName())) {
+            return "world";
+        }
+        if ("getBlockAt".equals(method.getName()) && args.length == 3) {
+            return block((Integer) args[0], (Integer) args[1], (Integer) args[2], Material.AIR);
+        }
+        if ("getBlockAt".equals(method.getName()) && args.length == 1 && args[0] instanceof Location) {
+            Location at = (Location) args[0];
+            return block(at.getBlockX(), at.getBlockY(), at.getBlockZ(), Material.AIR);
+        }
+        return objectMethod(proxy, method, args, "fake-world");
+    });
+
     static World world() {
-        return proxy(World.class, (proxy, method, args) -> {
-            if ("getName".equals(method.getName())) {
-                return "world";
-            }
-            return objectMethod(proxy, method, args, "fake-world");
-        });
+        return WORLD;
     }
 
     /** A block at the given coordinates. {@code getRelative(BlockFace)} moves through the face's offsets. */
     static Block block(int x, int y, int z, Material type) {
+        return block(x, y, z, type, null);
+    }
+
+    /** A dispenser-like block whose block data reports {@code facing}; {@code null} means no block data. */
+    static Block directionalBlock(int x, int y, int z, BlockFace facing) {
+        return block(x, y, z, Material.DISPENSER, facing);
+    }
+
+    /** A block state that reports {@code type} as its material, for events that carry a new state. */
+    static BlockState stateOf(Material type) {
+        return proxy(BlockState.class, (proxy, method, args) -> "getType".equals(method.getName())
+                ? type : objectMethod(proxy, method, args, "state(" + type + ")"));
+    }
+
+    /** An inventory holder that is a block state, as hoppers and chests report it. */
+    static InventoryHolder holderOf(Block block) {
+        return (InventoryHolder) Proxy.newProxyInstance(BlockState.class.getClassLoader(),
+                new Class<?>[] {BlockState.class, InventoryHolder.class},
+                (proxy, method, args) -> "getBlock".equals(method.getName())
+                        ? block : objectMethod(proxy, method, args, "holder"));
+    }
+
+    /** A proxy of {@code type} that is located at the given block coordinates in the fake world. */
+    static <T> T located(Class<T> type, int x, int y, int z) {
+        return proxy(type, (proxy, method, args) -> "getLocation".equals(method.getName())
+                ? location(world(), x, y, z) : objectMethod(proxy, method, args, type.getSimpleName() + "@" + x));
+    }
+
+    private static Block block(int x, int y, int z, Material type, BlockFace facing) {
         return proxy(Block.class, (proxy, method, args) -> {
             switch (method.getName()) {
                 case "getX":
@@ -66,6 +106,8 @@ final class BukkitFakes {
                     return type;
                 case "getState":
                     return type == Material.CHEST ? containerState() : null;
+                case "getBlockData":
+                    return facing == null ? null : directional(facing);
                 case "getRelative":
                     if (args.length == 1) {
                         BlockFace face = (BlockFace) args[0];
@@ -77,6 +119,12 @@ final class BukkitFakes {
             }
             return objectMethod(proxy, method, args, "block(" + x + "," + y + "," + z + ")");
         });
+    }
+
+    /** Block data for a directional block such as a dispenser; only {@code getFacing} is answered. */
+    private static Directional directional(BlockFace facing) {
+        return proxy(Directional.class, (proxy, method, args) -> "getFacing".equals(method.getName())
+                ? facing : objectMethod(proxy, method, args, "directional(" + facing + ")"));
     }
 
     /** A block state that is an inventory holder, which is what makes a chest count as a container. */
