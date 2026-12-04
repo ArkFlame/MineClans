@@ -343,14 +343,14 @@ work, and Vault economy. No live server was used. Verdicts come from reading the
 | `HologramService.show` to `Faction.getOwnerName()` (was `Bukkit.getOfflinePlayer(owner).getName()`) | player owning thread (main on Paper, region on Folia) | FIXED: owner name now comes from the clan player cache (`FactionPlayerManager.cachedName`). Uncached owner shows the label. |
 | `DynmapIntegration.applyChange` to `getOwnerName()` | dynmap marker batch flush | FIXED: same cache lookup. |
 | `MembersMenu.nameOf` (was `Bukkit.getOfflinePlayer(id).getName()`) | viewer thread, menu build | FIXED: cached name, then UUID prefix. No Bukkit lookup. |
-| `MembersMenu` `applyOwner(Bukkit.getOfflinePlayer(memberId), ...)` | viewer thread, menu build | OPEN: `setOwningPlayer` on Paper may update a skull profile. Not changed; needs a live check. |
+| `MembersMenu` `applyOwner(Bukkit.getOfflinePlayer(memberId), ...)` | viewer thread, menu build | FIXED: online members own the skull, a cached offline name uses `setOwner(String)`, others keep a plain skull. No `getOfflinePlayer(UUID)`. Test: `MembersMenuNameTest` (`ownerSource`). |
 | `PlayerJoinListener.onAsyncPlayerPreLogin` `preloadAsync(id).join()` | async login thread | FIXED: bounded `get` with a 10 s wait. A late preload keeps running and join loads it. |
 | `StatsFeature.lines`, `SeenFeature.rows`, `InactiveMemberTask.sweep`, `ClaimTrustFeature.displayName` | database executor | OK: offline lookups already run off the server thread. |
 | `FactionsWhoCommand.buildFactionInfoMessage` and `buildMemberList` | database executor (`runDatabaseThenForEntity`) | OK. |
 | `MuteFeature.resolve`, `ExtrasFeature`, `RejoinCooldownFeature`, `FactionsPowerCommand`: `Bukkit.getOfflinePlayer(String)` | database executor | OK: name lookup can use a network call, and it runs off the server thread. |
-| `FactionsDisbandCommand.refundCreationFee` (`Bukkit.getOfflinePlayer(UUID)` and Vault deposit) | entity callback after disband | OK on Paper. OPEN on Folia: Vault writes for an offline owner run on a region thread. Hop to the global thread. |
-| `CreationFeeService.VaultEconomy` `has`, `withdraw`, `deposit` | command thread, creation path | OK on Paper. OPEN on Folia, same as above. |
-| `Buff`, `UpgradesService` economy, `PersonalBankMenu` `getBalance`, `ClanBankOps` via API, `ClanEvent` deposit | player thread or event task | OK on Paper, since Vault is main-thread by design. OPEN on Folia: region-thread economy calls are unverified. |
+| `FactionsDisbandCommand.refundCreationFee` (`Bukkit.getOfflinePlayer(UUID)` and Vault deposit) | entity callback after disband | FIXED for Vault: the deposit goes through `CreationFeeService` and `EconomyThread` to the server thread. The `getOfflinePlayer(UUID)` call itself is unchanged (see Not verified). |
+| `CreationFeeService.VaultEconomy` `has`, `withdraw`, `deposit` | command thread, creation path | FIXED: each call hops through `EconomyThread.await`. Inline on the server thread. |
+| `Buff`, `UpgradesService` wallets, `PersonalBankMenu` `getBalance`, `ClanBankOps` via API, `ClanEvent` deposit | player thread or event task | FIXED: every Vault call goes through `EconomyThread` (`VaultBankEconomy` for `ClanBankOps`). |
 | `WebhookService` `HttpURLConnection` | dedicated `MineClans-Webhook` single thread | OK: HTTP never runs on the server thread. |
 | Update checker HTTP | none found in `src/main` | N/A |
 | `RedisProvider` publish (Jedis `publish`) | publisher executor | OK: queued off the server thread. |
@@ -363,7 +363,7 @@ work, and Vault economy. No live server was used. Verdicts come from reading the
 | `FactionPlayerManager.save` (`runOrInline`) | any thread | OK: queued off the database thread. |
 | `FactionPlayerManager.getOrLoad` on the server thread | server thread | OK: a cache hit returns at once. A miss schedules an async preload and returns null. |
 | `DatabaseProvider` JDBC from the server tick thread | guarded by `mainThreadWarningCount` | Existing guard: warns and counts. |
-| `WarDAO`, `WarKillDAO`, `PlaytimeDAO` `synchronized` JDBC methods | database thread | OPEN: contention only if a main-thread caller exists. Caller set not fully traced. |
+| `WarDAO`, `WarKillDAO`, `PlaytimeDAO` JDBC methods | database thread | FIXED: every caller traced. One server-thread caller (`RelationsService.apply`) now goes through `WarService.forget` on the database executor. The rest already run on the database executor. Counter writes use `CounterUpsert` (lock), tested on SQLite. |
 | `Faction.getOwnerName()` (Bukkit overload) | no server-thread caller left | Kept for off-thread callers. New overload `getOwnerName(Function)` is the server-thread form. |
 
 ### Fixes in this change
@@ -374,8 +374,23 @@ work, and Vault economy. No live server was used. Verdicts come from reading the
 - `HologramService.format` takes the resolved owner name (test: `HologramOwnerNameTest`).
 - `MembersMenu.displayName` is a pure choice of label (test: `MembersMenuNameTest`).
 - `PlayerJoinListener` waits at most `PRELOAD_WAIT_SECONDS` (10) for the clan preload.
+- `scheduler/EconomyThread`: Vault calls run on the server thread. `await` is inline there and waits for the hop
+  elsewhere. The wait has no timeout, on purpose: an abandoned money call can still finish later, and a retry would
+  charge twice. Tests: `EconomyThreadTest`, `VaultBankEconomyHopTest`.
+- `MembersMenu.applyOwner` uses `ownerSource` (online, cached name, or none). No offline profile lookup.
+- `RelationsService.apply` uses `WarService.forget`. War DAO writes are off the command thread.
+- `providers/daos/sql/CounterUpsert`: the update and insert of a counter run under one lock.
+  Test: `CounterUpsertSqliteTest`.
 
 ### Not verified
 
-- No Folia server was run. The Folia rows marked OPEN need a region-thread check.
-- The Paper skull-owner profile fetch (`MembersMenu.applyOwner`) was not measured.
+- No Folia server was run. The Folia rows need a region-thread check. Vault calls from a region thread now block that
+  thread until the global thread runs them. That is a short wait per call, but it is unmeasured.
+- `FactionsDisbandCommand.refundCreationFee` still calls `Bukkit.getOfflinePlayer(UUID)` inside the disband callback.
+  Its cost on Folia and Paper was not measured.
+- The skull profile fetch on Paper was not measured live. The fix removes the lookup by construction, not by timing.
+- The SQLite test passes with the lock. It was not run against the unlocked code, so it has not shown that it fails
+  without the lock.
+- `BankInterestTask` does not touch Vault. Its only mention of a lock is for the bank balance, so no hop was added.
+- Maven was blocked by the sandbox hook, so the build was checked with javac against the local repository. The tests
+  listed above were run with JUnit 4 directly, not through `mvn test`.

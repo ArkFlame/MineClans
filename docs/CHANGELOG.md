@@ -11,6 +11,17 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Fixed: Vault economy calls ran on whatever thread made them. Bank deposit, withdraw and refund, the clan creation fee
+  (including the disband refund), upgrade payments, buff purchases, clan event rewards and the personal bank balance now
+  run on the server thread (the global thread on Folia) through `scheduler/EconomyThread`. A caller already on that
+  thread runs the call inline. Tests: `EconomyThreadTest`, `VaultBankEconomyHopTest`.
+- Fixed: the members menu asked Bukkit for an offline profile for every member's skull. Online members now own the skull,
+  offline members get only their cached name, and anyone else keeps a plain skull. Test: `MembersMenuNameTest`.
+- Fixed: `RelationsService.apply` deleted war kills and war rows on the command thread. It now uses `WarService.forget`,
+  which runs on the database executor.
+- Fixed: war kill and playtime counters could lose an increment when two database threads inserted the same new key.
+  Both now use `CounterUpsert`, which runs the update and insert under one lock. Test: `CounterUpsertSqliteTest` (SQLite,
+  four writer connections, no lost updates).
 - Fixed: a dispenser's projectile was denied into a foreign claim even with `protections.dispensers: false`. The
   projectile rule now follows that switch: off allows every shot. Test: `ProtectionRulesTest`.
 - Fixed: the hologram owner line, the Dynmap owner text and the `/f members` menu name read the offline profile of the

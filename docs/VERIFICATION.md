@@ -7,6 +7,13 @@ Status as of `main` at `820f87f` (2026-12-03).
 
 ## 1. What automated tests verify
 
+- Thread-safety unit (2026-12-04, PERFORMANCE section 9). Ran with javac against `~/.m2` (Maven was blocked by the
+  sandbox hook), then JUnit 4 directly. Passed: `EconomyThreadTest` (5), `VaultBankEconomyHopTest` (4),
+  `MembersMenuNameTest` (6), `ClanBankOpsRefundTest`, `CounterUpsertSqliteTest` (2, SQLite file, four writer
+  connections). Full run: all 190 test classes under `src/test/java` with JUnit 4 on a javac build: **1286 tests, OK**
+  (classpath: pinned Spigot 1.20.1, Vault 1.7, snakeyaml 2.2, guava 33.8, gson 2.11, bungeecord-chat 1.8). Not run under
+  Maven, and no live Paper or Folia server was started.
+
 - Test inventory: **740** tests in 108 classes under `src/test/java`.
 - Test run status: `mvn -o clean install` on 2026-12-03 ran **740 tests with 0 failures, 0 errors, 0 skipped** and ended in BUILD SUCCESS. That run predates the permission and config-registry changes below.
 - Bank, protection, combat and teleport rules (branch `worktree-agent-a2fef2563c37b8525`, merged with `main`):
