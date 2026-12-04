@@ -93,18 +93,14 @@ import com.arkflame.mineclans.scheduler.SchedulerProviderFactory;
 import com.arkflame.mineclans.scheduler.TaskRegistry;
 import com.arkflame.mineclans.holograms.HologramService;
 import com.arkflame.mineclans.utils.SoundUtil;
-import com.arkflame.mineclans.tasks.BuffExpireTask;
-import com.arkflame.mineclans.tasks.PerkTask;
 import com.arkflame.mineclans.services.ClanLevelService;
 import com.arkflame.mineclans.services.PerkService;
 import com.arkflame.mineclans.services.QuestService;
 import com.arkflame.mineclans.services.WebhookService;
 import com.arkflame.mineclans.listeners.QuestListener;
 import com.arkflame.mineclans.listeners.WebhookListener;
-import com.arkflame.mineclans.tasks.ClaimedChunksParticleTask;
 import com.arkflame.mineclans.tasks.BankInterestTask;
 import com.arkflame.mineclans.tasks.FactionBenefitsTask;
-import com.arkflame.mineclans.tasks.PowerTask;
 import com.arkflame.mineclans.tasks.TeleportScheduler;
 import com.arkflame.mineclans.utils.BungeeUtil;
 
@@ -440,12 +436,12 @@ public class MineClans extends JavaPlugin {
     private final TaskRegistry tasks = new TaskRegistry();
     private static final String BANK_LOG_PRUNE_TASK = "bank-log-prune";
     private static final String REJOIN_PRUNE_TASK = "rejoin-prune";
-    private static final String PERK_TASK = "perks";
-    private static final String CLAN_EVENT_TASK = "clan-events";
-    private static final String INACTIVE_TASK = "inactive";
-    private static final String BUFF_EXPIRE_TASK = "buffs";
-    private static final String PARTICLE_TASK = "particles";
-    private static final String POWER_TASK = "power";
+    static final String PERK_TASK = "perks";
+    static final String CLAN_EVENT_TASK = "clan-events";
+    static final String INACTIVE_TASK = "inactive";
+    static final String BUFF_EXPIRE_TASK = "buffs";
+    static final String PARTICLE_TASK = "particles";
+    static final String POWER_TASK = "power";
     private QuestListener questListener;
     private WebhookListener webhookListener;
 
@@ -1378,51 +1374,8 @@ public class MineClans extends JavaPlugin {
      * is restarted only when its toggle or timing changed; an unchanged task keeps its timer.
      */
     private void syncTasks() {
-        if (clanEventScheduler != null) {
-            if (configService.isEnabled("events")) {
-                String timing = config.getInt("events.interval", 25) + "|" + config.getInt("events.time-limit", 5);
-                tasks.restartIfChanged(CLAN_EVENT_TASK, timing, () -> {
-                    clanEventScheduler.runTimer();
-                    return clanEventScheduler::cancel;
-                });
-            } else {
-                tasks.stop(CLAN_EVENT_TASK);
-            }
-        }
-        if (configService.isEnabled("perks")) {
-            tasks.start(PERK_TASK, () -> {
-                PerkTask perk = new PerkTask();
-                perk.register();
-                return perk::cancel;
-            });
-        } else {
-            tasks.stop(PERK_TASK);
-        }
-        // The task itself checks inactive.enabled and inactive.days each day, so it can stay registered.
-        tasks.start(INACTIVE_TASK, () -> {
-            com.arkflame.mineclans.tasks.InactiveMemberTask inactive = new com.arkflame.mineclans.tasks.InactiveMemberTask();
-            inactive.register();
-            return inactive::cancel;
-        });
-        if (configService.isEnabled("buffs")) {
-            tasks.start(BUFF_EXPIRE_TASK, () -> {
-                BuffExpireTask buffs = new BuffExpireTask();
-                buffs.register();
-                return buffs::cancel;
-            });
-        } else {
-            tasks.stop(BUFF_EXPIRE_TASK);
-        }
-        if (configService.isEnabled("power")) {
-            tasks.start(POWER_TASK, PowerTask::start);
-        } else {
-            tasks.stop(POWER_TASK);
-        }
-        if (configService.isEnabled("claims")) {
-            tasks.start(PARTICLE_TASK, () -> ClaimedChunksParticleTask.start(ClaimedChunksParticleTask.CHECK_PERIOD_TICKS));
-        } else {
-            tasks.stop(PARTICLE_TASK);
-        }
+        TaskRegistration.sync(TaskRegistration.sinkFor(tasks), TaskRegistration.settingsFor(configService, config),
+                TaskRegistration.clanEventsFor(clanEventScheduler));
     }
 
     /** Snapshot of chat.yml, rebuilt whenever feature runtime is synced (enable and reload). */
