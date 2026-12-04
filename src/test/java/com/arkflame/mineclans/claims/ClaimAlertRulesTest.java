@@ -67,4 +67,16 @@ public class ClaimAlertRulesTest {
         assertEquals(ClaimAlertRules.cooldownKey(Kind.RAID, CLAN),
                 ClaimAlertRules.cooldownKey(Kind.RAID, CLAN));
     }
+
+    /** The primitive path matches the boxed one: nothing sent yet is due, inside cooldown is not, after it is. */
+    @Test
+    public void primitiveDueMatchesBoxedShouldSend() {
+        assertTrue(ClaimAlertRules.due(false, 0L, 1_000L, 60_000L));
+        assertFalse(ClaimAlertRules.due(true, 1_000L, 30_000L, 60_000L));
+        assertTrue(ClaimAlertRules.due(true, 1_000L, 61_000L, 60_000L));
+        assertTrue(ClaimAlertRules.due(true, 50_000L, 10_000L, 60_000L));
+        assertEquals(ClaimAlertRules.shouldSend(null, 5L, 60_000L), ClaimAlertRules.due(false, 0L, 5L, 60_000L));
+        assertEquals(ClaimAlertRules.shouldSend(1_000L, 30_000L, 60_000L),
+                ClaimAlertRules.due(true, 1_000L, 30_000L, 60_000L));
+    }
 }

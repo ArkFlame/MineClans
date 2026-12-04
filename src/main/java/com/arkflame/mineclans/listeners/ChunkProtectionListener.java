@@ -113,6 +113,8 @@ public class ChunkProtectionListener implements Listener {
     private volatile ProtectionRules.Grants grants = ProtectionRules.Grants.NONE;
     /** trust.yml actions a per-player trust grant covers; empty when trust is off. */
     private volatile EnumSet<ProtectionRules.Capability> trustActions = EnumSet.noneOf(ProtectionRules.Capability.class);
+    /** The three precomputed trust states for {@link #trustActions}, so the event path allocates nothing for trust. */
+    private volatile ProtectionRules.Trust[] trustStates = ProtectionRules.Trust.states(trustActions);
     /** protection.yml {@code ender-chest-in-foreign-claims}: opening an ender chest in a foreign claim is allowed. */
     private volatile boolean enderChestInForeignClaims;
 
@@ -151,6 +153,7 @@ public class ChunkProtectionListener implements Listener {
         this.protectEntityPlacement = settings.flag("entity-placement");
         this.grants = settings.grants();
         this.trustActions = settings.trustActions();
+        this.trustStates = ProtectionRules.Trust.states(trustActions);
         this.enderChestInForeignClaims = settings.enderChestInForeignClaims();
     }
 
@@ -194,7 +197,7 @@ public class ChunkProtectionListener implements Listener {
         RelationType toOwner = member == null ? null : member.toOwner;
         // Per-player trust is checked after the relation and never for enemies. While the owner's trust list is
         // loading, a covered action denies with the loading message instead of guessing.
-        ProtectionRules.Trust trust = ProtectionRules.Trust.of(trustActions,
+        ProtectionRules.Trust trust = ProtectionRules.Trust.state(trustStates,
                 members.trusted(player.getUniqueId(), claimingFactionId));
         ProtectionRules.Verdict verdict = ProtectionRules.playerVerdict(claimingFactionId,
                 actorClanId, ProtectionRules.standingOf(toOwner), member != null, false, capability, grants, trust);
@@ -759,10 +762,31 @@ public class ChunkProtectionListener implements Listener {
             plugin.getFactionPlayerManager().preloadPlayerAsync(playerId);
         }
 
+        /**
+         * Trust for this owner's claims. Enemies are declared one way at a time, so an enemy is any clan that either
+         * side has marked ENEMY (the same rule the add path uses). Trust is refused when the owner has declared the
+         * actor's clan an enemy, even if the actor's clan has not returned the declaration. When the owner's clan is
+         * not in memory yet, the answer is still loading (null), never a guess.
+         */
         @Override
         public Boolean trusted(UUID playerId, UUID ownerId) {
             com.arkflame.mineclans.features.ClaimTrustFeature trust = plugin.getClaimTrust();
-            return trust == null ? Boolean.FALSE : trust.cachedTrust(playerId, ownerId);
+            if (trust == null) {
+                return Boolean.FALSE;
+            }
+            FactionPlayer actor = plugin.getFactionPlayerManager().getIfCached(playerId);
+            Faction actorClan = actor == null ? null : actor.getFaction();
+            if (actorClan != null) {
+                Faction owner = plugin.getFactionManager().getFactionIfCached(ownerId);
+                if (owner == null) {
+                    plugin.getFactionManager().preloadFactionAsync(ownerId);
+                    return null;
+                }
+                if (owner.getRelationType(actorClan.getId()) == RelationType.ENEMY) {
+                    return Boolean.FALSE;
+                }
+            }
+            return trust.cachedTrust(playerId, ownerId);
         }
     }
 

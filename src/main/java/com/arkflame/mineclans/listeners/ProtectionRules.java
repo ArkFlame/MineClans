@@ -103,6 +103,19 @@ final class ProtectionRules {
             return new Trust(EnumSet.copyOf(actions), trusted);
         }
 
+        /**
+         * The three possible trust states for one action set, built once per config load so the per-event path
+         * picks an instance instead of copying the action set. Index with {@link #state}.
+         */
+        static Trust[] states(EnumSet<Capability> actions) {
+            return new Trust[] { of(actions, null), of(actions, Boolean.FALSE), of(actions, Boolean.TRUE) };
+        }
+
+        /** The precomputed instance from {@link #states} for one trust answer (null means still loading). */
+        static Trust state(Trust[] states, Boolean trusted) {
+            return states[trusted == null ? 0 : (trusted ? 2 : 1)];
+        }
+
         /** True when a trust grant can open this capability at all. */
         boolean covers(Capability capability) {
             return capability != null && actions.contains(capability);

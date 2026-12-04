@@ -750,6 +750,7 @@ features:
     limit: "&cTu clan puede dar confianza a como máximo %max% jugadores. Quita a alguien primero."
     list-empty: "&7No hay jugadores de confianza en tus parcelas."
     list: "&7De confianza en tus parcelas: &f%players%&7."
+    list-page: "&7De confianza en tus parcelas (pagina %page%/%pages%): &f%players%&7. Usa /f trusted <pagina>."
   tag:
     no-permission: "&cNo tienes permiso para cambiar la etiqueta del clan."
     leader-only: "&cSolo el líder del clan puede cambiar la etiqueta."

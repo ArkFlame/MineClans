@@ -40,7 +40,7 @@ public class FactionsCommand extends ModernCommand {
         addPlayer("claim", "[fill]", FactionsClaimCommand::onCommand);
         addPlayer("trust", "<player>", (p, a) -> MineClans.getInstance().getClaimTrust().trust(p, a.getText(0)));
         addPlayer("untrust", "<player>", (p, a) -> MineClans.getInstance().getClaimTrust().untrust(p, a.getText(0)));
-        addPlayer("trusted", "", (p, a) -> MineClans.getInstance().getClaimTrust().list(p));
+        addPlayer("trusted", "[page]", (p, a) -> MineClans.getInstance().getClaimTrust().list(p, a.getText(0)));
         addPlayer("unclaim", "[all]", FactionsUnclaimCommand::onCommand);
         addPlayer("claims", "[page]", FactionsClaimsCommand::onCommand);
         addPlayer("tpclaim", "<number>", FactionsTPClaimCommand::onCommand, "claimtp");
@@ -301,6 +301,13 @@ public class FactionsCommand extends ModernCommand {
                 for (FeatureCommand feature : features) {
                     if (feature.name.equalsIgnoreCase(first) && feature.enabled()) {
                         suggestions.addAll(feature.complete((Player) sender, rest));
+                    }
+                }
+                // /f untrust <name> completes from the trusted list; the feature name is "trust", so route it here.
+                if (first.equalsIgnoreCase("untrust") && args.length == 2) {
+                    MineClans trustPlugin = MineClans.getInstance();
+                    if (trustPlugin != null && trustPlugin.getClaimTrust() != null) {
+                        suggestions.addAll(trustPlugin.getClaimTrust().completeUntrust((Player) sender));
                     }
                 }
             }

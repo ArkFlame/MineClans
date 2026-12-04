@@ -1,9 +1,11 @@
 package com.arkflame.mineclans.features;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.bukkit.Bukkit;
@@ -11,6 +13,7 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.claims.ClaimTrustRules;
 import com.arkflame.mineclans.claims.ClaimTrustRules.AddResult;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.models.Faction;
@@ -30,6 +33,8 @@ public final class ClaimTrustFeature extends FeatureCommand {
     private final ClaimTrustCache cache;
     /** Clans whose list is being loaded in the background, so one load runs at a time per clan. */
     private final Set<UUID> pending = ConcurrentHashMap.newKeySet();
+    /** Names seen for trusted UUIDs, so tab completion and the list never need a name lookup on the main thread. */
+    private final Map<UUID, String> names = new ConcurrentHashMap<>();
 
     public ClaimTrustFeature(MineClans plugin) {
         super(plugin, "trust", FEATURE);
@@ -115,6 +120,7 @@ public final class ClaimTrustFeature extends FeatureCommand {
         UUID clanId = clan.getId();
         UUID targetId = target.getUniqueId();
         String targetDisplay = target.getName();
+        names.put(target.getUniqueId(), targetDisplay);
         guardedWrite(player, clanId, () -> cache.add(clanId, targetId, self, member, enemy, max), result -> {
             switch (result) {
                 case ADDED:
@@ -154,23 +160,68 @@ public final class ClaimTrustFeature extends FeatureCommand {
             return;
         }
         String name = targetName.trim();
+        // Only a local map read happens here. An offline name is matched against the clan's own trusted UUIDs on the
+        // database thread, so no name-to-UUID lookup (which can block on a profile service) runs on the main thread.
         Player online = Bukkit.getPlayerExact(name);
-        UUID targetId;
-        String display;
-        if (online != null) {
-            targetId = online.getUniqueId();
-            display = online.getName();
-        } else {
-            OfflinePlayer offline = Bukkit.getOfflinePlayer(name);
-            targetId = offline.getUniqueId();
-            display = name;
-        }
+        UUID onlineId = online == null ? null : online.getUniqueId();
+        String onlineName = online == null ? null : online.getName();
         UUID clanId = clan.getId();
-        guardedWrite(player, clanId, () -> cache.remove(clanId, targetId), removed -> send(player,
-                removed ? "untrusted" : "not-trusted", "%player%", display));
+        guardedWrite(player, clanId, () -> {
+            UUID targetId = onlineId != null ? onlineId : trustedIdNamed(clanId, name);
+            if (targetId == null) {
+                return new Outcome(false, name);
+            }
+            return new Outcome(cache.remove(clanId, targetId), onlineName != null ? onlineName : name);
+        }, outcome -> send(player, outcome.changed ? "untrusted" : "not-trusted", "%player%", outcome.display));
     }
 
+    /** Result of an untrust: whether a grant was removed, and the name to show. */
+    private static final class Outcome {
+        final boolean changed;
+        final String display;
+
+        Outcome(boolean changed, String display) {
+            this.changed = changed;
+            this.display = display;
+        }
+    }
+
+    /**
+     * The trusted player of this clan with the given name, or null. Database thread only: the list is loaded first and
+     * names come from the UUIDs, never from a name lookup.
+     */
+    private UUID trustedIdNamed(UUID clanId, String name) {
+        cache.load(clanId);
+        for (UUID trusted : cache.snapshot(clanId)) {
+            String known = displayName(trusted);
+            if (known != null && known.equalsIgnoreCase(name)) {
+                return trusted;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A trusted player's name from their UUID, remembered for tab completion. Database thread only, since an offline
+     * UUID lookup may read the server's profile cache.
+     */
+    private String displayName(UUID playerId) {
+        String known = names.get(playerId);
+        if (known == null) {
+            known = Bukkit.getOfflinePlayer(playerId).getName();
+            if (known != null) {
+                names.put(playerId, known);
+            }
+        }
+        return known;
+    }
+
+    /** {@code /f trusted [page]}: the clan's trusted names, sorted, one page of {@link ClaimTrustRules#PAGE_SIZE}. */
     public void list(Player player) {
+        list(player, null);
+    }
+
+    public void list(Player player, String pageArg) {
         Faction clan = faction(player, false);
         if (clan == null) {
             return;
@@ -180,21 +231,64 @@ public final class ClaimTrustFeature extends FeatureCommand {
             return;
         }
         UUID clanId = clan.getId();
+        int requested = parsePage(pageArg);
         query(player, () -> {
             cache.load(clanId);
-            List<String> names = new ArrayList<>();
+            List<String> all = new ArrayList<>();
             for (UUID trusted : cache.snapshot(clanId)) {
-                OfflinePlayer offline = Bukkit.getOfflinePlayer(trusted);
-                names.add(offline.getName() != null ? offline.getName() : trusted.toString());
+                String known = displayName(trusted);
+                all.add(known != null ? known : trusted.toString());
             }
-            return names;
-        }, names -> {
-            if (names.isEmpty()) {
+            Collections.sort(all, String.CASE_INSENSITIVE_ORDER);
+            return all;
+        }, all -> {
+            if (all.isEmpty()) {
                 send(player, "list-empty");
+                return;
+            }
+            int page = ClaimTrustRules.shownPage(requested, all.size());
+            int pages = ClaimTrustRules.pageCount(all.size());
+            String shown = String.join(", ", all.subList(ClaimTrustRules.pageStart(page),
+                    ClaimTrustRules.pageEnd(page, all.size())));
+            if (pages == 1) {
+                send(player, "list", "%players%", shown);
             } else {
-                send(player, "list", "%players%", String.join(", ", names));
+                send(player, "list-page", "%players%", shown, "%page%", String.valueOf(page), "%pages%",
+                        String.valueOf(pages));
             }
         });
+    }
+
+    private static int parsePage(String arg) {
+        if (arg == null || arg.trim().isEmpty()) {
+            return 1;
+        }
+        try {
+            return Integer.parseInt(arg.trim());
+        } catch (NumberFormatException notANumber) {
+            return 1;
+        }
+    }
+
+    /**
+     * Tab completion for {@code /f untrust}: the trusted names already known from memory, so the menu never performs a
+     * lookup. Also starts the clan's list loading for the next keystroke. Main thread safe.
+     */
+    public List<String> completeUntrust(Player player) {
+        FactionPlayer member = member(player);
+        Faction clan = member == null ? null : member.getFaction();
+        if (clan == null) {
+            return new ArrayList<>();
+        }
+        warm(clan.getId());
+        List<String> out = new ArrayList<>();
+        for (UUID trusted : cache.snapshot(clan.getId())) {
+            String known = names.get(trusted);
+            if (known != null) {
+                out.add(known);
+            }
+        }
+        return out;
     }
 
     /** The configured per-clan limit from trust.yml, clamped by the rule class. */

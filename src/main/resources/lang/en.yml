@@ -750,6 +750,7 @@ features:
     limit: "&cYour clan can trust at most %max% players. Untrust someone first."
     list-empty: "&7No players are trusted in your claims."
     list: "&7Trusted in your claims: &f%players%&7."
+    list-page: "&7Trusted in your claims (page %page%/%pages%): &f%players%&7. Use /f trusted <page>."
   tag:
     no-permission: "&cYou do not have permission to set a clan tag."
     leader-only: "&cOnly the clan leader can change the clan tag."

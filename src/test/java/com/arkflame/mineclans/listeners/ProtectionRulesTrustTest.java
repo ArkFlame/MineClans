@@ -14,6 +14,7 @@ import com.arkflame.mineclans.listeners.ProtectionRules.Grants;
 import com.arkflame.mineclans.listeners.ProtectionRules.Relation;
 import com.arkflame.mineclans.listeners.ProtectionRules.Trust;
 import com.arkflame.mineclans.listeners.ProtectionRules.Verdict;
+import static org.junit.Assert.assertSame;
 
 /** The trust grant matrix: relation x trust state x action, plus the config key parsing. */
 public class ProtectionRulesTrustTest {
@@ -32,6 +33,11 @@ public class ProtectionRulesTrustTest {
 
     @Test
     public void trustedNeutralPlayerIsAllowedOnCoveredActions() {
+        // Precomputed states: each trust answer picks the one instance built for it, with no per-event copy.
+        Trust[] states = Trust.states(DEFAULT_ACTIONS);
+        assertSame(states[0], Trust.state(states, null));
+        assertSame(states[1], Trust.state(states, Boolean.FALSE));
+        assertSame(states[2], Trust.state(states, Boolean.TRUE));
         assertEquals(Verdict.ALLOW, verdict(RelationType.NEUTRAL, Capability.BUILD, true, DEFAULT_ACTIONS,
                 Grants.NONE));
         assertEquals(Verdict.ALLOW, verdict(RelationType.NEUTRAL, Capability.BREAK, true, DEFAULT_ACTIONS,

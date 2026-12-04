@@ -33,7 +33,15 @@ public final class ClaimAlertRules {
      * future (the clock moved back) counts as passed so alerts never stop for good.
      */
     public static boolean shouldSend(Long lastSentMillis, long nowMillis, long cooldownMillis) {
-        if (lastSentMillis == null) {
+        return due(lastSentMillis != null, lastSentMillis == null ? 0L : lastSentMillis, nowMillis, cooldownMillis);
+    }
+
+    /**
+     * Primitive form of {@link #shouldSend}, used on the event path so no {@code Long} is boxed. {@code hasLast} false
+     * means nothing was sent yet.
+     */
+    public static boolean due(boolean hasLast, long lastSentMillis, long nowMillis, long cooldownMillis) {
+        if (!hasLast) {
             return true;
         }
         long elapsed = nowMillis - lastSentMillis;
