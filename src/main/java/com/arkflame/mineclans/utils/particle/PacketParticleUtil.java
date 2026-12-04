@@ -185,18 +185,6 @@ public class PacketParticleUtil {
     }
 
     /**
-     * Utility method to get an enum value by name
-     */
-    private static <T extends Enum<T>> T getEnum(Class<T> enumClass, String name) {
-        for (T constant : enumClass.getEnumConstants()) {
-            if (constant.name().equalsIgnoreCase(name)) {
-                return constant;
-            }
-        }
-        return null;
-    }
-
-    /**
      * Particle effect names for reference
      */
     public static class ParticleEffect {

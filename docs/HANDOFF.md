@@ -88,3 +88,22 @@ Other open items:
 - Result on 2026-12-04: 1243 JUnit 4 tests pass in that run. The earlier 45 failures came from old guava and
   snakeyaml jars on the classpath, not from the code.
 - Tests run without a Minecraft server. Bukkit types are real API jars, but no world, player or client exists.
+
+## Candidates to delete
+
+Dead-code scan on 2026-12-04 (zero-reference checks over `src/main`, `src/test` and the bundled YAML). Removed in that
+pass: `PacketParticleUtil.getEnum`, `modernlib/utils/ServerUtils.java`, `modernlib/utils/PotionEffects.java`,
+`modernlib/utils/DateUtils.java`, and the
+`factions.claim.fill-rolled-back` key (messages.yml, lang/en.yml, lang/es.yml). Nothing else met the zero-reference bar.
+
+- Message keys: a literal-only search reports about 640 `lang/en.yml` leaves as unused, but most are built at runtime
+  (`BASE_PATH + "icon." + type.key()` in `menus/UpgradesMenu.java:150`, `"line-" + status(...)` in
+  `features/WarsFeature.java`, `"objective_types." + name()` in `commands/subcommands/FactionsEventCommand.java:68`,
+  `path + ".lore"` in `menus/PersonalBankMenu.java:190`). Removing a key needs a runtime key-usage audit first.
+- Config keys: no key in the bundled feature YAML is proven unread. `protections.armor-stands` is read as
+  `settings.flag("armor-stands")` in `listeners/ChunkProtectionListener.java:149`.
+- Classes: a word search for every top-level class name found `ServerUtils`, `PotionEffects` and `DateUtils` with no
+  reference outside their own file (all three removed). The `FactionsXCommand` classes are referenced once from
+  `commands/FactionsCommand.java`, so they are live.
+- Private methods: 571 names were checked. Only `getEnum` had zero references. Names with one call site are live. The
+  check does not separate same-named overloads or methods in other classes.

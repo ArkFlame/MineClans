@@ -243,7 +243,6 @@ factions:
     fill-limit: "&cReclamar esta zona de %count% chunks superaría el límite de tu clan, que es %limit%."
     fill-blocked: "&cNo se puede reclamar la zona (%reason%). No se reclamó nada."
     fill-done: "&aSe reclamaron %count% chunks a tu alrededor."
-    fill-rolled-back: "&cSe rechazó un chunk de la zona al reclamar, así que se liberaron los %count% chunks ya tomados."
     write_failed: "&cNo se pudo guardar ese cambio de reclamación y se deshizo. Inténtalo de nuevo."
     disabled: "&cLa reclamación de terreno está desactivada en tu clan"
     cancelled: "&cOtro plugin canceló la reclamación del terreno."

@@ -11,6 +11,12 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Changed: every key in the bundled feature YAML files (not `lang/`, `messages.yml` or `plugin.yml`) has a comment above
+  it or a trailing comment, and `enabled` is the first key where a file has one. Comments only: parsed values are
+  unchanged. Test: `ResourceYamlStyleTest`.
+- Removed: unused code found by a zero-reference scan: `PacketParticleUtil.getEnum`, `modernlib/utils/ServerUtils`,
+  `modernlib/utils/PotionEffects`, `modernlib/utils/DateUtils`, and the unused `factions.claim.fill-rolled-back` message in `messages.yml`,
+  `lang/en.yml` and `lang/es.yml`. Remaining candidates are in `docs/HANDOFF.md` under "Candidates to delete".
 - Added: clan chat history (`chat-history.yml`, off by default). The newest clan chat lines are kept in memory per clan
   and shown again, in the member's language, when they join the server. Nothing is written to disk; a disband clears the
   clan's lines. Test: `ClanChatHistoryTest`.
