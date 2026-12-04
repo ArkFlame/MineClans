@@ -54,7 +54,7 @@ Deeper guides live in `docs/`:
 | Respawn at clan home | Optional (`respawn-home.yml`, off by default). A member who dies respawns at the clan home set with `/f sethome`. A player's own bed or respawn anchor still wins, and a home on another server or in an unloaded world is ignored. |
 | Clan creation fee | Optional fee taken from the Vault economy when a clan is created (`creation-fee.yml`, off by default). It is returned if creation fails, and to the leader on disband when `refund-on-disband` is true. |
 | Roles | Per-role clan permissions that leaders can override with `/f roles`. The leader grid is set up in `role-editor.yml`, and the roles themselves in `roles.yml`. |
-| Command shortcut `/c` | `/c` is clan chat. Only the words on the `command-alias.allow-list` in `chat.yml` run a subcommand (for example `/c help`); every other word is chat. Switch it off with `command-alias.enabled: false`. |
+| Command shortcut `/c` | `/c` is clan chat. In the default `command-alias.mode: smart`, a first word that names any subcommand, alias or feature runs it (`/c create Alpha`, `/c invite Steve`); any other word is chat. Say a subcommand word in chat with `/c chat <word>`. Switch it off with `command-alias.enabled: false`. |
 | Events | Recurring clan competitions; the winning clan earns rewards. |
 | Audit log | `/f audit [page]` records joins, leaves, kicks, rank changes, claims, home and relation changes, large bank withdrawals, upgrades, renames, mutes and disbands. Each kind can be switched off in `audit.yml`. |
 | Chat mutes | Moderators silence a member in clan chat with `/f mute` and `/f unmute` (`mute.yml`). |
@@ -102,11 +102,21 @@ is switched off in its `enabled:` file answers with the "feature disabled" messa
 `/clans`, `/clan`, `/guild`, `/guilds` and `/factions` are the registered aliases,
 kept for servers migrating from other clans plugins.
 
-`/c` is the clan chat shortcut, so `/c` followed by words is chat, not a command. Only the words in the
-`command-alias.allow-list` of `chat.yml` (help, info, who, list, top, chat, seen, motd, home, bank, upgrades, perks,
-claims, map, invites by default) run a subcommand, and only when typed alone or when the subcommand takes arguments.
-`/c leave now` says "leave now" in clan chat. Set `command-alias.enabled: false` to make every `/c` line chat. `/f`
-and the other aliases are unchanged.
+`/c` is the clan chat shortcut. In `chat.yml` under `command-alias`:
+
+- `mode: smart` (default): the first word after `/c` runs the command when it is a real subcommand, alias or feature,
+  (`/c create Alpha`, `/c join Foo`, `/c who`). Subcommand names are the English ones; `/f` aliases count too. Any other first word is clan chat as
+  typed (`/c hello there`).
+- `mode: allow-list`: only the words in `allow-list` run; the built-in list (help, info, who, list, top, chat, seen,
+  motd, home, bank, upgrades, perks, claims, map, invites) applies when the key is absent.
+- `allow-list` (optional in smart mode): when present, only these words run, which narrows smart mode.
+- `block-list` (empty by default): words that are always clan chat, whatever the mode.
+- A no-argument command with words after it is chat: `/c leave now` says "leave now" and does not leave the clan.
+- Collision: `/c create` is the create command, and `/c kick` with no name runs kick. To say a subcommand word in
+  clan chat, type `/c chat <word>` (for example `/c chat create`). `/c chat` alone and `/c chat f|a|t|public` still
+  switch channel.
+
+Set `command-alias.enabled: false` to make every `/c` line chat. `/f` and the other aliases are unchanged.
 
 ## Permissions
 
@@ -208,8 +218,9 @@ replace the jar and start the server once. What to check afterwards:
   `requests.yml`, `motd.yml` and `role-editor.yml` to set the limits and switches for the new features.
 - Deprecated keys are reported in the start-up log: `holograms.yml` `distance` (now `max-horizontal-distance`),
   `holograms.yml` `offset` (now `height-offset`) and `extras.yml` `motd-max-length` (now `max-length` in `motd.yml`).
-- `/c` only runs a first word that is on the `allow-list` under `command-alias` in `chat.yml`. Other words go to clan
-  chat as typed. Add any shortcut you relied on to the list.
+- `/c` runs a first word that names a real subcommand (smart mode, the default). Any other first word is clan chat.
+  If a clan word you say often collides with a subcommand (`/c create`), say it as `/c chat create`, or add it to
+  `command-alias.block-list` in `chat.yml`.
 - The `%clan%` placeholder in reward commands is sanitised: spaces become underscores and selector or separator
   characters are removed. `Blue Clan` becomes `Blue_Clan`. Update reward commands that expected the raw name.
 
@@ -234,7 +245,7 @@ server to apply them:
 | `banklog.yml` | `/f banklog` history: `keep-days` of entries kept (0 keeps everything). | `enabled: true` |
 | `border-effects.yml` | Client-side claim borders drawn for each player individually. | `enabled: true` |
 | `buffs.yml` | Buff shop: potion effects, prices, slots and icons. | `enabled: true` |
-| `chat.yml` | Clan and alliance chat switching and the `clan-tag` chat format. `command-alias` (`enabled`, `allow-list`) sets which words typed after `/c` run a subcommand instead of chat. | `enabled: true` |
+| `chat.yml` | Clan and alliance chat switching and the `clan-tag` chat format. `command-alias` (`enabled`, `mode`, `allow-list`, `block-list`) sets which words typed after `/c` run a subcommand instead of chat. | `enabled: true` |
 | `chatspy.yml` | Staff read-only copy of clan and alliance chat (`/f chatspy`). | `enabled: true` |
 | `chest.yml` | Shared clan chest. | `enabled: true` |
 | `claim-flags.yml` | Claim flags changed with `/f claimflags`, and the `protections` toggles. Each one defaults to `true` (protected). The `entity-placement` and `entity-block-change` toggles were added with the gap closures. | `enabled: true` |

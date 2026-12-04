@@ -107,32 +107,38 @@ public class FactionsCommandDispatchTest {
     }
 
     /**
-     * Subcommands that are not on the /c allow-list are chat text after {@code /c}, even when they are real
-     * subcommands: "/c create Alpha" says "create Alpha" to the clan. {@code /f} never chats.
+     * Smart mode: a registered subcommand after {@code /c} runs it, so "/c create Alpha" is the create command, not
+     * chat. {@code /f} never chats.
      */
     @Test
-    public void nonAllowListedSubcommandsAfterCAreChatAndFAliasNeverChats() {
+    public void knownSubcommandsAfterCRunInSmartMode() {
         FactionsCommand command = new FactionsCommand();
-        List<String> chats = new ArrayList<>();
-        command.execute(chattingPlayer(chats), "c", new String[] {"create", "Alpha"});
-        command.execute(chattingPlayer(chats), "c", new String[] {"CREATE", "Alpha"});
-        assertEquals(Arrays.asList("create Alpha", "CREATE Alpha"), chats);
-
-        chats.clear();
-        command.execute(chattingPlayer(chats), "f", new String[] {"create", "Alpha"});
-        assertTrue("/f must never chat: " + chats, chats.isEmpty());
+        assertTrue(command.dispatchesChatAlias("create", "Alpha"));
+        assertTrue(command.dispatchesChatAlias("claim", null));
+        assertFalse("a word that is no command is chat", command.dispatchesChatAlias("hello", "there"));
+        assertFalse("/f never chats", FactionsCommand.routesToChat("f", true, false));
     }
 
-    /** Destructive words after {@code /c} are chat: "/c leave now" does not leave the clan. */
+    /** The collision rule: "/c chat create" says "create" in clan chat, and "/c chat" alone is the channel switch. */
     @Test
-    public void destructiveWordsAfterCAreChatNotCommands() {
+    public void chatEscapeSendsTheWordAfterChatAsText() {
         FactionsCommand command = new FactionsCommand();
         List<String> chats = new ArrayList<>();
-        for (String word : new String[] {"leave", "disband", "kick", "ban", "claim", "unclaim", "transfer"}) {
+        command.execute(chattingPlayer(chats), "c", new String[] {"chat", "create", "Alpha"});
+        assertEquals(Arrays.asList("create Alpha"), chats);
+        assertFalse(command.dispatchesChatAlias("chat", "create"));
+        assertTrue(command.dispatchesChatAlias("chat", "public"));
+    }
+
+    /** A no-argument subcommand with more words after it is chat: "/c leave now" does not leave the clan. */
+    @Test
+    public void noArgumentSubcommandWithWordsAfterCIsChat() {
+        FactionsCommand command = new FactionsCommand();
+        List<String> chats = new ArrayList<>();
+        for (String word : new String[] {"leave", "open"}) {
             command.execute(chattingPlayer(chats), "c", new String[] {word, "now"});
         }
-        assertEquals(Arrays.asList("leave now", "disband now", "kick now", "ban now", "claim now", "unclaim now",
-                "transfer now"), chats);
+        assertEquals(Arrays.asList("leave now", "open now"), chats);
     }
 
     /** Allow-listed words typed alone run the command and are not chatted. */
@@ -188,32 +194,24 @@ public class FactionsCommandDispatchTest {
         assertFalse(FactionsCommand.routesToChat("c", false, false));
     }
 
-    /**
-     * {@code /c <word> x} for a registered subcommand that is not on the allow-list is chat. Before the allow-list
-     * this dispatched; the change is deliberate so {@code /c claim}, {@code /c disband} and {@code /c trusted} say the
-     * words in clan chat.
-     */
+    /** Smart mode: every registered subcommand is a /c word too, so "/c trusted x" runs the trusted command. */
     @Test
-    public void cAliasWithRegisteredSubcommandNotOnTheAllowListChats() {
+    public void cAliasRunsRegisteredSubcommandsInSmartMode() {
         FactionsCommand command = new FactionsCommand();
-        List<String> chats = new ArrayList<>();
-        for (String word : new String[] {"claim", "disband", "trusted"}) {
-            command.execute(chattingPlayer(chats), "c", new String[] {word, "x"});
+        for (String word : new String[] {"claim", "disband", "trusted", "create"}) {
+            assertTrue(word, command.dispatchesChatAlias(word, "x"));
         }
-        assertEquals(Arrays.asList("claim x", "disband x", "trusted x"), chats);
     }
 
-    /** Tab completion after {@code /c} offers only allow-listed words, so it never suggests a word that would chat. */
+    /** Tab completion after {@code /c} offers the words that run in the current mode: every known word in smart mode. */
     @Test
-    public void cAliasTabCompletionOffersOnlyAllowListedWords() {
+    public void cAliasTabCompletionOffersEveryWordThatRuns() {
         FactionsCommand command = new FactionsCommand();
         List<String> offered = command.tabComplete(fakePlayer(true), "c", new String[] {""});
-        assertTrue("allow-listed words are offered: " + offered, offered.containsAll(Arrays.asList("who", "info", "help")));
-        for (String word : new String[] {"leave", "disband", "kick", "claim", "transfer"}) {
-            assertFalse("/c must not suggest " + word + ": " + offered, offered.contains(word));
-        }
-        assertEquals("nothing is offered once the first word is chat", Arrays.asList(),
-                command.tabComplete(fakePlayer(true), "c", new String[] {"leave", ""}));
+        assertTrue("known words are offered: " + offered,
+                offered.containsAll(Arrays.asList("who", "info", "help", "create", "leave")));
+        assertEquals("a first word that chats offers nothing more", Arrays.asList(),
+                command.tabComplete(fakePlayer(true), "c", new String[] {"hello", ""}));
         assertTrue("/f keeps the full list", command.tabComplete(fakePlayer(true), "f", new String[] {""})
                 .contains("leave"));
     }

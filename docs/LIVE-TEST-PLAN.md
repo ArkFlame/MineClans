@@ -202,8 +202,11 @@ These are the features that changed the most. Each one is a click table, so test
 
 ### P3.2 `/c` alias and kill milestones
 
-- `/c help` lists the help: `help` is on the `command-alias.allow-list` in `chat.yml`. Expected: help text, not a chat
-  line. `/c leave now` (not on the list) must go to clan chat, not run `leave`.
+- `/c help` lists the help, and `/c create Alpha` runs the create command (smart mode, the default in
+  `command-alias.mode`). Expected: the help text and the create flow, not a chat line.
+- `/c leave now` must go to clan chat as "leave now" (a no-argument command with words after it), not run `leave`.
+- `/c chat create` says "create" in clan chat. Set `command-alias.mode: allow-list` in `chat.yml`, run `/f reload`,
+  and check that `/c create Alpha` is now chat while `/c who` still runs.
 - If the kill milestone feature is enabled in its feature file, a milestone announces once, not on every kill
   after it. Set `milestones: [2]` in `kill-milestones.yml`, run `/f reload`, and get two kills: the line appears on the
   second kill only.

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Changed: `/c` runs any real subcommand by default (`command-alias.mode: smart`), so `/c create Alpha`, `/c join`
+  and `/c invite` work. Other first words are clan chat. `command-alias.allow-list` is now an optional override,
+  `mode: allow-list` restores the old model, and `command-alias.block-list` (empty by default) lists words that are
+  always chat. `/c chat <word>` says a subcommand word in chat. Tab completion after `/c` offers the same words.
+
 ## 2.0.0 - 2026-12-04
 
 Headline features: clan join requests (`/f request`, `/f requests`, `/f accept`, `/f deny`), clan rename with a

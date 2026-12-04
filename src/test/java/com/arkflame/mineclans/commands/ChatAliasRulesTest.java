@@ -2,6 +2,7 @@ package com.arkflame.mineclans.commands;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
@@ -11,56 +12,111 @@ import java.util.Set;
 
 import org.junit.Test;
 
+import com.arkflame.mineclans.commands.ChatAliasRules.Mode;
+
 public class ChatAliasRulesTest {
-    private static final Set<String> ALLOWED = new HashSet<>(ChatAliasRules.allowList(null));
+    private static final Set<String> NO_BLOCKS = Collections.emptySet();
+    private static final Set<String> DEFAULT_LIST = new HashSet<>(ChatAliasRules.DEFAULT_ALLOW_LIST);
+
+    private static boolean smart(String word, String rest, boolean takesArguments) {
+        return ChatAliasRules.dispatches(true, Mode.SMART, null, NO_BLOCKS, word, true, rest, takesArguments);
+    }
 
     @Test
-    public void defaultAllowListIsTheReadOnlyAndNavigationWords() {
-        assertEquals(new HashSet<>(Arrays.asList("help", "info", "who", "list", "top", "chat", "seen", "motd", "home",
-                "bank", "upgrades", "perks", "claims", "map", "invites")), ALLOWED);
-        for (String destructive : new String[] {"leave", "disband", "kick", "ban", "claim", "unclaim", "transfer"}) {
-            assertFalse(destructive, ALLOWED.contains(destructive));
+    public void smartModeRunsAnyKnownSubcommandTypedAlone() {
+        for (String word : new String[] {"create", "join", "leave", "invite", "info", "who", "disband", "claim"}) {
+            assertTrue(word, smart(word, null, true));
+        }
+        assertTrue("case does not matter", ChatAliasRules.dispatches(true, Mode.SMART, null, NO_BLOCKS, "CREATE",
+                true, null, true));
+    }
+
+    @Test
+    public void smartModeRunsKnownSubcommandWithArguments() {
+        assertTrue(smart("create", "Alpha", true));
+        assertTrue(smart("invite", "Steve", true));
+    }
+
+    @Test
+    public void noArgumentSubcommandWithExtraWordsIsChat() {
+        assertFalse("leave takes no arguments, so 'leave now' is chat", smart("leave", "now", false));
+        assertTrue("leave alone still runs", smart("leave", null, false));
+    }
+
+    @Test
+    public void unknownWordsAreChatInEveryMode() {
+        for (Mode mode : Mode.values()) {
+            assertFalse(mode + " unknown", ChatAliasRules.dispatches(true, mode, null, NO_BLOCKS, "hello", false, null,
+                    true));
         }
     }
 
     @Test
-    public void allowListedWordTypedAloneDispatches() {
-        assertTrue(ChatAliasRules.dispatches(true, ALLOWED, "who", true, false, false));
-        assertTrue(ChatAliasRules.dispatches(true, ALLOWED, "WHO", true, false, false));
+    public void disabledSwitchSendsEveryLineToChat() {
+        assertFalse(ChatAliasRules.dispatches(false, Mode.SMART, null, NO_BLOCKS, "create", true, "Alpha", true));
+        assertFalse(ChatAliasRules.dispatches(false, Mode.ALLOW_LIST, null, NO_BLOCKS, "who", true, null, true));
     }
 
     @Test
-    public void allowListedWordWithArgumentsDispatchesOnlyWhenTheSubcommandTakesArguments() {
-        assertTrue(ChatAliasRules.dispatches(true, ALLOWED, "seen", true, true, true));
-        assertFalse("info takes no arguments, so the rest is chat",
-                ChatAliasRules.dispatches(true, ALLOWED, "info", true, true, false));
+    public void blockListAlwaysChatsEvenInSmartMode() {
+        Set<String> blocked = new HashSet<>(Arrays.asList("kick", "leave"));
+        assertFalse(ChatAliasRules.dispatches(true, Mode.SMART, null, blocked, "kick", true, "Steve", true));
+        assertFalse(ChatAliasRules.dispatches(true, Mode.SMART, null, blocked, "LEAVE", true, null, false));
+        assertTrue(ChatAliasRules.dispatches(true, Mode.SMART, null, blocked, "create", true, "Alpha", true));
     }
 
     @Test
-    public void wordsOutsideTheAllowListAlwaysChat() {
-        for (String word : new String[] {"leave", "disband", "kick", "ban", "claim", "unclaim", "transfer", "create"}) {
-            assertFalse(word, ChatAliasRules.dispatches(true, ALLOWED, word, true, false, true));
-        }
+    public void collisionEscapeSendsTheWordAfterChatToChat() {
+        assertTrue(ChatAliasRules.isChatEscape("chat", "create"));
+        assertFalse("a channel word keeps the channel switch", ChatAliasRules.isChatEscape("chat", "public"));
+        assertFalse(ChatAliasRules.isChatEscape("chat", null));
+        assertFalse(ChatAliasRules.isChatEscape("create", "chat"));
+        assertFalse("the escape is never a subcommand", ChatAliasRules.dispatches(true, Mode.SMART, null, NO_BLOCKS,
+                "chat", true, "create", true));
+        assertTrue("a channel switch still dispatches", ChatAliasRules.dispatches(true, Mode.SMART, null, NO_BLOCKS,
+                "chat", true, "f", true));
+        assertTrue("/c chat alone dispatches", ChatAliasRules.dispatches(true, Mode.SMART, null, NO_BLOCKS, "chat",
+                true, null, true));
     }
 
     @Test
-    public void aListedWordThatIsNotARealCommandChats() {
-        assertFalse(ChatAliasRules.dispatches(true, ALLOWED, "motd", false, false, false));
+    public void allowListModeRunsOnlyListedWords() {
+        assertTrue(ChatAliasRules.dispatches(true, Mode.ALLOW_LIST, null, NO_BLOCKS, "who", true, null, false));
+        assertFalse("create is not on the default list", ChatAliasRules.dispatches(true, Mode.ALLOW_LIST, null,
+                NO_BLOCKS, "create", true, "Alpha", true));
+        assertEquals(DEFAULT_LIST, new HashSet<>(ChatAliasRules.DEFAULT_ALLOW_LIST));
     }
 
     @Test
-    public void disabledSwitchSendsEveryCLineToChat() {
-        for (String word : ALLOWED) {
-            assertFalse("disabled: " + word, ChatAliasRules.dispatches(false, ALLOWED, word, true, false, false));
-        }
+    public void configuredAllowListOverridesSmartMode() {
+        Set<String> allowed = ChatAliasRules.allowList(Arrays.asList("who", "info"));
+        assertTrue(ChatAliasRules.dispatches(true, Mode.SMART, allowed, NO_BLOCKS, "who", true, null, false));
+        assertFalse("smart mode with a list only runs listed words", ChatAliasRules.dispatches(true, Mode.SMART,
+                allowed, NO_BLOCKS, "create", true, "Alpha", true));
     }
 
     @Test
-    public void missingAllowListUsesTheDefaultsAndAnEmptyListAllowsNothing() {
-        assertEquals(ALLOWED, new HashSet<>(ChatAliasRules.allowList(null)));
-        assertTrue(ChatAliasRules.allowList(Collections.emptyList()).isEmpty());
-        assertFalse(ChatAliasRules.dispatches(true, ChatAliasRules.allowList(Collections.emptyList()), "who", true,
-                false, false));
+    public void emptyAllowListAllowsNothingInAnyMode() {
+        Set<String> none = ChatAliasRules.allowList(Collections.emptyList());
+        assertTrue(none.isEmpty());
+        assertFalse(ChatAliasRules.dispatches(true, Mode.SMART, none, NO_BLOCKS, "who", true, null, false));
+        assertFalse(ChatAliasRules.dispatches(true, Mode.ALLOW_LIST, none, NO_BLOCKS, "who", true, null, false));
+    }
+
+    @Test
+    public void absentListsAreNullAndAbsentBlockListIsEmpty() {
+        assertNull(ChatAliasRules.allowList(null));
+        assertNull(ChatAliasRules.allowList("who"));
+        assertTrue(ChatAliasRules.blockList(null).isEmpty());
+    }
+
+    @Test
+    public void modeParsesSmartByDefaultAndAllowListLoosely() {
+        assertEquals(Mode.SMART, Mode.parse(null));
+        assertEquals(Mode.SMART, Mode.parse("smart"));
+        assertEquals(Mode.SMART, Mode.parse("whatever"));
+        assertEquals(Mode.ALLOW_LIST, Mode.parse("allow-list"));
+        assertEquals(Mode.ALLOW_LIST, Mode.parse(" Allow_List "));
     }
 
     @Test

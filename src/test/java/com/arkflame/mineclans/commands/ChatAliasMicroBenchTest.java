@@ -19,12 +19,16 @@ public class ChatAliasMicroBenchTest {
     @Test
     public void aliasRoutingCheckPerCall() {
         Set<String> allowed = ChatAliasRules.allowList(null);
+        Set<String> blocked = ChatAliasRules.blockList(null);
 
-        double lower = nsPerCall(i -> ChatAliasRules.dispatches(true, allowed, "info", true, false, false) ? 1 : 0);
-        double mixed = nsPerCall(i -> ChatAliasRules.dispatches(true, allowed, "Info", true, true, true) ? 1 : 0);
-        double chat = nsPerCall(i -> ChatAliasRules.dispatches(true, allowed, "hello", true, true, true) ? 1 : 0);
-        long allocated = MicroBench.allocatedBytes(i -> ChatAliasRules.dispatches(true, allowed, "info", true, false,
-                false) ? 1 : 0);
+        double lower = nsPerCall(i -> ChatAliasRules.dispatches(true, ChatAliasRules.Mode.SMART, allowed, blocked,
+                "info", true, null, false) ? 1 : 0);
+        double mixed = nsPerCall(i -> ChatAliasRules.dispatches(true, ChatAliasRules.Mode.SMART, allowed, blocked,
+                "Info", true, "x", true) ? 1 : 0);
+        double chat = nsPerCall(i -> ChatAliasRules.dispatches(true, ChatAliasRules.Mode.SMART, allowed, blocked,
+                "hello", false, "x", true) ? 1 : 0);
+        long allocated = MicroBench.allocatedBytes(i -> ChatAliasRules.dispatches(true, ChatAliasRules.Mode.SMART,
+                allowed, blocked, "info", true, null, false) ? 1 : 0);
         System.out.printf("PERF16 alias routing: allow-listed lower %.1f ns/call, mixed case %.1f ns/call, chat word %.1f"
                 + " ns/call, lower alloc %d B per 100k%n", lower, mixed, chat, allocated);
         assertTrue("the lower-case routing check must not allocate: " + allocated, allocated <= 0);
