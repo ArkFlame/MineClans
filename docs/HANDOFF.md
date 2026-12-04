@@ -1,43 +1,90 @@
 # Handoff
 
-For whoever takes over MineClans with no one to ask. Start with `docs/VERIFICATION.md`: it says what the tests
-prove and what has never run on a server.
+For whoever picks up MineClans cold. Read this page first, then `docs/VERIFICATION.md` section 2 (what has never run
+on a server) and section 3 (the manual checklists). Nothing here has been seen on a live server with a client.
 
-## What changed in the last pass
+## What exists
 
-- `main` was merged into this branch before the work started.
-- Death and kill bookkeeping in `ClanCombatOps` now run through `DeathPorts` and `KillPorts` seams. Production wiring
-  is the same as before; tests use in-memory fakes (`ClanCombatOpsDeathTest`, `ClanCombatOpsKillTest`).
-- Fixed: a death's power loss was never published to redis, so other servers kept the pre-death power. The applied,
-  floor-clamped delta is now published.
-- Fixed: `Faction.updatePower` truncated each member's fractional power. Members are summed as doubles, then truncated.
-- Docs: CHANGELOG `Unreleased` entries for both fixes, README `power.yml` row names `power-loss-on-death`,
-  VERIFICATION has a section for this pass.
+- Clans (`/f create|join|leave|who|list|members|invite|kick|promote|demote|transfer|rename|disband`), with the short
+  alias `/c` (clan chat when given words, otherwise the same dispatch as `/f`). Aliases: `f c clans clan guilds guild factions`.
+- Claims: `claim`, `claim fill` (one transaction, all-or-nothing), `unclaim [all]`, `claims`, `map`, `mapmode`,
+  `tpclaim`, border particles, claim flags, trust (`trust`, `untrust`, `trusted`), claim alerts, autoclaim.
+- Protection: `protection.yml` ally and truce grants, ender chest switch, structure growth, projectile interact,
+  lectern, plus `claim-flags.yml` protections (explosions, vehicles, entity placement and block change, and more).
+- Relations (ally, truce, enemy, neutral), roles, ranks and power, power loss on death (Redis publishes the change).
+- Bank, bank interest, bank log, buffs, perks, quests, levels, clan events, melodies, leaderboard, stats, playtime.
+- Homes, warps, `stuck`, description, tag, welcome, MOTD, bans, mute, rejoin cooldown, audit log, disband confirmation.
+- Optional integrations, each behind a switch and a soft-dependency check: Vault (creation fee), Dynmap, BlueMap
+  (opt-in, never run), PacketEvents (glow, holograms), ProtocolLib, Redis, MySQL and SQLite storage.
+- Reload: `/f reload` (needs `mineclans.admin`) runs `ReloadPlan`: config, catalogs, presentation, features, tasks.
+  Optional stages are isolated, so one failure does not stop the rest.
 
-## Test first on a test server
+## Config files
 
-1. Read `docs/VERIFICATION.md` section 2 (never run on a server) and section 3 (manual checklists).
-2. Run checklist item 7 (Redis cross-server) with `power-loss-on-death` set to 2 on both servers. Die on server A and
-   check the power on server B. Before this pass B kept the old value.
-3. Check that a kill and a death on a clan with power below zero still save and show the right clan total.
-4. Then the items for features you ship: stuck (`/f stuck`), creation fee refund, BlueMap (opt-in).
+| File | What it controls | Reload |
+| --- | --- | --- |
+| `general.yml` | Server id, name blacklist, clan-wide defaults | live |
+| `database.yml` | SQLite or MySQL, table prefix, pool size | restart |
+| `redis.yml` | Cross-server channel and auth | restart |
+| `claims.yml`, `claim-flags.yml` | Claim rules, particles, protection switches | live |
+| `protection.yml` | Ally and truce grants; structure-growth, projectile-interact, lectern | live |
+| `trust.yml` | Claim trust on or off, max per clan, actions granted | live |
+| `claim-alerts.yml` | Raid and intrusion alerts, cooldown, moderators-only | live |
+| `disband-confirm.yml` | Two-step disband switch and window | live |
+| `power.yml` | `power-loss-on-death` (0 disables), multipliers | live |
+| `stuck.yml`, `creation-fee.yml`, `welcome.yml` | `/f stuck`, clan creation fee and refund, welcome text | live |
+| `bluemap.yml` | BlueMap markers, `enabled: false` by default | live |
+| `messages.yml`, `lang/en.yml`, `lang/es.yml` | Player text; both catalogs must share one key set | live |
 
-## Config files to review before shipping
+Restart-only keys are listed in `ConfigService.RESTART_REQUIRED`. A reload that changes one of them prints it in the
+reply and logs a warning; the old value stays until restart. Every other switch above is read on use.
 
-- `power.yml`: `power-loss-on-death` (0 disables it). The -10 floor is hard-coded in `FactionPlayer.setPower`, not
-  configurable.
-- `protection.yml`: ally and truce grants per action. All default to `false`.
-- `stuck.yml`, `creation-fee.yml`, `welcome.yml`: new in recent releases; check defaults and the lang keys they use.
-- `bluemap.yml`: `enabled: false` by default. Never run against BlueMap.
-- `redis.yml`: needed to test the cross-server power fix.
+## First things to live-test, in priority order
 
-## Known open items
+1. Startup stage order on `onEnable` (VERIFICATION item 10). Everything else depends on it.
+2. `/f reload` after editing `protection.yml`, `trust.yml` and `claim-flags.yml`. Confirm the change applies with no
+   restart and that a restart-only key is named in the reply.
+3. Claim trust (item 20): trust, untrust, trusted, and an enemy owner refusing the trust.
+4. Claim fill (item 21) on open ground and on walled ground, then unclaim all.
+5. Ally and truce grants (item 16), then the ender chest switch (item 17).
+6. Projectile interact and lectern (`protection.yml`). These have no checklist item yet: fire arrows at a lever and a
+   button in an enemy claim, and take a book from a lectern as an outsider.
+7. `/f stuck` (item 14) and claim alerts (item 19).
+8. Power loss on death with Redis on two servers (item 18, needs Redis).
+9. Creation fee charge and refund (item 15, needs Vault).
+10. The visual items 1 to 6 (border particles, holograms, sounds, upgrade menu, chest pages).
 
-- Maven is hook-blocked in the agent sandbox. Verification here used javac with the `~/.m2` jars and JUnit 4.13.2.
-  Run `mvn -o test` once on a machine where it is allowed.
-- Under that javac run, 45 of 995 tests fail with environment errors (HikariCP, sqlite-jdbc and Jedis class init,
-  a slf4j provider clash). They are not caused by this pass, but no baseline was taken. Treat them as unverified.
-- Death and kill tests exercise the seams, not the real `PlayerDeathListener`/`PlayerKillListener` callers.
-- The `ProtectionRules` and listener work belongs to another owner. This pass did not touch it.
-- The `addDeath` path logs nothing on failure beyond the `ERROR` result. Consider a warning log for production.
-- Manual checklists have no items yet for `/f stuck` or the creation fee refund (see VERIFICATION section "Death power").
+## Known limitations
+
+From VERIFICATION section 2, none of these has run on a server:
+
+- Claim border particles: the packet logic is tested, the client view is not.
+- Holograms with DecentHolograms, FancyHolograms or PacketEvents: no backend has run; placement maths is tested only.
+- Sounds: the version-safe fallback names have not been heard on each Minecraft version.
+- Upgrade menu and chest pagination: layout and click feel are untested.
+- Redis cross-server (clans, homes, buffs, claim broadcasts, power): no two-server run.
+- MySQL migrations, including the `setting_key` VARCHAR widening: only SQLite is exercised by tests.
+- Folia region behaviour: the `FoliaScheduler` code has never run on Folia.
+- Startup stage order: unit tests check the sequence; the real `onEnable` has not been observed.
+- PacketEvents glow and holograms: need the real library and a client.
+- Dynmap marker cleanup on disable and recreation on start: the web map result is unchecked.
+- BlueMap markers: written from the BlueMap API docs without a jar; never run against BlueMap.
+
+Other open items:
+
+- Death and kill tests exercise the seams (`DeathPorts`, `KillPorts`), not the real listeners.
+- The `addDeath` path logs only an `ERROR` result; a production warning log is still missing.
+- Projectile and lectern protection: unit-tested rules only. The projectile listener is registered only after a
+  `getHitBlock` probe (1.11+) and the lectern listener only when its event class exists (1.14+). Check on an old server
+  that nothing breaks and the log says why.
+
+## How it was verified here
+
+- Maven is hook-blocked in the agent sandbox, so `mvn -o test` has not been run. Run it once where it is allowed.
+- The javac route that works: compile `src/main/java` and `src/test/java` with `-source 8 -target 8` against the `~/.m2`
+  jars: spigot-api 1.20.1, bungeecord-chat, HikariCP 3.4.5, sqlite-jdbc 3.46.0.0, mysql-connector-j 8.3.0, jedis 5.2.0,
+  ProtocolLib 5.3.0, packetevents 2.14.0, VaultAPI 1.7, placeholderapi 2.11.5, guava 33.8.0-jre, snakeyaml 2.2,
+  junit 4.13.2 and hamcrest-core 1.3. Put guava and snakeyaml 2.x first. Do not use the stale `MineClans-1.2.1.jar`.
+- Result on 2026-12-04: 1243 JUnit 4 tests pass in that run. The earlier 45 failures came from old guava and
+  snakeyaml jars on the classpath, not from the code.
+- Tests run without a Minecraft server. Bukkit types are real API jars, but no world, player or client exists.

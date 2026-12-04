@@ -11,6 +11,14 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Fixed: the `/f help` page showed raw keys for `audit`, `cooldown`, `lang`, `mute`, `unmute`, `trust`, `untrust` and
+  `trusted`. Their `factions.help.usage` lines now exist in `en.yml`, `es.yml` and `messages.yml`. A test walks the
+  subcommand registry and fails when any primary name lacks a usage line in English or Spanish.
+- Fixed: tab completion ignores blank tokens the way command execution does (`/f  cl` completes `cl`). The word being
+  typed is always the last token, so `/f ` still lists the top-level commands.
+- Tests: `MuteJoinRaceTest` and `ClanRulesFeatureTest` reset the static `MuteFeature` state, so a failed test no longer
+  leaks into the next. New tests pin that the `trust`, `claim-alerts`, `disband-confirm`, `protection` and `claim-flags`
+  switches re-read on `/f reload` with no restart. No behaviour change for those switches.
 - Added: projectile protection. A player's projectile cannot switch a button, pressure plate, target or bell in a claim
   the player may not interact with (`projectile-interact` in `protection.yml`, default `true`, 1.11+). Registered only
   after a `getHitBlock` probe. Best effort: the projectile is removed; unverified on a live server.
