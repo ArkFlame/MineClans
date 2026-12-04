@@ -1,11 +1,8 @@
 package com.arkflame.mineclans.features;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 
 import org.bukkit.Bukkit;
@@ -32,13 +29,10 @@ public final class ClaimAlertFeature {
 
     public static final String FEATURE = "claim-alerts";
 
-    /** Marks a clan's kind slot as never sent. Times are epoch millis, so this value can never be a real send. */
-    private static final long NEVER = Long.MIN_VALUE;
-
     private final MineClans plugin;
     private final LongSupplier clock;
-    /** Per clan: the last-sent time of each {@link Kind}, indexed by ordinal. Guarded by synchronizing on the array. */
-    private final Map<UUID, long[]> lastSent = new ConcurrentHashMap<>();
+    /** Per clan and kind: the last-sent time. All reads and writes go through its atomic per-clan operations. */
+    private final ClaimAlertCooldowns cooldowns = new ClaimAlertCooldowns();
 
     public ClaimAlertFeature(MineClans plugin) {
         this(plugin, System::currentTimeMillis);
@@ -75,52 +69,17 @@ public final class ClaimAlertFeature {
         return ClaimAlertRules.cooldownMillis(plugin.getConfigService().getInt(FEATURE, "cooldown-seconds", 60));
     }
 
-    /** Read-only, allocation-free check of the cooldown slot for one clan and kind. */
+    /** Read-only check of the cooldown slot for one clan and kind. */
     private boolean cooldownOpen(Kind kind, UUID clanId) {
-        long[] slots = lastSent.get(clanId);
-        if (slots == null) {
-            return true;
-        }
-        long now = clock.getAsLong();
-        long cooldown = cooldownMillis();
-        int slot = kind.ordinal();
-        synchronized (slots) {
-            return ClaimAlertRules.due(slots[slot] != NEVER, slots[slot], now, cooldown);
-        }
-    }
-
-    /** Claims the cooldown slot if it is due. The check and the write happen under one lock, so two threads cannot both win. */
-    private boolean markSent(Kind kind, UUID clanId, long now, long cooldown) {
-        pruneExpiredClans(now, cooldown);
-        long[] slots = lastSent.computeIfAbsent(clanId, ignored -> {
-            long[] fresh = new long[Kind.values().length];
-            Arrays.fill(fresh, NEVER);
-            return fresh;
-        });
-        int slot = kind.ordinal();
-        synchronized (slots) {
-            if (!ClaimAlertRules.due(slots[slot] != NEVER, slots[slot], now, cooldown)) {
-                return false;
-            }
-            slots[slot] = now;
-            return true;
-        }
+        return cooldowns.isOpen(clanId, kind, clock.getAsLong(), cooldownMillis());
     }
 
     /**
-     * Drops clans whose every cooldown has passed once the map grows past {@link ClaimAlertRules#MAX_TRACKED_CLANS}.
-     * Without this the map kept one entry for every clan that ever had an alert, until restart. A dropped clan is
-     * treated as never alerted, which is the same answer an expired slot gives.
+     * Claims the cooldown slot if it is due. Check, record and prune are one atomic step inside
+     * {@link ClaimAlertCooldowns}, so two threads cannot both win and a prune cannot drop a clan mid-send.
      */
-    private void pruneExpiredClans(long now, long cooldown) {
-        if (lastSent.size() <= ClaimAlertRules.MAX_TRACKED_CLANS) {
-            return;
-        }
-        lastSent.values().removeIf(slots -> {
-            synchronized (slots) {
-                return ClaimAlertRules.allSlotsDue(slots, NEVER, now, cooldown);
-            }
-        });
+    private boolean markSent(Kind kind, UUID clanId, long now, long cooldown) {
+        return cooldowns.tryClaim(clanId, kind, now, cooldown);
     }
 
     private void notifyClan(Kind kind, UUID clanId, String key, String playerName, int x, int z) {

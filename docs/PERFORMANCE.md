@@ -731,8 +731,10 @@ Verdicts: **bounded** (fixed key set or hard cap), **cleaned** (removed on quit,
 
 Changes in this pass: `ClaimAlertFeature.lastSent` and `ClaimTrustFeature.names` are now capped. Each has a test
 (`ClaimAlertRulesTest.aClanIsDroppableOnlyWhenEverySlotIsDueOrNeverSent`, `ClaimTrustNameCacheTest`). The alert
-prune can race with a clan's write in the same instant. If it does, that one alert may be sent a cooldown early,
-which is the same answer an expired slot gives.
+check, record and prune now run as one atomic per-clan `ConcurrentHashMap` operation (`ClaimAlertCooldowns`). The
+old prune could drop a clan's fresh array while another thread was about to record a send into it, so a second
+thread could win the same slot. `ClaimAlertCooldownsTest.concurrentClaimsGiveExactlyOneWinnerPerClanAndKind` failed
+3 of 3 runs on the old logic (two winners for one slot) and passes on the new logic 3 of 3 runs.
 
 Not verified: the trigger of each "remove on quit" row was read from the call site only, not traced end to end. No
 server was run, so there is no heap measurement. The per-class audit did not measure growth on a live server.
