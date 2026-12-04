@@ -1,6 +1,8 @@
 package com.arkflame.mineclans.services;
 
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 
 import org.bukkit.Bukkit;
@@ -29,10 +31,25 @@ public final class CreationFeeService {
 
     private final MineClans plugin;
     /** Vault wallet calls hop to the server thread: a disband refund runs on the owner's region on Folia. */
-    private final EconomyThread thread = EconomyThread.server();
+    private final EconomyThread thread;
+    private final Supplier<Economy> vault;
+    /**
+     * Builds the Bukkit player for a wallet call. Only called inside the server-thread hop: Bukkit's offline lookup can
+     * wait on a profile fetch, so it must not run on the caller's region thread or a database thread.
+     */
+    private final Function<UUID, OfflinePlayer> players;
 
     public CreationFeeService(MineClans plugin) {
+        this(plugin, EconomyThread.server(), plugin::getVaultEconomy, Bukkit::getOfflinePlayer);
+    }
+
+    /** Injectable form for tests: the hop, the Vault source and the player lookup are all supplied by the caller. */
+    CreationFeeService(MineClans plugin, EconomyThread thread, Supplier<Economy> vault,
+            Function<UUID, OfflinePlayer> players) {
         this.plugin = plugin;
+        this.thread = thread;
+        this.vault = vault;
+        this.players = players;
     }
 
     /** True when the switch is on and a positive cost is set. */
@@ -97,9 +114,12 @@ public final class CreationFeeService {
         return settlement;
     }
 
-    /** Creator's region thread: returns the fee after a creation that did not succeed. */
-    public boolean giveBack(OfflinePlayer player, double amount) {
-        return ledger().giveBack(player.getUniqueId(), amount);
+    /**
+     * Pays {@code amount} back to the wallet of {@code player}. Takes the UUID, not a Bukkit player, so the caller never
+     * does an offline lookup on its own thread; the lookup happens inside the server-thread hop.
+     */
+    public boolean giveBack(UUID player, double amount) {
+        return ledger().giveBack(player, amount);
     }
 
     /** Database executor: remembers what the new clan paid, so a later disband can refund it. */
@@ -127,23 +147,19 @@ public final class CreationFeeService {
 
     /** Vault wallet access. A missing Vault provider reads as no economy. */
     private final class VaultEconomy implements CreationFeeLedger.Economy {
-        private Economy vault() {
-            return plugin.getVaultEconomy();
-        }
-
         @Override
         public boolean has(UUID player, double amount) {
             return thread.await(() -> {
-                Economy economy = vault();
-                return economy != null && economy.has(Bukkit.getOfflinePlayer(player), amount);
+                Economy economy = vault.get();
+                return economy != null && economy.has(players.apply(player), amount);
             });
         }
 
         @Override
         public boolean withdraw(UUID player, double amount) {
             return thread.await(() -> {
-                Economy economy = vault();
-                return economy != null && economy.withdrawPlayer(Bukkit.getOfflinePlayer(player), amount).type
+                Economy economy = vault.get();
+                return economy != null && economy.withdrawPlayer(players.apply(player), amount).type
                         == EconomyResponse.ResponseType.SUCCESS;
             });
         }
@@ -151,8 +167,8 @@ public final class CreationFeeService {
         @Override
         public boolean deposit(UUID player, double amount) {
             return thread.await(() -> {
-                Economy economy = vault();
-                return economy != null && economy.depositPlayer(Bukkit.getOfflinePlayer(player), amount).type
+                Economy economy = vault.get();
+                return economy != null && economy.depositPlayer(players.apply(player), amount).type
                         == EconomyResponse.ResponseType.SUCCESS;
             });
         }

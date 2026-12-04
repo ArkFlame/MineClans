@@ -2,7 +2,6 @@ package com.arkflame.mineclans.commands.subcommands;
 
 import java.util.UUID;
 
-import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.modernlib.utils.ChatColors;
@@ -110,7 +109,7 @@ public class FactionsDisbandCommand {
      */
     private static void refundCreationFee(Player player, Faction faction, ConfigWrapper messages, double amount) {
         UUID owner = CreationFeeLedger.refundRecipient(faction.getOwner(), player.getUniqueId());
-        if (!MineClans.getInstance().getCreationFeeService().giveBack(Bukkit.getOfflinePlayer(owner), amount)) {
+        if (!MineClans.getInstance().getCreationFeeService().giveBack(owner, amount)) {
             MineClans.getInstance().getLogger().severe("MineClans could not refund the clan creation fee of "
                     + amount + " to " + owner + " after disband");
             return;
