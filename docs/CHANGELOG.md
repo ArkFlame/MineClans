@@ -18,6 +18,10 @@ work below landed in a large refactor and hardening pass in late 2026, so
   uncached name shows the label, or a UUID prefix in the menu. Tests: `HologramOwnerNameTest`, `MembersMenuNameTest`.
 - Fixed: the async login preload waited without a limit. It now waits at most 10 seconds, and a late preload keeps
   running in the background.
+- Fixed: plugin menus (`Menu` subclasses, clan chest pages, the claims menu) stayed open after a clan disbanded or after
+  `/f reload`. A stale perk, upgrade or buff button could still act on a clan that no longer existed or a feature that was
+  switched off. Members' open menus now close on disband, and every open menu closes on reload. Code: `menus/OpenMenus`,
+  `menus/MenuLifecycleListener`. Test: `OpenMenusTest`.
 - Docs: `docs/PERFORMANCE.md` section 9 is a blocking-call audit of the main, entity and region threads, with a verdict
   per call site. Folia economy calls are still open.
 - Fixed: the `/f help` page showed raw keys for `audit`, `cooldown`, `lang`, `mute`, `unmute`, `trust`, `untrust` and

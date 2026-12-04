@@ -698,3 +698,22 @@ against the local `~/.m2` jars (spigot-api 1.20, snakeyaml 2.7, guava 33.8, sqli
   (`ChunkProtectionListener.dispenserMayFireAt` reads `protectDispensers`) is by reading the code only.
 - Not verified: the Folia rows in `docs/PERFORMANCE.md` section 9, and any Paper skull-profile cost in
   `MembersMenu.applyOwner`.
+
+### Menu click, drag and lifecycle review (2026-12-04)
+
+Reviewed by reading the handlers, not by running a server.
+
+- Item-moving clicks and drags are cancelled for every `modernlib` `Menu` holder (`MenuListener`: all clicks and drags
+  where the holder is a `Menu`, which covers upgrades, perks, buffs, quests, members, personal bank and deposit menus).
+- Clan chest pages (`InventoryClickListener`): top-inventory clicks of every type are cancelled. Bottom clicks are
+  cancelled for shift and double-click, which covers collecting into the page. Drags are cancelled when any raw slot is in
+  the top inventory.
+- Claims menu (`FactionsClaimsMenuListener`): clicks in the menu and in the player inventory are cancelled, and drags are
+  cancelled while the menu is open.
+- No item-duplication path was found in these handlers. Inventory move events (hoppers) cannot reach virtual menus.
+- Gap found and fixed: menus were not closed on disband or on reload. See `menus/OpenMenus` and
+  `menus/MenuLifecycleListener`.
+- Tests: `OpenMenusTest` (2) checks that a non-menu holder is never treated as a menu. The positive close path needs a
+  server and is not unit-tested. Full suite: `OK (1270 tests)` (javac and JUnitCore, as in the section above).
+- Unverified: live close on disband and reload, the Folia hop in `OpenMenus.closeFor`, and each menu's own purchase
+  logic (only its click gate was reviewed).

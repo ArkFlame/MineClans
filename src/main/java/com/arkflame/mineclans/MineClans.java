@@ -999,6 +999,7 @@ public class MineClans extends JavaPlugin {
         playtimeTracker.register();
         pluginManager.registerEvents(new PlayerTeleportListener(), this);
         pluginManager.registerEvents(new MenuListener(), this);
+        pluginManager.registerEvents(new com.arkflame.mineclans.menus.MenuLifecycleListener(), this);
         // Always registered: Dynmap may load after MineClans, and its PluginEnableEvent / PluginDisableEvent
         // are how the integration picks the marker API up or lets go of it. Other plugins' events are no-ops.
         if (dynmapIntegration != null) {
@@ -1136,6 +1137,8 @@ public class MineClans extends JavaPlugin {
         LifecycleSequence.Outcome outcome = com.arkflame.mineclans.utils.ReloadPlan.build(bodies).run(
                 (stage, criticality, error) -> getLogger().log(Level.SEVERE,
                         "MineClans reload stage '" + stage + "' failed (" + criticality + ")", error));
+        // A reload can switch a feature off, so every open plugin menu is closed; players reopen it on the new state.
+        com.arkflame.mineclans.menus.OpenMenus.closeFor(new ArrayList<>(getServer().getOnlinePlayers()));
         if (outcome.aborted()) {
             if (sender != null) {
                 sender.sendMessage(messages.getText("features.reload.failed"));
