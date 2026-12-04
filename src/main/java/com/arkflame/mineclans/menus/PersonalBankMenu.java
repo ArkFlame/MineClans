@@ -13,6 +13,7 @@ import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.modernlib.menus.Menu;
 import com.arkflame.mineclans.modernlib.menus.items.MenuItem;
 import com.arkflame.mineclans.services.BankClickGate;
+import com.arkflame.mineclans.services.BankClickPolicy;
 import com.arkflame.mineclans.services.BankMoveFlow;
 import com.arkflame.mineclans.services.RoleGate;
 import com.arkflame.mineclans.utils.NumberUtil;
@@ -218,18 +219,27 @@ class DepositWithdrawMenu extends Menu {
 
         @Override
         public void onClick(Player player, int slot) {
+            // Checks run at click time: clan, withdraw role (may have been revoked since the menu opened), in-flight.
             Faction faction = MineClans.getInstance().getAPI().getFaction(player);
-            if (faction == null) {
-                ChatColors.sendMessage(player,
-                        MineClans.getInstance().getMessages(player).getText("factions.bank.no_faction"));
-                return;
+            boolean withdrawal = enteringType == EnteringType.WITHDRAWAL;
+            BankClickPolicy.Verdict verdict = BankClickPolicy.check(faction != null, withdrawal,
+                    !withdrawal || RoleGate.allowed(player, "withdraw"),
+                    BANK_GATE.isInFlight(player.getUniqueId()));
+            switch (verdict) {
+                case NO_FACTION:
+                    ChatColors.sendMessage(player,
+                            MineClans.getInstance().getMessages(player).getText("factions.bank.no_faction"));
+                    return;
+                case NO_PERMISSION:
+                    ChatColors.sendMessage(player, ChatColor.RED + MineClans.getInstance().getMessages(player)
+                            .getText("factions.withdraw.no_permission"));
+                    return;
+                case IN_FLIGHT:
+                    return;
+                default:
+                    break;
             }
-            if (enteringType == EnteringType.WITHDRAWAL && !RoleGate.allowed(player, "withdraw")) {
-                ChatColors.sendMessage(player, ChatColor.RED + MineClans.getInstance().getMessages(player)
-                        .getText("factions.withdraw.no_permission"));
-                return;
-            }
-            // A second click while this one is still running is refused; the slot is released when the move ends.
+            // A second click that races in after the check is still refused; the slot is released when the move ends.
             if (!BANK_GATE.tryBegin(player.getUniqueId())) {
                 return;
             }
