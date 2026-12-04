@@ -75,6 +75,7 @@ public final class ConfigService {
         route("chatspy");
         route("seen");
         route("compare");
+        route("achievements");
         route("claiminfo");
         route("banklog");
         route("stats");

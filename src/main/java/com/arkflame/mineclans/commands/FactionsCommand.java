@@ -121,7 +121,7 @@ public class FactionsCommand extends ModernCommand {
                 new RelationsFeature(plugin), new RolesFeature(plugin), plugin.getAutoClaim(),
                 new QuestsFeature(plugin), new PerksFeature(plugin), new LevelFeature(plugin),
                 new ChatSpyFeature(plugin), new SeenFeature(plugin), new CompareFeature(plugin),
-                new ClaimInfoFeature(plugin),
+                new AchievementsFeature(plugin), new ClaimInfoFeature(plugin),
                 new BankLogFeature(plugin), new StatsFeature(plugin), new WarsFeature(plugin),
                 new TagFeature(plugin), new WelcomeFeature(plugin), new PlaytimeFeature(plugin),
                 new StuckFeature(plugin), new com.arkflame.mineclans.features.SlowChatFeature(plugin))) {

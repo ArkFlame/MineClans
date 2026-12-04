@@ -53,6 +53,9 @@ permissions:
   mineclans.compare:
     description: Compare two clan summaries side by side with /f compare <clan> <clan>
     default: true
+  mineclans.achievements:
+    description: View the clan achievement tiers reached with /f achievements [clan]
+    default: true
   mineclans.slowchat:
     description: Read the clan chat slow mode with /f slowchat; moderators and above set it
     default: true
@@ -156,6 +159,7 @@ permissions:
       mineclans.playtime: true
       mineclans.stats: true
       mineclans.compare: true
+      mineclans.achievements: true
       mineclans.slowchat: true
       mineclans.extras: true
       mineclans.audit: true

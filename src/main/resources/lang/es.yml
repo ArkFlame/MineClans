@@ -795,6 +795,17 @@ features:
     unit-minute: "min"
     unit-second: "s"
     pending: "&7-"
+  achievements:
+    header: "&6Logros de &e%faction%&6:"
+    track-kills: "Bajas"
+    track-level: "Nivel"
+    track-claims: "Chunks reclamados"
+    track-members: "Miembros"
+    progress: "&7%track%: &f%value% &8» &aalcanzados %earned% &8| &7siguiente en &e%next%"
+    none: "&7%track%: &f%value% &8» &cningún nivel aún, primero en &e%next%"
+    max: "&7%track%: &f%value% &8» &atodos los niveles alcanzados"
+    invalid-faction: "&cNo se encontró ningún clan con ese nombre."
+    no-permission: "&cNo tienes permiso para ver los logros de clanes."
   compare:
     header: "&6Comparación de clanes: &e%left%&6 contra &e%right%"
     line: "&7%metric%: %left% &8|&7 %right%"

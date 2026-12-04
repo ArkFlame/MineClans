@@ -1,0 +1,11 @@
+# Lets any player run /f achievements [clan] to see which tiers a clan has reached.
+# Tiers are thresholds on numbers the clan already has, so nothing is stored; a tier is earned while the number is at or above it.
+enabled: true
+# Combined member kills. An empty list turns this track off.
+kills: [10, 50, 100, 500]
+# Clan level tiers. An empty list turns this track off.
+level: [2, 5, 10]
+# Claimed chunk tiers. An empty list turns this track off.
+claims: [10, 50, 200]
+# Member count tiers. An empty list turns this track off. At most 10 values are read per track.
+members: [5, 10, 20]

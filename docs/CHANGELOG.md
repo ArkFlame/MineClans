@@ -14,6 +14,9 @@ work below landed in a large refactor and hardening pass in late 2026, so
 - Added: `/f compare <clan> <clan>` puts two clan summaries side by side (members, online, kills, level, bank, claimed
   chunks, power). The leading side of each row is green, a tie yellow. Read-only, no clan of your own needed. Config
   `compare.yml` (`enabled`, `show-bank`); permission `mineclans.compare`.
+- Added: `/f achievements [clan]` lists the tiers a clan has reached on kills, level, claimed chunks and members, and
+  the next tier to aim for. Tiers come from `achievements.yml` and are computed from existing numbers, so nothing is
+  stored and nothing repeats. Permission `mineclans.achievements`.
 - Fixed: when claiming is switched off mid-session the chunk protection listener drops its denial-message cooldowns, so
   none survives a later re-enable. Admin delete and disband now share one tested cleanup order, and both reach the
   lifecycle seam for tombstones and online-player lookups.

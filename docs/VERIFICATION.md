@@ -7,6 +7,10 @@ Status as of `main` at `820f87f` (2026-12-03).
 
 ## 1. What automated tests verify
 
+- Clan achievements (2026-12-04). Same javac classpath as below. `ClanAchievementRulesTest`: 9 tests, passing (red
+  first: the rules class did not exist). The feature class `AchievementsFeature` reads kills, level and claims from the
+  live plugin, so it is not unit tested. Not run on a live server.
+
 - Clan compare and cleanup parity (2026-12-04). Maven is blocked by a hook in this environment, so each run used javac
   (`--release 8` main, `--release 11` tests) against ~/.m2 jars: spigot-api 1.20.1, bungeecord-chat 1.20, snakeyaml 2.2,
   Guava 33.8.0 with failureaccess 1.0.3, sqlite-jdbc 3.46.0.0, HikariCP 3.4.5, Jedis 5.2.0 with commons-pool2 2.12.1,

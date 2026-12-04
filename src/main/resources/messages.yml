@@ -794,6 +794,17 @@ features:
     unit-minute: "m"
     unit-second: "s"
     pending: "&7-"
+  achievements:
+    header: "&6Achievements of &e%faction%&6:"
+    track-kills: "Kills"
+    track-level: "Level"
+    track-claims: "Claimed chunks"
+    track-members: "Members"
+    progress: "&7%track%: &f%value% &8» &aearned %earned% &8| &7next at &e%next%"
+    none: "&7%track%: &f%value% &8» &cno tier yet, first at &e%next%"
+    max: "&7%track%: &f%value% &8» &aevery tier earned"
+    invalid-faction: "&cNo clan found with that name."
+    no-permission: "&cYou do not have permission to view clan achievements."
   compare:
     header: "&6Clan comparison: &e%left%&6 vs &e%right%"
     line: "&7%metric%: %left% &8|&7 %right%"
