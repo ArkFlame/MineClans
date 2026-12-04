@@ -38,6 +38,8 @@ public class FactionsWhoCommand {
                 String error = messages.getText(BASE_PATH + (requested != null ? "invalid_faction" : "not_in_faction"));
                 return () -> player.sendMessage(error);
             }
+            // Runs on the database lane, so the title is read now and does not wait for a /f achievements view.
+            mineClansInstance.getAchievementRewards().refreshTitle(faction.getId());
             String message = buildFactionInfoMessage(messages, faction, api).trim();
             return () -> {
                 player.sendMessage(message);
@@ -83,7 +85,14 @@ public class FactionsWhoCommand {
         String discordLink = Optional.ofNullable(faction.getDiscord())
                 .orElseGet(() -> messages.getText(BASE_PATH + "no_discord"));
 
+        MineClans plugin = MineClans.getInstance();
+        String earnedTitle = plugin == null ? null : plugin.getAchievementRewards().titleOf(faction.getId());
+        // The title line is dropped entirely (its newline too) when the clan has not earned a title.
+        String titleLine = earnedTitle == null ? ""
+                : messages.getText("features.achievements.title", "%title%", earnedTitle);
         return messages.getText(BASE_PATH + "format")
+                .replace("%achievement_title%" + "\n", titleLine.isEmpty() ? "" : titleLine + "\n")
+                .replace("%achievement_title%", titleLine)
                 .replace("%faction_name%", factionName)
                 .replace("%online_count%", String.valueOf(onlineCount))
                 .replace("%member_count%", String.valueOf(memberCount))

@@ -113,6 +113,7 @@ public class FactionLifecycleService {
             if (plugin.getTagService() != null) {
                 plugin.getTagService().forget(factionId);
             }
+            plugin.getAchievementRewards().forget(factionId);
             if (plugin.getWelcomeService() != null) {
                 plugin.getWelcomeService().forget(factionId);
             }

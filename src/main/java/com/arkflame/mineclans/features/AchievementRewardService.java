@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
 import org.bukkit.Bukkit;
@@ -32,7 +31,7 @@ public final class AchievementRewardService {
     static final String FEATURE = "achievements";
 
     private final MineClans plugin;
-    private final Map<UUID, String> titles = new ConcurrentHashMap<>();
+    private final ClanTitleCache titles = new ClanTitleCache();
 
     public AchievementRewardService(MineClans plugin) {
         this.plugin = plugin;
@@ -41,6 +40,35 @@ public final class AchievementRewardService {
     /** The title a clan has earned, or null. Read from memory, so it is safe on any thread. */
     public String titleOf(UUID clanId) {
         return titles.get(clanId);
+    }
+
+    /**
+     * Starts loading the clan's title on the database lane, once. Never blocks: the caller gets the cached value
+     * now (possibly null) and the next request sees the loaded title. Safe to call from the placeholder thread.
+     */
+    public void requestTitle(UUID clanId) {
+        if (!titles.beginLoad(clanId)) {
+            return;
+        }
+        plugin.getDatabaseExecutor().run(() -> refreshTitle(clanId)).exceptionally(error -> {
+            titles.abortLoad(clanId);
+            plugin.getLogger().log(Level.WARNING, "MineClans could not load an achievement title", error);
+            return null;
+        });
+    }
+
+    /**
+     * Reads the clan's granted tiers and sets its title. Call on the database lane (the /f info view does this
+     * before it builds its text), so the title is right without a prior /f achievements read.
+     */
+    public void refreshTitle(UUID clanId) {
+        ClanAchievementDAO dao = plugin.getDatabaseProvider().getClanAchievementDAO();
+        titles.finishLoad(clanId, AchievementRewards.titleFor(configuredTracks(), dao.granted(clanId)));
+    }
+
+    /** Drops a disbanded clan's title. Its grants are removed by the database purge. */
+    public void forget(UUID clanId) {
+        titles.forget(clanId);
     }
 
     public boolean rewardsEnabled() {
@@ -67,12 +95,7 @@ public final class AchievementRewardService {
                 }
             }
         }
-        String title = AchievementRewards.titleFor(tracks, dao.granted(clanId));
-        if (title == null) {
-            titles.remove(clanId);
-        } else {
-            titles.put(clanId, title);
-        }
+        titles.put(clanId, AchievementRewards.titleFor(tracks, dao.granted(clanId)));
         return granted;
     }
 

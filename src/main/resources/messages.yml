@@ -429,6 +429,7 @@ factions:
       %members%
       %announcement%
       %discord%
+      %achievement_title%
       &e  Balance:&a $%balance%&e Kills:&c %kills%&e Score:&b %score%
       &e  Power:&b %power% / %max_power%&e Claims:&b %claims% %raidable%
       &e  Founded At:&f %founded_date%

@@ -11,6 +11,7 @@ import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.enums.RelationType;
+import com.arkflame.mineclans.features.AchievementRewardService;
 import com.arkflame.mineclans.events.ClanEvent;
 import com.arkflame.mineclans.events.ClanEventScheduler;
 import com.arkflame.mineclans.features.HomesFeature;
@@ -192,8 +193,12 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
 
         @Override
         public String title() {
-            // Read from the in-memory title cache, which the reward service fills on the database lane.
-            return withFaction(f -> plugin.getAchievementRewards().titleOf(f.getId()));
+            // Reads the in-memory title cache. A miss starts one database-lane load and resolves to empty for now.
+            return withFaction(f -> {
+                AchievementRewardService rewards = plugin.getAchievementRewards();
+                rewards.requestTitle(f.getId());
+                return rewards.titleOf(f.getId());
+            });
         }
 
         @Override
