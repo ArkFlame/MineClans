@@ -1,6 +1,9 @@
 package com.arkflame.mineclans.commands.subcommands;
 
+import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 import org.bukkit.Chunk;
@@ -132,7 +135,7 @@ public class FactionsClaimCommand {
     }
 
     /** Result of one fill attempt, handed back to the player's thread. */
-    private static final class FillReport {
+    static final class FillReport {
         final ClaimFillRules.Outcome outcome;
         final int count;
         final int limit;
@@ -190,18 +193,35 @@ public class FactionsClaimCommand {
         if (planned.early != null) {
             return planned.early;
         }
+        return settleFill(planned.plan.cells, planned.worldGuardOverlaps,
+                (cells, overlaps) -> api.claimChunks(player, factionId, cells, worldName, overlaps),
+                AchievementRewardService::clanChanged, factionId,
+                result -> mineClans.getMessages(player).getText(result.getMessagePath()));
+    }
+
+    /** Writes one batch of a fill: the batch is validated and written by {@code writer} in one transaction. */
+    interface FillWriter {
+        ClaimResult write(List<ClaimFillRules.Cell> cells, Predicate<ClaimFillRules.Cell> worldGuardOverlaps);
+    }
+
+    /**
+     * Turns the result of one batch write into the report. Only a written batch runs the achievement trigger, so a
+     * refused or failed batch never re-evaluates the clan. Package-private so the success path is testable without a
+     * server or a database.
+     */
+    static FillReport settleFill(List<ClaimFillRules.Cell> cells, Predicate<ClaimFillRules.Cell> worldGuardOverlaps,
+            FillWriter writer, Consumer<UUID> clanChanged, UUID factionId,
+            Function<ClaimResult, String> blockedText) {
         // One batch: validated in memory, checked and written in one transaction, cached once after the commit.
-        ClaimResult result = api.claimChunks(player, factionId, planned.plan.cells, worldName,
-                planned.worldGuardOverlaps);
+        ClaimResult result = writer.write(cells, worldGuardOverlaps);
         if (result.isSuccess()) {
-            AchievementRewardService.clanChanged(factionId);
-            return new FillReport(ClaimFillRules.Outcome.OK, planned.plan.cells.size(), 0, "");
+            clanChanged.accept(factionId);
+            return new FillReport(ClaimFillRules.Outcome.OK, cells.size(), 0, "");
         }
         if (result == ClaimResult.WRITE_FAILED) {
             return new FillReport(ClaimFillRules.Outcome.WRITE_FAILED, 0, 0, "");
         }
-        return new FillReport(ClaimFillRules.Outcome.BLOCKED, 0, 0,
-                mineClans.getMessages(player).getText(result.getMessagePath()));
+        return new FillReport(ClaimFillRules.Outcome.BLOCKED, 0, 0, blockedText.apply(result));
     }
 
     public static void handleClaimResult(Player player, ClaimResult result, int chunkX, int chunkZ, String worldName) {

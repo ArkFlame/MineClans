@@ -410,27 +410,53 @@ final class ClanMemberOps {
     /** Persists the removal and fires the event, cooldown and audit records after a kick succeeded. */
     private void applyKickSideEffects(Faction faction, FactionPlayer kickedPlayer, Player kicker,
             boolean kickedByMember, String playerName) {
-        // Update Redis
-        ctx.redisProvider.updateFaction(kickedPlayer.getPlayerId(), null);
-        ctx.redisProvider.removePlayer(faction.getId(), kickedPlayer.getPlayerId());
+        MemberLeaveSteps.run(new MemberLeaveSteps.Sink() {
+            @Override
+            public void redisUpdateFaction(UUID player) {
+                ctx.redisProvider.updateFaction(player, null);
+            }
 
-        // Update data stores
-        ctx.factionPlayerManager.save(kickedPlayer);
-        ctx.provider.getMemberDAO().removeMember(faction.getId(), kickedPlayer.getPlayerId());
+            @Override
+            public void redisRemovePlayer(UUID clan, UUID player) {
+                ctx.redisProvider.removePlayer(clan, player);
+            }
 
-        EventDispatcher.fire(new MemberLeaveEvent(kickedPlayer.getPlayer(), faction, kickedByMember));
-        AchievementRewardService.clanChanged(faction.getId());
+            @Override
+            public void saveMember(FactionPlayer member) {
+                ctx.factionPlayerManager.save(member);
+            }
 
-        // A kick or a self-leave both start the rejoin cooldown and show up in the audit log.
-        long now = System.currentTimeMillis();
-        RejoinCooldownFeature.markLeft(faction, kickedPlayer.getPlayerId(), now);
-        if (kickedByMember) {
-            // A kicked member does not keep a clan mute into a later rejoin.
-            MuteFeature.clearOnKick(faction, kickedPlayer.getPlayerId());
-            AuditLogFeature.record(faction, kicker.getName(), "kick", playerName);
-        } else {
-            AuditLogFeature.record(faction, playerName, "leave", "");
-        }
+            @Override
+            public void removeMemberRow(UUID clan, UUID player) {
+                ctx.provider.getMemberDAO().removeMember(clan, player);
+            }
+
+            @Override
+            public void fireLeave(Faction clan, FactionPlayer member, boolean byMember) {
+                EventDispatcher.fire(new MemberLeaveEvent(member.getPlayer(), clan, byMember));
+            }
+
+            @Override
+            public void clanChanged(UUID clan) {
+                AchievementRewardService.clanChanged(clan);
+            }
+
+            @Override
+            public void markLeft(Faction clan, UUID player, long now) {
+                RejoinCooldownFeature.markLeft(clan, player, now);
+            }
+
+            @Override
+            public void clearMute(Faction clan, UUID player) {
+                MuteFeature.clearOnKick(clan, player);
+            }
+
+            @Override
+            public void audit(Faction clan, String actor, String action, String target) {
+                AuditLogFeature.record(clan, actor, action, target);
+            }
+        }, faction, kickedPlayer, kickedByMember, kicker == null ? "" : kicker.getName(), playerName,
+                System.currentTimeMillis());
     }
 
     /**
