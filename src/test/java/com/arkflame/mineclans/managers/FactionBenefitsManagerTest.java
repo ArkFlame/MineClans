@@ -139,6 +139,42 @@ public class FactionBenefitsManagerTest {
         assertTrue(manager.getPlayersInChunk(WORLD, 4, 4).isEmpty());
     }
 
+    /**
+     * Players moving between two chunks from several threads must leave the index consistent: every player is
+     * indexed in exactly the chunk they last moved to, and no player is lost by a prune racing an add.
+     */
+    @Test
+    public void concurrentMovesKeepTheChunkIndexConsistent() throws Exception {
+        final int players = 4;
+        final int moves = 3000;
+        UUID[] ids = new UUID[players];
+        for (int i = 0; i < players; i++) {
+            ids[i] = UUID.randomUUID();
+        }
+        Thread[] threads = new Thread[players];
+        final Throwable[] failure = new Throwable[1];
+        for (int i = 0; i < players; i++) {
+            final UUID id = ids[i];
+            threads[i] = new Thread(() -> {
+                try {
+                    for (int m = 0; m < moves; m++) {
+                        manager.setChunk(WORLD, m % 2, 0, id);
+                    }
+                } catch (Throwable t) {
+                    failure[0] = t;
+                }
+            });
+            threads[i].start();
+        }
+        for (Thread thread : threads) {
+            thread.join();
+        }
+        assertTrue(failure[0] == null);
+        // Last move was m = moves - 1, which is odd, so everyone ends in chunk (1, 0).
+        assertEquals(players, manager.getPlayersInChunk(WORLD, 1, 0).size());
+        assertTrue(manager.getPlayersInChunk(WORLD, 0, 0).isEmpty());
+    }
+
     private static ClaimedChunks newClaims() {
         ClaimedChunks.Store store = new ClaimedChunks.Store() {
             @Override

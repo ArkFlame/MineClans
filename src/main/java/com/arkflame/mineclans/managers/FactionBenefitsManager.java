@@ -112,7 +112,11 @@ public class FactionBenefitsManager {
                 radius);
     }
 
-    public void setChunk(String worldName, int chunkX, int chunkZ, UUID playerId) {
+    /**
+     * Moves a player's index entry. Mutations hold the manager lock: a prune of an emptied chunk must not race an
+     * add to the same chunk, or the add lands in a set that is already unlinked and the player vanishes from the index.
+     */
+    public synchronized void setChunk(String worldName, int chunkX, int chunkZ, UUID playerId) {
         removeFromCurrentChunk(playerId);
         long key = chunkKey(chunkX, chunkZ);
         playersInChunks.computeIfAbsent(worldName, k -> new ConcurrentHashMap<>())
@@ -121,7 +125,8 @@ public class FactionBenefitsManager {
     }
 
     public void setChunk(Player player, Location to) {
-        if (to == null) {
+        // A null location, or one without a world (not yet loaded), means the player is no longer in any tracked chunk.
+        if (to == null || to.getWorld() == null) {
             removeFromCurrentChunk(player.getUniqueId());
             return;
         }
@@ -135,7 +140,7 @@ public class FactionBenefitsManager {
      * Removes a player from their chunk index and prunes empty world/chunk maps so
      * the index cannot grow without bound on long-running servers.
      */
-    private void removeFromCurrentChunk(UUID playerId) {
+    private synchronized void removeFromCurrentChunk(UUID playerId) {
         ChunkRef previous = playerChunks.remove(playerId);
         if (previous == null) {
             return;
@@ -160,7 +165,7 @@ public class FactionBenefitsManager {
      * Drops every tracked player so the plugin does not retain references after
      * a reload or disable.
      */
-    public void clear() {
+    public synchronized void clear() {
         playersInChunks.clear();
         playerChunks.clear();
     }
