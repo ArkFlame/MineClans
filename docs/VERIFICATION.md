@@ -801,3 +801,14 @@ Automated: `KillMilestoneRulesTest` (8) covers the threshold crossing, the clean
 2. Have one member of a clan get two kills on players from another clan, with the first member online and the second member online as well.
 3. Expected: both members see `[Clan] <name> has reached 2 kills!` exactly once, on the second kill. A third kill shows nothing new.
 4. Set `milestones: []`, reload, and repeat: no line appears.
+
+## Respawn at clan home (2026-12-04)
+
+Automated: `RespawnHomeRulesTest` (7) covers the switch, the bed or anchor exception, a missing home, a home on another server and an unloaded world. The listener itself needs a running server.
+
+### Item 24: Respawn at clan home (about 4 minutes; one clan leader with a home set, two servers or one server with a second world)
+
+1. Set `respawn-home.yml` to `enabled: true`, then `/f reload`. Stand in a claim and run `/f sethome`.
+2. Walk ten blocks away from the home, then die (for example `/kill`).
+3. Expected: the respawn screen puts you at the home. Repeat with a bed set: the bed respawn wins.
+4. Set the home in a world that is then unloaded, or remove the home: the normal world spawn is used.

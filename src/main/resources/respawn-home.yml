@@ -1,0 +1,4 @@
+# When a clan member dies, respawn them at the clan home (set with /f sethome) instead of the world spawn.
+# A player's own bed or respawn anchor still wins, and a home saved on another server or in an unloaded world is
+# ignored, so those cases keep the normal respawn.
+enabled: false

@@ -986,6 +986,8 @@ public class MineClans extends JavaPlugin {
         enableStructureGrowthGuard(pluginManager);
         enableProjectileProtectionGuard(pluginManager);
         enableLecternProtectionGuard(pluginManager);
+        // Always registered: respawn-home.yml is read on every death, so a reload can switch it on or off.
+        pluginManager.registerEvents(new com.arkflame.mineclans.features.RespawnHomeFeature(this), this);
         if (autoClaim.enabled()) {
             pluginManager.registerEvents(autoClaim, this);
             pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.ClickTracker(), this);

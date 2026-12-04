@@ -94,6 +94,7 @@ public final class ConfigService {
         route("trust");
         route("chat-history");
         route("kill-milestones");
+        route("respawn-home");
     }
 
     private static void route(String feature, String... paths) {

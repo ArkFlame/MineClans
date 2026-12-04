@@ -45,6 +45,7 @@ Deeper guides live in `docs/`:
 | Clan chat history | Optional (`chat-history.yml`, off by default). The newest clan chat lines are kept in memory for each clan, and a member who joins the server is shown them again, in their own language. Nothing is written to disk; a restart or a disband clears them. |
 | Claim alerts | Online clan members get a chat line when an outsider is stopped from changing blocks in their claim (raid) or an enemy or clanless player walks into it (intrusion). Each kind is rate-limited per clan (`claim-alerts.yml`, 60 seconds by default). Nothing is stored; alerts only reach members who are online. |
 | Kill milestones | Online clan members are told when the clan's kill count passes each milestone in `kill-milestones.yml` (10, 25, 50 and 100 by default). Each one is announced once, on the kill that reaches it, so a restart never repeats it. |
+| Respawn at clan home | Optional (`respawn-home.yml`, off by default). A member who dies respawns at the clan home set with `/f sethome`. A player's own bed or respawn anchor still wins, and a home on another server or in an unloaded world is ignored. |
 | Clan creation fee | Optional fee taken from the Vault economy when a clan is created (`creation-fee.yml`, off by default). It is returned if creation fails, and to the leader on disband when `refund-on-disband` is true. |
 | Roles | Per-role clan permissions that leaders can override with `/f roles`. |
 | Events | Recurring clan competitions; the winning clan earns rewards. |
@@ -236,6 +237,7 @@ server to apply them:
 | `chat-history.yml` | Clan chat history kept in memory only: on/off, the lines kept per clan (`size`, 1 to 200) and the lines a member is shown on join (`replay`). Nothing is written to disk. | `enabled: false` |
 | `claim-alerts.yml` | Online clan members are alerted to raids (an outsider stopped from changing blocks in a claim) and intrusions (an enemy or clanless player walking into a claimed chunk). Separate toggles for each, the cooldown per clan and kind in seconds (default 60, capped at 3600), and `moderators-only` to limit alerts to moderators and above. | `enabled: true` |
 | `kill-milestones.yml` | Online clan members get a line when the clan's kill count reaches each value in `milestones` (default 10, 25, 50, 100). Each milestone is announced once, on the kill that passes it; an empty list turns this off. At most 10 values are read. | `enabled: true` |
+| `respawn-home.yml` | Respawn a clan member at the clan home instead of the world spawn when they die. A player's own bed or respawn anchor, a home on another server and a home in an unloaded world keep the normal respawn. | `enabled: false` |
 | `bluemap.yml` | Clan claims as coloured areas on the BlueMap web map (one colour per clan). Needs BlueMap; never verified on a live server yet, see `docs/VERIFICATION.md`. | `enabled: false` (off by default) |
 | `creation-fee.yml` | Clan creation fee from Vault, its amount, and whether disband refunds it. Off by default. | `enabled: false` |
 | `upgrades.yml` | Upgrade tracks, base member cap, tier costs and effects. | `enabled: true` |
