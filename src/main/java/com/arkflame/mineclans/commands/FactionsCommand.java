@@ -2,8 +2,6 @@ package com.arkflame.mineclans.commands;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -24,8 +22,6 @@ import com.arkflame.mineclans.services.LanguageService;
 import com.arkflame.mineclans.services.RankAssignmentRules;
 import com.arkflame.mineclans.services.UpgradesService;
 import com.arkflame.mineclans.commands.FactionsSubcommands.Subcommand;
-import com.arkflame.mineclans.utils.BrandPlaceholders;
-import com.arkflame.mineclans.utils.MelodyUtil;
 
 public class FactionsCommand extends ModernCommand {
     private static final Map<String, Subcommand> COMMANDS = FactionsSubcommands.COMMANDS;
@@ -43,85 +39,9 @@ public class FactionsCommand extends ModernCommand {
     }
 
     public static Map<String, String> helpUsages(CommandSender sender) {
-        Map<String, String> usages = new LinkedHashMap<>();
-        // The first label left after commands.yml, so /clans is shown when /f is disabled.
-        String label = "/" + BrandPlaceholders.label() + " ";
-        COMMANDS.forEach((name, command) -> {
-            if (name.equals(command.name) && command.isVisible(sender)) {
-                usages.put(name, label + name + (command.arguments.isEmpty() ? "" : " " + command.arguments));
-            }
-        });
-        for (FeatureCommand feature : FactionsFeatureRegistry.load()) {
-            if (feature.enabled() && !usages.containsKey(feature.name)) {
-                usages.put(feature.name, label + feature.name);
-            }
-        }
-        return usages;
+        return FactionsHelpUsages.build(sender);
     }
 
-    private static List<String> languageCodesStartingWith(LanguageService languages, String typed) {
-        String prefix = typed.toLowerCase(Locale.ROOT);
-        List<String> codes = new ArrayList<>();
-        for (String code : languages.codes()) {
-            if (code.startsWith(prefix)) {
-                codes.add(code);
-            }
-        }
-        return codes;
-    }
-
-    /** Suggestions for the argument after a subcommand, e.g. pages, online players or melodies. */
-    private static void addSecondArgumentSuggestions(CommandSender sender, Subcommand command,
-            Set<String> suggestions) {
-        switch (command.name) {
-            case "chat":
-                suggestions.addAll(Arrays.asList("f", "a", "t", "public"));
-                break;
-            case "list":
-            case "claims":
-            case "help":
-            case "audit":
-                for (int page = 1; page <= 5; page++) {
-                    suggestions.add(String.valueOf(page));
-                }
-                if ("audit".equals(command.name)) {
-                    suggestions.add("disbanded");
-                }
-                break;
-            case "events":
-                if (sender.hasPermission("mineclans.events.start")) suggestions.add("start");
-                if (sender.hasPermission("mineclans.events.end")) suggestions.add("end");
-                break;
-            case "unclaim":
-                suggestions.add("all");
-                break;
-            case "melody":
-                for (MelodyUtil.Melody melody : MelodyUtil.Melody.values()) {
-                    suggestions.add(melody.name().toLowerCase(Locale.ROOT));
-                }
-                break;
-            case "who":
-            case "power":
-            case "invite":
-            case "uninvite":
-            case "kick":
-            case "promote":
-            case "demote":
-            case "transfer":
-            case "ban":
-            case "mute":
-            case "unmute":
-                if (sender instanceof Player) {
-                    Player viewer = (Player) sender;
-                    for (Player target : sender.getServer().getOnlinePlayers()) {
-                        if (viewer.canSee(target)) suggestions.add(target.getName());
-                    }
-                }
-                break;
-            default:
-                break;
-        }
-    }
 
     /**
      * Same blank-token rule as execute() for the words already typed, so "/f  cl" completes as ["cl"].
@@ -150,7 +70,7 @@ public class FactionsCommand extends ModernCommand {
         LanguageService languages = MineClans.getInstance() == null ? null : MineClans.getInstance().getLanguages();
         if (sender instanceof Player && languages != null && languages.isEnabled()
                 && args.length == 2 && "lang".equalsIgnoreCase(args[0])) {
-            return languageCodesStartingWith(languages, args[1]);
+            return FactionsTabSuggestions.languageCodesStartingWith(languages, args[1]);
         }
         Set<String> suggestions = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         if (args.length == 1) {
@@ -166,7 +86,7 @@ public class FactionsCommand extends ModernCommand {
             String first = args[0].toLowerCase(Locale.ROOT);
             Subcommand command = COMMANDS.get(first);
             if (args.length == 2 && command != null && command.isVisible(sender)) {
-                addSecondArgumentSuggestions(sender, command, suggestions);
+                FactionsTabSuggestions.addSecondArgumentSuggestions(sender, command, suggestions);
             }
             if (args.length == 3 && sender instanceof Player && command != null
                     && ("promote".equals(command.name) || "demote".equals(command.name))) {
