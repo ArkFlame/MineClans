@@ -14,7 +14,6 @@ import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
-import com.arkflame.mineclans.services.ConfigService;
 
 /**
  * {@code /f stuck}: moves the player to the nearest safe ground within a small radius, for when they are wedged
@@ -33,18 +32,23 @@ public final class StuckFeature extends FeatureCommand {
     static final Set<String> HAZARDS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "LAVA", "WATER", "FIRE", "SOUL_FIRE", "CACTUS", "MAGMA_BLOCK", "SWEET_BERRY_BUSH", "POWDER_SNOW")));
 
-    private final Map<UUID, Long> lastUse = new ConcurrentHashMap<>();
+    /** Last successful use per player. Package-private so tests can start a player inside a cooldown. */
+    final Map<UUID, Long> lastUse = new ConcurrentHashMap<>();
 
     public StuckFeature(MineClans plugin) {
         super(plugin, FEATURE, FEATURE);
     }
 
+    /** Test constructor: the settings and the reply go through the seam, so the plugin may be null. */
+    StuckFeature(MineClans plugin, FeatureSeam seam) {
+        super(plugin, seam, FEATURE, FEATURE);
+    }
+
     @Override
     public void execute(Player player, String[] args) {
-        ConfigService configs = plugin.getConfigService();
         long cooldownMillis = Math.max(0L,
-                configs.getLong(FEATURE, "cooldown-seconds", DEFAULT_COOLDOWN_SECONDS)) * 1000L;
-        int radius = Math.max(1, Math.min(MAX_RADIUS, configs.getInt(FEATURE, "radius", DEFAULT_RADIUS)));
+                seam.longSetting(FEATURE, "cooldown-seconds", DEFAULT_COOLDOWN_SECONDS)) * 1000L;
+        int radius = Math.max(1, Math.min(MAX_RADIUS, seam.intSetting(FEATURE, "radius", DEFAULT_RADIUS)));
         long now = System.currentTimeMillis();
         Long last = lastUse.get(player.getUniqueId());
         if (last != null && now - last < cooldownMillis) {

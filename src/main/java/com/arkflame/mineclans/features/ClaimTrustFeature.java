@@ -37,7 +37,12 @@ public final class ClaimTrustFeature extends FeatureCommand {
     private final Map<UUID, String> names = new ConcurrentHashMap<>();
 
     public ClaimTrustFeature(MineClans plugin) {
-        super(plugin, "trust", FEATURE);
+        this(plugin, new PluginFeatureSeam(plugin));
+    }
+
+    /** Test constructor: argument checks run through the seam, so the plugin may be null. */
+    ClaimTrustFeature(MineClans plugin, FeatureSeam seam) {
+        super(plugin, seam, "trust", FEATURE);
         this.cache = new ClaimTrustCache(new DaoStore(plugin));
     }
 

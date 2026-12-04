@@ -18,17 +18,27 @@ import com.arkflame.mineclans.services.ClanWrites;
 
 public abstract class FeatureCommand {
     protected final MineClans plugin;
+    protected final FeatureSeam seam;
     public final String name;
     protected final String feature;
 
     protected FeatureCommand(MineClans plugin, String name, String feature) {
+        this(plugin, new PluginFeatureSeam(plugin), name, feature);
+    }
+
+    /**
+     * Test constructor. The plugin may be null when every path under test stays on the seam; the production constructor
+     * above is the only one the server uses.
+     */
+    protected FeatureCommand(MineClans plugin, FeatureSeam seam, String name, String feature) {
         this.plugin = plugin;
+        this.seam = seam;
         this.name = name;
         this.feature = feature;
     }
 
     public boolean enabled() {
-        return enabled(plugin.getConfigService(), feature);
+        return seam.enabled(feature);
     }
 
     /** Feature gates are read from ConfigService so tests can assert them directly. */
@@ -43,7 +53,7 @@ public abstract class FeatureCommand {
     }
 
     protected void send(Player player, String key, String... replacements) {
-        player.sendMessage(plugin.getMessages().getText("features." + key, replacements));
+        seam.reply(player, key, replacements);
     }
 
     public void disabled(Player player) {
@@ -54,17 +64,21 @@ public abstract class FeatureCommand {
         return plugin.getFactionPlayerManager().getIfCached(player.getUniqueId());
     }
 
+    /**
+     * The sender's clan, or null after replying {@code no-clan} (not in a clan or not cached) or {@code no-permission}
+     * (an edit by a player below moderator). Runs before the caller's own feature switch and argument checks.
+     */
     protected Faction faction(Player player, boolean edit) {
-        FactionPlayer member = member(player);
-        if (member == null || member.getFaction() == null) {
+        FeatureSeam.Standing standing = seam.standing(player.getUniqueId());
+        if (standing == null || standing.clan == null) {
             send(player, "no-clan");
             return null;
         }
-        if (edit && member.getRank().isLowerThan(Rank.MODERATOR)) {
+        if (edit && standing.rank.isLowerThan(Rank.MODERATOR)) {
             send(player, "no-permission");
             return null;
         }
-        return member.getFaction();
+        return standing.clan;
     }
 
     protected FactionDAO dao() {
