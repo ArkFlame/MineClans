@@ -279,7 +279,28 @@ public final class HomesFeature extends FeatureCommand {
     /** Milliseconds left on the player's home teleport cooldown at {@code now}; 0 when none. */
     static long cooldownRemainingMillis(UUID player, long now) {
         Long until = COOLDOWN_UNTIL.get(player);
-        return until == null ? 0L : Math.max(0L, until - now);
+        if (until == null) {
+            return 0L;
+        }
+        if (until <= now) {
+            forgetExpiredCooldown(player, now);
+            return 0L;
+        }
+        return until - now;
+    }
+
+    /**
+     * Drops the player's cooldown entry when it has already expired at {@code now}. A live cooldown is kept, so a
+     * player who quits and rejoins cannot skip the rest of it. Called on quit, so the map only holds players whose
+     * cooldown is still running or who have not quit since it expired.
+     */
+    static void forgetExpiredCooldown(UUID player, long now) {
+        COOLDOWN_UNTIL.computeIfPresent(player, (id, until) -> until <= now ? null : until);
+    }
+
+    /** Number of tracked cooldown entries; for tests that check the map stays bounded. */
+    static int cooldownEntries() {
+        return COOLDOWN_UNTIL.size();
     }
 
     /** Starts the home teleport cooldown and drops expired entries so the map stays small. */
@@ -305,6 +326,7 @@ public final class HomesFeature extends FeatureCommand {
         @EventHandler
         public void onQuit(PlayerQuitEvent event) {
             LAST_CLICK.remove(event.getPlayer().getUniqueId());
+            forgetExpiredCooldown(event.getPlayer().getUniqueId(), System.currentTimeMillis());
         }
     }
 

@@ -879,3 +879,113 @@ fixed at 20 targets, and an unchanged frame is skipped until a 30-tick keepalive
 Not measured: the per-player region hop (one `runForEntity` per online player per pass while radar or a
 Bloodbath is active). Its cost depends on the server's scheduler and is not reproducible in a unit test.
 On Folia that is one task per player per interval; on Paper it runs inline on the primary thread.
+
+## 18. Hot-path composition for chat, protection, placeholders and labels (scoped, one component per test)
+
+Method: section 7 and 16 style. One component per test, 1M calls each (warm-up a tenth, then a timed loop), with
+allocation read from `ThreadMXBean` over 100k calls where the path is expected to be allocation-free. The tests print
+`PERF18` lines; the assertions are allocation floors (0 B) and a 10 s ceiling per run, not timing thresholds. Javac
+build, single JVM, busy machine: treat ns figures as plus or minus 30%. Shares are the ranking under the stated rates,
+not a server profile.
+
+Tests: `listeners/ProtectionDecisionMicroBenchTest`, `hooks/PlaceholderKeysMicroBenchTest`,
+`chat/ChatFormatMicroBenchTest`, `commands/CommandLabelMicroBenchTest`. Equivalence tests for the fixes:
+`hooks/FactionPlaceholdersEquivalenceTest`, `features/HomesCooldownPruneTest`.
+
+### Chat decoration (clan and global chat)
+
+| Component | ns/call | Allocation per call | Notes |
+| --- | --- | --- | --- |
+| `ChatFormat.render`, clan template (5 placeholders) | 358 | about 456 B | One `substring` per placeholder key, the builder, and `toString` |
+| `ChatFormat.render`, global template (6 placeholders) | 365 | similar | Same code path |
+| `ChatFormat.insertBeforeName` (Vault format) | 29 | about 56 B | `escapeFormat` copy and the concatenation |
+
+Composition, one chat line (one render, and one `insertBeforeName` when a Vault format is set): render 92.4%,
+insertBeforeName 7.6%. The render is the biggest per-call allocation found in this section (about 456 B per line).
+Not changed: each placeholder key is a `substring` because `Map<String,String>` needs a `String` key. Removing it
+needs callers to pass pre-indexed values, which changes the chat listener contract. Declined in this unit; next unit.
+
+### Placeholder resolution (all keys a scoreboard or chat format reads)
+
+Facts source is the constant-answer `Proxy` from section 7, so the proxy's own cost is included and dominates the
+`quest_progress_*` and `upgrade_*` rows.
+
+| Key | ns/call before | ns/call after | Share after (one read of each key) |
+| --- | --- | --- | --- |
+| `power` | 10.0 | 27.5 | 6.0% |
+| `online` | 25.1 | 32.5 | 7.1% |
+| `tasks` | 41.8 | 23.8 | 5.2% |
+| `name` | 42.1 | 20.9 | 4.6% |
+| `prefix` | 25.9 | 28.7 | 6.3% |
+| `title` | 38.4 | 45.2 | 9.9% |
+| `leaderboard_3` | 103.2 | 29.7 | 6.5% |
+| `upgrade_member_cap` | 215.0 | 119.6 | 26.2% |
+| `quest_progress_daily` | 82.6 | 88.4 | 19.3% |
+| `unknown_thing` | 108.9 | 41.0 | 9.0% |
+| Total (one read of each) | 693.0 | 457.1 | 100% |
+
+The "before" and "after" columns come from two runs on the same machine. The rows without a changed code path (power,
+online, tasks, name, prefix, title) moved by the run-to-run noise, which is about the size of the change in those rows;
+only the `upgrade_*` and `leaderboard_*` rows are a real improvement. The `power` row at 10 ns in the first run and 27
+ns in the second is the noise band, not a regression.
+
+Fixes in this unit:
+- `FactionPlaceholders.resolve` took `substring` of the suffix for `leaderboard_N` and `upgrade_*`, and
+  `upgradeType` upper-cased the suffix (a new string for any lower-case input). `leaderboardPosition` now parses
+  short digit runs in place (anything else still goes through `Integer.parseInt`), and `upgradeTypeAt` compares ASCII
+  suffixes against the enum names in place. Non-ASCII suffixes take the original string path.
+  `FactionPlaceholdersEquivalenceTest` checks every case against the old expression.
+- `quest_progress_*` and `quest_target_*` still take a substring, because the facts interface takes a `String`.
+  Declined: changing that interface touches the facts providers. Next unit if it shows in a real profile.
+
+### Protection decision (pure part)
+
+| Component | ns/call | Allocation per 100k calls | Share (one block event, assumed rates) |
+| --- | --- | --- | --- |
+| `ProtectionRules.relationOf` | 9.0 | 0 B | 13.6% |
+| `ProtectionRules.playerMayAct` with grants | 17.5 | 0 B | 26.4% |
+| `ProtectionRules.capabilityOf` | 39.2 | not measured (enum switch) | 59.1% |
+| `ProtectionRules.dispenserProjectileMayFire` | 6.3 | not measured | 0.9% |
+
+Rates assumed: one `relationOf`, one `playerMayAct`, one `capabilityOf` per event, one dispenser check per 10 events.
+The decision is allocation-free already (`EnumSet.contains`, enum switches). The Bukkit adapter in
+`ChunkProtectionListener` is excluded from this section by design. Nothing changed. `capabilityOf` is the largest
+share at 39 ns but is still below 0.1 microseconds per event.
+
+### Command label resolution and chat alias routing
+
+- `CommandLabelRules.resolve`: 351 ns per call, but it runs once per enable and per reload, not per command. Not a
+  hot path; no change.
+- `ChatAliasRules.dispatches` (smart mode): measured in section 16 (13.7 ns lower-case, 37.9 ns mixed-case with the
+  copy). Re-measured nothing in this unit.
+
+### Not measured in this unit
+
+- Clan-task `recordEvent` cache path: `TaskService.cached` is a `ConcurrentHashMap.get`, the same shape as the title
+  cache in section 16 (8 ns, 0 B). `TaskService` needs a live `MineClans` plugin for its constructor, so it cannot be
+  built in a unit test without a plugin fake. `recordEvent` itself runs once per event run and copies the participant
+  set (one `HashSet` per run). Not hot; not changed.
+- Move event pure parts: `MovementGeometry.changedChunk` is in section 7 (3.9 ns, 0 B). No new measurement.
+
+### Static and per-player cache audit (non-excluded packages)
+
+| Cache | Key | Bound and eviction | Result |
+| --- | --- | --- | --- |
+| `HomesFeature.COOLDOWN_UNTIL` | player | Removed on `startCooldown` (expired entries) only, not on quit | Fixed: quit and read after expiry remove the expired entry; live entries kept |
+| `HomesFeature.LAST_CLICK` | player | Removed on quit | OK |
+| `SlowChatFeature.SECONDS`, `LAST_SENT` | clan, player | Clan removal on disband; sends pruned at most once a minute (section 16) | OK |
+| `JoinRequestFeature.PENDING_NAMES`, `LAST_ALERT` | clan | Removed on clan disband | OK, bounded by clans |
+| `ExtrasFeature.BAN_NAMES` | clan | Removed on clan disband | OK, bounded by clans |
+| `MuteFeature.ACTIVE`, `SESSIONS` | player | Removed on quit | OK |
+| `SoundUtil.SOUNDS` | config string | One entry per distinct configured sound name | OK in practice; bounded by config |
+| `ParticleUtil`, `PacketParticleUtil`, `Titles` caches | class or method name | Finite set of reflected names | OK |
+| `FactionNamingUtil.BLACKLIST`, `FactionPlaceholders.UPGRADES_BY_NAME` | static | Built once | OK |
+
+### Verification
+
+- Full harness (`mc-all`, javac of main and test, JUnit over every `*Test`): exit 0, 2009 tests OK. This includes the
+  gate tests FactionsSubcommandCatalogTest, CatalogKeyUsageTest, NewFeatureCatalogTest, ResourceYamlStyleTest,
+  ReadmeConfigTableTest, LanguageServiceTest and BrandWordingTest.
+- No live server was run. The numbers are from the javac fallback build in one JVM.
+- Files not changed by this unit: `ChunkProtectionListener`, `FactionsCommand`, `MineClans` and `menus/` (owned by
+  other work). No changes there were needed.

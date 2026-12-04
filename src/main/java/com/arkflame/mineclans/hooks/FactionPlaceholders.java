@@ -102,13 +102,11 @@ final class FactionPlaceholders {
      */
     static String resolve(String identifier, PlaceholderFacts facts) {
         if (identifier.startsWith("leaderboard_")) {
-            int position;
-            try {
-                position = Integer.parseInt(identifier.substring("leaderboard_".length()));
-            } catch (NumberFormatException e) {
+            long position = leaderboardPosition(identifier, "leaderboard_".length());
+            if (position == INVALID_POSITION) {
                 return NONE;
             }
-            return orEmpty(facts.leaderboard(position));
+            return orEmpty(facts.leaderboard((int) position));
         }
         String value = resolveExact(identifier, facts);
         if (value != null) {
@@ -121,7 +119,7 @@ final class FactionPlaceholders {
             return orEmpty(facts.questTarget(identifier.substring("quest_target_".length())));
         }
         if (identifier.startsWith("upgrade_")) {
-            UpgradeType type = upgradeType(identifier.substring("upgrade_".length()));
+            UpgradeType type = upgradeTypeAt(identifier, "upgrade_".length());
             if (type != null) {
                 return orEmpty(facts.upgradeLevel(type));
             }
@@ -213,10 +211,79 @@ final class FactionPlaceholders {
         return UPGRADES_BY_NAME.get(key.toUpperCase(Locale.ROOT));
     }
 
+    /**
+     * The same lookup as {@link #upgradeType(String)} for the suffix of {@code identifier} that starts at {@code from},
+     * without allocating a substring or an upper-cased copy. An ASCII suffix is compared one character at a time with
+     * the ASCII case rule, which gives the same answer as {@code toUpperCase(Locale.ROOT)} for ASCII input. A suffix
+     * with any other character takes the original string path, so non-ASCII input behaves exactly as before.
+     */
+    static UpgradeType upgradeTypeAt(String identifier, int from) {
+        int end = identifier.length();
+        for (int i = from; i < end; i++) {
+            if (identifier.charAt(i) >= 0x80) {
+                return upgradeType(identifier.substring(from));
+            }
+        }
+        for (UpgradeType type : UPGRADE_TYPES) {
+            if (asciiNameMatches(identifier, from, type.name())) {
+                return type;
+            }
+        }
+        return null;
+    }
+
+    private static boolean asciiNameMatches(String identifier, int from, String name) {
+        int length = identifier.length() - from;
+        if (name.length() != length) {
+            return false;
+        }
+        for (int k = 0; k < length; k++) {
+            char c = identifier.charAt(from + k);
+            if (c >= 'a' && c <= 'z') {
+                c = (char) (c - ('a' - 'A'));
+            }
+            if (c != name.charAt(k)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Returned by {@link #leaderboardPosition} when the suffix is not an integer. */
+    private static final long INVALID_POSITION = Long.MIN_VALUE;
+
+    /**
+     * The integer after {@code leaderboard_}, parsed without a substring for the usual short digit run. Anything
+     * else (a sign, a blank, a value too long for the fast path) goes through {@link Integer#parseInt} exactly as
+     * before, and a parse failure returns {@link #INVALID_POSITION}.
+     */
+    static long leaderboardPosition(String identifier, int from) {
+        int length = identifier.length() - from;
+        if (length >= 1 && length <= 9) {
+            long value = 0;
+            boolean digits = true;
+            for (int i = from; i < identifier.length() && digits; i++) {
+                char c = identifier.charAt(i);
+                digits = c >= '0' && c <= '9';
+                value = value * 10 + (c - '0');
+            }
+            if (digits) {
+                return value;
+            }
+        }
+        try {
+            return Integer.parseInt(identifier.substring(from));
+        } catch (NumberFormatException e) {
+            return INVALID_POSITION;
+        }
+    }
+
+    private static final UpgradeType[] UPGRADE_TYPES = UpgradeType.values();
+
     private static final Map<String, UpgradeType> UPGRADES_BY_NAME = new HashMap<>();
 
     static {
-        for (UpgradeType type : UpgradeType.values()) {
+        for (UpgradeType type : UPGRADE_TYPES) {
             UPGRADES_BY_NAME.put(type.name(), type);
         }
     }
