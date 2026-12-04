@@ -48,6 +48,12 @@ public class Menu implements InventoryHolder {
         return items.getOrDefault(slot, null);
     }
 
+    /** Empties a slot in both the inventory and the click table, so a click there does nothing. */
+    public void removeItem(int slot) {
+        inventory.setItem(slot, null);
+        items.remove(slot);
+    }
+
     public int getSize() {
         return inventory.getSize();
     }

@@ -17,7 +17,6 @@ import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
-import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.modernlib.menus.Menu;
 import com.arkflame.mineclans.modernlib.menus.items.MenuItem;
 import com.arkflame.mineclans.utils.NumberUtil;
@@ -26,13 +25,51 @@ import com.arkflame.mineclans.utils.Paginator;
 /**
  * Paged, symmetric member list for one clan. Rows and slots are configured in
  * menus.yml; names, lore and status text come from the language catalogs.
+ *
+ * <p>The menu reads the plugin through {@link Host}. The live server supplies {@link Host#live}; unit tests supply a
+ * fake, so the page-turn and close clicks run without a running plugin.
  */
 public final class MembersMenu extends Menu {
     private static final String BASE_PATH = "menus.members.";
 
+    /** Everything the menu reads from the plugin and the server. */
+    interface Host {
+        String text(Player who, String path);
+
+        List<String> lines(Player who, String path);
+
+        String title(Player viewer, Faction faction);
+
+        int rows(int fallback);
+
+        int number(String path, int fallback);
+
+        Material material(String path, String fallback, String... legacy);
+
+        short data(String path, short fallback);
+
+        void playOpen(Player viewer);
+
+        /** The online player with this id, or null. */
+        Player online(UUID memberId);
+
+        /** The name already cached for this member, or null. Never fetches a profile. */
+        String cachedName(UUID memberId);
+
+        /** The cached profile for this member, or null. */
+        FactionPlayer profile(UUID memberId);
+
+        boolean disbanded(UUID clan);
+
+        /** The server-backed host: every call goes to the live plugin, as the menu did before the seam. */
+        static Host live() {
+            return new LiveHost();
+        }
+    }
+
     private final Player viewer;
     private final Faction faction;
-    private final MenuConfig config;
+    private final Host host;
     private final int entriesPerPage;
     private final int[] entrySlots;
     private final int previousSlot;
@@ -44,26 +81,31 @@ public final class MembersMenu extends Menu {
     private int page;
 
     public MembersMenu(Player viewer, Faction faction) {
-        super(title(viewer, faction), MenuConfig.load(MineClans.getInstance(), "members").rows(6));
+        this(viewer, faction, Host.live());
+    }
+
+    MembersMenu(Player viewer, Faction faction, Host host) {
+        super(host.title(viewer, faction), host.rows(6));
         this.viewer = viewer;
         this.faction = faction;
-        this.config = MenuConfig.load(MineClans.getInstance(), "members");
-        this.entriesPerPage = Math.max(1, config.number("entries-per-page", 28));
+        this.host = host;
+        this.entriesPerPage = Math.max(1, host.number("entries-per-page", 28));
         this.entrySlots = innerSlots(getSize() / 9, entriesPerPage);
-        this.previousSlot = config.number("previous-page-slot", (getSize() / 9 - 1) * 9 + 3);
-        this.nextSlot = config.number("next-page-slot", (getSize() / 9 - 1) * 9 + 5);
-        this.pageSlot = config.number("page-slot", (getSize() / 9 - 1) * 9 + 4);
-        this.closeSlot = config.number("close-slot", getSize() - 1);
+        this.previousSlot = host.number("previous-page-slot", (getSize() / 9 - 1) * 9 + 3);
+        this.nextSlot = host.number("next-page-slot", (getSize() / 9 - 1) * 9 + 5);
+        this.pageSlot = host.number("page-slot", (getSize() / 9 - 1) * 9 + 4);
+        this.closeSlot = host.number("close-slot", getSize() - 1);
         this.members = new ArrayList<>(faction.getMembers());
         this.paginator = new Paginator<>(members, entriesPerPage);
         this.page = 1;
         render();
-        MineClans.getInstance().getSounds().playMenuOpen(viewer);
+        host.playOpen(viewer);
     }
 
-    private static String title(Player viewer, Faction faction) {
-        return MineClans.getInstance().getMessages(viewer).getText(BASE_PATH + "title",
-                "%faction%", faction.getDisplayName());
+    /** Only a plain click turns a page or closes; shift, double, middle and drop clicks do nothing. */
+    @Override
+    public boolean plainClicksOnly() {
+        return true;
     }
 
     private static int[] innerSlots(int rows, int count) {
@@ -86,33 +128,32 @@ public final class MembersMenu extends Menu {
 
     private void render() {
         border();
-        ConfigWrapper messages = MineClans.getInstance().getMessages(viewer);
 
         int slotIndex = 0;
         for (UUID member : paginator.getPage(page)) {
             if (slotIndex >= entrySlots.length) {
                 break;
             }
-            setItem(entrySlots[slotIndex++], entry(member, messages));
+            setItem(entrySlots[slotIndex++], entry(member));
         }
 
         int pages = totalPages();
         if (page > 1) {
-            setItem(previousSlot, navigation(config.material("previous-material", "ARROW"),
-                    messages.getText(BASE_PATH + "previous_page"), -1));
+            setItem(previousSlot, navigation(host.material("previous-material", "ARROW"),
+                    host.text(viewer, BASE_PATH + "previous_page"), -1));
         }
         if (page < pages) {
-            setItem(nextSlot, navigation(config.material("next-material", "ARROW"),
-                    messages.getText(BASE_PATH + "next_page"), 1));
+            setItem(nextSlot, navigation(host.material("next-material", "ARROW"),
+                    host.text(viewer, BASE_PATH + "next_page"), 1));
         }
         if (pageSlot >= 0 && pageSlot < getSize()) {
-            setItem(pageSlot, navigation(config.material("page-material", "PAPER"),
-                    messages.getText(BASE_PATH + "page_info")
+            setItem(pageSlot, navigation(host.material("page-material", "PAPER"),
+                    host.text(viewer, BASE_PATH + "page_info")
                             .replace("%page%", String.valueOf(page))
                             .replace("%max_page%", String.valueOf(pages)), 0));
         }
-        setItem(closeSlot, new MenuItem(config.material("close-material", "BARRIER"), 1, (short) 0,
-                messages.getText(BASE_PATH + "close")) {
+        setItem(closeSlot, new MenuItem(host.material("close-material", "BARRIER"), 1, (short) 0,
+                host.text(viewer, BASE_PATH + "close")) {
             @Override
             public void onClick(Player player, int slot) {
                 player.closeInventory();
@@ -121,8 +162,8 @@ public final class MembersMenu extends Menu {
     }
 
     private void border() {
-        Material pane = config.material("border-material", "CYAN_STAINED_GLASS_PANE", "STAINED_GLASS_PANE");
-        short data = config.data("border-data", (short) 3);
+        Material pane = host.material("border-material", "CYAN_STAINED_GLASS_PANE", "STAINED_GLASS_PANE");
+        short data = host.data("border-data", (short) 3);
         MenuItem filler = new MenuItem(pane, 1, data, " ");
         int rows = getSize() / 9;
         for (int slot = 0; slot < getSize(); slot++) {
@@ -134,17 +175,17 @@ public final class MembersMenu extends Menu {
         }
     }
 
-    private MenuItem entry(UUID memberId, ConfigWrapper messages) {
-        Player online = Bukkit.getPlayer(memberId);
-        String cached = MineClans.getInstance().getFactionPlayerManager().cachedName(memberId);
+    private MenuItem entry(UUID memberId) {
+        Player online = host.online(memberId);
+        String cached = host.cachedName(memberId);
         String name = displayName(online == null ? null : online.getName(), cached, memberId);
         Rank rank = faction.getRank(memberId);
-        FactionPlayer profile = MineClans.getInstance().getFactionPlayerManager().getIfCached(memberId);
-        String status = messages.getText(BASE_PATH + "status."
+        FactionPlayer profile = host.profile(memberId);
+        String status = host.text(viewer, BASE_PATH + "status."
                 + (online != null && online.isOnline() ? "online" : "offline"));
 
         List<String> lore = new ArrayList<>();
-        for (String line : messages.getStringList(BASE_PATH + "entry.lore")) {
+        for (String line : host.lines(viewer, BASE_PATH + "entry.lore")) {
             lore.add(line.replace("%rank%", rank == null ? "" : rank.name())
                     .replace("%status%", status)
                     .replace("%power%", profile == null ? "0" : NumberUtil.formatPower((int) profile.getPower()))
@@ -152,9 +193,9 @@ public final class MembersMenu extends Menu {
                     .replace("%deaths%", profile == null ? "0" : String.valueOf(profile.getDeaths())));
         }
 
-        Material material = config.material("member-material", "PLAYER_HEAD", "SKULL_ITEM");
-        MenuItem item = new MenuItem(material, 1, config.data("member-data", (short) 0),
-                messages.getText(BASE_PATH + "entry.name").replace("%player%", name), lore);
+        Material material = host.material("member-material", "PLAYER_HEAD", "SKULL_ITEM");
+        MenuItem item = new MenuItem(material, 1, host.data("member-data", (short) 0),
+                host.text(viewer, BASE_PATH + "entry.name").replace("%player%", name), lore);
         applyOwner(item, online, cached);
         return item;
     }
@@ -230,16 +271,25 @@ public final class MembersMenu extends Menu {
         return new MenuItem(material, 1, (short) 0, name) {
             @Override
             public void onClick(Player player, int slot) {
+                if (host.disbanded(faction.getId())) {
+                    // The clan is gone: close the stale list instead of paging through it.
+                    player.closeInventory();
+                    return;
+                }
                 page = Math.max(1, Math.min(totalPages(), page + step));
                 refresh();
             }
         };
     }
 
+    /** Clears every slot this page owns, arrows included, so an arrow that no longer applies is not left behind. */
     private void refresh() {
         for (int slot : entrySlots) {
-            getInventory().setItem(slot, null);
+            removeItem(slot);
         }
+        removeItem(previousSlot);
+        removeItem(nextSlot);
+        removeItem(pageSlot);
         render();
         viewer.openInventory(getInventory());
     }
@@ -269,5 +319,71 @@ public final class MembersMenu extends Menu {
 
     public Collection<UUID> getMembers() {
         return members;
+    }
+
+    /** The server-backed host. */
+    private static final class LiveHost implements Host {
+        private final MenuConfig config = MenuConfig.load(MineClans.getInstance(), "members");
+
+        @Override
+        public String text(Player who, String path) {
+            return MineClans.getInstance().getMessages(who).getText(path);
+        }
+
+        @Override
+        public List<String> lines(Player who, String path) {
+            return MineClans.getInstance().getMessages(who).getStringList(path);
+        }
+
+        @Override
+        public String title(Player viewer, Faction faction) {
+            return MineClans.getInstance().getMessages(viewer).getText(BASE_PATH + "title",
+                    "%faction%", faction.getDisplayName());
+        }
+
+        @Override
+        public int rows(int fallback) {
+            return config.rows(fallback);
+        }
+
+        @Override
+        public int number(String path, int fallback) {
+            return config.number(path, fallback);
+        }
+
+        @Override
+        public Material material(String path, String fallback, String... legacy) {
+            return config.material(path, fallback, legacy);
+        }
+
+        @Override
+        public short data(String path, short fallback) {
+            return config.data(path, fallback);
+        }
+
+        @Override
+        public void playOpen(Player viewer) {
+            MineClans.getInstance().getSounds().playMenuOpen(viewer);
+        }
+
+        @Override
+        public Player online(UUID memberId) {
+            return Bukkit.getPlayer(memberId);
+        }
+
+        @Override
+        public String cachedName(UUID memberId) {
+            return MineClans.getInstance().getFactionPlayerManager().cachedName(memberId);
+        }
+
+        @Override
+        public FactionPlayer profile(UUID memberId) {
+            return MineClans.getInstance().getFactionPlayerManager().getIfCached(memberId);
+        }
+
+        @Override
+        public boolean disbanded(UUID clan) {
+            return MineClans.getInstance().getDisbandTombstones().isDisbanded(clan);
+        }
     }
 }
