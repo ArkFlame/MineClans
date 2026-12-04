@@ -983,42 +983,67 @@ public class MineClans extends JavaPlugin {
     private void enableListenersStage() {
         PluginManager pluginManager = getServer().getPluginManager();
         chunkProtectionListener = new ChunkProtectionListener(this);
-        enableStructureGrowthGuard(pluginManager);
-        enableProjectileProtectionGuard(pluginManager);
-        enableLecternProtectionGuard(pluginManager);
+        // Each step is named in ListenerPlan, which fixes the order and the switches read at enable time.
+        java.util.Map<String, Runnable> steps = new java.util.HashMap<>();
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.STRUCTURE_GROWTH_GUARD,
+                () -> enableStructureGrowthGuard(pluginManager));
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.PROJECTILE_PROTECTION_GUARD,
+                () -> enableProjectileProtectionGuard(pluginManager));
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.LECTERN_PROTECTION_GUARD,
+                () -> enableLecternProtectionGuard(pluginManager));
         // Always registered: respawn-home.yml is read on every death, so a reload can switch it on or off.
-        pluginManager.registerEvents(new com.arkflame.mineclans.features.RespawnHomeFeature(this), this);
-        if (autoClaim.enabled()) {
-            pluginManager.registerEvents(autoClaim, this);
-            pluginManager.registerEvents(new com.arkflame.mineclans.features.HomesFeature.ClickTracker(), this);
-        }
-        if (extras.enabled()) {
-            pluginManager.registerEvents(extras, this);
-        }
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.RESPAWN_HOME,
+                () -> pluginManager.registerEvents(new com.arkflame.mineclans.features.RespawnHomeFeature(this), this));
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.AUTO_CLAIM,
+                () -> pluginManager.registerEvents(autoClaim, this));
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.HOMES_CLICK_TRACKER, () -> pluginManager
+                .registerEvents(new com.arkflame.mineclans.features.HomesFeature.ClickTracker(), this));
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.EXTRAS, () -> pluginManager.registerEvents(extras, this));
         // Registered unconditionally: the listener checks its own toggle on join, so a reload can enable it.
-        pluginManager.registerEvents(new com.arkflame.mineclans.features.MuteFeature(this), this);
-        pluginManager.registerEvents(new com.arkflame.mineclans.features.AuditEventListener(), this);
-        pluginManager.registerEvents(new FactionFriendlyFireListener(), this);
-        pluginManager.registerEvents(new InventoryClickListener(), this);
-        pluginManager.registerEvents(new PlayerJoinListener(factionPlayerManager), this);
-        pluginManager.registerEvents(new PlayerKillListener(), this);
-        pluginManager.registerEvents(new PlayerMoveListener(), this);
-        pluginManager.registerEvents(new PlayerQuitListener(factionPlayerManager), this);
-        pluginManager.registerEvents(playtimeTracker, this);
-        playtimeTracker.register();
-        pluginManager.registerEvents(new PlayerTeleportListener(), this);
-        pluginManager.registerEvents(new MenuListener(), this);
-        pluginManager.registerEvents(new com.arkflame.mineclans.menus.MenuLifecycleListener(), this);
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.MUTE,
+                () -> pluginManager.registerEvents(new com.arkflame.mineclans.features.MuteFeature(this), this));
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.AUDIT_EVENTS,
+                () -> pluginManager.registerEvents(new com.arkflame.mineclans.features.AuditEventListener(), this));
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.FRIENDLY_FIRE,
+                () -> pluginManager.registerEvents(new FactionFriendlyFireListener(), this));
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.INVENTORY_CLICK,
+                () -> pluginManager.registerEvents(new InventoryClickListener(), this));
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.PLAYER_JOIN,
+                () -> pluginManager.registerEvents(new PlayerJoinListener(factionPlayerManager), this));
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.PLAYER_KILL,
+                () -> pluginManager.registerEvents(new PlayerKillListener(), this));
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.PLAYER_MOVE,
+                () -> pluginManager.registerEvents(new PlayerMoveListener(), this));
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.PLAYER_QUIT,
+                () -> pluginManager.registerEvents(new PlayerQuitListener(factionPlayerManager), this));
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.PLAYTIME_TRACKER, () -> {
+            pluginManager.registerEvents(playtimeTracker, this);
+            playtimeTracker.register();
+        });
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.PLAYER_TELEPORT,
+                () -> pluginManager.registerEvents(new PlayerTeleportListener(), this));
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.MENU,
+                () -> pluginManager.registerEvents(new MenuListener(), this));
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.MENU_LIFECYCLE,
+                () -> pluginManager.registerEvents(new com.arkflame.mineclans.menus.MenuLifecycleListener(), this));
         // Always registered: Dynmap may load after MineClans, and its PluginEnableEvent / PluginDisableEvent
         // are how the integration picks the marker API up or lets go of it. Other plugins' events are no-ops.
-        if (dynmapIntegration != null) {
-            pluginManager.registerEvents(dynmapIntegration, this);
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.DYNMAP,
+                () -> pluginManager.registerEvents(dynmapIntegration, this));
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.FACTION_BENEFITS,
+                () -> pluginManager.registerEvents(new FactionBenefitsListener(), this));
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.QUEST, () -> {
+            questListener = new QuestListener();
+            pluginManager.registerEvents(questListener, this);
+        });
+        steps.put(com.arkflame.mineclans.listeners.ListenerPlan.WEBHOOK, () -> {
+            webhookListener = new WebhookListener();
+            pluginManager.registerEvents(webhookListener, this);
+        });
+        for (String step : com.arkflame.mineclans.listeners.ListenerPlan.plan(
+                autoClaim.enabled(), extras.enabled(), dynmapIntegration != null)) {
+            steps.get(step).run();
         }
-        pluginManager.registerEvents(new FactionBenefitsListener(), this);
-        questListener = new QuestListener();
-        webhookListener = new WebhookListener();
-        pluginManager.registerEvents(questListener, this);
-        pluginManager.registerEvents(webhookListener, this);
     }
 
     /** Claim menu listener and the /f command tree. */

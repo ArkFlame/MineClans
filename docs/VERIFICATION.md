@@ -910,3 +910,11 @@ artifacts), JUnitCore. Not run on a live server.
   every row is kept, `name_lower` is added and backfilled (`BoB` gives `bob`), its index is created, the migration is
   recorded, and a second run changes nothing. Not covered: the MySQL-only `players` key migration and the
   `invites` composite-key migration, which need a MySQL server.
+- Listener registration order: `ListenerPlanTest`, 6 tests, passing. `MineClans.enableListenersStage` now runs the steps
+  the plan lists, in that order. The switches (auto-claim, extras, Dynmap present) are read once when the plan is built,
+  before the first step. Not run on a server: the order is pinned by the test, not observed at enable time.
+- Memory audit (PERFORMANCE section 15): `ClaimAlertRulesTest` (new case) and `ClaimTrustNameCacheTest`, 13 tests in the
+  related classes, passing. Not verified: heap growth on a live server.
+- Full suite, final tree (javac, scratchpad build.sh and runtests.sh): OK (1424 tests), 0 failures. The earlier
+  baseline had 59 failures on an older classpath that lacked slf4j-api; 43 of them were `NoClassDefFoundError` for
+  slf4j or HikariCP. The two runs used different classpaths, so the 59 to 0 change is not a like-for-like comparison.
