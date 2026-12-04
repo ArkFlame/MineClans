@@ -427,8 +427,22 @@ public class UpgradesService implements Listener {
             endAndRefuse(faction, player, refresh);
             return;
         }
-        if (EventDispatcher.fireCancellable(
-                new UpgradeEvent(player, faction, type, expected, expected + 1))) {
+        // The event is dispatched on the primary thread; this region never waits for it. The gate stays held until
+        // the continuation decides, so no second purchase can start meanwhile.
+        EventDispatcher.fireCancellableAsync(new UpgradeEvent(player, faction, type, expected, expected + 1))
+                .whenComplete((cancelled, error) -> MineClans.runForEntity(player,
+                        () -> afterUpgradeEvent(faction, player, type, tier, refresh, expected, cancelled, error)));
+    }
+
+    /** Buyer-thread continuation after {@link UpgradeEvent}: a veto or a failed event ends the attempt here. */
+    private void afterUpgradeEvent(Faction faction, Player player, UpgradeType type, Tier tier, Runnable refresh,
+            int expected, Boolean cancelled, Throwable error) {
+        if (error != null) {
+            faction.endUpgrade();
+            plugin.getLogger().log(Level.WARNING, "MineClans upgrade event failed", error);
+            return;
+        }
+        if (Boolean.TRUE.equals(cancelled)) {
             faction.endUpgrade();
             refresh.run();
             return;
@@ -455,9 +469,9 @@ public class UpgradesService implements Listener {
             } else {
                 balance = wallet.balance();
             }
-        } catch (RuntimeException error) {
+        } catch (RuntimeException startFailure) {
             faction.endUpgrade();
-            plugin.getLogger().log(Level.WARNING, "MineClans upgrade could not start", error);
+            plugin.getLogger().log(Level.WARNING, "MineClans upgrade could not start", startFailure);
             return;
         }
         new UpgradePurchaseFlow(wallet, task -> MineClans.runForEntity(player, task), new PurchaseSteps(purchase),
@@ -525,7 +539,7 @@ public class UpgradesService implements Listener {
         }
 
         @Override
-        public boolean chargeBank() {
+        public CompletableFuture<Boolean> chargeBank() {
             return UpgradesService.this.chargeBank(purchase.faction, purchase.player, purchase.tier.money);
         }
 
@@ -791,11 +805,15 @@ public class UpgradesService implements Listener {
      * {@link BankTransactionEvent} first and writes a banklog row. Returns false, with nothing moved,
      * when the event is cancelled or the bank cannot cover the amount.
      */
-    private boolean chargeBank(Faction faction, Player player, double money) {
-        if (EventDispatcher.fireCancellable(
-                new BankTransactionEvent(player, faction, BankTransactionEvent.Action.WITHDRAW, money))) {
-            return false;
-        }
+    private CompletableFuture<Boolean> chargeBank(Faction faction, Player player, double money) {
+        // The event is dispatched without blocking; the bank write runs in its continuation once it was not cancelled.
+        return EventDispatcher.fireCancellableAsync(
+                new BankTransactionEvent(player, faction, BankTransactionEvent.Action.WITHDRAW, money))
+                .thenApply(cancelled -> !cancelled && moveBank(faction, player, money));
+    }
+
+    /** The bank write after the withdraw event was not cancelled. Returns false when the clan cannot cover it. */
+    private boolean moveBank(Faction faction, Player player, double money) {
         if (!plugin.getFactionManager().withdraw(faction.getId(), money)) return false;
         // The money has moved, so a bookkeeping failure below must not undo the charge or refund the buyer twice.
         try {

@@ -40,8 +40,11 @@ final class UpgradePurchaseFlow {
         /** Checks the requirements with the balance read. On false the step has already told the buyer why. */
         boolean check(Double balance);
 
-        /** Moves the tier's money out of the clan bank. False when refused; nothing moved then. */
-        boolean chargeBank();
+        /**
+         * Moves the tier's money out of the clan bank. Completes false when refused; nothing moved then. The event
+         * dispatch is non-blocking, so the future completes on the primary thread and the flow hops back to the buyer.
+         */
+        CompletableFuture<Boolean> chargeBank();
 
         /** Puts back money a bank charge took. */
         void returnBank();
@@ -120,13 +123,27 @@ final class UpgradePurchaseFlow {
             return;
         }
         if (fromBank) {
-            if (!steps.chargeBank()) {
-                release();
-                steps.declined();
-                return;
-            }
-            bankCharged = true;
+            steps.chargeBank().whenComplete((ok, error) -> hop(() -> afterBank(ok, error)));
+            return;
         }
+        withdrawOrCharge();
+    }
+
+    private void afterBank(Boolean ok, Throwable error) {
+        if (error != null) {
+            failed(error);
+            return;
+        }
+        if (!Boolean.TRUE.equals(ok)) {
+            release();
+            steps.declined();
+            return;
+        }
+        bankCharged = true;
+        withdrawOrCharge();
+    }
+
+    private void withdrawOrCharge() {
         if (fromWallet) {
             wallet.withdraw(money).whenComplete((ok, error) -> hop(() -> afterWithdraw(ok, error)));
             return;

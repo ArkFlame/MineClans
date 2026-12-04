@@ -135,9 +135,9 @@ public class UpgradePurchaseFlowTest {
         }
 
         @Override
-        public boolean chargeBank() {
+        public CompletableFuture<Boolean> chargeBank() {
             log.add("chargeBank");
-            return bankResult;
+            return CompletableFuture.completedFuture(bankResult);
         }
 
         @Override
@@ -324,7 +324,7 @@ public class UpgradePurchaseFlowTest {
         Runnable succeededHook = () -> finished.countDown();
         UpgradePurchaseFlow.Steps observed = new UpgradePurchaseFlow.Steps() {
             @Override public boolean check(Double balance) { return steps.check(balance); }
-            @Override public boolean chargeBank() { return steps.chargeBank(); }
+            @Override public CompletableFuture<Boolean> chargeBank() { return steps.chargeBank(); }
             @Override public void returnBank() { steps.returnBank(); }
             @Override public void takeItems() { steps.takeItems(); }
             @Override public void giveItems() { steps.giveItems(); }
