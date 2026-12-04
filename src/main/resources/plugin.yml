@@ -32,6 +32,9 @@ permissions:
   mineclans.chatspy:
     description: Toggle read-only spying on clan and alliance chat
     default: op
+  mineclans.radar:
+    description: Toggle the nearby clan radar with /f radar
+    default: true
   mineclans.banklog:
     description: View the clan bank deposit and withdraw history with /f banklog
     default: true
@@ -155,6 +158,7 @@ permissions:
       mineclans.roles: true
       mineclans.map: true
       mineclans.chatspy: true
+      mineclans.radar: true
       mineclans.banklog: true
       mineclans.war: true
       mineclans.tag: true

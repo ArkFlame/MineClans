@@ -125,3 +125,31 @@ custom-events:
         - "give {player} cooked_salmon 1"
       # Amount deposited in the winning clan's bank.
       deposit: 5
+  # Example Bloodbath preset (off by default): uncomment to add it to the random pool.
+  # Winner is the clan with the most kills during the event; zero kills means no winner.
+  # bloodbath:
+  #   # Event title and objective description shown to players.
+  #   name: "Bloodbath"
+  #   # Event title and objective description shown to players.
+  #   description: "Most kills wins! Nearby players are revealed to each other."
+  #   # Event kind. Set to bloodbath to use the kill rules and the bloodbath section below.
+  #   mode: bloodbath
+  #   # Bloodbath settings; kills between different clans are counted.
+  #   bloodbath:
+  #     # Blocks within which players are revealed to each other.
+  #     reveal-radius: 100
+  #     # nearby reveals players within reveal-radius; all reveals every player.
+  #     reveal-mode: nearby
+  #     # Whether kills of allied clans count.
+  #     allies-count: false
+  #     # Seconds before the same victim can count again for the same killer.
+  #     repeat-cooldown-seconds: 60
+  #     # Ticks between reveal updates on the viewer's screen.
+  #     update-ticks: 20
+  #   # Rewards for the winning clan.
+  #   rewards:
+  #     # Console commands; {player} is replaced with a clan member's name.
+  #     commands:
+  #       - "give {player} diamond 1"
+  #     # Amount deposited in the winning clan's bank.
+  #     deposit: 5

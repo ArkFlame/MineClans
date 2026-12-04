@@ -325,6 +325,7 @@ factions:
     footer: "&7 \n&r &cTo view more, use '&f/%label% help <page#>&c'\n&7&m-------------------------"
     page: "&cInvalid page number. Showing page 1."
     usage:
+      radar: "Toggle the nearby clan radar (action-bar compass)"
       create: "Create a new clan"
       request: "Ask to join a closed clan"
       requests: "List pending join requests (moderators)"
@@ -715,6 +716,10 @@ features:
     cooldown: "&cYou can use /%label% stuck again in &e%seconds%&cs."
     teleported: "&aYou were moved to safe ground."
     none: "&cNo safe ground was found nearby. Move a little and try again."
+  radar:
+    no-permission: "&cYou do not have permission to use the radar."
+    enabled: "&aRadar is now &l&2ON&a. Nearby clan members appear on your action bar."
+    disabled: "&aRadar is now &l&cOFF&a."
   chatspy:
     no-permission: "&cYou do not have permission to use chat spy."
     enabled: "&aChat spy is now &l&2ON&a. You will see clan and alliance chat from other clans."

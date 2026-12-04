@@ -17,6 +17,7 @@ import net.milkbowl.vault.economy.Economy;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.enums.EventObjectiveType;
+import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.scheduler.EconomyThread;
 import com.arkflame.mineclans.models.FactionPlayer;
@@ -39,6 +40,11 @@ public final class ClanEvent {
     // Clans that scored in the current run, and an id for that run, for the clan task counter.
     private final java.util.Set<java.util.UUID> participants = ConcurrentHashMap.newKeySet();
     private volatile String runKey = "0";
+
+    // Bloodbath kill state (unused for other event types).
+    private final BloodbathRules.Tally bloodbathTally = new BloodbathRules.Tally();
+    private final Map<String, Faction> bloodbathClans = new ConcurrentHashMap<>();
+    private final Map<String, Long> bloodbathLastKill = new ConcurrentHashMap<>();
 
     public ClanEvent(EventConfig config) {
         addObjectives(EventObjective.fromConfig(config));
@@ -150,6 +156,7 @@ public final class ClanEvent {
         this.isActive.set(true);
         participants.clear();
         runKey = Long.toString(System.currentTimeMillis());
+        resetBloodbath();
 
         for (Player player : Bukkit.getOnlinePlayers()) {
             MineClans.runForEntity(player, () -> {
@@ -164,6 +171,9 @@ public final class ClanEvent {
 
     public void finish(Faction winner) {
         if (claimEnd()) {
+            if (winner == null) {
+                winner = resolveBloodbathWinner();
+            }
             MineClans.getInstance().getTaskService().recordEvent(getName(), runKey,
                     winner == null ? null : winner.getId(), participants);
             if (winner != null) {
@@ -235,6 +245,62 @@ public final class ClanEvent {
                 }
             });
         }
+    }
+
+    public boolean isBloodbath() {
+        return config.isBloodbath();
+    }
+
+    private void resetBloodbath() {
+        bloodbathTally.reset();
+        bloodbathClans.clear();
+        bloodbathLastKill.clear();
+    }
+
+    /**
+     * Judges one player kill for a Bloodbath event and counts it when valid. Returns null when this event is not a
+     * running Bloodbath. Safe off the main thread: all state is concurrent and no Bukkit API is used.
+     *
+     * @param victimRevealed whether the victim was within the reveal radius of the killer when the kill happened
+     */
+    public BloodbathRules.Verdict onBloodbathKill(FactionPlayer killer, FactionPlayer victim, boolean victimRevealed,
+            long now) {
+        if (!isBloodbath() || !isActive() || killer == null || victim == null) {
+            return null;
+        }
+        BloodbathSettings settings = config.getBloodbath();
+        Faction killerFaction = killer.getFaction();
+        Faction victimFaction = victim.getFaction();
+        String killerClan = killerFaction == null ? null : killerFaction.getId().toString();
+        String victimClan = victimFaction == null ? null : victimFaction.getId().toString();
+        boolean allied = killerFaction != null && victimFaction != null
+                && killerFaction.getRelationType(victimFaction.getId()) == RelationType.ALLY;
+        String pair = killer.getPlayerId() + ">" + victim.getPlayerId();
+        Long last = bloodbathLastKill.get(pair);
+
+        BloodbathRules.Verdict verdict = BloodbathRules.judgeKill(killerClan, victimClan, allied,
+                settings.isAlliesCount(), victimRevealed, last == null ? BloodbathRules.NEVER : last, now,
+                settings.getRepeatCooldownMillis());
+        if (verdict == BloodbathRules.Verdict.COUNTED) {
+            bloodbathClans.putIfAbsent(killerClan, killerFaction);
+            bloodbathTally.recordKill(killerClan, now);
+            bloodbathLastKill.put(pair, now);
+        }
+        return verdict;
+    }
+
+    /** Bloodbath winner by most kills, or null when no clan has a kill (the event then has no winner). */
+    public Faction resolveBloodbathWinner() {
+        if (!isBloodbath()) {
+            return null;
+        }
+        String clan = bloodbathTally.winner();
+        return clan == null ? null : bloodbathClans.get(clan);
+    }
+
+    /** Kills counted so far for a clan in this Bloodbath, for the scoreboard and tests. */
+    public long getBloodbathKills(Faction faction) {
+        return faction == null ? 0 : bloodbathTally.killsOf(faction.getId().toString());
     }
 
     /**

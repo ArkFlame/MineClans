@@ -24,6 +24,10 @@ public interface QuitCleanupHost {
 
     void forgetChatSpy(UUID playerId);
 
+    /** Drops the player's radar toggle so departed players do not stay in the radar state map. */
+    default void forgetRadar(UUID playerId) {
+    }
+
     /** Drops the player's pending bank amount prompt, so a rejoin never accepts a stale chat line as a deposit. */
     void cancelBankPrompt(UUID playerId);
 

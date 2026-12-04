@@ -68,6 +68,11 @@ public class PlayerQuitListener implements Listener {
         }
 
         @Override
+        public void forgetRadar(UUID playerId) {
+            com.arkflame.mineclans.radar.RadarService.getInstance().forget(playerId);
+        }
+
+        @Override
         public void forgetChatSpy(UUID playerId) {
             ChatSpyManager.getInstance().forget(playerId);
         }
