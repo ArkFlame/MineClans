@@ -1,6 +1,7 @@
 package com.arkflame.mineclans.menus;
 
 import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 
@@ -11,6 +12,8 @@ import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.modernlib.menus.Menu;
 import com.arkflame.mineclans.modernlib.menus.items.MenuItem;
+import com.arkflame.mineclans.services.BankClickGate;
+import com.arkflame.mineclans.services.RoleGate;
 import com.arkflame.mineclans.utils.NumberUtil;
 
 import net.milkbowl.vault.economy.Economy;
@@ -65,6 +68,12 @@ public class PersonalBankMenu extends Menu {
         MineClans.getInstance().getSounds().playMenuOpen(player);
     }
 
+    /** Only a plain click opens a deposit or withdraw screen; the other click types are cancelled and ignored. */
+    @Override
+    public boolean plainClicksOnly() {
+        return true;
+    }
+
     private void border() {
         Material pane = config.material("border-material", "GRAY_STAINED_GLASS_PANE", "STAINED_GLASS_PANE");
         setBackground(pane, config.data("border-data", (short) 7), " ");
@@ -90,9 +99,17 @@ public class PersonalBankMenu extends Menu {
 }
 
 class DepositWithdrawMenu extends Menu {
+    /** Shared across menus: one deposit or withdraw in flight per player, however many screens were opened. */
+    private static final BankClickGate BANK_GATE = new BankClickGate();
+
     private final Player player;
     private final EnteringType enteringType;
     private final MenuConfig config;
+
+    @Override
+    public boolean plainClicksOnly() {
+        return true;
+    }
 
     public DepositWithdrawMenu(Player player, EnteringType enteringType, Menu oldMenu) {
         super(PersonalBankMenu.getTitle(player,
@@ -168,6 +185,11 @@ class DepositWithdrawMenu extends Menu {
                     MineClans.getInstance().getMessages(player).getText("factions.bank.no_faction"));
             return;
         }
+        if (enteringType == EnteringType.WITHDRAWAL && !RoleGate.allowed(player, "withdraw")) {
+            ChatColors.sendMessage(player, ChatColor.RED + MineClans.getInstance().getMessages(player)
+                    .getText("factions.withdraw.no_permission"));
+            return;
+        }
         ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText("factions.bank.type_amount"));
 
         MineClans.runForEntityLater(player, () -> {
@@ -198,29 +220,53 @@ class DepositWithdrawMenu extends Menu {
             if (faction == null) {
                 ChatColors.sendMessage(player,
                         MineClans.getInstance().getMessages(player).getText("factions.bank.no_faction"));
-            } else if (enteringType == EnteringType.DEPOSIT) {
+                return;
+            }
+            if (enteringType == EnteringType.WITHDRAWAL && !RoleGate.allowed(player, "withdraw")) {
+                ChatColors.sendMessage(player, ChatColor.RED + MineClans.getInstance().getMessages(player)
+                        .getText("factions.withdraw.no_permission"));
+                return;
+            }
+            // A second click while this one is still running is refused; the slot is released when the move ends.
+            if (!BANK_GATE.tryBegin(player.getUniqueId())) {
+                return;
+            }
+            if (enteringType == EnteringType.DEPOSIT) {
                 // Vault balance read hops to the server thread without blocking this region. The clan bank call
                 // blocks on the server thread, so it runs on an async thread; the message returns to the region.
                 Economy economy = MineClans.getInstance().getVaultEconomy();
-                EconomyThread.server().call(() -> economy.getBalance(player)).thenAccept(balance -> {
+                EconomyThread.server().call(() -> economy.getBalance(player)).whenComplete((balance, error) -> {
+                    if (error != null || balance == null) {
+                        BANK_GATE.end(player.getUniqueId());
+                        return;
+                    }
                     double amount = balance * (percentage / 100.0);
                     MineClans.runAsync(() -> {
-                        MineClans.getInstance().getAPI().deposit(player, amount);
-                        MineClans.runForEntity(player, () -> ChatColors.sendMessage(player,
-                                MineClans.getInstance().getMessages(player).getText("factions.deposit.success_menu")
-                                        .replace("%amount%", NumberUtil.formatBalance(amount))
-                                        .replace("%percentage%", String.valueOf(percentage))));
+                        try {
+                            MineClans.getInstance().getAPI().deposit(player, amount);
+                            MineClans.runForEntity(player, () -> ChatColors.sendMessage(player,
+                                    MineClans.getInstance().getMessages(player)
+                                            .getText("factions.deposit.success_menu")
+                                            .replace("%amount%", NumberUtil.formatBalance(amount))
+                                            .replace("%percentage%", String.valueOf(percentage))));
+                        } finally {
+                            BANK_GATE.end(player.getUniqueId());
+                        }
                     });
                 });
             } else {
                 double balance = faction.getBalance();
                 double amount = balance * (percentage / 100.0);
                 MineClans.runAsync(() -> {
-                    MineClans.getInstance().getAPI().withdraw(player, amount);
-                    MineClans.runForEntity(player, () -> ChatColors.sendMessage(player,
-                            MineClans.getInstance().getMessages(player).getText("factions.withdraw.success_menu")
-                                    .replace("%amount%", NumberUtil.formatBalance(amount))
-                                    .replace("%percentage%", String.valueOf(percentage))));
+                    try {
+                        MineClans.getInstance().getAPI().withdraw(player, amount);
+                        MineClans.runForEntity(player, () -> ChatColors.sendMessage(player,
+                                MineClans.getInstance().getMessages(player).getText("factions.withdraw.success_menu")
+                                        .replace("%amount%", NumberUtil.formatBalance(amount))
+                                        .replace("%percentage%", String.valueOf(percentage))));
+                    } finally {
+                        BANK_GATE.end(player.getUniqueId());
+                    }
                 });
             }
         }
