@@ -28,7 +28,7 @@ import com.arkflame.mineclans.utils.MelodyUtil.Melody;
 
 public class ClanEvent {
     // Container of static information
-    private EventConfig config;
+    private final EventConfig config;
 
     // Current objectives and scores
     private Map<EventObjectiveType, EventObjective> objectives = new ConcurrentHashMap<>();
