@@ -2,6 +2,11 @@
 # The total feeds upgrade requirements (`tasks:`), the placeholder %factions_tasks_completed%, and the
 # achievements and leaderboards that read it. Set to false to stop counting; existing totals are kept.
 enabled: true
+# Most completions (quests and event runs) one clan may count per UTC day. 0 means unlimited.
+# Completions over the cap are not counted and not logged; they do not count later either.
+daily-cap: 0
+# Most completions one clan may count per ISO week (Monday to Sunday, UTC). 0 means unlimited.
+weekly-cap: 0
 # Clan quests (daily and weekly) that count as tasks.
 quests:
   # Count each completed clan quest once per period.
@@ -12,6 +17,9 @@ quests:
 events:
   # Count clans that took part in an event run.
   enabled: true
+  # Minimum points a clan must score in an event run to count as a participant. 0 turns the minimum off.
+  # A clan under the minimum gets no credit, not even participation, and a winner under it gets no win.
+  min-score: 1
   # Tasks credited to a clan that took part in an event but did not win.
   participation-weight: 1
   # Total tasks credited to the winning clan. This replaces the participation credit: a win is worth this, not that plus it.

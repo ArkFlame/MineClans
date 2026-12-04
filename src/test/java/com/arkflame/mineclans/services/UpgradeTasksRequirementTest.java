@@ -41,7 +41,7 @@ public class UpgradeTasksRequirementTest {
         Tier tier = new Tier(2, 0, 0, 0, 10, Collections.emptyList());
 
         Requirement unmet = find(UpgradesService.canUpgrade(tier, 5, 5, 9, null, Collections.emptyList()), "tasks");
-        assertEquals("10", unmet.value);
+        assertEquals("9/10", unmet.value);
         assertFalse(unmet.passed);
 
         Requirement met = find(UpgradesService.canUpgrade(tier, 5, 5, 10, null, Collections.emptyList()), "tasks");

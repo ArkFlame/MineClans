@@ -179,7 +179,7 @@ public final class ClanEvent {
                 winner = resolveBloodbathWinner();
             }
             MineClans.getInstance().getTaskService().recordEvent(getName(), runKey,
-                    winner == null ? null : winner.getId(), participants);
+                    winner == null ? null : winner.getId(), participants, scoresByClan());
             if (winner != null) {
                 rewardWinnerFaction(winner);
             }
@@ -383,6 +383,26 @@ public final class ClanEvent {
         }
         String clan = bloodbathTally.winner();
         return clan == null ? null : bloodbathClans.get(clan);
+    }
+
+    /**
+     * Points each participating clan scored in this run: its objective points plus its counted Bloodbath kills. The
+     * clan task counter uses this for {@code events.min-score}, so a clan that only took part without scoring gets no
+     * credit.
+     */
+    public Map<UUID, Integer> scoresByClan() {
+        Map<UUID, Integer> scores = new java.util.HashMap<>();
+        for (UUID clan : participants) {
+            long total = 0;
+            for (EventObjective objective : objectives.values()) {
+                total += objective.getScoreOf(clan);
+            }
+            if (isBloodbath()) {
+                total += bloodbathTally.killsOf(clan.toString());
+            }
+            scores.put(clan, (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, total)));
+        }
+        return scores;
     }
 
     /** Kills counted so far for a clan in this Bloodbath, for the scoreboard and tests. */

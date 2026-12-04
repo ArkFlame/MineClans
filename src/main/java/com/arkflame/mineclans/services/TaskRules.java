@@ -37,6 +37,30 @@ public final class TaskRules {
         }
     }
 
+    /**
+     * Per-period caps and the event minimum, read from tasks.yml. Zero caps mean unlimited; a zero minimum turns the
+     * event minimum off. Negative values are clamped to zero.
+     */
+    public static final class Limits {
+        public static final Limits DEFAULT = new Limits(0, 0, 1);
+        /** Most completions one clan may count per UTC day; 0 is unlimited. */
+        public final int dailyCap;
+        /** Most completions one clan may count per ISO week; 0 is unlimited. */
+        public final int weeklyCap;
+        /** Points a clan needs in an event run to count as a participant; 0 is off. */
+        public final int eventMinScore;
+
+        private Limits(int dailyCap, int weeklyCap, int eventMinScore) {
+            this.dailyCap = dailyCap;
+            this.weeklyCap = weeklyCap;
+            this.eventMinScore = eventMinScore;
+        }
+
+        public static Limits of(int dailyCap, int weeklyCap, int eventMinScore) {
+            return new Limits(Math.max(0, dailyCap), Math.max(0, weeklyCap), Math.max(0, eventMinScore));
+        }
+    }
+
     /** What one completion adds to a clan's counters. All zero means nothing is recorded. */
     public static final class Credit {
         public static final Credit NONE = new Credit(0, 0, 0, 0);
@@ -56,6 +80,34 @@ public final class TaskRules {
         public boolean isNone() {
             return tasks == 0 && quests == 0 && events == 0 && wins == 0;
         }
+    }
+
+    /** The period a per-period cap counts over: a UTC day or an ISO week (Monday to Sunday, UTC). */
+    public enum Window {
+        DAY, WEEK
+    }
+
+    /**
+     * Start of the window that contains {@code nowMillis}, in epoch milliseconds (UTC). A day starts at midnight;
+     * an ISO week starts on the Monday at midnight.
+     */
+    public static long windowStart(Window window, long nowMillis) {
+        java.time.LocalDate today = java.time.Instant.ofEpochMilli(nowMillis)
+                .atZone(java.time.ZoneOffset.UTC).toLocalDate();
+        java.time.LocalDate start = window == Window.WEEK
+                ? today.with(java.time.DayOfWeek.MONDAY)
+                : today;
+        return start.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli();
+    }
+
+    /** A per-period cap: {@code cap} of zero or less is unlimited; otherwise {@code counted} must be below it. */
+    public static boolean underCap(long counted, int cap) {
+        return cap <= 0 || counted < cap;
+    }
+
+    /** Event participation needs {@code minScore} points; zero or less turns the minimum off. */
+    public static boolean meetsMinScore(int score, int minScore) {
+        return minScore <= 0 || score >= minScore;
     }
 
     /** A completed clan quest. */

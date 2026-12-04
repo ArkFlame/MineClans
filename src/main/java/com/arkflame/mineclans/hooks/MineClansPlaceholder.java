@@ -214,12 +214,13 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
 
         @Override
         public String power() {
-            return withFaction(f -> Integer.toString(f.getPower()));
+            // power.enabled=false: power is hidden, so the placeholder is the documented 0.
+            return Faction.powerEnabled() ? withFaction(f -> Integer.toString(f.getPower())) : "0";
         }
 
         @Override
         public String maxPower() {
-            return withFaction(f -> Integer.toString(f.getMaxPower()));
+            return Faction.powerEnabled() ? withFaction(f -> Integer.toString(f.getMaxPower())) : "0";
         }
 
         @Override

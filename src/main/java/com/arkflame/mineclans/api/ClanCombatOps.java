@@ -308,7 +308,7 @@ final class ClanCombatOps {
         try {
             factionPlayer.setDeaths(factionPlayer.getDeaths() + 1);
             double powerLoss = com.arkflame.mineclans.claims.ClaimRules.sanitizedDeathLoss(
-                    ports.configuredPowerLoss());
+                    ports.configuredPowerLoss(), com.arkflame.mineclans.models.Faction.powerEnabled());
             double applied = 0D;
             if (powerLoss > 0) {
                 double before = factionPlayer.getPower();

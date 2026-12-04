@@ -27,21 +27,44 @@ public class TasksFeatureTest {
     };
 
     @Test
-    public void tasksReportShowsHeaderThenTheFourTotals() {
-        List<String> lines = TasksReport.lines("Wolves", new Totals(12, 7, 4, 1), ECHO);
+    public void tasksReportShowsHeaderTotalsRankAndNextUpgradeBar() {
+        List<String> lines = TasksReport.lines("Wolves", new Totals(12, 7, 4, 1), 3, 20, ECHO);
         assertEquals(Arrays.asList(
                 "header %faction%=Wolves",
                 "tasks %value%=12",
                 "quests %value%=7",
                 "events %value%=4",
-                "wins %value%=1"), lines);
+                "wins %value%=1",
+                "rank %value%=3",
+                "next %value%=12/20 %bar%=[######----]"), lines);
     }
 
     @Test
-    public void tasksReportOfAClanWithNoTasksIsAllZeros() {
-        List<String> lines = TasksReport.lines("Bears", Totals.ZERO, ECHO);
-        assertEquals(5, lines.size());
-        assertTrue(lines.get(1).endsWith("%value%=0"));
+    public void tasksReportOfAClanWithNoTasksIsUnrankedWithNoPendingUpgrade() {
+        List<String> lines = TasksReport.lines("Bears", Totals.ZERO, 0, null, ECHO);
+        assertEquals(Arrays.asList(
+                "header %faction%=Bears",
+                "tasks %value%=0",
+                "quests %value%=0",
+                "events %value%=0",
+                "wins %value%=0",
+                "unranked",
+                "next-none"), lines);
+    }
+
+    @Test
+    public void nextRequirementIsTheSmallestTargetStillAboveTheClan() {
+        assertEquals(Integer.valueOf(10), TasksReport.nextRequirement(Arrays.asList(25, 10, 0, 40), 9));
+        assertEquals(Integer.valueOf(25), TasksReport.nextRequirement(Arrays.asList(25, 10, 0, 40), 10));
+        assertEquals(null, TasksReport.nextRequirement(Arrays.asList(5, 10), 10));
+        assertEquals(null, TasksReport.nextRequirement(Arrays.asList(0, 0), 3));
+    }
+
+    @Test
+    public void progressBarFillsInTenthsAndClampsAtFull() {
+        assertEquals("[----------]", TasksReport.bar(0, 20, 10));
+        assertEquals("[#####-----]", TasksReport.bar(10, 20, 10));
+        assertEquals("[##########]", TasksReport.bar(25, 20, 10));
     }
 
     @Test

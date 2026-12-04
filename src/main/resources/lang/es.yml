@@ -221,6 +221,8 @@ factions:
     deactivated: "&c¡Modo dios desactivado! (Hay enemigos cerca o estás fuera del territorio reclamado)"
     enabled_but_conditions_not_met: "&cEl modo dios se activará automáticamente cuando sea seguro. (Hay enemigos cerca o estás fuera del territorio reclamado)"
   power:
+    # Shown by /f power when power.enabled is false in power.yml.
+    disabled: "&cEl poder está desactivado en este servidor, así que no hay poder de clan que mostrar."
     self: "&aTu poder actual: &f%power%&7/&f%max_power%"
     other: "&aPoder actual de %player%: &f%power%&7/&f%max_power%"
     not_in_faction_other: "&c%player% no pertenece a ningún clan"
@@ -868,9 +870,15 @@ features:
   tasks:
     header: "&6Tareas del clan &e%faction%&6:"
     tasks: "&7Tareas: &f%value%"
-    quests: "&7Misiones completadas: &f%value%"
-    events: "&7Eventos en los que participó: &f%value%"
-    wins: "&7Eventos ganados: &f%value%"
+    quests: "&7  Misiones completadas: &f%value%"
+    events: "&7  Eventos en los que participó: &f%value%"
+    wins: "&7  Eventos ganados: &f%value%"
+    # Rank among every clan with a task total, from the task table.
+    rank: "&7Posición: &f#%value% &7entre los clanes"
+    unranked: "&7Posición: &fsin clasificar todavía"
+    # Progress bar toward the smallest tasks requirement of the upgrades that are still locked.
+    next: "&7Próxima mejora: &f%value% &8%bar%"
+    next-none: "&7Ninguna mejora espera más tareas."
     no-permission: "&cNo tienes permiso para ver las tareas del clan."
   compare:
     header: "&6Comparación de clanes: &e%left%&6 contra &e%right%"

@@ -32,9 +32,10 @@ final class UpgradeRequirementCheck {
                 members >= tier.members));
         results.add(new Requirement("kills", String.valueOf(tier.kills), "Kills: " + tier.kills, kills >= tier.kills));
         // Shown only when a level sets it, so upgrades without a tasks requirement keep their menu unchanged.
+        // Shown as current/required (for example 9/10) so the clan can see how far it is from the tier.
         if (tier.tasks > 0) {
-            results.add(new Requirement("tasks", String.valueOf(tier.tasks), "Tasks: " + tier.tasks,
-                    tasks >= tier.tasks));
+            String progress = tasks + "/" + tier.tasks;
+            results.add(new Requirement("tasks", progress, "Tasks: " + progress, tasks >= tier.tasks));
         }
         UpgradeItemRequirement.Allocation allocation = UpgradeItemRequirement.allocate(tier.items, stacks);
         for (int index = 0; index < tier.items.size(); index++) {

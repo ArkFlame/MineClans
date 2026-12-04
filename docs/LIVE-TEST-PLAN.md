@@ -344,6 +344,22 @@ These are the features that changed the most. Each one is a click table, so test
 Known gap: the upgrade purchase in `UpgradesService` still runs its wallet and bank calls during the click (see
 `docs/PERFORMANCE.md` section 11). Watch the tick time when buying an upgrade with a wallet on a busy region.
 
+## Power switch and task polish (about 10 minutes)
+
+- Power on (default): `/f power` shows power, the claim cap is `min(40, power)`, and a clan with negative power can be
+  raided. Expected: unchanged from before this release.
+- Set `power.enabled: false` in `power.yml`, restart, then: `/f power` says power is turned off; `/papi parse me
+  %factions_power%` and `%factions_max_power%` print `0`; claiming past 40 chunks is refused only at 40 (the hard cap).
+  Kill a player and confirm their power does not drop (no death loss). Wait two minutes: no recovery message or change.
+- Set `power.enabled: true` again and restart: power behaves as before.
+- `/f tasks`: header, five totals lines, a `Rank:` line (or `not ranked yet` for a clan with no tasks), and a
+  `Next upgrade:` line with a `[####------]` bar when an upgrade's `tasks:` requirement is above the clan's count.
+- Open `/f upgrades`: the tier with a `tasks:` requirement shows `Tasks: <current>/<required>` in green or red.
+- `%mineclans_tasks%` and `%factions_tasks_completed%` print the same number.
+- `tasks.yml`: set `daily-cap: 2`, complete three clan quests on one UTC day. The third is not counted (the
+  `clan_task_log` table has two new rows that day). Set the cap back to `0` and reload.
+- `events.min-score: 5`: in an event where a clan scored fewer than five points, the clan gets no `TASKS` credit.
+
 ## Recording results
 
 One line per step in your notes:

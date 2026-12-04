@@ -200,6 +200,7 @@ final class FactionPlaceholders {
             case "banklog_entries":
                 return orEmpty(f.bankLogEntries());
             case "tasks_completed":
+            case "tasks":
                 return orEmpty(f.tasksCompleted());
             default:
                 return null;

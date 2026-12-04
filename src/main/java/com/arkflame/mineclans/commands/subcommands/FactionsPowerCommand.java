@@ -18,6 +18,11 @@ public class FactionsPowerCommand {
         MineClansAPI api = mineClans.getAPI();
         ConfigWrapper messages = mineClans.getMessages(player);
 
+        if (!com.arkflame.mineclans.models.Faction.powerEnabled()) {
+            ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "disabled")));
+            return;
+        }
+
         // Check if looking up another player's power
         if (args.hasArg(1)) {
             String targetName = args.getText(1);

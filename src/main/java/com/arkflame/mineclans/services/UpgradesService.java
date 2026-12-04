@@ -156,6 +156,11 @@ public final class UpgradesService implements Listener {
         final int kills;
         /** Minimum clan tasks completed (the TASKS counter); 0 means no task requirement. */
         final int tasks;
+
+        /** Minimum clan tasks for this tier; 0 when the tier has no task requirement. */
+        public int tasksRequired() {
+            return tasks;
+        }
         final List<UpgradeItemRequirement> items;
 
         Tier(int value, double money, int members, int kills, List<UpgradeItemRequirement> items) {
