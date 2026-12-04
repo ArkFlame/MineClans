@@ -197,6 +197,32 @@ public class ConfigValidatorTest {
         assertTrue(com.arkflame.mineclans.features.FeatureCommand.enabled(service, "chat"));
     }
 
+    /** Every relation switch ships off, so an unedited protection.yml changes nothing in claims. */
+    @Test
+    public void bundledProtectionSwitchesAllDefaultToOff() throws Exception {
+        YamlConfiguration bundled = defaults("protection.yml");
+        for (String relation : new String[] {"ally", "truce"}) {
+            for (String capability : new String[] {"build", "break", "interact", "container-access"}) {
+                assertFalse(relation + "." + capability, bundled.getBoolean(relation + "." + capability, true));
+            }
+        }
+        assertTrue(bundled.getBoolean("enabled", false));
+    }
+
+    /** A non-boolean grant is replaced with the bundled default (off), never read as a grant. */
+    @Test
+    public void protectionSwitchesMustBeBooleans() throws Exception {
+        YamlConfiguration config = defaults("protection.yml");
+        config.set("ally.build", "yes please");
+        config.set("truce.container-access", 1);
+        List<ConfigValidator.Issue> issues = ConfigValidator.validate("protection.yml", config,
+                defaults("protection.yml"));
+        assertTrue(issue(issues, "ally.build"));
+        assertTrue(issue(issues, "truce.container-access"));
+        assertEquals(Boolean.FALSE, config.get("ally.build"));
+        assertEquals(Boolean.FALSE, config.get("truce.container-access"));
+    }
+
     private static boolean issue(List<ConfigValidator.Issue> issues, String key) {
         return find(issues, key) != null;
     }

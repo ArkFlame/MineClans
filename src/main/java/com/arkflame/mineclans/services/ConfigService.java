@@ -54,6 +54,7 @@ public final class ConfigService {
         route("homes");
         route("description");
         route("claim-flags");
+        route("protection");
         route("leaderboard");
         route("invite-expiry");
         route("relations");

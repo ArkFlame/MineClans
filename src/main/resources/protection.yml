@@ -1,0 +1,25 @@
+# Claim protection for allies and truce partners. Set a switch to true to let that
+# relation do the action inside your clan's claims. Every switch is false by default,
+# so allies and truce partners stay blocked from your claims unless you opt in.
+# Enemies, neutral clans and clanless players are never granted anything here.
+enabled: true
+ally:
+  # Place blocks and use buckets inside your claims.
+  build: false
+  # Break blocks, hangings and farmland inside your claims.
+  break: false
+  # Right-click interactive blocks such as levers, doors and buttons, and interact with
+  # item frames and armor stands. Protected entities still need their claim-flags.yml switch.
+  interact: false
+  # Open containers such as chests, barrels, hoppers and shulker boxes.
+  container-access: false
+truce:
+  # Place blocks and use buckets inside your claims.
+  build: false
+  # Break blocks, hangings and farmland inside your claims.
+  break: false
+  # Right-click interactive blocks such as levers, doors and buttons, and interact with
+  # item frames and armor stands. Protected entities still need their claim-flags.yml switch.
+  interact: false
+  # Open containers such as chests, barrels, hoppers and shulker boxes.
+  container-access: false

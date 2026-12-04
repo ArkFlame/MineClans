@@ -11,6 +11,16 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Added: `protection.yml`, per-action switches that let allies and truce partners build, break, interact or open
+  containers in your claims: `ally.*` and `truce.*` with `build`, `break`, `interact` and `container-access`. Every
+  switch defaults to `false`, so nothing changes until an owner opts in. Enemies, neutral clans and clanless players
+  are never granted anything. Values are validated (`ConfigValidatorTest`), and the grant decisions are pure
+  (`ProtectionRulesTest`, 29 cells including every grant combination).
+- Fixed: a clan member standing in their own clan's claim was silently denied until the membership cache loaded, with
+  a "protection denied" line naming the owner's clan. A denied action on a cold cache now sends one throttled
+  "your clan is still loading, try again" notice (`factions.membership_loading`, en and es), and the lookup is warmed
+  in the background. The decision is `ProtectionRules.playerVerdict` (`unloadedMembershipDeniesOtherClansInsteadOfGuessing`);
+  the old code had no such branch, so the test failed to compile before the helper existed.
 - Fixed: a clan deposit of an amount the clan balance cannot absorb (for example `1e-10` on a balance of `1e12`) charged
   the player, then refunded them and returned an error. The amount is now refused with `INVALID_AMOUNT` before any money
   moves (`ClanBankRulesTest`, `FactionBalanceChangeTest`, failing first as a compile error on the new helpers).

@@ -2,7 +2,9 @@ package com.arkflame.mineclans.listeners;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -11,9 +13,13 @@ import java.util.UUID;
 
 import org.junit.Test;
 
+import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.listeners.ProtectionRules.Action;
+import com.arkflame.mineclans.listeners.ProtectionRules.Capability;
+import com.arkflame.mineclans.listeners.ProtectionRules.Grants;
 import com.arkflame.mineclans.listeners.ProtectionRules.MobKind;
 import com.arkflame.mineclans.listeners.ProtectionRules.Relation;
+import com.arkflame.mineclans.listeners.ProtectionRules.Verdict;
 
 /** Every relation x action cell of the player policy, plus the non-player edge cases. No server needed. */
 public class ProtectionRulesTest {
@@ -171,5 +177,168 @@ public class ProtectionRulesTest {
         assertFalse(ProtectionRules.pistonBlocked(true, null, null, none, none));
         assertFalse(ProtectionRules.fluidBlocked(true, null, null));
         assertFalse(ProtectionRules.claimedCellProtected(true, null));
+    }
+
+    @Test
+    public void everyActionMapsToAGrantableCapabilityOrNone() {
+        assertEquals(Capability.BREAK, ProtectionRules.capabilityOf(Action.BREAK_BLOCKS, false));
+        assertEquals(Capability.BUILD, ProtectionRules.capabilityOf(Action.PLACE_BLOCKS, false));
+        assertEquals(Capability.BUILD, ProtectionRules.capabilityOf(Action.USE_BUCKETS, false));
+        assertEquals(Capability.INTERACT, ProtectionRules.capabilityOf(Action.INTERACT_BLOCKS, false));
+        assertEquals(Capability.CONTAINER, ProtectionRules.capabilityOf(Action.INTERACT_BLOCKS, true));
+        assertEquals(Capability.INTERACT, ProtectionRules.capabilityOf(Action.INTERACT_ENTITIES, false));
+        // Damage and claim entry are never grantable, whatever the config says
+        assertNull(ProtectionRules.capabilityOf(Action.DAMAGE_ENTITIES, false));
+        assertNull(ProtectionRules.capabilityOf(Action.ENTER_CLAIMS, false));
+    }
+
+    @Test
+    public void grantsDefaultToNothingAndNeverCoverNonGrantableRelations() {
+        for (Relation relation : Relation.values()) {
+            for (Capability capability : Capability.values()) {
+                assertFalse(relation + " " + capability, Grants.NONE.allows(relation, capability));
+            }
+        }
+        // Explicit false is the same as absent
+        Grants offExplicitly = Grants.builder().grant(Relation.ALLY, Capability.BUILD, false).build();
+        assertFalse(offExplicitly.allows(Relation.ALLY, Capability.BUILD));
+    }
+
+    @Test
+    public void builderRefusesRelationsThatCannotHoldGrants() {
+        Grants.Builder builder = Grants.builder();
+        for (Relation relation : new Relation[] {Relation.OWN, Relation.WILDERNESS, Relation.NEUTRAL,
+                Relation.ENEMY}) {
+            try {
+                builder.grant(relation, Capability.BUILD, true);
+                fail("grant accepted for " + relation);
+            } catch (IllegalArgumentException expected) {
+                // Enemies and neutral clans must never widen through a config typo
+            }
+        }
+    }
+
+    @Test
+    public void grantsAreIndependentPerRelationAndCapability() {
+        Grants grants = Grants.builder()
+                .grant(Relation.ALLY, Capability.BUILD, true)
+                .grant(Relation.TRUCE, Capability.CONTAINER, true)
+                .build();
+        for (Capability capability : Capability.values()) {
+            assertEquals("ally " + capability, capability == Capability.BUILD,
+                    grants.allows(Relation.ALLY, capability));
+            assertEquals("truce " + capability, capability == Capability.CONTAINER,
+                    grants.allows(Relation.TRUCE, capability));
+        }
+        assertFalse(grants.allows(Relation.ENEMY, Capability.BUILD));
+        assertFalse(grants.allows(Relation.NEUTRAL, Capability.CONTAINER));
+    }
+
+    /** Every ally and truce cell of the action matrix: a granted capability opens exactly its own actions. */
+    @Test
+    public void grantedCapabilityOpensOnlyItsOwnActions() {
+        for (Relation relation : new Relation[] {Relation.ALLY, Relation.TRUCE}) {
+            for (Capability granted : Capability.values()) {
+                Grants grants = Grants.builder().grant(relation, granted, true).build();
+                for (Action action : Action.values()) {
+                    for (boolean container : new boolean[] {false, true}) {
+                        Capability needed = ProtectionRules.capabilityOf(action, container);
+                        assertEquals(relation + " granted " + granted + " action " + action + " container "
+                                + container, needed == granted,
+                                ProtectionRules.playerMayAct(relation, false, needed, grants));
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    public void containerCellNeedsTheContainerGrantNotTheInteractGrant() {
+        Grants interactOnly = Grants.builder().grant(Relation.ALLY, Capability.INTERACT, true).build();
+        assertTrue(ProtectionRules.playerMayAct(Relation.ALLY, false, Capability.INTERACT, interactOnly));
+        assertFalse(ProtectionRules.playerMayAct(Relation.ALLY, false, Capability.CONTAINER, interactOnly));
+        Grants containerOnly = Grants.builder().grant(Relation.ALLY, Capability.CONTAINER, true).build();
+        assertTrue(ProtectionRules.playerMayAct(Relation.ALLY, false, Capability.CONTAINER, containerOnly));
+        assertFalse(ProtectionRules.playerMayAct(Relation.ALLY, false, Capability.INTERACT, containerOnly));
+    }
+
+    @Test
+    public void grantsNeverReachEnemiesNeutralsOrClanlessEvenWhenAllOn() {
+        Grants everything = Grants.builder()
+                .grant(Relation.ALLY, Capability.BUILD, true).grant(Relation.ALLY, Capability.BREAK, true)
+                .grant(Relation.ALLY, Capability.INTERACT, true).grant(Relation.ALLY, Capability.CONTAINER, true)
+                .grant(Relation.TRUCE, Capability.BUILD, true).grant(Relation.TRUCE, Capability.BREAK, true)
+                .grant(Relation.TRUCE, Capability.INTERACT, true).grant(Relation.TRUCE, Capability.CONTAINER, true)
+                .build();
+        for (Action action : Action.values()) {
+            for (Capability capability : new Capability[] {ProtectionRules.capabilityOf(action, false),
+                    ProtectionRules.capabilityOf(action, true)}) {
+                assertFalse(action + " enemy", ProtectionRules.playerMayAct(Relation.ENEMY, false, capability,
+                        everything));
+                assertFalse(action + " neutral", ProtectionRules.playerMayAct(Relation.NEUTRAL, false, capability,
+                        everything));
+            }
+            assertFalse(action + " null grants", ProtectionRules.playerMayAct(Relation.ALLY, false,
+                    ProtectionRules.capabilityOf(action, false), null));
+        }
+        // Operators still bypass everything; a null capability is never granted, even to an ally
+        assertTrue(ProtectionRules.playerMayAct(Relation.ENEMY, true, null, Grants.NONE));
+        assertFalse(ProtectionRules.playerMayAct(Relation.ALLY, false, null, everything));
+    }
+
+    @Test
+    public void configPathsNameEachRelationAndCapability() {
+        assertEquals("ally.build", ProtectionRules.configPath(Relation.ALLY, Capability.BUILD));
+        assertEquals("ally.break", ProtectionRules.configPath(Relation.ALLY, Capability.BREAK));
+        assertEquals("ally.interact", ProtectionRules.configPath(Relation.ALLY, Capability.INTERACT));
+        assertEquals("ally.container-access", ProtectionRules.configPath(Relation.ALLY, Capability.CONTAINER));
+        assertEquals("truce.build", ProtectionRules.configPath(Relation.TRUCE, Capability.BUILD));
+        assertEquals("truce.container-access", ProtectionRules.configPath(Relation.TRUCE, Capability.CONTAINER));
+    }
+
+    @Test
+    public void unloadedMembershipDeniesOtherClansInsteadOfGuessing() {
+        Grants all = Grants.builder().grant(Relation.ALLY, Capability.BUILD, true).build();
+        assertEquals(Verdict.DENY_LOADING,
+                ProtectionRules.playerVerdict(CLAN_A, null, Relation.NEUTRAL, false, false, Capability.BUILD, all));
+        // Even the owner of the claim is held until its membership is cached: no guessing either way
+        assertEquals(Verdict.DENY_LOADING,
+                ProtectionRules.playerVerdict(CLAN_A, CLAN_A, Relation.NEUTRAL, false, false, Capability.BUILD, all));
+        // An ally with a grant is still held while the lookup is cold
+        assertEquals(Verdict.DENY_LOADING,
+                ProtectionRules.playerVerdict(CLAN_B, CLAN_A, Relation.ALLY, false, false, Capability.BUILD, all));
+        // Wilderness and operators never wait for the lookup
+        assertEquals(Verdict.ALLOW,
+                ProtectionRules.playerVerdict(null, null, Relation.NEUTRAL, false, false, Capability.BUILD, all));
+        assertEquals(Verdict.ALLOW,
+                ProtectionRules.playerVerdict(CLAN_A, null, Relation.NEUTRAL, false, true, Capability.BUILD, all));
+    }
+
+    @Test
+    public void cachedMembershipDecidesEveryRelationThroughTheVerdict() {
+        Grants allyBuild = Grants.builder().grant(Relation.ALLY, Capability.BUILD, true).build();
+        assertEquals(Verdict.ALLOW, ProtectionRules.playerVerdict(CLAN_A, CLAN_A, Relation.NEUTRAL, true, false,
+                Capability.BREAK, Grants.NONE));
+        assertEquals(Verdict.ALLOW, ProtectionRules.playerVerdict(CLAN_B, CLAN_A, Relation.ALLY, true, false,
+                Capability.BUILD, allyBuild));
+        assertEquals(Verdict.DENY, ProtectionRules.playerVerdict(CLAN_B, CLAN_A, Relation.ALLY, true, false,
+                Capability.BREAK, allyBuild));
+        assertEquals(Verdict.DENY, ProtectionRules.playerVerdict(CLAN_B, CLAN_A, Relation.NEUTRAL, true, false,
+                Capability.BUILD, allyBuild));
+        assertEquals(Verdict.DENY, ProtectionRules.playerVerdict(CLAN_B, null, Relation.NEUTRAL, true, false,
+                Capability.BUILD, allyBuild));
+        assertEquals(Verdict.DENY, ProtectionRules.playerVerdict(CLAN_B, CLAN_A, Relation.ENEMY, true, false,
+                null, allyBuild));
+    }
+
+    /** The relation the listener reads from the actor's clan decides whether a grant can apply at all. */
+    @Test
+    public void clanRelationTypesMapToTheProtectionStanding() {
+        assertEquals(Relation.ALLY, ProtectionRules.standingOf(RelationType.ALLY));
+        assertEquals(Relation.TRUCE, ProtectionRules.standingOf(RelationType.TRUCE));
+        assertEquals(Relation.ENEMY, ProtectionRules.standingOf(RelationType.ENEMY));
+        assertEquals(Relation.NEUTRAL, ProtectionRules.standingOf(RelationType.NEUTRAL));
+        assertEquals(Relation.NEUTRAL, ProtectionRules.standingOf(RelationType.SAME_FACTION));
+        assertEquals(Relation.NEUTRAL, ProtectionRules.standingOf(null));
     }
 }

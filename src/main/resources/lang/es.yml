@@ -143,6 +143,7 @@ prefix: "&a&lMineClans&8 » "
 factions:
   unknown_clan: "Clan desconocido"
   protection_denied: "&cNo puedes %action% en el territorio de &e%faction%&c."
+  membership_loading: "&eTu clan aún se está cargando. Inténtalo de nuevo en un momento."
   action:
     break_blocks: "romper bloques"
     place_blocks: "colocar bloques"

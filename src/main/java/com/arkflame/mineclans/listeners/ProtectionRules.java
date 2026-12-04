@@ -1,9 +1,11 @@
 package com.arkflame.mineclans.listeners;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
 
 import com.arkflame.mineclans.claims.ClaimRules;
+import com.arkflame.mineclans.enums.RelationType;
 
 /**
  * Pure protection decisions behind {@link ChunkProtectionListener}. Callers pass plain values (owners, relation,
@@ -12,7 +14,9 @@ import com.arkflame.mineclans.claims.ClaimRules;
  *
  * <p>Player policy: the owning clan and wilderness are allowed; allies, truce partners, neutral factions, enemies
  * and clanless players are denied, and so is every action on a claim another clan owns. Operators bypass all of it.
- * Server-wide toggles ({@code protections} in claim-flags.yml) turn the non-player rules off as a group.
+ * Allies and truce partners can be granted single capabilities (build, break, interact, container-access) through
+ * {@link Grants}, which the listener reads from {@code protection.yml}. Every grant defaults to off. Server-wide
+ * toggles ({@code protections} in claim-flags.yml) turn the non-player rules off as a group.
  */
 final class ProtectionRules {
 
@@ -49,6 +53,32 @@ final class ProtectionRules {
         }
     }
 
+    /** The capabilities an owner can grant to allies and truce partners, one switch each in protection.yml. */
+    enum Capability {
+        BUILD("build"),
+        BREAK("break"),
+        INTERACT("interact"),
+        CONTAINER("container-access");
+
+        private final String configKey;
+
+        Capability(String configKey) {
+            this.configKey = configKey;
+        }
+
+        String configKey() {
+            return configKey;
+        }
+    }
+
+    /** The outcome of one player action on one claimed or unclaimed cell. */
+    enum Verdict {
+        ALLOW,
+        DENY,
+        /** Denied because the actor's clan is not cached yet; the lookup is warming up, so the player should retry. */
+        DENY_LOADING
+    }
+
     /** Entity classes whose interaction or damage is gated by a protection flag. */
     enum MobKind {
         ARMOR_STAND,
@@ -58,6 +88,73 @@ final class ProtectionRules {
     }
 
     private ProtectionRules() {
+    }
+
+    /**
+     * Immutable per-relation capability switches for allies and truce partners. Neutral, enemy, own and wilderness
+     * standings have no grants: {@link Builder#grant} refuses them, so a typo in the config cannot widen enemies.
+     */
+    static final class Grants {
+        static final Grants NONE = new Builder().build();
+
+        private final EnumSet<Capability> ally;
+        private final EnumSet<Capability> truce;
+
+        private Grants(EnumSet<Capability> ally, EnumSet<Capability> truce) {
+            this.ally = ally;
+            this.truce = truce;
+        }
+
+        static Builder builder() {
+            return new Builder();
+        }
+
+        /** True when the owner granted this capability to this relation. Only ALLY and TRUCE can hold grants. */
+        boolean allows(Relation relation, Capability capability) {
+            if (capability == null) {
+                return false;
+            }
+            switch (relation) {
+                case ALLY:
+                    return ally.contains(capability);
+                case TRUCE:
+                    return truce.contains(capability);
+                default:
+                    return false;
+            }
+        }
+
+        static final class Builder {
+            private final EnumSet<Capability> ally = EnumSet.noneOf(Capability.class);
+            private final EnumSet<Capability> truce = EnumSet.noneOf(Capability.class);
+
+            /**
+             * @throws IllegalArgumentException when the relation is not ALLY or TRUCE
+             */
+            Builder grant(Relation relation, Capability capability, boolean granted) {
+                EnumSet<Capability> target = setFor(relation);
+                if (granted) {
+                    target.add(capability);
+                } else {
+                    target.remove(capability);
+                }
+                return this;
+            }
+
+            Grants build() {
+                return new Grants(EnumSet.copyOf(ally), EnumSet.copyOf(truce));
+            }
+
+            private EnumSet<Capability> setFor(Relation relation) {
+                if (relation == Relation.ALLY) {
+                    return ally;
+                }
+                if (relation == Relation.TRUCE) {
+                    return truce;
+                }
+                throw new IllegalArgumentException("only ally and truce can hold grants, not " + relation);
+            }
+        }
     }
 
     /**
@@ -92,6 +189,89 @@ final class ProtectionRules {
             default:
                 return false;
         }
+    }
+
+    /**
+     * Like {@link #playerMayAct(Relation, boolean)}, plus the owner's grants: an ally or truce partner passes when the
+     * capability for this action is granted to that relation. A null capability (action never grantable) adds nothing.
+     */
+    static boolean playerMayAct(Relation relation, boolean actorOp, Capability capability, Grants grants) {
+        if (playerMayAct(relation, actorOp)) {
+            return true;
+        }
+        return grants != null && grants.allows(relation, capability);
+    }
+
+    /**
+     * The grantable capability an action needs, or null when no grant can cover it (damaging entities and entering
+     * claims stay closed to allies and truce partners). {@code container} is true when the interacted block is a
+     * container such as a chest, barrel or hopper.
+     */
+    static Capability capabilityOf(Action action, boolean container) {
+        switch (action) {
+            case BREAK_BLOCKS:
+                return Capability.BREAK;
+            case PLACE_BLOCKS:
+            case USE_BUCKETS:
+                return Capability.BUILD;
+            case INTERACT_BLOCKS:
+                return container ? Capability.CONTAINER : Capability.INTERACT;
+            case INTERACT_ENTITIES:
+                return Capability.INTERACT;
+            case DAMAGE_ENTITIES:
+            case ENTER_CLAIMS:
+            default:
+                return null;
+        }
+    }
+
+    /** The protection.yml path for one relation and capability, for example {@code ally.container-access}. */
+    static String configPath(Relation relation, Capability capability) {
+        return (relation == Relation.ALLY ? "ally" : "truce") + "." + capability.configKey();
+    }
+
+    /**
+     * The standing an actor's clan has toward another clan, as the protection rules see it. A null or neutral
+     * relation, and anything that is not ally or truce or enemy, is NEUTRAL.
+     */
+    static Relation standingOf(RelationType toOwner) {
+        if (toOwner == null) {
+            return Relation.NEUTRAL;
+        }
+        switch (toOwner) {
+            case ALLY:
+                return Relation.ALLY;
+            case TRUCE:
+                return Relation.TRUCE;
+            case ENEMY:
+                return Relation.ENEMY;
+            case NEUTRAL:
+            case SAME_FACTION:
+            default:
+                return Relation.NEUTRAL;
+        }
+    }
+
+    /**
+     * The full decision for a player action on a cell. Operators and wilderness need no lookup. A cell owned by
+     * another clan is denied while the actor's clan is not cached yet, because a guess could let an outsider act;
+     * the caller then warms the cache and tells the player to retry.
+     *
+     * @param cellOwner the clan owning the cell, or null when unclaimed
+     * @param actorFaction the actor's clan, or null when clanless; ignored while {@code membershipCached} is false
+     * @param standing the actor's clan's relation toward {@code cellOwner} (ALLY, TRUCE, ENEMY or NEUTRAL)
+     * @param membershipCached whether the actor's clan membership is in memory
+     */
+    static Verdict playerVerdict(UUID cellOwner, UUID actorFaction, Relation standing, boolean membershipCached,
+            boolean actorOp, Capability capability, Grants grants) {
+        if (cellOwner == null || actorOp) {
+            return Verdict.ALLOW;
+        }
+        if (!membershipCached) {
+            return Verdict.DENY_LOADING;
+        }
+        Relation relation = relationOf(cellOwner, actorFaction, standing);
+        return playerMayAct(relation, false, capability, grants) ? Verdict.ALLOW : Verdict.DENY;
     }
 
     /** Message key to show when {@link #playerMayAct} refuses the action. */
