@@ -44,6 +44,12 @@ cp target/MineClans-*.jar plugins/
 
 ## P1: the menus and the money paths (about 25 minutes)
 
+### P1.0 Tasks counter: quests and events add to the total
+- Command: complete one clan quest, then run `/papi parse me %factions_tasks_completed%` (or read the placeholder).
+- Expected: the total rises by 1 per quest. A clan that wins a finished event gains 2 and one that only takes part gains 1.
+- Failure looks like: the total stays at 0, or it rises twice for one quest.
+- Inspect: `tasks.yml` weights, the `clan_task_log` table, and the console for `SEVERE` lines from the task writer.
+
 These are the features that changed the most. Each one is a click table, so test each click type, not only a left click.
 
 ### P1.1 Upgrades menu: plain clicks only, one charge

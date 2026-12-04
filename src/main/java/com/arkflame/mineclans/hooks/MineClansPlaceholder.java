@@ -332,6 +332,15 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
         }
 
         @Override
+        public String tasksCompleted() {
+            return withFaction(f -> {
+                com.arkflame.mineclans.providers.daos.sql.ClanTaskDAO.Totals totals =
+                        plugin.getTaskService().cached(f.getId());
+                return totals == null ? null : Integer.toString(totals.tasks);
+            });
+        }
+
+        @Override
         public String questProgress(String questId) {
             return withFaction(f -> {
                 for (com.arkflame.mineclans.services.QuestService.Quest quest

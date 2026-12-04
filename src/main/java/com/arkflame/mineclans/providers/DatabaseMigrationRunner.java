@@ -107,6 +107,8 @@ public class DatabaseMigrationRunner {
                 () -> provider.getClanAchievementDAO().createTable()));
         steps.add(pending("2026_12_04_player_login_streak_v1", "player login streak table created",
                 () -> provider.getPlayerLoginStreakDAO().createTable()));
+        steps.add(pending("2026_12_04_clan_tasks_v1", "clan task counter tables created",
+                () -> provider.getClanTaskDAO().createTable()));
         steps.add(pending("2026_12_03_war_results_v1", "running wars and war history tables created", () -> {
             provider.getWarDAO().createTable();
             provider.getWarHistoryDAO().createTable();

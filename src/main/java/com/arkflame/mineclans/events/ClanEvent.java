@@ -36,6 +36,10 @@ public final class ClanEvent {
     // Is the current event active?
     private final AtomicBoolean isActive = new AtomicBoolean(false);
 
+    // Clans that scored in the current run, and an id for that run, for the clan task counter.
+    private final java.util.Set<java.util.UUID> participants = ConcurrentHashMap.newKeySet();
+    private volatile String runKey = "0";
+
     public ClanEvent(EventConfig config) {
         addObjectives(EventObjective.fromConfig(config));
         this.config = config;
@@ -113,6 +117,7 @@ public final class ClanEvent {
         EventObjective objective = objectives.get(eventObjectiveType);
         if (objective == null)
             return;
+        participants.add(faction.getId());
         objective.increaseScore(faction, points);
         // Notify players with a subtitle of progress
         onObjectiveChange(objective, faction);
@@ -143,6 +148,8 @@ public final class ClanEvent {
 
     public void startEvent() {
         this.isActive.set(true);
+        participants.clear();
+        runKey = Long.toString(System.currentTimeMillis());
 
         for (Player player : Bukkit.getOnlinePlayers()) {
             MineClans.runForEntity(player, () -> {
@@ -157,6 +164,8 @@ public final class ClanEvent {
 
     public void finish(Faction winner) {
         if (claimEnd()) {
+            MineClans.getInstance().getTaskService().recordEvent(getName(), runKey,
+                    winner == null ? null : winner.getId(), participants);
             if (winner != null) {
                 rewardWinnerFaction(winner);
             }

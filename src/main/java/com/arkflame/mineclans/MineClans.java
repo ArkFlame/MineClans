@@ -153,6 +153,8 @@ public class MineClans extends JavaPlugin {
         private final String warHistory;
         private final String clanAchievements;
         private final String playerLoginStreak;
+        private final String clanTaskStats;
+        private final String clanTaskLog;
         private final String prefix;
 
         private SqlTableNames(String prefix) {
@@ -182,6 +184,8 @@ public class MineClans extends JavaPlugin {
             this.warHistory = prefix + "_war_history";
             this.clanAchievements = prefix + "_clan_achievements";
             this.playerLoginStreak = prefix + "_player_login_streak";
+            this.clanTaskStats = prefix + "_clan_task_stats";
+            this.clanTaskLog = prefix + "_clan_task_log";
         }
 
         public static SqlTableNames fromPrefix(String prefix) {
@@ -216,6 +220,10 @@ public class MineClans extends JavaPlugin {
         public String getWarHistory() { return warHistory; }
         public String getClanAchievements() { return clanAchievements; }
         public String getPlayerLoginStreak() { return playerLoginStreak; }
+
+        public String getClanTaskStats() { return clanTaskStats; }
+
+        public String getClanTaskLog() { return clanTaskLog; }
 
         /** The configured table prefix. Index names carry it, because SQLite index names are global per file. */
         public String getPrefix() { return prefix; }
@@ -444,6 +452,7 @@ public class MineClans extends JavaPlugin {
 
     private ClanLevelService clanLevelService;
     private QuestService questService;
+    private com.arkflame.mineclans.services.TaskService taskService;
     private PerkService perkService;
     private WebhookService webhookService;
     /** Named, cancellable plugin tasks; see {@link TaskRegistry}. Start is idempotent, stop is a no-op when absent. */
@@ -473,6 +482,11 @@ public class MineClans extends JavaPlugin {
 
     public QuestService getQuestService() {
         return questService;
+    }
+
+    /** Unified clan task counter (quests and events). Null until the plugin enables. */
+    public com.arkflame.mineclans.services.TaskService getTaskService() {
+        return taskService;
     }
 
     public PerkService getPerkService() {
@@ -911,6 +925,7 @@ public class MineClans extends JavaPlugin {
         upgradesService = new UpgradesService(this);
         clanLevelService = new ClanLevelService(this);
         questService = new QuestService(this);
+        taskService = new com.arkflame.mineclans.services.TaskService(this);
         perkService = new PerkService(this);
         // Bank history older than banklog.keep-days is pruned at start and then every six hours; 0 keeps everything.
         schedulePruneBankLog();

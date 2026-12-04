@@ -35,6 +35,9 @@ upgrades:
           min_members: 2
           # Minimum number of kills the clan must have.
           min_kills: 10
+          # Optional: minimum clan tasks completed (quests and events, counted in tasks.yml).
+          # Uncomment to require it, for example `tasks: 10` for ten completed tasks.
+          # tasks: 10
           # Items removed from the buyer's inventory.
           items:
             - material: IRON_INGOT

@@ -1,0 +1,18 @@
+# Clan TASKS counter: completed clan quests and clan event participation add to one total per clan.
+# The total feeds upgrade requirements (`tasks:`), the placeholder %factions_tasks_completed%, and the
+# achievements and leaderboards that read it. Set to false to stop counting; existing totals are kept.
+enabled: true
+# Clan quests (daily and weekly) that count as tasks.
+quests:
+  # Count each completed clan quest once per period.
+  enabled: true
+  # Tasks credited for one completed quest.
+  weight: 1
+# Clan events (the events package) that count as tasks.
+events:
+  # Count clans that took part in an event run.
+  enabled: true
+  # Tasks credited to a clan that took part in an event but did not win.
+  participation-weight: 1
+  # Total tasks credited to the winning clan. This replaces the participation credit: a win is worth this, not that plus it.
+  win-weight: 2

@@ -302,7 +302,8 @@ server to apply them:
 | `bluemap.yml` | Clan claims as coloured areas on the BlueMap web map (one colour per clan). Needs BlueMap; never verified on a live server yet, see `docs/VERIFICATION.md`. | `enabled: false` (off by default) |
 | `creation-fee.yml` | Clan creation fee from Vault, its amount, and whether disband refunds it. Off by default. | `enabled: false` |
 | `rename.yml` | `/f rename <name>`: whether it is allowed, the seconds a clan waits after a rename, and an optional Vault cost per rename (zero means free). | `enabled: true` |
-| `upgrades.yml` | Upgrade tracks, base member cap, tier costs and effects. | `enabled: true` |
+| `tasks.yml` | The clan TASKS counter: completed clan quests and clan event participation (a win is worth more) add to one total per clan. Feeds the `tasks:` upgrade requirement, `%factions_tasks_completed%`, and the per-type `quests.enabled`, `events.enabled` switches and weights. | `enabled: true` |
+| `upgrades.yml` | Upgrade tracks, base member cap, tier costs and effects. A level can require `tasks:` (completed tasks, see `tasks.yml`). | `enabled: true` |
 | `warps.yml` | Named clan warps (`/f warp`). | `enabled: true` |
 | `war.yml` | Clan war scoreboard, `win-kills`, `duration-hours`, and the money reward (`reward-mode`, `reward-percent`, `reward-fixed`). | `enabled: true` |
 | `webhook.yml` | Discord-compatible webhook URL, rate limit, queue and timeout. | `enabled: false` (off by default) |
@@ -365,6 +366,7 @@ number.
 | `%factions_level_next%` | Experience needed for the next level. |
 | `%factions_perks_active%` | Number of active clan perks. |
 | `%factions_quests_completed%` | Number of quests the clan has completed. |
+| `%factions_tasks_completed%` | The clan's TASKS total (completed quests and event participation, weighted by `tasks.yml`). Loads asynchronously, so it is empty on the first request. |
 | `%factions_quest_progress_<id>%` | Clan progress on the quest with that id (`id` is matched without regard to case). Empty when no quest has that id. |
 | `%factions_quest_target_<id>%` | Target value of the quest with that id. |
 | `%factions_focus_name%` | Display name of the focused clan. |

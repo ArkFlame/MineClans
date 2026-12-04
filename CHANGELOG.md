@@ -12,6 +12,12 @@
   `enabled: false` restores the Factions wording. Lang and messages files now use `%label%` for the usage prefix.
 - Changed: claim subcommands (`claim`, `unclaim`, `claims`, `tpclaim`, `map`, `mapmode`) follow `claims.yml`
   `enabled` and are hidden from help and tab when claiming is off. FAQ in the README explains what power still does.
+- Clan TASKS counter: every clan quest completion and event participation or win adds to a per-clan
+  `tasks_completed` total (quest 1, participation 1, win 2; weights and on/off switches in `tasks.yml`). Stored in
+  `clan_task_stats` and `clan_task_log` through a versioned migration, with idempotent writes per period and purge on
+  disband.
+- Upgrades can require `tasks: N` (shown as a "Tasks" line in the upgrades menu).
+- PlaceholderAPI: `%factions_tasks_completed%` (cached, non-blocking).
 
 ## 2.0.0 - 2026-12-04
 

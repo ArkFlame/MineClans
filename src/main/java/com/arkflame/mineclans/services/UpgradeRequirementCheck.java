@@ -17,6 +17,11 @@ final class UpgradeRequirementCheck {
     }
 
     static List<Requirement> canUpgrade(Tier tier, int members, int kills, Double balance, List<Facts> stacks) {
+        return canUpgrade(tier, members, kills, 0, balance, stacks);
+    }
+
+    static List<Requirement> canUpgrade(Tier tier, int members, int kills, int tasks, Double balance,
+            List<Facts> stacks) {
         List<Requirement> results = new ArrayList<>();
         boolean vaultMissing = tier.money > 0 && balance == null;
         String money = formatMoney(tier.money);
@@ -26,6 +31,11 @@ final class UpgradeRequirementCheck {
         results.add(new Requirement("members", String.valueOf(tier.members), "Members: " + tier.members,
                 members >= tier.members));
         results.add(new Requirement("kills", String.valueOf(tier.kills), "Kills: " + tier.kills, kills >= tier.kills));
+        // Shown only when a level sets it, so upgrades without a tasks requirement keep their menu unchanged.
+        if (tier.tasks > 0) {
+            results.add(new Requirement("tasks", String.valueOf(tier.tasks), "Tasks: " + tier.tasks,
+                    tasks >= tier.tasks));
+        }
         UpgradeItemRequirement.Allocation allocation = UpgradeItemRequirement.allocate(tier.items, stacks);
         for (int index = 0; index < tier.items.size(); index++) {
             UpgradeItemRequirement item = tier.items.get(index);

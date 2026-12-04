@@ -45,6 +45,7 @@ public final class ClanDataPurge {
         provider.getFactionDAO().removeFaction(clanId);
         provider.getUpgradeDAO().delete(clanId);
         provider.getQuestDAO().delete(clanId);
+        provider.getClanTaskDAO().delete(clanId);
         provider.getPerkDAO().delete(clanId);
         provider.getClanProgressDAO().delete(clanId);
     }

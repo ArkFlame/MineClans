@@ -368,12 +368,15 @@ public final class ConfigValidator {
         }
         Object minimumMembers = requirements.get("min_members");
         Object minimumKills = requirements.get("min_kills");
+        Object minimumTasks = requirements.get("tasks");
         if (minimumMembers != null && (!(minimumMembers instanceof Number)
                 || integer(minimumMembers, -1) < 0)
                 || minimumKills != null && (!(minimumKills instanceof Number)
-                        || integer(minimumKills, -1) < 0)) {
+                        || integer(minimumKills, -1) < 0)
+                || minimumTasks != null && (!(minimumTasks instanceof Number)
+                        || integer(minimumTasks, -1) < 0)) {
             issue(config, defaults, file, levelPath + ".requirements",
-                    "member and kill requirements must be non-negative integers", null, issues);
+                    "member, kill and task requirements must be non-negative integers", null, issues);
             return -1;
         }
         Object items = requirements.get("items");
