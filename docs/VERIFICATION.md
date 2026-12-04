@@ -390,7 +390,11 @@ Setup: a claim containing a stone button, a wooden pressure plate and a lectern 
 3. As the outsider, take the book from the lectern. Expect: denied, the book stays, and the book screen does not
    stay open. As a member, taking it works.
 4. Set `projectile-interact: false` and `/f reload`. Expect the outsider's arrow now presses the button.
-5. Fire an arrow from a dispenser at the button. This is not covered; record what happens.
+5. Dispenser, inside the claim: put a dispenser holding arrows beside the button, facing it, and power it with a lever.
+   Expect: the button presses, because the dispenser shares the claim's owner. Record the server version.
+6. Dispenser, outside the claim: the same setup just outside the claim border, facing the claimed button. Expect: the
+   button does not press and the arrow disappears. Then aim the same dispenser at an unclaimed plate. Expect: it presses.
+7. Set `projectile-interact: false` and `/f reload`. Expect the outside dispenser now presses the claimed button.
 
 ## 4. How to record a result
 
@@ -602,9 +606,11 @@ console excerpt.
   and the window; the usage key does not apply to `/f disband`.
 - Projectile: `ProjectileProtectionListener` cancels and removes a player's projectile that hits a button, plate,
   target or bell the player may not interact with. Decision reuses `ChunkProtectionListener.mayInteractWithBlock`.
-  Registered only after `ProjectileHitEvent.getHitBlock` is found. `ProjectileProtectionListenerTest` (6 tests).
-  Not verified: whether the server still powers the switch when the event is cancelled on each version.
-  Dispenser-fired arrows are not covered.
+  Registered only after `ProjectileHitEvent.getHitBlock` is found. `ProjectileProtectionListenerTest` (11 tests).
+  Dispenser shooters (`BlockProjectileSource`, in the 1.8 API) are decided by `ProtectionRules.dispenserMayFire`:
+  allowed when the hit block is unclaimed or the dispenser shares its owner, denied otherwise. `ProtectionRulesTest`
+  pins the rule; the listener tests use a fake dispenser shooter. Manual items 5 to 7 of section 22 check it on a
+  server. Not verified: whether the server still powers the switch when the event is cancelled on each version.
 - Lectern: `LecternProtectionListener` cancels `PlayerTakeLecternBookEvent` for a denied player. Registered only after
   a class probe. `LecternProtectionListenerTest` (3 tests). Not verified on a 1.14+ server, and the client may still
   show the book until the next block update.

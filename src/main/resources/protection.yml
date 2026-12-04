@@ -11,7 +11,8 @@ ender-chest-in-foreign-claims: true
 structure-growth: true
 # Projectiles (arrows, tridents and the like) fired by a player cannot switch buttons, pressure plates, targets or
 # bells inside a claim that player may not interact with. Allies, truce partners and trusted players follow the
-# interact grant below. Needs a server with ProjectileHitEvent.getHitBlock (1.11+).
+# interact grant below. A dispenser's projectile may switch a claimed block only when the dispenser sits in the same
+# clan's claim. Needs a server with ProjectileHitEvent.getHitBlock (1.11+).
 projectile-interact: true
 # Taking a book from a lectern inside a claim follows the interact grant below. Needs 1.14+.
 lectern: true
