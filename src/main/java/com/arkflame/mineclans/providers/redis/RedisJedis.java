@@ -22,6 +22,8 @@ final class RedisJedis {
     private final String channelName;
     private final String instanceId;
     private volatile JedisPool jedisPool;
+    /** True from a publish failure until the next publish succeeds; keeps one outage to one warning. */
+    private volatile boolean publishFailing;
     private Jedis subscription;
     private boolean stopping;
 
@@ -39,9 +41,34 @@ final class RedisJedis {
         return stopping;
     }
 
-    /** Runs on the subscriber thread until {@link #stop()}. Reconnects one second after a failure. */
+    /** First reconnect delay after a failure, and the delay a connection that was up resets to. */
+    static final long MIN_RECONNECT_MILLIS = 1000L;
+    /** Longest wait between reconnect attempts while Redis stays down. */
+    static final long MAX_RECONNECT_MILLIS = 30000L;
+
+    /**
+     * Next reconnect delay: the first is {@link #MIN_RECONNECT_MILLIS}, then the delay doubles up to
+     * {@link #MAX_RECONNECT_MILLIS}. A previous value of zero or less starts the schedule again.
+     */
+    static long nextReconnectDelay(long previousMillis) {
+        if (previousMillis < MIN_RECONNECT_MILLIS) {
+            return MIN_RECONNECT_MILLIS;
+        }
+        if (previousMillis >= MAX_RECONNECT_MILLIS / 2) {
+            return MAX_RECONNECT_MILLIS;
+        }
+        return previousMillis * 2;
+    }
+
+    /**
+     * Runs on the subscriber thread until {@link #stop()}. A failure waits with capped exponential backoff, and the
+     * severe log is written once per outage; a connection that was up resets the backoff.
+     */
     void runSubscriptionLoop() {
+        long delay = 0L;
+        boolean reported = false;
         while (!isStopping()) {
+            boolean connected = false;
             try {
                 initializeRedis();
                 try (Jedis sub = jedisPool.getResource()) {
@@ -51,6 +78,8 @@ final class RedisJedis {
                         }
                         subscription = sub;
                     }
+                    connected = true;
+                    reported = false;
                     try {
                         sub.subscribe(new FactionMessageSub(factionManager, factionPlayerManager, channelName,
                                 instanceId, logger), channelName);
@@ -62,11 +91,17 @@ final class RedisJedis {
                 }
             } catch (Exception e) {
                 if (!isStopping()) {
-                    logger.log(Level.SEVERE, "Cannot connect to Redis. Please check your configuration files.", e);
+                    if (!reported) {
+                        reported = true;
+                        logger.log(Level.SEVERE, "Cannot connect to Redis. Please check your configuration files.", e);
+                    } else {
+                        logger.log(Level.FINE, "Redis is still unreachable; retrying with a longer delay.", e);
+                    }
                 }
             }
+            delay = connected ? nextReconnectDelay(0L) : nextReconnectDelay(delay);
             try {
-                Thread.sleep(1000L);
+                Thread.sleep(delay);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return;
@@ -74,7 +109,10 @@ final class RedisJedis {
         }
     }
 
-    /** Publishes one update. Dropped without error while the pool has not been created yet. */
+    /**
+     * Publishes one update. Dropped without error while the pool has not been created yet. A failure is logged as a
+     * warning once per outage; later failures in the same outage are logged at fine.
+     */
     void publish(String message) {
         JedisPool pool = jedisPool;
         if (pool == null) {
@@ -82,8 +120,14 @@ final class RedisJedis {
         }
         try (Jedis pub = pool.getResource()) {
             pub.publish(channelName, message);
+            publishFailing = false;
         } catch (Exception ex) {
-            logger.log(Level.WARNING, "Could not publish a MineClans Redis update.", ex);
+            if (!publishFailing) {
+                publishFailing = true;
+                logger.log(Level.WARNING, "Could not publish a MineClans Redis update.", ex);
+            } else {
+                logger.log(Level.FINE, "Could not publish a MineClans Redis update.", ex);
+            }
         }
     }
 
