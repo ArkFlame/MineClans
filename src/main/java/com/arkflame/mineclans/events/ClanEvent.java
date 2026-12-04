@@ -1,6 +1,8 @@
 package com.arkflame.mineclans.events;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -9,6 +11,8 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
+
+import net.milkbowl.vault.economy.Economy;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.enums.EventObjectiveType;
@@ -172,34 +176,49 @@ public class ClanEvent {
     }
 
     private void rewardWinnerFaction(Faction winnerFaction) {
-        // Execute reward commands and deposit for each player in the winning faction
+        List<Player> online = new ArrayList<>();
         for (UUID uuid : winnerFaction.getMembers()) {
             FactionPlayer factionPlayer = MineClans.getInstance().getAPI().getFactionPlayer(uuid);
             if (factionPlayer == null) {
                 continue;
             }
             Player player = factionPlayer.getPlayer();
-
             if (player != null && player.isOnline()) {
-                MineClans.runForEntity(player, () -> {
-                    if (!player.isOnline()) {
-                        return;
-                    }
-                    for (String command : config.getCommands()) {
-                        String formattedCommand = command.replace("{player}", player.getName());
-                        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), formattedCommand);
-                    }
+                online.add(player);
+            }
+        }
+        if (online.isEmpty()) {
+            return;
+        }
 
-                    if (config.getDeposit() > 0) {
-                        // Assuming a method to add deposit exists
-                        if (MineClans.getInstance().isVaultHooked()) {
-                            double reward = config.getDeposit();
-                            EconomyThread.server().await(() -> MineClans.getInstance().getVaultEconomy()
-                                    .depositPlayer(player, reward));
+        // One server-thread hop pays the whole winning faction. A hop per member would queue each Vault call behind
+        // every other region's call on the global thread (EconomyHopCompositionTest: most hop time is that wait).
+        double reward = config.getDeposit();
+        if (reward > 0 && MineClans.getInstance().isVaultHooked()) {
+            EconomyThread.server().await(() -> {
+                Economy economy = MineClans.getInstance().getVaultEconomy();
+                if (economy != null) {
+                    for (Player player : online) {
+                        if (player.isOnline()) {
+                            economy.depositPlayer(player, reward);
                         }
                     }
-                });
-            }
+                }
+                return null;
+            });
+        }
+
+        // Reward commands still run per player on that player's own thread.
+        for (Player player : online) {
+            MineClans.runForEntity(player, () -> {
+                if (!player.isOnline()) {
+                    return;
+                }
+                for (String command : config.getCommands()) {
+                    String formattedCommand = command.replace("{player}", player.getName());
+                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), formattedCommand);
+                }
+            });
         }
     }
 
