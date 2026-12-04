@@ -25,7 +25,6 @@ public class ClanEventManager {
         if (!config.getBoolean("events.enabled")) {
             return;
         }
-        plugin.saveDefaultConfig();
 
         ConfigurationSection section = config.getConfigurationSection("events.custom-events");
         if (section == null) {

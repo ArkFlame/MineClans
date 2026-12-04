@@ -11,6 +11,8 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Fixed: enabling the plugin with `events.enabled: true` threw "The embedded resource config.yml cannot be found" because `ClanEventManager` called `saveDefaultConfig()` and the jar ships no config.yml. The call is removed and `NoLegacyConfigResourceTest` guards it.
+
 - Fixed: `/f disband` asks for confirmation only from a leader. A clanless player or a lower rank gets the real
   "must be LEADER" reply straight away.
 - Fixed (1.8): dispensers no longer throw on every event, because `Block#getBlockData` and `Directional` are 1.13+ and
