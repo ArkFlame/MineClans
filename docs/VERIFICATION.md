@@ -7,6 +7,16 @@ Status as of `main` at `820f87f` (2026-12-03).
 
 ## 1. What automated tests verify
 
+- Clan achievement rewards and login streak (2026-12-04). javac with `--release 8` main and `--release 11` tests against
+  the same ~/.m2 jars as below; JUnit 4.13.2, run through a small script in the session scratchpad. Passing:
+  `ClanAchievementDAOTest` (5, SQLite: insert-if-absent, a 32-thread concurrent grant that yields exactly one grant,
+  migration re-run), `AchievementRewardsTest` (9), `PlayerLoginStreakDAOTest` (4, SQLite: upsert, persistence across
+  reopen, migration re-run), `LoginStreakRulesTest` (11: first login, same-day, next day, gap reset, cap, New York vs UTC
+  day boundary, clock going back, zone fallback, money, command placeholders). Five classes, 36 tests, all passing.
+  Not verified: the join path on a live server, Vault payouts, console commands, Folia thread hops, and the
+  failing-first order (the rules, DAO and tests were written before the wiring, not committed red first). Maven
+  was not run, because a hook blocks it here.
+
 - Clan achievements (2026-12-04). Same javac classpath as below. `ClanAchievementRulesTest`: 9 tests, passing (red
   first: the rules class did not exist). The feature class `AchievementsFeature` reads kills, level and claims from the
   live plugin, so it is not unit tested. Not run on a live server.

@@ -4,6 +4,18 @@ Scope: a code-reading audit of per-tick, per-move and per-event hot paths, plus
 UUID and faction-keyed memory. No server was run and no profiler was used, so
 every finding is from reading the code. Numbers are not measured.
 
+## Login streak and achievement rewards (2026-12-04)
+
+Scope: code reading only. No profiler was run and no numbers are measured.
+
+- No periodic task is added. Nothing here runs on a timer.
+- Login streak: when `login-streak.yml` is disabled (the default), the join path returns before any database call. When
+  enabled, each join does one read on the database lane, and one write only on a new local day.
+- Achievement rewards: off by default. When on, the clan's tiers are checked on `/f achievements` and on member join:
+  one stats read and one insert-if-absent per tier that is due. Titles are read from memory.
+- Money and reward commands run on the economy thread and on each player's own thread, so no Bukkit call runs on
+  a foreign thread (Folia-safe).
+
 ## Changes made
 
 ### 1. Particle spawning (biggest per-second cost)

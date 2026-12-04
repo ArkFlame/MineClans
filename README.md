@@ -38,7 +38,8 @@ Deeper guides live in `docs/`:
 | Clan summary | `/f stats [clan]` shows members, kills and deaths, level, bank, claims and power (`stats.yml`, with `show-bank` to hide the balance). |
 | Last seen | `/f seen [clan]` shows each member's last login from Bukkit offline-player data (`seen.yml`). |
 | Clan compare | `/f compare <clan> <clan>` puts two clan summaries side by side. The leading side of each row is green, a tie is yellow. Read-only; `show-bank` in `compare.yml` hides the bank row. |
-| Clan achievements | `/f achievements [clan]` lists the tiers a clan has reached on kills, level, claimed chunks and members, and the next tier. Tiers are thresholds in `achievements.yml`; nothing is stored, so they cannot be lost or repeated. |
+| Clan achievements | `/f achievements [clan]` lists the tiers a clan has reached on kills, level, claimed chunks and members, and the next tier. Tiers are thresholds in `achievements.yml`. Optional money, console-command rewards and titles are granted once per clan and recorded in `clan_achievements`; they stay off until `rewards.enabled: true`. |
+| Login streak | Daily login streak per player. A new local day (the `timezone` in `login-streak.yml`) extends the streak; a missed day starts it at 1. Optional money and console-command rewards per day, off until `enabled: true`. Checked only when the player joins. |
 | Claim trust | `/f trust <player>` lets a clanless, neutral or allied player build, break and interact in your clan's claims. Moderators and above manage the list (`trust.yml`). Enemies cannot be trusted. |
 | Claim fill | `/f claim fill` claims the unclaimed region enclosed around you in one go, refused if it is open ground or exceeds `fill-max-chunks` (`claims.yml`). |
 | Claim info | `/f claiminfo` names the clan that owns the chunk you stand in and its relation to you (`claiminfo.yml`). |
@@ -241,7 +242,8 @@ server to apply them:
 | `roles.yml` | Per-role clan permissions and leader overrides. | `enabled: true` |
 | `seen.yml` | `/f seen`, last-login times for members. | `enabled: true` |
 | `compare.yml` | `/f compare <clan> <clan>` side-by-side summary and `show-bank`. | `enabled: true` |
-| `achievements.yml` | `/f achievements`: tier thresholds for kills, level, claimed chunks and members. An empty list turns a track off. | `enabled: true` |
+| `achievements.yml` | `/f achievements`: tier thresholds for kills, level, claimed chunks and members. An empty list turns a track off. Optional `rewards.enabled` pays money and console commands once per clan. | `enabled: true` |
+| `login-streak.yml` | Daily login streak: `timezone`, `cap`, and per-day `reward.money-per-day` and `reward.commands`. | `enabled: false` |
 | `stuck.yml` | `/f stuck` moves you to the nearest safe ground when you are wedged in blocks: cooldown in seconds and search radius. | `enabled: true` |
 | `sounds.yml` | Sound, volume and pitch of each feedback cue. | `enabled: true` |
 | `stats.yml` | `/f stats` summary and `show-bank`. | `enabled: true` |

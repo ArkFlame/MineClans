@@ -11,6 +11,15 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Added: daily login streak. `login-streak.yml` (off by default) sets a `timezone`, a `cap` and per-day money and
+  console-command rewards. A player who logs in on a new local day extends the streak; a missed day starts it at 1; a
+  second login the same day changes nothing. Stored in `player_login_streak` (migration `2026_12_04_player_login_streak_v1`).
+  Checked only on join, on the database lane.
+- Added: clan achievement rewards and titles. `achievements.yml` tiers may now be maps with `at`, `title` and `reward`
+  (money and console commands). Each tier is granted once per clan: `clan_achievements` has a primary key on
+  (clan, tier), and the insert-if-absent decides who grants it, so concurrent checks cannot pay twice. Off until
+  `rewards.enabled: true`. The title shows in `/f achievements` and `%mineclans_title%`. Migration
+  `2026_12_04_clan_achievements_v1`; the clan's rows are removed with the clan.
 - Added: `/f compare <clan> <clan>` puts two clan summaries side by side (members, online, kills, level, bank, claimed
   chunks, power). The leading side of each row is green, a tie yellow. Read-only, no clan of your own needed. Config
   `compare.yml` (`enabled`, `show-bank`); permission `mineclans.compare`.
