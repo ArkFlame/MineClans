@@ -173,26 +173,29 @@ public class DynmapIntegration implements Listener {
     }
 
     private void applyChange(String markerId, DynmapMarkerBatch.Change change) {
-        if (change.remove) {
-            AreaMarker marker = factionMarkers.findAreaMarker(markerId);
-            if (marker != null) {
-                marker.deleteMarker();
+        Faction faction = change.remove || change.factionId == null ? null
+                : MineClans.getInstance().getFactionManager().getFactionIfCached(change.factionId);
+        switch (MapMarkers.claimAction(change.remove, change.factionId, faction != null)) {
+            case REMOVE: {
+                // Also covers an uncached owner: the old marker would still name the previous owner.
+                AreaMarker marker = factionMarkers.findAreaMarker(markerId);
+                if (marker != null) {
+                    marker.deleteMarker();
+                }
+                return;
             }
-            return;
-        }
-        if (change.factionId == null) {
-            // Style-only change: recolour an existing marker and leave its owner untouched.
-            AreaMarker marker = factionMarkers.findAreaMarker(markerId);
-            if (marker != null) {
-                int color = relationColor(change.relation);
-                marker.setFillStyle(0.5, color);
-                marker.setLineStyle(1, 1, color);
+            case RESTYLE_ONLY: {
+                // Style-only change: recolour an existing marker and leave its owner untouched.
+                AreaMarker marker = factionMarkers.findAreaMarker(markerId);
+                if (marker != null) {
+                    int color = relationColor(change.relation);
+                    marker.setFillStyle(0.5, color);
+                    marker.setLineStyle(1, 1, color);
+                }
+                return;
             }
-            return;
-        }
-        Faction faction = MineClans.getInstance().getFactionManager().getFactionIfCached(change.factionId);
-        if (faction == null) {
-            return;
+            default:
+                break;
         }
         String factionName = faction.getName();
         AreaMarker marker = factionMarkers.findAreaMarker(markerId);

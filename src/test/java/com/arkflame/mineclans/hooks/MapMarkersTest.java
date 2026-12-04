@@ -16,6 +16,28 @@ import com.arkflame.mineclans.enums.RelationType;
 public class MapMarkersTest {
 
     @Test
+    public void removalAlwaysRemovesTheMarker() {
+        assertEquals(MapMarkers.MarkerAction.REMOVE, MapMarkers.claimAction(true, UUID.randomUUID(), true));
+        assertEquals(MapMarkers.MarkerAction.REMOVE, MapMarkers.claimAction(true, null, false));
+    }
+
+    @Test
+    public void aClaimWhoseOwnerIsCachedIsDrawn() {
+        assertEquals(MapMarkers.MarkerAction.DRAW, MapMarkers.claimAction(false, UUID.randomUUID(), true));
+    }
+
+    @Test
+    public void aClaimWhoseOwnerIsNotCachedRemovesTheOldMarkerInsteadOfKeepingItsPreviousOwner() {
+        // The owner name is needed to draw the claim; the marker left behind would show the previous owner.
+        assertEquals(MapMarkers.MarkerAction.REMOVE, MapMarkers.claimAction(false, UUID.randomUUID(), false));
+    }
+
+    @Test
+    public void aStyleOnlyChangeWithNoOwnerOnlyRestyles() {
+        assertEquals(MapMarkers.MarkerAction.RESTYLE_ONLY, MapMarkers.claimAction(false, null, false));
+    }
+
+    @Test
     public void claimMarkerIdKeepsTheDynmapFormat() {
         // Dynmap marker ids are stored on the map; changing the format would orphan every existing marker.
         assertEquals("faction_3_-4_world_nether", MapMarkers.claimMarkerId(3, -4, "world_nether"));

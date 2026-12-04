@@ -39,6 +39,8 @@ public final class ClanSeedFixture {
         update(provider, "INSERT INTO " + t.getChests() + " (faction_id, chest_contents) VALUES (?, ?)", clan.toString(), "x");
         update(provider, "INSERT INTO " + chestPages + " (faction_id, page_number, chest_contents) VALUES (?, ?, ?)",
                 clan.toString(), 1, "x");
+        update(provider, "INSERT INTO " + t.getChests() + "_parked (faction_id, page_number, chest_contents)"
+                + " VALUES (?, ?, ?)", clan.toString(), 2, "held");
         update(provider, "INSERT INTO " + t.getMembers() + " (faction_id, member_id) VALUES (?, ?)", clan.toString(),
                 member.toString());
         update(provider, "INSERT INTO " + t.getMembers() + " (faction_id, member_id) VALUES (?, ?)", clan.toString(),

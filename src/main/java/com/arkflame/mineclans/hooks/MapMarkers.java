@@ -21,6 +21,31 @@ final class MapMarkers {
     private MapMarkers() {
     }
 
+    /** What one claim change does to its marker on a web map. */
+    enum MarkerAction {
+        /** Delete the marker: the claim was released. */
+        REMOVE,
+        /** Draw the marker with its owner's name and colour. */
+        DRAW,
+        /** Change only the colour of an existing marker; there is no owner to name. */
+        RESTYLE_ONLY
+    }
+
+    /**
+     * Decides a claim change. A claim whose owner is not cached cannot be drawn with the owner's name, and the
+     * marker already on the map still shows the previous owner, so it is removed rather than left wrong. The next
+     * refresh draws it again.
+     */
+    static MarkerAction claimAction(boolean remove, UUID factionId, boolean ownerCached) {
+        if (remove) {
+            return MarkerAction.REMOVE;
+        }
+        if (factionId == null) {
+            return MarkerAction.RESTYLE_ONLY;
+        }
+        return ownerCached ? MarkerAction.DRAW : MarkerAction.REMOVE;
+    }
+
     /** Stable id of one chunk's claim marker. Dynmap has always used this exact form, so it must not change. */
     static String claimMarkerId(int chunkX, int chunkZ, String worldName) {
         return "faction_" + chunkX + "_" + chunkZ + "_" + worldName;

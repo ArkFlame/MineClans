@@ -182,6 +182,7 @@ public class ClanDataPurgeTest {
         probes.add(new Probe(t.getFactions() + "_upgrades", "faction_id = ?", "upgrades", clan));
         probes.add(new Probe(t.getChests(), "faction_id = ?", "chests", clan));
         probes.add(new Probe(t.getChests() + "_pages", "faction_id = ?", "chest pages", clan));
+        probes.add(new Probe(t.getChests() + "_parked", "faction_id = ?", "held chest pages", clan));
         probes.add(new Probe(t.getMembers(), "faction_id = ?", "members", clan));
         probes.add(new Probe(t.getInvited(), "faction_id = ?", "invites", clan));
         probes.add(new Probe(t.getRanks(), "player_id = ?", "ranks (member)", member));
