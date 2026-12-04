@@ -117,6 +117,14 @@ public final class JoinRequestRules {
     }
 
     /** True while a denial recorded at {@code deniedAt} still blocks new requests. A zero window blocks nothing. */
+    /**
+     * Whether a review of a pending request should add the requester to the clan's invite list. Only an accept of a
+     * requester who has no clan yet does; a request left behind by a player who joined another clan is dropped.
+     */
+    public static boolean inviteOnAccept(boolean approve, boolean requesterHasClan) {
+        return approve && !requesterHasClan;
+    }
+
     public static boolean deniedRecently(long deniedAt, long now, long cooldownMillis) {
         return cooldownMillis > 0 && deniedAt > 0 && now - deniedAt < cooldownMillis;
     }

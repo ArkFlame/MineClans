@@ -25,6 +25,19 @@ public class JoinRequestRulesTest {
     }
 
     @Test
+    public void anAcceptedRequestFromAPlayerWhoJoinedAnotherClanIsNotInvited() {
+        // The request was made before the player joined another clan: accepting it must not invite them again.
+        assertFalse(JoinRequestRules.inviteOnAccept(true, true));
+        assertTrue(JoinRequestRules.inviteOnAccept(true, false));
+    }
+
+    @Test
+    public void denyNeverInvitesTheRequester() {
+        assertFalse(JoinRequestRules.inviteOnAccept(false, false));
+        assertFalse(JoinRequestRules.inviteOnAccept(false, true));
+    }
+
+    @Test
     public void aBannedPlayerIsRefusedBeforeAnythingIsQueued() {
         assertEquals(Decision.BANNED, decide(false, false, true, false, 0, 20));
     }

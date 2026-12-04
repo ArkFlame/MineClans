@@ -245,12 +245,15 @@ public final class JoinRequestFeature extends FeatureCommand {
             String name = JoinRequestRules.name(pending.get(key));
             dao().setFeature(clanId, REQUESTS, key, null);
             forgetName(clanId, name);
-            if (approve) {
-                plugin.getDatabaseProvider().getInvitedDAO().addInvitedMember(clanId, UUID.fromString(key));
-            } else {
+            UUID requester = UUID.fromString(key);
+            // A player who joined another clan after asking is no longer waiting: the stale request is dropped, not invited.
+            boolean requesterHasClan = approve && hasClan(requester);
+            if (JoinRequestRules.inviteOnAccept(approve, requesterHasClan)) {
+                plugin.getDatabaseProvider().getInvitedDAO().addInvitedMember(clanId, requester);
+            } else if (!approve) {
                 dao().setFeature(clanId, DENIED, key, Long.toString(now));
             }
-            return new Reviewed(UUID.fromString(key), name);
+            return requesterHasClan ? null : new Reviewed(requester, name);
         }, reviewed -> {
             if (reviewed == null) {
                 send(player, "requests.not-found", "%player%", args[0]);
@@ -259,6 +262,12 @@ public final class JoinRequestFeature extends FeatureCommand {
             send(player, approve ? "requests.accepted" : "requests.denied", "%player%", reviewed.name);
             notifyRequester(reviewed.playerId, clanName, approve);
         });
+    }
+
+    /** Database-executor check: true when the player already belongs to some clan. */
+    private boolean hasClan(UUID playerId) {
+        FactionPlayer requester = plugin.getFactionPlayerManager().getOrLoad(playerId);
+        return requester != null && requester.getFaction() != null;
     }
 
     /** The requester, if online, hears the answer on their own region thread. Bukkit's player lookup is read-only. */
