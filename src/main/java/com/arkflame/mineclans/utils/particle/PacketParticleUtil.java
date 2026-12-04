@@ -9,6 +9,8 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * A utility class to send particles directly via packets in Bukkit 1.8
@@ -47,6 +49,9 @@ public class PacketParticleUtil {
             playerConnectionField = entityPlayerClass.getDeclaredField("playerConnection");
             sendPacketMethod = playerConnectionClass.getMethod("sendPacket", packetClass);
         } catch (Exception e) {
+            // Modern servers have no legacy NMS packet classes; particles then take the Bukkit path. Logged once.
+            Logger.getLogger(PacketParticleUtil.class.getName()).log(Level.FINE,
+                    "Packet particles are unavailable on this server; using Bukkit particles", e);
         }
     }
 

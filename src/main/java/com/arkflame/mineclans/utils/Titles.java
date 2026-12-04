@@ -16,6 +16,8 @@ import java.lang.reflect.Method;
 import java.util.Collection;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class Titles {
     private static final Map<String, Class<?>> NMS_CLASS_CACHE = new ConcurrentHashMap<>();
@@ -81,7 +83,11 @@ public class Titles {
 
             Class<?> playerConnectionClass = getNMSClass("PlayerConnection");
             sendPacketMethod = playerConnectionClass.getMethod("sendPacket", getNMSClass("Packet"));
-        } catch (Exception e) { /* Skip, not compatible */ }
+        } catch (Exception e) {
+            // Not compatible with this server's NMS layout: titles fall back to Player.sendTitle. Logged once, at FINE.
+            Logger.getLogger(Titles.class.getName()).log(Level.FINE,
+                    "Title packets are unavailable on this server; using Player.sendTitle", e);
+        }
     }
 
     private static void sendPacket(Player player, Object packet) {

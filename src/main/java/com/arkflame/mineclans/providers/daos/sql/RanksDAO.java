@@ -3,9 +3,12 @@ package com.arkflame.mineclans.providers.daos.sql;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.enums.Rank;
@@ -13,6 +16,9 @@ import com.arkflame.mineclans.providers.DatabaseProvider;
 import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 
 public class RanksDAO {
+    /** Rank names the table holds that this build does not know; each is logged once. */
+    private static final Set<String> UNKNOWN_RANKS = ConcurrentHashMap.newKeySet();
+
     protected final String CREATE_TABLE_QUERY;
 
     protected final String INSERT_OR_UPDATE_RANK_QUERY;
@@ -79,6 +85,12 @@ public class RanksDAO {
                             Rank rank = Rank.valueOf(rankStr);
                             ranks.put(playerId, rank);
                         } catch (IllegalArgumentException ex) {
+                            // An unknown rank name is ignored, so that player falls back to the default rank.
+                            // Logged once per bad value, so a corrupt table cannot flood the console.
+                            if (UNKNOWN_RANKS.add(rankStr)) {
+                                Logger.getLogger(RanksDAO.class.getName()).log(Level.WARNING,
+                                        "Unknown rank '" + rankStr + "' in the ranks table is ignored", ex);
+                            }
                         }
                     }
                 }

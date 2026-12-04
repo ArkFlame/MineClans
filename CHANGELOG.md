@@ -47,6 +47,14 @@
   tested with real Bukkit click events and proxy fakes. Server behaviour is unchanged apart from the fixes below.
 - `Menu.removeItem(int)` empties a slot in the inventory and the click table.
 
+### Fixed (menu seams, bank lockout, silent reflection failures)
+- Quests, personal bank and its deposit/withdraw screens read the plugin through host seams and have click-table tests
+  through the real `MenuListener`. A bank move that fails before it starts, or a balance read that fails, now shows the
+  error line and frees the slot instead of locking the player out; a player with no clan is closed out of the bank and
+  the quests menu instead of acting on a stale clan.
+- Border particles, title packets, packet particles and the rank table log each distinct failure once (`FINE` for
+  expected absences, `WARNING` for a refused spawn or an unknown rank name) instead of swallowing it.
+
 ### Fixed (menus and money, from the click-table audit)
 - Upgrades menu: shift, double-click, number-key, middle and drop clicks started a purchase. Only plain left and right
   clicks buy now. A disbanded clan closes the menu.

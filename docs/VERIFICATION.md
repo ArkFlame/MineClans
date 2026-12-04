@@ -73,6 +73,27 @@ The last full run of all 251 test classes passed 1,656 tests (1,638 before round
   disband-closes behaviour is unverified here; the menu's own `MenuListener` wiring for the bank menu.
 - Unverified on a running server: the async reply timing under Folia, and a real Vault balance after a failed move.
 
+### Round 6: menu host seams, bank lockout, logged reflection failures
+
+- Changed: `QuestsMenu`, `PersonalBankMenu` and `DepositWithdrawMenu` take a `Host` seam (live host by default). A
+  quests click after leaving or disbanding a clan closes the menu. A bank move that throws before starting, or a failed
+  balance read, reports the error line and releases the in-flight slot (it used to stay held until restart). The
+  no-faction case closes the bank screens. `BukkitBorderRenderer` narrows its three `catch (Throwable)` blocks and logs
+  each distinct failure once through `FailureLatch`. `PacketParticleUtil`, `Titles` and `RanksDAO` log their silent
+  catches once; the rank table warns once per unknown rank name.
+- Automated: `QuestsMenuClickTest`, `PersonalBankMenuClickTest` (plain, non-plain, in-flight gate, stale role, sync
+  failure, disband close), `BukkitBorderRendererLatchTest` (500 failing ticks log once). Shared stand-ins in
+  `MenuClickFakes`. Run with javac and JUnitCore against `~/.m2` jars, not Maven.
+- Not covered: the `BukkitBorderRenderer.draw` path with a failing `Player` (the fallback reaches `ParticleUtil`, which
+  touches packet and Bukkit internals, so the latch is tested directly); `RanksDAO` parsing has no test; the static
+  catches run once per JVM and are not driven.
+- Declined (left as they are): `DisbandDrain`, `EconomyThread`, `DatabaseExecutor` `catch (Throwable)` blocks pass the
+  error to the returned future; `ChestSaveSequencer` passes it to a settle callback that logs it; `LifecycleSequence`
+  passes it to an `onFailure` that every caller supplies; `ParticleUtil.resolve` and `SqlParameterBinder` use
+  exceptions as expected fallbacks.
+- Unverified on a live server: the quests and bank click feel for shift, number-key and drop clicks, and the border
+  console output on a 1.8 and a 1.20 server.
+
 ### Argument fuzz (round 4)
 
 - `HostileArgumentFuzzTest` runs hostile tokens (empty, 10k characters, unicode, `%s`, `{0}`, `&k`, newline, `null`,
