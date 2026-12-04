@@ -9,6 +9,7 @@
 - A login streak is rewarded once when the same player joins twice at the same time on one server.
 - MySQL achievement grants no longer hide errors such as truncation or foreign-key failures as "already granted".
 - Claim trust is not granted for a clan the sender has just left.
+- The event timer reads the current event once per pass, so clearing the event on the command thread cannot throw a NullPointerException on the timer. The countdown title captures the event name before its region-thread lambda runs.
 
 ### Added (this round, documented)
 - Clan compare (`/f compare`), clan achievements (`/f achievements`), daily login streak, `/c` command-alias routing,

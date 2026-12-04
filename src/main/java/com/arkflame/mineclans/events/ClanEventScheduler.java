@@ -12,20 +12,21 @@ import com.arkflame.mineclans.utils.DurationFormat;
 import com.arkflame.mineclans.utils.Titles;
 
 public class ClanEventScheduler {
-    // Current event
-    private ClanEvent event = null;
+    // Current event. Written by the command thread and read by the timer, so it is volatile. The timer must read it
+    // once into a local (see tick) because another thread can null it between two reads.
+    private volatile ClanEvent event = null;
 
-    // Next event
-    private ClanEvent nextEvent = null;
+    // Next event (same threading rules as event)
+    private volatile ClanEvent nextEvent = null;
 
     // Current time updated by the timer each second
-    private long currentTime = 0;
+    private volatile long currentTime = 0;
 
     // Event start time
-    private long nextEventTime = 0;
+    private volatile long nextEventTime = 0;
 
     // Event finish time
-    private long eventFinishTime = 0;
+    private volatile long eventFinishTime = 0;
 
     // Interval in minutes
     private int interval;
@@ -37,9 +38,16 @@ public class ClanEventScheduler {
     private ScheduledTaskHandle eventTask;
 
     public ClanEventScheduler(int interval, int timeLimit) {
+        this(interval, timeLimit, true);
+    }
+
+    /** startTimer=false builds the scheduler without the repeating task, so tests can drive {@link #tick}. */
+    ClanEventScheduler(int interval, int timeLimit, boolean startTimer) {
         this.interval = interval;
         this.timeLimit = timeLimit;
-        runTimer();
+        if (startTimer) {
+            runTimer();
+        }
     }
 
     /** Applies reloaded timings; the running timer picks them up on its next tick. */
@@ -65,39 +73,50 @@ public class ClanEventScheduler {
         if (MineClans.scheduler() == null) {
             return;
         }
-        eventTask = MineClans.scheduler().runTaskTimerAsync(() -> {
-            currentTime = System.currentTimeMillis();
+        eventTask = MineClans.scheduler().runTaskTimerAsync(
+                () -> tick(System.currentTimeMillis()), 20L, 20L); // Run every second (20 ticks)
+    }
 
-            if (event != null) {
-                // Check if event is active, if not, finish the event
-                if (!event.isActive()) {
-                    finishEvent();
-                } else {
-                    // Check if time limit passed
-                    if (currentTime > eventFinishTime) {
-                        event.finish(null);
-                    }
-                }
-            } else {
-                // Check if next event is scheduled and it's time to start
-                if (nextEvent != null && currentTime >= nextEventTime) {
-                    startEvent();
-                } else if (nextEvent == null) {
-                    // Schedule the next event
-                    scheduleNextEvent();
-                } else {
-                    // Countdown
-                    long timeLeft = nextEventTime - currentTime;
-                    handleCountdown(timeLeft);
-                }
+    /**
+     * One timer pass. Every shared field is read into a local once, so a concurrent setEvent(null) between two reads
+     * cannot turn into a NullPointerException here.
+     */
+    void tick(long now) {
+        currentTime = now;
+
+        ClanEvent current = event;
+        if (current != null) {
+            // Check if event is active, if not, finish the event
+            if (!current.isActive()) {
+                finishEvent();
+            } else if (now > eventFinishTime) {
+                // Check if time limit passed
+                current.finish(null);
             }
-        }, 20L, 20L); // Run every second (20 ticks)
+            return;
+        }
+
+        ClanEvent next = nextEvent;
+        if (next == null) {
+            // Schedule the next event
+            scheduleNextEvent();
+        } else if (now >= nextEventTime) {
+            // Check if next event is scheduled and it's time to start
+            startEvent();
+        } else {
+            // Countdown
+            handleCountdown(nextEventTime - now);
+        }
     }
 
     private void handleCountdown(long timeLeft) {
-        if (nextEvent == null) {
+        ClanEvent next = nextEvent;
+        if (next == null) {
             return;
         }
+        // Capture the name now: the title lambda runs later on a region thread, after the timer may have started
+        // the event and cleared nextEvent.
+        String eventName = next.getName();
         int secondsLeft = (int) Math.ceil(timeLeft / 1000.0);
         ChatColor color;
 
@@ -120,7 +139,7 @@ public class ClanEventScheduler {
                     continue;
                 }
                 MineClans.runForEntity(player, () -> {
-                    Titles.sendTitle(player, title, ChatColor.YELLOW + nextEvent.getName(), 0, 20, 0);
+                    Titles.sendTitle(player, title, ChatColor.YELLOW + eventName, 0, 20, 0);
                     Sounds.play(player, 1.0f, 1.0f, "CLICK");
                 });
             }
@@ -141,12 +160,17 @@ public class ClanEventScheduler {
     }
 
     public void startEvent() {
-        event = nextEvent;
+        ClanEvent started = nextEvent;
+        if (started == null) {
+            return;
+        }
+        event = started;
         nextEvent = null;
         updateEventFinishTime();
 
-        // Handle event starting logic here (e.g., announcements)
-        event.startEvent();
+        // Handle event starting logic here (e.g., announcements). Use the local, not the field: setEvent(null) on the
+        // command thread may already have cleared it.
+        started.startEvent();
 
         // Schedule the next event
         //scheduleNextEvent();
@@ -185,5 +209,10 @@ public class ClanEventScheduler {
 
     public void setEvent(ClanEvent event) {
         this.event = event;
+    }
+
+    /** Test seam: schedules a specific next event without the random factory. */
+    void setNextEvent(ClanEvent next) {
+        this.nextEvent = next;
     }
 }
