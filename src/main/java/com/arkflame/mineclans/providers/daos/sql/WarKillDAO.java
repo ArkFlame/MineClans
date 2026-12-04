@@ -16,6 +16,8 @@ import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 public class WarKillDAO {
     private final DatabaseProvider provider;
     private final String table;
+    /** Serializes the read-modify-insert steps across the database executor threads. */
+    private final Object writeLock = new Object();
 
     public WarKillDAO(DatabaseProvider provider) {
         this.provider = provider;
@@ -29,17 +31,15 @@ public class WarKillDAO {
     }
 
     /**
-     * Adds one kill. Update-then-insert keeps the statement portable across SQL dialects;
-     * the monitor serializes the two steps for the two database executor threads.
+     * Adds one kill. Update-then-insert keeps the statement portable across SQL dialects; the lock serializes the two
+     * steps for the two database executor threads (see {@link CounterUpsert}).
      */
-    public synchronized void addKill(UUID factionId, UUID enemyId) {
-        int updated = provider.executeUpdateQuery("UPDATE " + table
-                + " SET kills = kills + 1 WHERE faction_id = ? AND enemy_id = ?", factionId.toString(),
-                enemyId.toString());
-        if (updated == 0) {
-            provider.executeUpdateQuery("INSERT INTO " + table
-                    + " (faction_id, enemy_id, kills) VALUES (?, ?, 1)", factionId.toString(), enemyId.toString());
-        }
+    public void addKill(UUID factionId, UUID enemyId) {
+        CounterUpsert.upsert(writeLock, provider::executeUpdateQuery,
+                "UPDATE " + table + " SET kills = kills + 1 WHERE faction_id = ? AND enemy_id = ?",
+                new Object[] { factionId.toString(), enemyId.toString() },
+                "INSERT INTO " + table + " (faction_id, enemy_id, kills) VALUES (?, ?, 1)",
+                new Object[] { factionId.toString(), enemyId.toString() });
     }
 
     public long kills(UUID factionId, UUID enemyId) {
@@ -57,15 +57,19 @@ public class WarKillDAO {
     }
 
     /** Forgets every tally the clan is part of, on either side. Used when the clan is disbanded. */
-    public synchronized void removeFaction(UUID factionId) {
-        provider.executeUpdateQuery("DELETE FROM " + table + " WHERE faction_id = ? OR enemy_id = ?",
-                factionId.toString(), factionId.toString());
+    public void removeFaction(UUID factionId) {
+        synchronized (writeLock) {
+            provider.executeUpdateQuery("DELETE FROM " + table + " WHERE faction_id = ? OR enemy_id = ?",
+                    factionId.toString(), factionId.toString());
+        }
     }
 
     /** Ends a war: forgets the kills scored in both directions between the two clans. */
-    public synchronized void clearPair(UUID first, UUID second) {
-        provider.executeUpdateQuery("DELETE FROM " + table
-                + " WHERE (faction_id = ? AND enemy_id = ?) OR (faction_id = ? AND enemy_id = ?)",
-                first.toString(), second.toString(), second.toString(), first.toString());
+    public void clearPair(UUID first, UUID second) {
+        synchronized (writeLock) {
+            provider.executeUpdateQuery("DELETE FROM " + table
+                    + " WHERE (faction_id = ? AND enemy_id = ?) OR (faction_id = ? AND enemy_id = ?)",
+                    first.toString(), second.toString(), second.toString(), first.toString());
+        }
     }
 }

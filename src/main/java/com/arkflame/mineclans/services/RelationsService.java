@@ -116,10 +116,10 @@ public final class RelationsService {
         faction.setRelation(other.getId(), new Relation(faction.getId(), other.getId(), type.name()));
         dao().insertOrUpdateRelation(faction.getId(), other.getId(), type.name());
         plugin.getRedisProvider().updateRelation(faction.getId(), other.getId(), type);
-        if (warEnded) {
-            // Leaving the enemy relation ends the war, so its kill tally starts over next time.
-            plugin.getDatabaseProvider().getWarKillDAO().clearPair(faction.getId(), other.getId());
-            plugin.getDatabaseProvider().getWarDAO().removePair(faction.getId(), other.getId());
+        if (warEnded && plugin.getWarService() != null) {
+            // Leaving the enemy relation ends the war, so its kill tally starts over next time. The war service
+            // runs both deletes on the database executor, in the same pair lane as the other war writes.
+            plugin.getWarService().forget(faction.getId(), other.getId());
         }
         // A declaration is not applied here: callers that declare an enemy must call
         // WarService.declared, the same hook the API uses, so the war, webhook and event all happen.

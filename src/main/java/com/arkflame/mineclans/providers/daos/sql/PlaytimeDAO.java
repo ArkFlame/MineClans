@@ -15,6 +15,8 @@ import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 public class PlaytimeDAO {
     private final DatabaseProvider provider;
     private final String table;
+    /** Serializes the update-then-insert across the database executor threads. */
+    private final Object writeLock = new Object();
 
     public PlaytimeDAO(DatabaseProvider provider) {
         this.provider = provider;
@@ -30,16 +32,15 @@ public class PlaytimeDAO {
      * Adds seconds to a player's total. Update-then-insert keeps the statement portable across
      * SQLite and MySQL; the monitor serializes the two steps for the database executor threads.
      */
-    public synchronized void add(UUID playerId, long seconds) {
+    public void add(UUID playerId, long seconds) {
         if (seconds <= 0L) {
             return;
         }
-        int updated = provider.executeUpdateQuery("UPDATE " + table
-                + " SET seconds = seconds + ? WHERE player_id = ?", seconds, playerId.toString());
-        if (updated == 0) {
-            provider.executeUpdateQuery("INSERT INTO " + table
-                    + " (player_id, seconds) VALUES (?, ?)", playerId.toString(), seconds);
-        }
+        CounterUpsert.upsert(writeLock, provider::executeUpdateQuery,
+                "UPDATE " + table + " SET seconds = seconds + ? WHERE player_id = ?",
+                new Object[] { seconds, playerId.toString() },
+                "INSERT INTO " + table + " (player_id, seconds) VALUES (?, ?)",
+                new Object[] { playerId.toString(), seconds });
     }
 
     public long seconds(UUID playerId) {
