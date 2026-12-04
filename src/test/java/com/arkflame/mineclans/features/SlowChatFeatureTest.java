@@ -1,0 +1,63 @@
+package com.arkflame.mineclans.features;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+/**
+ * Slow-mode state on the chat path, without a server. The enabled switch is replaced so reserve() runs.
+ */
+public class SlowChatFeatureTest {
+
+    private UUID clan;
+    private UUID player;
+    private BooleanSupplier originalCheck;
+
+    @Before
+    public void setUp() {
+        originalCheck = SlowChatFeature.enabledCheck;
+        SlowChatFeature.enabledCheck = () -> true;
+        clan = UUID.randomUUID();
+        player = UUID.randomUUID();
+    }
+
+    @After
+    public void tearDown() {
+        SlowChatFeature.enabledCheck = originalCheck;
+        SlowChatFeature.set(clan, 0);
+    }
+
+    /** A message that never reaches the clan must not hold the player back for the next one. */
+    @Test
+    public void releasedSlotLetsThePlayerSpeakAgain() {
+        SlowChatFeature.set(clan, 10);
+        long sentAt = 1_000_000L;
+        assertEquals(0, SlowChatFeature.reserve(clan, player, false, sentAt));
+        assertTrue(SlowChatFeature.reserve(clan, player, false, sentAt + 1000) > 0);
+
+        SlowChatFeature.release(player, sentAt);
+
+        assertEquals(0, SlowChatFeature.reserve(clan, player, false, sentAt + 1000));
+    }
+
+    /** A release for an older send must not undo a newer one. */
+    @Test
+    public void releaseIgnoresASendThatIsNotTheLatest() {
+        SlowChatFeature.set(clan, 10);
+        long first = 1_000_000L;
+        long second = first + 10_000L;
+        assertEquals(0, SlowChatFeature.reserve(clan, player, false, first));
+        assertEquals(0, SlowChatFeature.reserve(clan, player, false, second));
+
+        SlowChatFeature.release(player, first);
+
+        assertTrue(SlowChatFeature.reserve(clan, player, false, second + 1000) > 0);
+    }
+
+}

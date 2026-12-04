@@ -71,11 +71,12 @@ public class ChatListener implements Listener {
                     MuteFeature.notifyMuted(player);
                     return;
                 }
+                long sentAt = System.currentTimeMillis();
                 if (current != null) {
                     Rank rank = factionPlayer.getRank();
                     boolean moderatorOrAbove = rank != null && !rank.isLowerThan(Rank.MODERATOR);
                     long slowWait = SlowChatFeature.reserve(current.getId(), player.getUniqueId(), moderatorOrAbove,
-                            System.currentTimeMillis());
+                            sentAt);
                     if (slowWait > 0) {
                         event.setCancelled(true); // Slow mode holds the line back until the wait has passed
                         SlowChatFeature.notifyWait(plugin, player, slowWait);
@@ -88,6 +89,10 @@ public class ChatListener implements Listener {
                             message);
                     event.setCancelled(true); // Clan channels replace the public line
                     return;
+                }
+                if (current != null) {
+                    // The message did not reach the clan, so its slow-mode slot is given back.
+                    SlowChatFeature.release(player.getUniqueId(), sentAt);
                 }
             }
 

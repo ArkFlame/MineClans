@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 
 import org.bukkit.entity.Player;
 
@@ -29,6 +30,8 @@ public final class SlowChatFeature extends FeatureCommand {
     /** Time of each player's last slowed message. One entry per player who spoke in slow mode since start. */
     private static final Map<UUID, Long> LAST_SENT = new ConcurrentHashMap<>();
     private static final Object SEND_LOCK = new Object();
+    /** Reads the feature switch. Tests replace it so reserve() can run without a server. */
+    static volatile BooleanSupplier enabledCheck = SlowChatFeature::featureEnabled;
 
     public SlowChatFeature(MineClans plugin) {
         super(plugin, "slowchat", FEATURE);
@@ -96,6 +99,22 @@ public final class SlowChatFeature extends FeatureCommand {
     }
 
     /**
+     * Gives back the slot {@link #reserve} took for a message that did not reach the clan, so a failed send does not
+     * hold the player back. Only the send time {@code sentAt} that reserve recorded is undone; a newer send stays.
+     */
+    public static void release(UUID playerId, long sentAt) {
+        if (playerId == null) {
+            return;
+        }
+        synchronized (SEND_LOCK) {
+            Long last = LAST_SENT.get(playerId);
+            if (last != null && last.longValue() == sentAt) {
+                LAST_SENT.remove(playerId);
+            }
+        }
+    }
+
+    /**
      * Checks one clan chat message. Returns 0 and records the send when the player may speak now. Returns the
      * milliseconds left to wait, and records nothing, when they must wait. A moderator or above passes with no
      * check. Slow mode that is off, or a disabled feature, returns 0 without recording.
@@ -105,7 +124,7 @@ public final class SlowChatFeature extends FeatureCommand {
             return 0;
         }
         int seconds = seconds(clanId);
-        if (seconds <= 0 || !featureEnabled()) {
+        if (seconds <= 0 || !enabledCheck.getAsBoolean()) {
             return 0;
         }
         synchronized (SEND_LOCK) {
