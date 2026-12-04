@@ -644,7 +644,7 @@ console excerpt.
   `TickThreadGuardTest`, `SqlTablePrefixTest`). The cause is the hand-built classpath: an slf4j JUL binding
   breaks HikariCP and sqlite-jdbc static init. Those classes were not changed here. Maven is the authoritative run and was not available.
 
-### Item 22: Claim fill atomicity, trust review and per-event allocation (javac and JUnit, no live server)
+### Pass notes: Claim fill atomicity, trust review and per-event allocation (javac and JUnit, no live server)
 
 - Build: `javac --release 8 -proc:none` over all of `src/main/java` (373 files) with the ~/.m2 spigot-api 1.20.1
   classpath first. Compiles with notes only.
