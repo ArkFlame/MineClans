@@ -25,7 +25,25 @@
 
 ### Changed
 - The post-kick side effects are an ordered list (`MemberLeaveSteps`) and the `/f claim fill` success path is
-  `FactionsClaimCommand.settleFill`. Both are covered by behavioural tests instead of a source scan. The async API kick
-  keeps a source check, because it needs the Bukkit server.
-- `RoleEditorMenu` reads the plugin through an injectable host, so its click wiring is tested with real Bukkit click
-  events and proxy fakes. Server behaviour is unchanged.
+  `FactionsClaimCommand.settleFill`. Both are covered by behavioural tests instead of a source scan.
+- The async API kick path (`FactionLifecycleService.kickPlayer`) runs through a lifecycle host seam. `FactionLifecycleKickTest`
+  checks the order (server thread, member removal, member-left event with `kicked=true`, clan refresh), and that a
+  member cannot kick. The source scan (`AchievementTriggerCallSitesTest`) is removed.
+- `RoleEditorMenu`, `UpgradesMenu` and `MembersMenu` read the plugin through an injectable host, so their click wiring is
+  tested with real Bukkit click events and proxy fakes. Server behaviour is unchanged apart from the fixes below.
+- `Menu.removeItem(int)` empties a slot in the inventory and the click table.
+
+### Fixed (menus and money, from the click-table audit)
+- Upgrades menu: shift, double-click, number-key, middle and drop clicks started a purchase. Only plain left and right
+  clicks buy now. A disbanded clan closes the menu.
+- Members menu: a page arrow that no longer applied (next on the last page, previous on page one) stayed clickable. Stale
+  arrows are removed. A disbanded clan closes the list on a page turn.
+- Personal bank: a percentage or specific-amount withdraw did not check the `withdraw` role (`/f withdraw` does). It
+  does now. Two quick clicks could both withdraw the same share of the balance; a per-player in-flight gate
+  (`BankClickGate`) refuses the second, for deposits and withdraws.
+- Perks, buffs, quests and clan chest page arrows acted on every click type. A perk or buff purchase now needs a plain
+  click, and so does a page turn. A buff charge takes the same in-flight gate, so two quick clicks charge once.
+
+### Docs
+- `docs/LIVE-TEST-PLAN.md`: a prioritised checklist for a human on Paper 1.8, 1.20 and 26.x and Folia (about 60
+  minutes), linked from `README.md` and `docs/HANDOFF.md`. Nothing in it has been run on a live server yet.

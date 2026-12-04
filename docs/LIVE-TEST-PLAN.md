@@ -1,0 +1,238 @@
+# Live test plan (about 60 minutes)
+
+This is the checklist for a person to run on a real server. Nothing in the menu, claim, bank or lifecycle work listed
+here has run in a live Minecraft server or on Folia. The automated tests cover the rules and the click tables with
+fakes; they do not cover what a client shows or what a server logs.
+
+Run the steps in order. Stop at the first P0 failure and report it before going on, because later steps depend on
+the clan and the startup state.
+
+Covered versions: Paper 1.8, Paper 1.20.x and Paper 26.x, and Folia (one of the 1.20 or 26.x builds). Where a step says
+"all versions", run it on each. Record the server version on every result line.
+
+## Setup (5 minutes, P0)
+
+```
+# on the test server only, never a production world; take a backup first
+cp -r world world.backup-before-live-test
+cp target/MineClans-*.jar plugins/
+```
+
+1. Start the server with a clean `plugins/MineClans` folder.
+2. Make three accounts: `Alpha` (leader), `Beta` (member), `Gamma` (outsider or second clan).
+3. As `Alpha`: `/f create LiveTest` then `/f claim`.
+4. As `Alpha`: `/f invite Beta`, then `Beta` runs `/f join LiveTest` (or accepts the invite, whichever the server
+   shows).
+5. Give `Alpha` and `Beta` enough money in the economy plugin for the steps below (about 5000 each).
+
+## P0: the server starts and nothing is broken (5 minutes)
+
+### P0.1 Startup stage order
+
+- Command: none. Read the console right after start.
+- Expected: stage lines in this order: `config`, `services-core`, `database`, `hooks`, `services`, `tasks`,
+  `listeners`, `commands`, `hooks-placeholders`, `feature-sync`, `hooks-economy`, `self-check`.
+- Failure looks like: a stage line missing, or the plugin disables itself at a stage.
+- Inspect: the console. Source: `VERIFICATION.md` item 10.
+
+### P0.2 No errors on start or reload
+
+- Command: `/f reload`
+- Expected: a reply that names any restart-only key. No stack traces.
+- Failure looks like: `Exception` or `SEVERE` lines in the console.
+- Inspect: `logs/latest.log` for `SEVERE`, `Exception`, `Unknown sound`.
+
+## P1: the menus and the money paths (about 25 minutes)
+
+These are the features that changed the most. Each one is a click table, so test each click type, not only a left click.
+
+### P1.1 Upgrades menu: plain clicks only, one charge
+
+- Command: `/f upgrades` as `Alpha` (leader).
+- Expected: four icons (member cap, power cap, chest pages, home slots), each with level, next effect and a
+  "click" line.
+- Step A: left-click one affordable icon. Expected: the level goes up by one, the charge is taken once, the menu
+  refreshes.
+- Step B: quickly double-click an icon. Expected: at most one level gained. Check the balance: one charge only.
+- Step C: shift-click, middle-click and Q (drop) on an icon. Expected: nothing is bought, no charge, the menu stays.
+- Step D: right-click an icon. Expected: it counts as a plain click and buys (this is intended).
+- Step E: on a maxed track, click. Expected: the "max level" message and a fail sound, no charge.
+- Step F: as `Beta` (a member without the leader rank), open `/f upgrades` and click. Expected: the leader-only
+  message and the menu closes.
+- Step G: `Alpha` runs `/f disband` with the upgrades menu open on a second screen. Expected: that menu closes.
+- Failure looks like: a shift-click charges; two charges from a double click; `Beta` can buy.
+- Inspect: the clan bank and the wallet balance before and after; `config`: `upgrades.yml`, `menus.yml`.
+
+### P1.2 Members menu: arrows follow the page
+
+- Command: `/f members` as `Alpha`, with at least 29 members to get two pages. Fill the clan with fake accounts
+  or use the test clan on a seeded database. If you cannot reach 29 members, skip to step D and note it.
+- Step A: on page 1 the previous arrow is absent. Click the next arrow. Expected: page 2 opens, the next arrow is
+  absent on page 2.
+- Step B: on page 2, click the (now absent) next-arrow slot. Expected: nothing happens, no redraw flicker.
+- Step C: click the previous arrow. Expected: back on page 1, one redraw.
+- Step D: shift-click or double-click an arrow. Expected: the page does not turn.
+- Step E: `Alpha` disbands with the members menu open on page 2. Then click next. Expected: the list closes.
+- Failure looks like: an arrow that turns the page to nothing; a stale arrow still works after the last page.
+- Inspect: `config`: `menus.yml`, members section; the title and entry text keys if they show raw.
+
+### P1.3 Personal bank: role check, one move per click
+
+- Command: `/f bank` as `Beta` (member). Set `Beta`'s role to a role without `withdraw` in `roles.yml`
+  (or in `/f roles`), then `/f reload`.
+- Step A: open the bank, choose Withdraw, pick 25 percent. Expected: the message `factions.withdraw.no_permission`
+  text, no money moves.
+- Step B: specific amount withdraw as `Beta` (same role). Expected: the same refusal, the chat prompt does not start.
+- Step C: give `Beta` the withdraw role back (`/f roles`, toggle, or edit `roles.yml`, then `/f reload`).
+  Click Deposit, 25 percent, twice quickly. Expected: the balance moves once; the second click does nothing.
+- Step D: Withdraw 25 percent twice quickly. Expected: the clan balance drops once by 25 percent.
+- Step E: `Alpha` (leader) withdraws 100 percent. Expected: the message, the balance goes to zero.
+- Failure looks like: a withdraw without the role; two moves from two quick clicks.
+- Inspect: `factions.withdraw.no_permission` and `factions.withdraw.success_menu` text in the message file; the
+  clan balance in `/f info` before and after; `banklog.yml` for the deposit and withdraw rows.
+
+### P1.4 Clan chest: page arrows, pagination and rank
+
+- Command: `/f chest` as `Alpha`. Fill the chest so it has more than one page (`chest` config sets page count).
+- Step A: left-click next, then previous. Expected: each page shows its own items, nothing duplicated, nothing lost.
+- Step B: shift-click or middle-click a page arrow. Expected: the page does not turn.
+- Step C: reopen the chest. Expected: the same page content as when closed.
+- Step D: rapid-click next several times. Expected: no duplicated items, no console error.
+- Step E: `Beta` (member) moves an item in and out. Expected: allowed for a member rank; a lower rank is refused.
+- Failure looks like: a page turns on a shift click; an item is duplicated during rapid clicks.
+- Inspect: console for `Exception` during chest clicks; `config`: `chest` section.
+
+### P1.5 Perks, buffs and quests: purchase and arrows on plain clicks
+
+- Commands: `/f perks` (confirm the command with `/f help` if it differs), `/f buffs`, `/f quests`.
+- Perks, step A: as `Alpha`, shift-click an unowned perk. Expected: nothing bought, no charge.
+- Perks, step B: left-click it. Expected: charged once, the remaining minutes show in the lore.
+- Buffs, step A: shift-click a buff, then middle-click. Expected: no charge, no effect.
+- Buffs, step B: left-click a buff, then click it again at once. Expected: charged once; the effect starts once.
+- Quests, step A: left-click the next arrow, then shift-click it. Expected: one page turn on the plain click only.
+- Failure looks like: a charge from a shift or middle click; a buff charged twice from two quick clicks.
+- Inspect: the wallet or clan balance; `perks.yml`, `buffs.yml`, `quests.yml`; the message keys shown (a raw key
+  such as `factions.buffs.activated` means a missing text).
+
+### P1.6 Kick through the async API path
+
+- Command: `/f kick Beta` as `Alpha`. Then, as a second run, call the kick from the API if your test plugin has
+  one (optional).
+- Expected: `Beta` is removed and told. The clan member count drops by one. The member-leave event fires: a clan
+  achievement or a quit-leave listener of yours, if you use one, shows the kicked flag `true`. The clan list
+  (`/f members`) no longer shows `Beta` on the next open.
+- Step B: as `Beta` (a member, not a leader), run `/f kick Gamma`. Expected: refused.
+- Failure looks like: `Beta` still listed; a member-count mismatch; an exception in the console from the kick path.
+- Inspect: console for `Exception` around the kick; `/f info` before and after.
+
+### P1.7 Clan achievements and login streak (new features)
+
+- Achievements: `achievements.yml` tier with `at`, `title`, `reward`. Set a tier at a low kill or level number, then
+  reach it. Expected: the title and the reward once; a second check does not pay again (restart and check again).
+- Login streak: `login-streak.yml` with `enabled: true`, `timezone`, `cap` and a money reward. Log in on day 1, then
+  log in again the same day. Expected: the second login changes nothing. Log in the next local day. Expected: the
+  streak goes up and the reward is paid once.
+- Failure looks like: a reward paid twice on one day; a tier paid on every check.
+- Inspect: `achievements.yml`, `login-streak.yml`; database table `clan_achievements`, `player_login_streak`.
+
+## P2: claims, protection and trust (about 20 minutes)
+
+### P2.1 Claim trust (item 20 of `VERIFICATION.md`)
+
+- Commands: `/f trust Gamma`, `/f trusted`, `/f untrust Gamma`.
+- Expected: the trust message; `/f trusted` lists `Gamma`; `Gamma` breaks and places inside the claim; right-click
+  on a chest is denied (container access off).
+- Trust an enemy clan member: refused with the enemy message.
+- Failure looks like: an enemy trusted; a trusted player denied building.
+- Inspect: `trust.yml`.
+
+### P2.2 Claim fill (item 21)
+
+- Command: `/f claim fill` standing in a walled 3x3 pocket.
+- Expected: nine chunks claimed, the count message. On open ground: refused. Inside a claim: refused.
+- Set `fill-max-chunks: 4`, `/f reload`, repeat the pocket: refused as too large.
+- Inspect: `claims.yml`.
+
+### P2.3 Projectile and lectern (item 22)
+
+- Outsider fires an arrow at a button inside a claim. Expected: no press. Member: press.
+- Outsider takes a book from a lectern. Expected: denied; the book stays.
+- Set `projectile-interact: false`, `/f reload`. Expected: the outsider's arrow now presses the button.
+- Note the server version: the projectile check depends on the version.
+- Inspect: `protection.yml`.
+
+### P2.4 Ender chest and ally/truce (items 16 and 17)
+
+- Ally right-clicks a chest in your claim: opens with `ally.container-access: true`. Breaks a block: denied.
+- Truce member places a block: denied with `truce.build: false`.
+- Enemy opens your ender chest with `ender-chest-in-foreign-claims: true`: opens. Breaks it: denied.
+- Set the ender switch `false`, `/f reload`: the ender chest stays shut for the enemy.
+- Inspect: `protection.yml`; the denial message and whether the chest flashes open on the client.
+
+### P2.5 Claim alerts (item 19) and `/f stuck` (item 14)
+
+- Alerts: outsider breaks a block in a claim. Expected: one line to the online member with the coordinates; a
+  second break within 60 seconds gives no second line.
+- Stuck: wedge `Gamma` in blocks and run `/f stuck`. Expected: moved to safe ground; a second run shows the
+  cooldown with about 300 seconds left.
+- Inspect: `claim-alerts.yml`, `stuck.yml`.
+
+### P2.6 Creation fee and refund (item 15)
+
+- Set `creation-fee.yml` `enabled: true`, `cost: 1000.0`, `refund-on-disband: true`, restart.
+- Create a clan with a balance of 1500. Expected: balance 500, fee message.
+- Disband it. Expected: refund message, balance back at 1500 once. Disband again (repeat the command): no second refund.
+- Inspect: `creation-fee.yml`; the Vault balance before and after.
+
+### P2.7 Dynmap and BlueMap (items 12 and 13), if installed
+
+- Dynmap: claim a chunk, open the web map. Expected: the claim area and the clan marker.
+- BlueMap: `bluemap.yml` `enabled: true`. Expected: one square per claim, two clans in two colours. Log line to
+  watch: `BlueMap marker update failed`. Any such line is a bug, report the BlueMap version and the stack trace.
+- Inspect: `dynmap.yml`, `bluemap.yml`.
+
+## P3: the rest, when time allows (about 10 minutes)
+
+### P3.1 Role permission grid (`/f roles`)
+
+- As `Alpha`: `/f roles` opens the grid. Click a cell to toggle a permission. Expected: the value flips, the
+  leader row is locked. As `Beta`: read-only grid, clicks change nothing.
+- Failure looks like: `Beta` can toggle; the leader row can be changed.
+- Inspect: `role-editor.yml`, `roles.yml`.
+
+### P3.2 `/c` alias and kill milestones
+
+- `/c` runs the same commands as `/f`. Expected: `/c help` lists the same help.
+- If the kill milestone feature is enabled in its feature file, a milestone announces once, not on every kill
+  after it.
+- Inspect: `plugin.yml` aliases; the feature file for kill milestones (name it from `plugins/MineClans/` listing).
+
+### P3.3 Clan compare (`/f compare`)
+
+- Command: `/f compare LiveTest <other clan>`. Expected: both clans' power, members and balance. No error.
+- Inspect: console for `Exception`.
+
+## Folia (about 10 minutes; needs a Folia server)
+
+1. Start on Folia. Expected: no scheduler errors in the console.
+2. Walk across a region boundary inside a claim. Expected: no `Accessing ... off thread` message.
+3. Run `/f home` from two regions at once. Expected: both teleport without error.
+4. Buy a paid buff from a region other than the global thread. Expected: charged once, the click does not stall the
+   region (watch the tick time).
+5. Personal bank, deposit and withdraw 25 percent. Expected: the message appears on the player's region, no error.
+6. Finish an event with a positive `deposit`. Expected: the winners are paid once; no `MineClans could not pay the
+   event reward` warning.
+7. Shut the server down with a faction chest open in another region. Expected: no thread error; the chest saved.
+8. Disband with members in several regions. Expected: each member's open clan menu closes on its own region.
+
+Known gap: the upgrade purchase in `UpgradesService` still runs its wallet and bank calls during the click (see
+`docs/PERFORMANCE.md` section 11). Watch the tick time when buying an upgrade with a wallet on a busy region.
+
+## Recording results
+
+One line per step in your notes:
+
+`<step id> <date> <server version> <PASS|FAIL|PARTIAL> <screenshot path or console line>`
+
+A PASS needs the observed result from the step, not only the absence of errors. Attach a screenshot for every menu
+step. A FAIL goes back with the step id, the server version, the screenshot and the console excerpt.

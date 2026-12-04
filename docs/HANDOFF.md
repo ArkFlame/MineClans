@@ -2,6 +2,8 @@
 
 For whoever picks up MineClans cold. Read this page first, then `docs/VERIFICATION.md` section 2 (what has never run
 on a server) and section 3 (the manual checklists). Nothing here has been seen on a live server with a client.
+For the single hour-long run that covers the newest features (menus, bank, chest, kick path, achievements, claims),
+use [`docs/LIVE-TEST-PLAN.md`](LIVE-TEST-PLAN.md).
 
 ## What exists
 

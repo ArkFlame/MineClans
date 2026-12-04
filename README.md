@@ -12,6 +12,7 @@ Deeper guides live in `docs/`:
 - [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) and [`TESTING.md`](TESTING.md): performance notes and how to run the tests.
 - [`docs/CHANGELOG.md`](docs/CHANGELOG.md): changes by theme, with upgrade notes for config, database, permissions and startup.
 - [`docs/VERIFICATION.md`](docs/VERIFICATION.md): what automated tests cover, what has never run on a live server, and manual test checklists.
+- [`docs/LIVE-TEST-PLAN.md`](docs/LIVE-TEST-PLAN.md): the prioritised, copy-pasteable checklist for a human to run on Paper 1.8, 1.20 and 26.x and Folia (about 60 minutes).
 
 ## Features
 
