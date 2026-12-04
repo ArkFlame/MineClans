@@ -31,7 +31,6 @@ public class ChestSaveSequencerTest {
     private ExecutorService pool;
     private FakeLane lane;
     private final UUID clan = UUID.randomUUID();
-    private final List<Long> sleeps = Collections.synchronizedList(new ArrayList<>());
 
     @Before
     public void setUp() {
@@ -45,7 +44,7 @@ public class ChestSaveSequencerTest {
     }
 
     private ChestSaveSequencer sequencer(ChestSaveSequencer.Store store) {
-        return new ChestSaveSequencer(lane, store, 4, 200L, 2000L, sleeps::add);
+        return new ChestSaveSequencer(lane, store, 4, 200L, 2000L);
     }
 
     /** Store that never skips: runs the write (which includes the retry loop) directly. */
@@ -115,7 +114,7 @@ public class ChestSaveSequencerTest {
 
         assertTrue(settled.await(WAIT_SECONDS, TimeUnit.SECONDS));
         assertEquals(4, writes.get());
-        assertEquals(Arrays.asList(200L, 400L, 800L), sleeps);
+        assertEquals(Arrays.asList(200L, 400L, 800L), lane.delays);
         assertEquals(2, reports.size());
         assertSame(ChestSaveSequencer.Outcome.FAILED, reports.get(0));
         assertTrue(reports.get(1) instanceof IOException);
@@ -268,6 +267,49 @@ public class ChestSaveSequencerTest {
         awaitIdle(sequencer);
     }
 
+    @Test
+    public void failingPageRetriesOnTheTimerAndDoesNotHoldAnotherClanBack() throws Exception {
+        lane.holdTimers.set(true);
+        ChestSaveSequencer sequencer = sequencer(LIVE);
+        UUID other = UUID.randomUUID();
+        AtomicInteger failingWrites = new AtomicInteger();
+        CountDownLatch failingSettled = new CountDownLatch(1);
+        CountDownLatch otherSaved = new CountDownLatch(1);
+        List<String> persisted = new CopyOnWriteArrayList<>();
+        List<ChestSaveSequencer.Outcome> failingOutcomes = Collections.synchronizedList(new ArrayList<>());
+
+        sequencer.submit(clan, () -> {
+            failingWrites.incrementAndGet();
+            throw new IOException("db down");
+        }, (outcome, error) -> {
+            failingOutcomes.add(outcome);
+            failingSettled.countDown();
+        });
+
+        // The first attempt failed and its retry is parked on the timer, not sleeping on the database lane.
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
+        while (lane.parked() == 0 && System.nanoTime() < deadline) {
+            Thread.yield();
+        }
+        assertEquals(1, lane.parked());
+
+        sequencer.submit(other, () -> persisted.add("other-clan"), (outcome, error) -> {
+            if (outcome == ChestSaveSequencer.Outcome.SAVED) {
+                otherSaved.countDown();
+            }
+        });
+        assertTrue(otherSaved.await(WAIT_SECONDS, TimeUnit.SECONDS));
+        assertEquals(Arrays.asList("other-clan"), persisted);
+        assertEquals(1, failingWrites.get());
+
+        lane.releaseParked();
+        assertTrue(failingSettled.await(WAIT_SECONDS, TimeUnit.SECONDS));
+        assertEquals(4, failingWrites.get());
+        assertEquals(Arrays.asList(ChestSaveSequencer.Outcome.FAILED), failingOutcomes);
+        assertEquals(Arrays.asList(200L, 400L, 800L), lane.delays);
+        awaitIdle(sequencer);
+    }
+
     private void awaitIdle(ChestSaveSequencer sequencer) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
         while (sequencer.isBusy(clan) && System.nanoTime() < deadline) {
@@ -283,9 +325,37 @@ public class ChestSaveSequencerTest {
         final AtomicBoolean dropNextAsync = new AtomicBoolean(false);
         final AtomicInteger asyncCalls = new AtomicInteger();
         final AtomicInteger inlineCalls = new AtomicInteger();
+        final List<Long> delays = Collections.synchronizedList(new ArrayList<>());
+        final AtomicBoolean holdTimers = new AtomicBoolean(false);
+        private final List<Runnable> parked = Collections.synchronizedList(new ArrayList<>());
 
         FakeLane(ExecutorService pool) {
             this.pool = pool;
+        }
+
+        @Override
+        public void after(long delayMillis, Runnable task) {
+            delays.add(delayMillis);
+            if (holdTimers.get()) {
+                parked.add(task);
+            } else {
+                pool.execute(task);
+            }
+        }
+
+        int parked() {
+            return parked.size();
+        }
+
+        /** Stops holding timers and fires every parked retry now, on the calling thread. */
+        void releaseParked() {
+            List<Runnable> due;
+            synchronized (parked) {
+                due = new ArrayList<>(parked);
+                parked.clear();
+            }
+            holdTimers.set(false);
+            due.forEach(Runnable::run);
         }
 
         @Override

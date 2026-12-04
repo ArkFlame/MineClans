@@ -8,13 +8,16 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.LongConsumer;
 
 /**
  * Orders chest page saves per clan. At most one save per clan is in flight; later saves for the same clan
  * wait in FIFO order and start only after the previous one has settled, so two quick page switches persist
- * in the order they were made. Each save is retried through {@link RetryPolicy} inside the clan's disband
- * guard, and its outcome is reported exactly once through the settle callback.
+ * in the order they were made. Each save is retried through {@link RetryPolicy} delays, and its outcome is
+ * reported exactly once through the settle callback.
+ *
+ * <p>A failed attempt does not sleep on the database lane. The retry is handed to {@link Lane#after}, which
+ * runs it later on a timer, so the pool keeps serving other clans while this clan waits. This clan stays
+ * busy during the wait, so its own saves still queue behind the retry.
  *
  * <p>The class holds no Bukkit or database types. {@link Lane} decides where a save runs and {@link Store}
  * performs the guarded write, so the ordering, retry and shutdown rules are testable with plain threads.
@@ -31,6 +34,12 @@ final class ChestSaveSequencer {
 
         /** Runs the task on the calling thread. */
         CompletableFuture<Void> inline(CheckedRunnable task);
+
+        /**
+         * Runs the task on the retry timer once {@code delayMillis} has passed, without occupying a database
+         * thread while it waits. Throws when the timer refuses the task.
+         */
+        void after(long delayMillis, Runnable task);
     }
 
     /** Performs one clan-guarded write. Returns false when the write was skipped because the clan is gone. */
@@ -64,23 +73,20 @@ final class ChestSaveSequencer {
     private final int attempts;
     private final long backoffMillis;
     private final long maxBackoffMillis;
-    private final LongConsumer sleeper;
 
     /** Per clan: present while a save is in flight; the queue holds the saves waiting behind it. Guarded by this. */
     private final Map<UUID, ArrayDeque<Job>> busy = new HashMap<>();
 
     ChestSaveSequencer(Lane lane, Store store) {
-        this(lane, store, DEFAULT_ATTEMPTS, DEFAULT_BACKOFF_MILLIS, DEFAULT_MAX_BACKOFF_MILLIS, RetryPolicy::sleep);
+        this(lane, store, DEFAULT_ATTEMPTS, DEFAULT_BACKOFF_MILLIS, DEFAULT_MAX_BACKOFF_MILLIS);
     }
 
-    ChestSaveSequencer(Lane lane, Store store, int attempts, long backoffMillis, long maxBackoffMillis,
-            LongConsumer sleeper) {
+    ChestSaveSequencer(Lane lane, Store store, int attempts, long backoffMillis, long maxBackoffMillis) {
         this.lane = lane;
         this.store = store;
         this.attempts = attempts;
         this.backoffMillis = backoffMillis;
         this.maxBackoffMillis = maxBackoffMillis;
-        this.sleeper = sleeper;
     }
 
     /**
@@ -128,28 +134,50 @@ final class ChestSaveSequencer {
     }
 
     private void run(Job job) {
+        if (job.isSettled()) {
+            return;
+        }
+        if (job.page == null) {
+            settleAndFinish(job, Outcome.RELEASE_ONLY, null);
+            return;
+        }
+        try {
+            boolean live = store.writeIfLive(job.clan, job.page);
+            settleAndFinish(job, live ? Outcome.SAVED : Outcome.SKIPPED_DISBANDED, null);
+        } catch (Throwable error) {
+            job.failedAttempts++;
+            if (job.failedAttempts < attempts) {
+                retryLater(job, error);
+            } else {
+                settleAndFinish(job, Outcome.FAILED, error);
+            }
+        }
+    }
+
+    /** Hands the failed job back to the timer. The database thread that ran it returns immediately. */
+    private void retryLater(Job job, Throwable error) {
+        // During shutdown the timer may not fire in time, so the retry runs at once on the calling thread.
+        if (lane.shuttingDown()) {
+            dispatch(job);
+            return;
+        }
+        long delay = RetryPolicy.delayMillis(job.failedAttempts, backoffMillis, maxBackoffMillis);
+        try {
+            lane.after(delay, () -> dispatch(job));
+        } catch (RuntimeException refused) {
+            if (job.claim()) {
+                settle(job, Outcome.FAILED, error);
+                finish(job.clan);
+            }
+        }
+    }
+
+    private void settleAndFinish(Job job, Outcome outcome, Throwable error) {
         if (!job.claim()) {
             return;
         }
-        Outcome outcome;
-        Throwable failure = null;
         try {
-            if (job.page == null) {
-                outcome = Outcome.RELEASE_ONLY;
-            } else {
-                boolean live = store.writeIfLive(job.clan, () -> RetryPolicy.run(attempts, backoffMillis,
-                        maxBackoffMillis, sleeper, () -> {
-                            job.page.run();
-                            return null;
-                        }));
-                outcome = live ? Outcome.SAVED : Outcome.SKIPPED_DISBANDED;
-            }
-        } catch (Throwable error) {
-            outcome = Outcome.FAILED;
-            failure = error;
-        }
-        try {
-            settle(job, outcome, failure);
+            settle(job, outcome, error);
         } finally {
             finish(job.clan);
         }
@@ -173,17 +201,25 @@ final class ChestSaveSequencer {
         dispatch(next);
     }
 
-    /** One submitted save. {@link #claim()} makes sure it runs and settles exactly once. */
+    /**
+     * One submitted save. {@link #claim()} makes sure it settles exactly once. {@code failedAttempts} is only
+     * touched by the one thread that runs the job at a time, since a clan has at most one job in flight.
+     */
     private final class Job {
         final UUID clan;
         final CheckedRunnable page;
         final Settle settle;
+        int failedAttempts;
         private final AtomicBoolean claimed = new AtomicBoolean(false);
 
         Job(UUID clan, CheckedRunnable page, Settle settle) {
             this.clan = clan;
             this.page = page;
             this.settle = settle;
+        }
+
+        boolean isSettled() {
+            return claimed.get();
         }
 
         boolean claim() {

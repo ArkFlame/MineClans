@@ -13,6 +13,9 @@ import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.providers.DatabaseExecutor.CheckedRunnable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /** Package-private delegate behind {@link MineClansAPI}; call through the facade. */
 final class ClanChestOps {
@@ -123,6 +126,16 @@ final class ClanChestOps {
         }
     }
 
+    /**
+     * Single daemon thread that only waits out chest save retry delays. It never runs a database write
+     * itself: each retry is handed back to the database lane when its delay ends.
+     */
+    private static final ScheduledExecutorService RETRY_TIMER = Executors.newSingleThreadScheduledExecutor(task -> {
+        Thread thread = new Thread(task, "MineClans-ChestSaveRetry");
+        thread.setDaemon(true);
+        return thread;
+    });
+
     /** Lane for chest saves: inline while shutdown runs, otherwise the database pool. */
     private ChestSaveSequencer.Lane databaseLane() {
         return new ChestSaveSequencer.Lane() {
@@ -139,6 +152,11 @@ final class ClanChestOps {
             @Override
             public CompletableFuture<Void> inline(CheckedRunnable task) {
                 return MineClans.getInstance().getDatabaseExecutor().runInline(task);
+            }
+
+            @Override
+            public void after(long delayMillis, Runnable task) {
+                RETRY_TIMER.schedule(task, delayMillis, TimeUnit.MILLISECONDS);
             }
         };
     }

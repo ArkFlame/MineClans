@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed (review notes)
+- A chest page save that fails is retried on a timer instead of sleeping on the database thread, so a failing clan no longer delays other clans' saves. The clan's own later saves still wait behind its retry, so page order is kept.
 - The `withdraw.uncertain` message is also in the legacy `messages.yml` catalog, so the catalog parity tests pass again.
 - BlueMap claim updates and the enable refresh no longer throw a NullPointerException when no scheduler exists. Without a scheduler they run inline on the server thread, and are otherwise dropped with a one-time warning.
 - Dynmap marker updates are never applied from a non-server thread when no scheduler exists. The batch is drained and the change is skipped with a one-time warning; on the server thread the flush runs at once.
