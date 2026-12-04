@@ -25,6 +25,9 @@ final class MemberLeaveSteps {
 
         void removeMemberRow(UUID clan, UUID player);
 
+        /** Clears a pending chat amount prompt: a member who left cannot finish a deposit or withdraw. */
+        void clearBankPrompt(FactionPlayer member);
+
         void fireLeave(Faction faction, FactionPlayer member, boolean byMember);
 
         /** Asks the achievement debouncer to re-evaluate the clan. */
@@ -54,6 +57,7 @@ final class MemberLeaveSteps {
         sink.redisRemovePlayer(clan, player);
         sink.saveMember(member);
         sink.removeMemberRow(clan, player);
+        sink.clearBankPrompt(member);
         sink.fireLeave(faction, member, byMember);
         sink.clanChanged(clan);
         // A kick or a self-leave both start the rejoin cooldown and show up in the audit log.

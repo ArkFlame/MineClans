@@ -358,6 +358,7 @@ public class FactionLifecycleService {
                     return null;
                 });
 
+                host.forgetBankPrompts(java.util.Collections.singletonList(playerId));
                 MineClans.runSync(() -> {
                     faction.removeMember(playerId);
                     if (redisProvider != null) {
@@ -405,6 +406,7 @@ public class FactionLifecycleService {
                         redisProvider.removePlayer(factionId, targetId);
                     }
                 });
+                host.forgetBankPrompts(java.util.Collections.singletonList(targetId));
                 host.memberLeft(host.onlinePlayer(targetId), faction, true);
                 host.clanChanged(factionId);
             } catch (Exception e) {

@@ -61,6 +61,9 @@ public class FactionLifecycleKickTest {
 
         @Override
         public void forgetBankPrompts(java.util.Collection<UUID> memberIds) {
+            for (UUID memberId : memberIds) {
+                calls.add("forgetBankPrompts:" + memberId);
+            }
         }
 
         @Override
@@ -146,8 +149,28 @@ public class FactionLifecycleKickTest {
         service().kickPlayer(moderator, target, clan.getId()).get(10, TimeUnit.SECONDS);
 
         assertFalse("the kicked member must leave the clan", clan.isMember(target));
-        assertEquals(Arrays.asList("serverThread", "removeMember", "memberLeft:kicked=true", "clanChanged"),
-                host.calls);
+        assertEquals(Arrays.asList("serverThread", "removeMember", "forgetBankPrompts:" + target,
+                "memberLeft:kicked=true", "clanChanged"), host.calls);
+    }
+
+    @Test
+    public void aKickedMemberLosesAPendingBankPrompt() throws Exception {
+        Faction clan = clan();
+
+        service().kickPlayer(moderator, target, clan.getId()).get(10, TimeUnit.SECONDS);
+
+        assertTrue("a kicked member must not keep a deposit or withdraw prompt: " + host.calls,
+                host.calls.contains("forgetBankPrompts:" + target));
+    }
+
+    @Test
+    public void aSelfLeaveLosesAPendingBankPrompt() throws Exception {
+        Faction clan = clan();
+
+        service().leaveFaction(target, clan.getId()).handle((ok, error) -> null).get(10, TimeUnit.SECONDS);
+
+        assertTrue("a member who leaves must not keep a deposit or withdraw prompt: " + host.calls,
+                host.calls.contains("forgetBankPrompts:" + target));
     }
 
     @Test

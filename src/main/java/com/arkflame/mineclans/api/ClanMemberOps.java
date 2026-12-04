@@ -23,7 +23,9 @@ import com.arkflame.mineclans.features.RejoinCooldownFeature;
 import com.arkflame.mineclans.managers.FactionManager;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
+import com.arkflame.mineclans.services.BankPromptRules;
 import com.arkflame.mineclans.services.RankAssignmentRules;
+import com.arkflame.mineclans.services.RoleGate;
 
 /** Package-private delegate behind {@link MineClansAPI}; call through the facade. */
 final class ClanMemberOps {
@@ -226,6 +228,11 @@ final class ClanMemberOps {
 
         // Send update to redis
         ctx.redisProvider.updateRank(targetPlayerId, previousRank);
+        // A withdraw prompt armed before the demotion must not finish after the member lost the permission.
+        if (BankPromptRules.mustCancelAfterRankChange(target.getEnteringTypeIfValid(),
+                RoleGate.allowedForRank(target.getFaction(), previousRank, "withdraw"))) {
+            target.cancelEnteringAmount();
+        }
         AuditLogFeature.record(sender.getFaction(), senderPlayer.getName(), "demote",
                 targetName + " -> " + previousRank.name());
         return new RankChangeResult(RankChangeResultType.SUCCESS, previousRank);
@@ -429,6 +436,11 @@ final class ClanMemberOps {
             @Override
             public void removeMemberRow(UUID clan, UUID player) {
                 ctx.provider.getMemberDAO().removeMember(clan, player);
+            }
+
+            @Override
+            public void clearBankPrompt(FactionPlayer member) {
+                member.cancelEnteringAmount();
             }
 
             @Override

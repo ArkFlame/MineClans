@@ -46,6 +46,11 @@ public class MemberLeaveStepsTest {
         }
 
         @Override
+        public void clearBankPrompt(FactionPlayer who) {
+            calls.add("bank.clearPrompt:" + who.getPlayerId());
+        }
+
+        @Override
         public void fireLeave(Faction clan, FactionPlayer who, boolean byMember) {
             calls.add("event.memberLeave:" + byMember);
         }
@@ -110,6 +115,20 @@ public class MemberLeaveStepsTest {
     }
 
     @Test
+    public void aKickClearsAPendingBankPromptForTheLeavingMember() {
+        MemberLeaveSteps.run(sink, faction, member, true, "Boss", "Victim", 1234L);
+
+        assertTrue(calls.contains("bank.clearPrompt:" + playerId));
+    }
+
+    @Test
+    public void aSelfLeaveAlsoClearsAPendingBankPrompt() {
+        MemberLeaveSteps.run(sink, faction, member, false, "", "Victim", 99L);
+
+        assertTrue(calls.contains("bank.clearPrompt:" + playerId));
+    }
+
+    @Test
     public void theStepsRunInTheOriginalOrder() {
         MemberLeaveSteps.run(sink, faction, member, true, "Boss", "Victim", 1234L);
 
@@ -118,7 +137,8 @@ public class MemberLeaveStepsTest {
             kinds.add(call.substring(0, call.indexOf(':') < 0 ? call.length() : call.indexOf(':')));
         }
         assertEquals(java.util.Arrays.asList("redis.updateFaction", "redis.removePlayer", "save", "db.removeMember",
-                "event.memberLeave", "clanChanged", "cooldown.markLeft", "mute.clearOnKick", "audit"), kinds);
+                "bank.clearPrompt", "event.memberLeave", "clanChanged", "cooldown.markLeft", "mute.clearOnKick",
+                "audit"), kinds);
     }
 
     private int indexOfPrefix(String prefix) {
