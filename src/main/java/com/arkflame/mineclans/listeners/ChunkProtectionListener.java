@@ -73,31 +73,8 @@ public class ChunkProtectionListener implements Listener {
     private final Settings settings;
 
     private final ProtectionMessageThrottle messageThrottle;
-
-    private volatile boolean protectExplosions;
-    private volatile boolean protectPistons;
-    private volatile boolean protectFluids;
-    private volatile boolean protectFire;
-    private volatile boolean protectHoppers;
-    private volatile boolean protectDispensers;
-    private volatile boolean protectHangings;
-    private volatile boolean protectAnimals;
-    private volatile boolean protectArmorStands;
-    private volatile boolean protectVehicles;
-    private volatile boolean protectFarmland;
-    private volatile boolean protectEnderPearls;
-    /** protections.entity-block-change: endermen, withers, ender dragons and ravagers cannot change claimed blocks. */
-    private volatile boolean protectEntityBlockChange;
-    /** protections.entity-placement: armor stands, end crystals and vehicles cannot be placed by outsiders. */
-    private volatile boolean protectEntityPlacement;
-    /** Allies' and truce partners' grants from protection.yml; NONE when the feature is off. */
-    private volatile ProtectionRules.Grants grants = ProtectionRules.Grants.NONE;
-    /** trust.yml actions a per-player trust grant covers; empty when trust is off. */
-    private volatile EnumSet<ProtectionRules.Capability> trustActions = EnumSet.noneOf(ProtectionRules.Capability.class);
-    /** The three precomputed trust states for {@link #trustActions}, so the event path allocates nothing for trust. */
-    private volatile ProtectionRules.Trust[] trustStates = ProtectionRules.Trust.states(trustActions);
-    /** protection.yml {@code ender-chest-in-foreign-claims}: opening an ender chest in a foreign claim is allowed. */
-    private volatile boolean enderChestInForeignClaims;
+    /** Current toggles, grants and trust states; replaced as a whole by {@link #reloadSettings()}. */
+    private volatile ProtectionSettings current;
 
     public ChunkProtectionListener(MineClans plugin) {
         this(new ChunkProtectionAdapters.PluginClaims(plugin), new ChunkProtectionAdapters.PluginMembers(plugin),
@@ -120,24 +97,7 @@ public class ChunkProtectionListener implements Listener {
 
     /** Re-reads the {@code protections} toggles from claim-flags.yml. Safe to call from any thread. */
     public void reloadSettings() {
-        this.protectExplosions = settings.flag("explosions");
-        this.protectPistons = settings.flag("pistons");
-        this.protectFluids = settings.flag("fluids");
-        this.protectFire = settings.flag("fire");
-        this.protectHoppers = settings.flag("hoppers");
-        this.protectDispensers = settings.flag("dispensers");
-        this.protectHangings = settings.flag("hangings");
-        this.protectAnimals = settings.flag("animals");
-        this.protectArmorStands = settings.flag("armor-stands");
-        this.protectVehicles = settings.flag("vehicles");
-        this.protectFarmland = settings.flag("farmland");
-        this.protectEnderPearls = settings.flag("ender-pearls");
-        this.protectEntityBlockChange = settings.flag("entity-block-change");
-        this.protectEntityPlacement = settings.flag("entity-placement");
-        this.grants = settings.grants();
-        this.trustActions = settings.trustActions();
-        this.trustStates = ProtectionRules.Trust.states(trustActions);
-        this.enderChestInForeignClaims = settings.enderChestInForeignClaims();
+        this.current = new ProtectionSettings(settings);
     }
 
     @EventHandler
@@ -180,10 +140,10 @@ public class ChunkProtectionListener implements Listener {
         RelationType toOwner = member == null ? null : member.toOwner;
         // Per-player trust is checked after the relation and never for enemies. While the owner's trust list is
         // loading, a covered action denies with the loading message instead of guessing.
-        ProtectionRules.Trust trust = ProtectionRules.Trust.state(trustStates,
+        ProtectionRules.Trust trust = ProtectionRules.Trust.state(current.trustStates,
                 members.trusted(player.getUniqueId(), claimingFactionId));
         ProtectionRules.Verdict verdict = ProtectionRules.playerVerdict(claimingFactionId,
-                actorClanId, ProtectionRules.standingOf(toOwner), member != null, false, capability, grants, trust);
+                actorClanId, ProtectionRules.standingOf(toOwner), member != null, false, capability, current.grants, trust);
         if (verdict == ProtectionRules.Verdict.ALLOW) {
             return true;
         }
@@ -219,7 +179,7 @@ public class ChunkProtectionListener implements Listener {
      * Cache only, never cancels anything, and never blocks the main thread.
      */
     public boolean dispenserMayFireAt(Block dispenser, Block target) {
-        return ProtectionRules.dispenserProjectileMayFire(protectDispensers, ownerOf(dispenser), ownerOf(target));
+        return ProtectionRules.dispenserProjectileMayFire(current.protectDispensers, ownerOf(dispenser), ownerOf(target));
     }
 
     /** Owning faction of the chunk holding the block, or null when unclaimed. Cache only. */
@@ -232,7 +192,7 @@ public class ChunkProtectionListener implements Listener {
     }
 
     private boolean protectsMob(Entity entity) {
-        return ProtectionRules.entityGuarded(ChunkProtectionTargets.mobKind(entity), protectAnimals, protectArmorStands);
+        return ProtectionRules.entityGuarded(ChunkProtectionTargets.mobKind(entity), current.protectAnimals, current.protectArmorStands);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -258,7 +218,7 @@ public class ChunkProtectionListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onPlayerInteract(PlayerInteractEvent event) {
         // Farmland and turtle eggs are trampled by players jumping on them (a physical action)
-        if (protectFarmland && event.getAction() == Action.PHYSICAL && event.getClickedBlock() != null
+        if (current.protectFarmland && event.getAction() == Action.PHYSICAL && event.getClickedBlock() != null
                 && ProtectionRules.trampleTarget(event.getClickedBlock().getType().name())) {
             canPlayerModifyInChunk(event.getPlayer(), event.getClickedBlock(), event, ProtectionRules.Action.BREAK_BLOCKS);
         }
@@ -269,7 +229,7 @@ public class ChunkProtectionListener implements Listener {
 
         // Armor stands, end crystals and boats are placed by right-clicking a block, which fires no place event
         ItemStack held = event.getItem();
-        if (protectEntityPlacement && event.getAction() == Action.RIGHT_CLICK_BLOCK && held != null
+        if (current.protectEntityPlacement && event.getAction() == Action.RIGHT_CLICK_BLOCK && held != null
                 && ProtectionRules.placesEntity(held.getType().name())) {
             Block placedAt = event.getClickedBlock().getRelative(event.getBlockFace());
             canPlayerModifyInChunk(event.getPlayer(), placedAt, event, ProtectionRules.Action.PLACE_BLOCKS);
@@ -292,7 +252,7 @@ public class ChunkProtectionListener implements Listener {
             return;
         }
         // Ender chests are personal storage: opening one is not a clan container access
-        if (ProtectionRules.enderChestOpenAllowed(enderChestInForeignClaims, ProtectionRules.Action.INTERACT_BLOCKS,
+        if (ProtectionRules.enderChestOpenAllowed(current.enderChestInForeignClaims, ProtectionRules.Action.INTERACT_BLOCKS,
                 block.getType() == Material.ENDER_CHEST)) {
             return;
         }
@@ -344,7 +304,7 @@ public class ChunkProtectionListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onVehicleDamage(VehicleDamageEvent event) {
-        if (!protectVehicles)
+        if (!current.protectVehicles)
             return;
         Player player = ChunkProtectionTargets.playerSource(event.getAttacker());
         if (player != null) {
@@ -355,7 +315,7 @@ public class ChunkProtectionListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onVehicleDestroy(VehicleDestroyEvent event) {
-        if (!protectVehicles)
+        if (!current.protectVehicles)
             return;
         Player player = ChunkProtectionTargets.playerSource(event.getAttacker());
         if (player != null) {
@@ -366,7 +326,7 @@ public class ChunkProtectionListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onVehicleEnter(VehicleEnterEvent event) {
-        if (!protectVehicles)
+        if (!current.protectVehicles)
             return;
         Player player = ChunkProtectionTargets.playerSource(event.getEntered());
         if (player != null) {
@@ -391,7 +351,7 @@ public class ChunkProtectionListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onHangingBreakByEntity(HangingBreakByEntityEvent event) {
-        if (!protectHangings)
+        if (!current.protectHangings)
             return;
         Block block = event.getEntity().getLocation().getBlock();
         Player player = ChunkProtectionTargets.playerSource(event.getRemover());
@@ -406,7 +366,7 @@ public class ChunkProtectionListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onHangingBreak(HangingBreakEvent event) {
         // Entity-caused breaks are handled above. Explosions and physics are not.
-        if (!protectHangings || event instanceof HangingBreakByEntityEvent)
+        if (!current.protectHangings || event instanceof HangingBreakByEntityEvent)
             return;
         Hanging hanging = event.getEntity();
         if (isClaimed(hanging.getLocation().getBlock())) {
@@ -416,7 +376,7 @@ public class ChunkProtectionListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onHangingPlace(HangingPlaceEvent event) {
-        if (protectHangings) {
+        if (current.protectHangings) {
             canPlayerModifyInChunk(event.getPlayer(), event.getBlock(), event, ProtectionRules.Action.PLACE_BLOCKS);
         }
     }
@@ -424,13 +384,13 @@ public class ChunkProtectionListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityExplode(EntityExplodeEvent event) {
         // Only blocks inside claimed cells are spared; wilderness blocks still break
-        event.blockList().removeIf(block -> ProtectionRules.explosionSpares(protectExplosions, ownerOf(block)));
+        event.blockList().removeIf(block -> ProtectionRules.explosionSpares(current.protectExplosions, ownerOf(block)));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockExplode(BlockExplodeEvent event) {
         // Beds and respawn anchors explode through this event
-        event.blockList().removeIf(block -> ProtectionRules.explosionSpares(protectExplosions, ownerOf(block)));
+        event.blockList().removeIf(block -> ProtectionRules.explosionSpares(current.protectExplosions, ownerOf(block)));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -461,7 +421,7 @@ public class ChunkProtectionListener implements Listener {
             movedOwners.add(ownerOf(block));
             destinationOwners.add(ownerOf(block.getRelative(moveFace)));
         }
-        return ProtectionRules.pistonBlocked(protectPistons, ownerOf(piston),
+        return ProtectionRules.pistonBlocked(current.protectPistons, ownerOf(piston),
                 ownerOf(piston.getRelative(headFace)), movedOwners, destinationOwners);
     }
 
@@ -469,7 +429,7 @@ public class ChunkProtectionListener implements Listener {
     public void onBlockFromTo(BlockFromToEvent event) {
         // Fluids may not flow from one owner's land into another owner's claim.
         // Flowing out of a claim into the wilderness is allowed.
-        if (ProtectionRules.fluidBlocked(protectFluids, ownerOf(event.getBlock()), ownerOf(event.getToBlock()))) {
+        if (ProtectionRules.fluidBlocked(current.protectFluids, ownerOf(event.getBlock()), ownerOf(event.getToBlock()))) {
             event.setCancelled(true);
         }
     }
@@ -477,21 +437,21 @@ public class ChunkProtectionListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockSpread(BlockSpreadEvent event) {
         if (event.getNewState().getType() == Material.FIRE
-                && ProtectionRules.claimedCellProtected(protectFire, ownerOf(event.getBlock()))) {
+                && ProtectionRules.claimedCellProtected(current.protectFire, ownerOf(event.getBlock()))) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockBurn(BlockBurnEvent event) {
-        if (ProtectionRules.claimedCellProtected(protectFire, ownerOf(event.getBlock()))) {
+        if (ProtectionRules.claimedCellProtected(current.protectFire, ownerOf(event.getBlock()))) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockIgnite(BlockIgniteEvent event) {
-        if (!protectFire)
+        if (!current.protectFire)
             return;
         if (event.getPlayer() != null) {
             canPlayerModifyInChunk(event.getPlayer(), event.getBlock(), event, ProtectionRules.Action.PLACE_BLOCKS);
@@ -507,7 +467,7 @@ public class ChunkProtectionListener implements Listener {
         if (facing == null)
             return;
         Block target = dispenser.getRelative(facing);
-        if (ProtectionRules.transferBlocked(protectDispensers, ownerOf(dispenser), ownerOf(target))) {
+        if (ProtectionRules.transferBlocked(current.protectDispensers, ownerOf(dispenser), ownerOf(target))) {
             event.setCancelled(true);
         }
     }
@@ -516,7 +476,7 @@ public class ChunkProtectionListener implements Listener {
     public void onInventoryMove(InventoryMoveItemEvent event) {
         Block source = ChunkProtectionTargets.blockOf(event.getSource());
         Block destination = ChunkProtectionTargets.blockOf(event.getDestination());
-        if (ProtectionRules.transferBlocked(protectHoppers, ownerOf(source), ownerOf(destination))) {
+        if (ProtectionRules.transferBlocked(current.protectHoppers, ownerOf(source), ownerOf(destination))) {
             event.setCancelled(true);
         }
     }
@@ -531,8 +491,8 @@ public class ChunkProtectionListener implements Listener {
         UUID owner = ownerOf(event.getBlock());
         boolean trample = ProtectionRules.trampleTarget(event.getBlock().getType().name());
         boolean blocked = trample
-                ? ProtectionRules.claimedCellProtected(protectFarmland, owner)
-                : protectEntityBlockChange && ProtectionRules.blockChangingMob(entity.getType().name())
+                ? ProtectionRules.claimedCellProtected(current.protectFarmland, owner)
+                : current.protectEntityBlockChange && ProtectionRules.blockChangingMob(entity.getType().name())
                         && ProtectionRules.claimedCellProtected(true, owner);
         if (blocked) {
             event.setCancelled(true);
@@ -541,7 +501,7 @@ public class ChunkProtectionListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
-        if (!protectEnderPearls)
+        if (!current.protectEnderPearls)
             return;
         String cause = event.getCause().name();
         if ("ENDER_PEARL".equals(cause) || "CHORUS_FRUIT".equals(cause)) {
