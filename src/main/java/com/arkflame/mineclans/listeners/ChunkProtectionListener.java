@@ -60,15 +60,8 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 
 import com.arkflame.mineclans.MineClans;
-import com.arkflame.mineclans.claims.ClaimTrustRules;
 import com.arkflame.mineclans.claims.ClaimedChunks;
-import com.arkflame.mineclans.models.ChunkCoordinate;
-import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.enums.RelationType;
-import com.arkflame.mineclans.models.FactionPlayer;
-import com.arkflame.mineclans.modernlib.utils.ChatColors;
-import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
-import com.arkflame.mineclans.services.ConfigService;
 import com.arkflame.mineclans.utils.Materials;
 
 /**
@@ -120,8 +113,9 @@ public class ChunkProtectionListener implements Listener {
     private volatile boolean enderChestInForeignClaims;
 
     public ChunkProtectionListener(MineClans plugin) {
-        this(new PluginClaims(plugin), new PluginMembers(plugin), new PluginNotices(plugin),
-                MineClans::runForEntity, System::currentTimeMillis, new ConfigSettings(plugin));
+        this(new ChunkProtectionAdapters.PluginClaims(plugin), new ChunkProtectionAdapters.PluginMembers(plugin),
+                new ChunkProtectionAdapters.PluginNotices(plugin), MineClans::runForEntity, System::currentTimeMillis,
+                new ChunkProtectionAdapters.ConfigSettings(plugin));
     }
 
     /** Test seam: every collaborator is injected, so the listener runs without a MineClans instance. */
@@ -736,168 +730,6 @@ public class ChunkProtectionListener implements Listener {
         /** Capabilities that per-player trust covers, from trust.yml. Default: none. */
         default EnumSet<ProtectionRules.Capability> trustActions() {
             return EnumSet.noneOf(ProtectionRules.Capability.class);
-        }
-    }
-
-    // ---------------------------------------------------------------------------------------------
-    // Production adapters
-    // ---------------------------------------------------------------------------------------------
-
-    private static final class PluginClaims implements Claims {
-        private final MineClans plugin;
-
-        PluginClaims(MineClans plugin) {
-            this.plugin = plugin;
-        }
-
-        @Override
-        public UUID ownerOf(Block block) {
-            ChunkCoordinate chunk = plugin.getClaimedChunks().getChunkAt(block);
-            return chunk == null ? null : chunk.getFactionId();
-        }
-    }
-
-    private static final class PluginMembers implements Members {
-        private final MineClans plugin;
-
-        PluginMembers(MineClans plugin) {
-            this.plugin = plugin;
-        }
-
-        @Override
-        public Membership cached(UUID playerId, UUID ownerId) {
-            FactionPlayer member = plugin.getFactionPlayerManager().getIfCached(playerId);
-            if (member == null) {
-                return null;
-            }
-            Faction clan = member.getFaction();
-            return clan == null ? new Membership(null, null)
-                    : new Membership(clan.getId(), clan.getRelationType(ownerId));
-        }
-
-        @Override
-        public void warm(UUID playerId) {
-            plugin.getFactionPlayerManager().preloadPlayerAsync(playerId);
-        }
-
-        /**
-         * Trust for this owner's claims. Enemies are declared one way at a time, so an enemy is any clan that either
-         * side has marked ENEMY (the same rule the add path uses). Trust is refused when the owner has declared the
-         * actor's clan an enemy, even if the actor's clan has not returned the declaration. When the owner's clan is
-         * not in memory yet, the answer is still loading (null), never a guess.
-         */
-        @Override
-        public Boolean trusted(UUID playerId, UUID ownerId) {
-            com.arkflame.mineclans.features.ClaimTrustFeature trust = plugin.getClaimTrust();
-            if (trust == null) {
-                return Boolean.FALSE;
-            }
-            FactionPlayer actor = plugin.getFactionPlayerManager().getIfCached(playerId);
-            Faction actorClan = actor == null ? null : actor.getFaction();
-            boolean ownerDeclaresActorEnemy = false;
-            if (actorClan != null) {
-                Faction owner = plugin.getFactionManager().getFactionIfCached(ownerId);
-                if (owner == null) {
-                    plugin.getFactionManager().preloadFactionAsync(ownerId);
-                    return null;
-                }
-                ownerDeclaresActorEnemy = owner.getRelationType(actorClan.getId()) == RelationType.ENEMY;
-            }
-            return ClaimTrustRules.trustAnswer(ownerDeclaresActorEnemy, trust.cachedTrust(playerId, ownerId));
-        }
-    }
-
-    private static final class PluginNotices implements Notices {
-        private final MineClans plugin;
-
-        PluginNotices(MineClans plugin) {
-            this.plugin = plugin;
-        }
-
-        @Override
-        public void denied(Player player, UUID ownerId, String reasonKey) {
-            Faction faction = plugin.getFactionManager().getFactionIfCached(ownerId);
-            if (faction == null) {
-                plugin.getFactionManager().preloadFactionAsync(ownerId);
-            }
-            ConfigWrapper messages = plugin.getMessages(player);
-            String factionName = faction != null ? faction.getName() : messages.getText("factions.unknown_clan");
-            ChatColors.sendMessage(player, messages.getText("factions.protection_denied",
-                    "%action%", messages.getText(reasonKey), "%faction%", factionName));
-        }
-
-        @Override
-        public void loading(Player player) {
-            ChatColors.sendMessage(player, plugin.getMessages(player).getText("factions.membership_loading"));
-        }
-
-        @Override
-        public void raided(Player player, UUID ownerId, Block block) {
-            com.arkflame.mineclans.features.ClaimAlertFeature alerts = plugin.getClaimAlerts();
-            if (alerts != null && block != null) {
-                alerts.raid(player, ownerId, block.getX(), block.getZ());
-            }
-        }
-
-        @Override
-        public void refreshBlock(Player player, Block block) {
-            plugin.getProtocolLibHook().sendBlockChange(player, block);
-        }
-
-        @Override
-        public void refreshInventory(Player player) {
-            // Present on every supported version, 1.8 through 26.x
-            player.updateInventory();
-        }
-    }
-
-    private static final class ConfigSettings implements Settings {
-        private final MineClans plugin;
-
-        ConfigSettings(MineClans plugin) {
-            this.plugin = plugin;
-        }
-
-        @Override
-        public boolean flag(String key) {
-            ConfigService configs = plugin.getConfigService();
-            return configs == null || configs.getBoolean("claim-flags", "protections." + key, true);
-        }
-
-        /** Every ally and truce switch in protection.yml; all false when the file is off or missing. */
-        @Override
-        public ProtectionRules.Grants grants() {
-            ConfigService configs = plugin.getConfigService();
-            if (configs == null || !configs.isEnabled("protection")) {
-                return ProtectionRules.Grants.NONE;
-            }
-            ProtectionRules.Grants.Builder builder = ProtectionRules.Grants.builder();
-            for (ProtectionRules.Relation relation : new ProtectionRules.Relation[] {
-                    ProtectionRules.Relation.ALLY, ProtectionRules.Relation.TRUCE}) {
-                for (ProtectionRules.Capability capability : ProtectionRules.Capability.values()) {
-                    builder.grant(relation, capability,
-                            configs.getBoolean("protection", ProtectionRules.configPath(relation, capability), false));
-                }
-            }
-            return builder.build();
-        }
-
-        /** Actions from trust.yml's {@code actions} list; empty when the trust feature is off or unreadable. */
-        @Override
-        public EnumSet<ProtectionRules.Capability> trustActions() {
-            ConfigService configs = plugin.getConfigService();
-            if (configs == null || !configs.isEnabled("trust")) {
-                return EnumSet.noneOf(ProtectionRules.Capability.class);
-            }
-            return ProtectionRules.trustActions(configs.getStringList("trust", "actions"));
-        }
-
-        /** The ender chest switch lives in protection.yml and is off when that file is disabled or missing. */
-        @Override
-        public boolean enderChestInForeignClaims() {
-            ConfigService configs = plugin.getConfigService();
-            return configs != null && configs.isEnabled("protection")
-                    && configs.getBoolean("protection", "ender-chest-in-foreign-claims", true);
         }
     }
 }
