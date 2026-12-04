@@ -14,6 +14,8 @@ import com.arkflame.mineclans.utils.RefreshingCache;
 
 public final class LeaderboardFeature extends FeatureCommand {
     private static final int PAGE_SIZE = 10;
+    /** The TASKS sort: clans ranked by completed tasks. Its pages are cached like the score sorts. */
+    static final String TASKS = "tasks";
     /** Scores may lag by this long; a page is never older than this when served. */
     static final long TTL_MILLIS = TimeUnit.SECONDS.toMillis(30);
     /** Each key is one (sort, page) pair; the cap bounds memory regardless of how many pages players request. */
@@ -45,8 +47,7 @@ public final class LeaderboardFeature extends FeatureCommand {
         String sort = "score";
         String page = null;
         if (args.length == 1) {
-            if ("power".equalsIgnoreCase(args[0]) || "kills".equalsIgnoreCase(args[0])
-                    || "balance".equalsIgnoreCase(args[0]) || "score".equalsIgnoreCase(args[0])) {
+            if (isSort(args[0])) {
                 sort = args[0].toLowerCase(java.util.Locale.ROOT);
             } else {
                 page = args[0];
@@ -54,7 +55,7 @@ public final class LeaderboardFeature extends FeatureCommand {
         } else if (args.length == 2) {
             sort = args[0].toLowerCase(java.util.Locale.ROOT);
             page = args[1];
-            if (!"power".equals(sort) && !"kills".equals(sort) && !"balance".equals(sort) && !"score".equals(sort)) {
+            if (!isSort(sort)) {
                 send(player, "leaderboard.usage");
                 return;
             }
@@ -69,8 +70,7 @@ public final class LeaderboardFeature extends FeatureCommand {
         }
         final String type = sort;
         // Served from the TTL cache; the DB query runs on the database executor, never on this thread.
-        CompletableFuture<List<String[]>> result = cache.get(type + ':' + start,
-                () -> plugin.getDatabaseProvider().getScoreDAO().getTop(type, PAGE_SIZE, start),
+        CompletableFuture<List<String[]>> result = cache.get(type + ':' + start, () -> fetch(type, start),
                 work -> plugin.getDatabaseExecutor().supply(work));
         result.whenComplete((entries, error) -> MineClans.runForEntity(player, () -> {
             if (error != null) {
@@ -86,16 +86,35 @@ public final class LeaderboardFeature extends FeatureCommand {
                     "%type%", type);
             int rank = start;
             for (String[] entry : entries) {
-                send(player, "leaderboard.row", "%rank%", Integer.toString(++rank),
-                        "%clan%", entry[0], "%score%", entry[1], "%kills%", entry[2]);
+                if (TASKS.equals(type)) {
+                    send(player, "leaderboard.tasks-row", "%rank%", Integer.toString(++rank),
+                            "%clan%", entry[0], "%tasks%", entry[1], "%wins%", entry[2]);
+                } else {
+                    send(player, "leaderboard.row", "%rank%", Integer.toString(++rank),
+                            "%clan%", entry[0], "%score%", entry[1], "%kills%", entry[2]);
+                }
             }
         }));
+    }
+
+    /** Runs on the database lane, once per cached page. Tasks come from the task table; the rest from the score table. */
+    private List<String[]> fetch(String type, int start) {
+        if (TASKS.equals(type)) {
+            return plugin.getDatabaseProvider().getClanTaskDAO().top(PAGE_SIZE, start);
+        }
+        return plugin.getDatabaseProvider().getScoreDAO().getTop(type, PAGE_SIZE, start);
+    }
+
+    /** The sort keys {@code /f top} accepts. */
+    static boolean isSort(String word) {
+        return "power".equalsIgnoreCase(word) || "kills".equalsIgnoreCase(word) || "balance".equalsIgnoreCase(word)
+                || "score".equalsIgnoreCase(word) || TASKS.equalsIgnoreCase(word);
     }
 
     @Override
     public List<String> complete(Player player, String[] args) {
         if (args.length == 1) {
-            return Arrays.asList("power", "kills", "balance", "1", "2", "3");
+            return Arrays.asList("power", "kills", "balance", TASKS, "1", "2", "3");
         }
         return args.length == 2 ? Arrays.asList("1", "2", "3") : Collections.emptyList();
     }

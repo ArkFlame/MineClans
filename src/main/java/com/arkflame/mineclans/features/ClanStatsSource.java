@@ -25,4 +25,9 @@ public interface ClanStatsSource {
     int chunks(UUID clanId);
 
     int power(UUID clanId);
+
+    /** Tasks completed by the clan (the TASKS counter). Zero unless a source reads the task table. */
+    default int tasks(UUID clanId) {
+        return 0;
+    }
 }

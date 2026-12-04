@@ -51,13 +51,19 @@ public final class CompareReport {
     /** Gathers the compared numbers for one clan. */
     public static Side side(ClanStatsSource source, UUID clanId) {
         return new Side(source.members(clanId), source.online(clanId), source.kills(clanId), source.level(clanId),
-                source.bank(clanId), source.chunks(clanId), source.power(clanId));
+                source.bank(clanId), source.chunks(clanId), source.power(clanId), source.tasks(clanId));
     }
 
     /** The full side-by-side output: header, one line per metric, then the score. Bank is left out when hidden. */
     public static List<String> lines(ClanStatsSource source, UUID left, UUID right, boolean showBank,
             ReportText text) {
-        List<Row> rows = ClanCompareRules.rows(side(source, left), side(source, right), showBank);
+        return lines(source, left, right, showBank, false, text);
+    }
+
+    /** As above, with the TASKS row after power when {@code showTasks} is set. */
+    public static List<String> lines(ClanStatsSource source, UUID left, UUID right, boolean showBank,
+            boolean showTasks, ReportText text) {
+        List<Row> rows = ClanCompareRules.rows(side(source, left), side(source, right), showBank, showTasks);
 
         List<String> lines = new ArrayList<>();
         lines.add(text.text("header", "%left%", source.displayName(left), "%right%", source.displayName(right)));

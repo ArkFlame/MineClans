@@ -104,6 +104,10 @@ public final class TaskService {
                     plugin.getDatabaseProvider().getClanTaskDAO().record(clanId, type, taskKey, period, credit, now)));
             if (live && outcome.get() != null) {
                 cache.put(clanId, outcome.get().totals);
+                if (outcome.get().added) {
+                    // Debounced and safe from this lane: the tasks track of achievements.yml is checked after the change.
+                    plugin.getAchievementRewards().scheduleEvaluation(clanId);
+                }
             }
             return live;
         }).exceptionally(error -> {

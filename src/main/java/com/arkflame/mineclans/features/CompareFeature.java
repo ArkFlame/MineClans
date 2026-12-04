@@ -31,7 +31,7 @@ public final class CompareFeature extends FeatureCommand {
         }
         final UUID left = plan.left;
         final UUID right = plan.right;
-        query(player, () -> CompareReport.lines(stats, left, right, showBank(), this::message), lines -> {
+        query(player, () -> CompareReport.lines(stats, left, right, showBank(), showTasks(), this::message), lines -> {
             for (String line : lines) {
                 player.sendMessage(line);
             }
@@ -40,6 +40,11 @@ public final class CompareFeature extends FeatureCommand {
 
     private boolean showBank() {
         return plugin.getConfigService().getBoolean(feature, "show-bank", true);
+    }
+
+    /** The TASKS row shows only while the tasks counter is on, so a switched-off counter adds no row of zeros. */
+    private boolean showTasks() {
+        return plugin.getTaskService() != null && plugin.getTaskService().isEnabled();
     }
 
     private String message(String key, String... replacements) {

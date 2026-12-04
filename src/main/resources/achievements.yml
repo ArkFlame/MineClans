@@ -18,6 +18,9 @@ level: [2, 5, 10]
 claims: [10, 50, 200]
 # Member count tiers. An empty list turns this track off. At most 10 values are read per track.
 members: [5, 10, 20]
+# Clan TASKS total (quests and events, see tasks.yml). Checked again each time the total goes up, so a tier is
+# granted soon after the counting change. An empty list turns this track off.
+tasks: [10, 50, 100]
 # Optional payouts for reaching a tier; see the notes under enabled.
 rewards:
   # Off by default. When on, a tier is paid once per clan (money to each online member, commands run as console for each

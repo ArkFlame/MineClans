@@ -40,7 +40,7 @@ Deeper guides live in `docs/`:
 | Clan summary | `/f stats [clan]` shows members, kills and deaths, level, bank, claims and power (`stats.yml`, with `show-bank` to hide the balance). |
 | Last seen | `/f seen [clan]` shows each member's last login from Bukkit offline-player data (`seen.yml`). |
 | Clan compare | `/f compare <clan> <clan>` puts two clan summaries side by side. The leading side of each row is green, a tie is yellow. Read-only; `show-bank` in `compare.yml` hides the bank row. |
-| Clan achievements | `/f achievements [clan]` lists the tiers a clan has reached on kills, level, claimed chunks and members, and the next tier. Tiers are thresholds in `achievements.yml`. Optional money, console-command rewards and titles are granted once per clan and recorded in `clan_achievements`; they stay off until `rewards.enabled: true`. |
+| Clan achievements | `/f achievements [clan]` lists the tiers a clan has reached on kills, level, claimed chunks, members and TASKS, and the next tier. Tiers are thresholds in `achievements.yml`. Optional money, console-command rewards and titles are granted once per clan and recorded in `clan_achievements`; they stay off until `rewards.enabled: true`. |
 | Login streak | Daily login streak per player. A new local day (the `timezone` in `login-streak.yml`) extends the streak; a missed day starts it at 1. Optional money and console-command rewards per day, off until `enabled: true`. Checked only when the player joins. |
 | Claim trust | `/f trust <player>` lets a clanless, neutral or allied player build, break and interact in your clan's claims. Moderators and above manage the list (`trust.yml`). Enemies cannot be trusted. |
 | Claim fill | `/f claim fill` claims the unclaimed region enclosed around you in one go, refused if it is open ground or exceeds `fill-max-chunks` (`claims.yml`). |
@@ -70,7 +70,8 @@ Deeper guides live in `docs/`:
 | Colors | Message catalogs and clan display names accept `&`-style color codes. |
 | Claim flags | Per-clan PvP, explosion and mob-spawn overrides managed with `/f claimflags`. |
 | Map | `/f map` shows an ASCII claim map around the player. |
-| Score leaderboard | `/f top [power\|kills\|balance\|score] [page]` ranks clans by the weighted score and shows kills. |
+| Score leaderboard | `/f top [power\|kills\|balance\|score\|tasks] [page]` ranks clans by the weighted score and shows kills. `tasks` ranks by the TASKS counter and shows events won. Each sort's pages are cached for 30 seconds, so a request never scans the database. |
+| Clan tasks | `/f tasks` (permission `mineclans.tasks`) shows the clan's TASKS counter with its quest, event and event-win totals. Hidden while `enabled: false` in `tasks.yml`. |
 | Public descriptions | `/f description` stores up to 120 plain-text characters that any player can look up. |
 | Extras | Clan MOTD, clan bans, `/f near` and `/f delhome`. |
 | Expiring invitations | New invitations carry a deadline, so stale invites stop granting access. |
@@ -90,12 +91,12 @@ is switched off in its `enabled:` file answers with the "feature disabled" messa
 | Territory | `/f claim`, `unclaim [all]`, `claims [page]`, `map`, `tpclaim <number>` (alias `claimtp`), `autoclaim`, `autounclaim`, `borders`, `mapmode` (alias `claimparticles`), `power [player]`, `fly`, `god` |
 | Coordination | `/f chat [f\|a\|t\|public]` (alias `c`), `tl`/`telllocation`, `ff`/`friendlyfire`, `sethome`, `rally`, `nearby`/`near [radius]`, `motd [text]`, `ban <player>`, `unban <player>`, `bans [page]` (moderators), `delhome` |
 | Oversight | `/f audit [page]` lists the newest joins, leaves, kicks, rank changes, claims, unclaims, home changes, relation changes, large bank withdrawals, upgrade purchases, renames, blocked disband attempts and mutes. Each entry is written only after its action succeeds, so refused or rolled-back actions never appear (moderators and above; each kind can be switched off under `events:` in `audit.yml`). `/f audit disbanded [page]` lists completed disbands with the clan name; those entries survive the clan's deletion (admins with `mineclans.admin.audit`). A player who left or was kicked waits 60 minutes before rejoining the same clan (see `rejoin-cooldown.yml`); an admin can clear that wait with `/f cooldown clear <player>`. A kick also lifts any clan mute the player had. `/f mute <player> <minutes>`, `/f unmute <player>` |
-| Comparison and progress | `/f compare <clan> <clan>` (permission `mineclans.compare`, settings in `compare.yml`), `/f achievements [clan]` (permission `mineclans.achievements`, tiers in `achievements.yml`) |
+| Comparison and progress | `/f compare <clan> <clan>` (permission `mineclans.compare`, settings in `compare.yml`; adds a TASKS row while `tasks.yml` is enabled), `/f achievements [clan]` (permission `mineclans.achievements`, tiers in `achievements.yml`), `/f tasks` (permission `mineclans.tasks`) |
 | Economy and progression | `/f bank`, `deposit <amount>` (alias `d`), `withdraw <amount>` (alias `w`), `chest`, `upgrades`, `level`, `quests`, `perks [buy <perk>]`, `buff`, `events [start\|end]` (alias `event`), `banklog [page]` |
 | Join requests | `request <clan>`, `requests`, `accept <player>`, `deny <player>` |
 | Homes and warps | `/f home [menu\|go <name>\|set [name]\|delete <name>]`, `/f warp [list\|go <name>\|set <name>\|delete <name>]` |
 | Relations and roles | `/f relations [list\|ally\|truce\|enemy\|neutral\|accept\|deny <clan>]`, `relationaccept <clan>` (alias `acceptrelation`), `relationdeny <clan>` (alias `denyrelation`), `/f roles` (opens the leader-only permission grid; leaders can also use `set <role> <permission> <allow\|deny>` and `reset`) |
-| Feature commands | `welcome [<title> \| <subtitle>\|clear]`, `description [show [clan]\|set <text>\|clear]`, `claimflags [<pvp\|explosions\|mobs> <allow\|deny>]`, `top [power\|kills\|balance\|score] [page]`, `inviteexpiry`, `war` (kill tally against enemy clans; `war end`, `war history [page]`), `tag [<tag>\|clear]`, `playtime [player]`, `stats [clan]`, `seen [clan]`, `claiminfo`, `stuck` (safe-ground teleport with a cooldown), `chatspy` (staff only), `slowchat [<seconds>\|off]` (clan chat slow mode, moderators set it) |
+| Feature commands | `welcome [<title> \| <subtitle>\|clear]`, `description [show [clan]\|set <text>\|clear]`, `claimflags [<pvp\|explosions\|mobs> <allow\|deny>]`, `top [power\|kills\|balance\|score\|tasks] [page]`, `tasks`, `inviteexpiry`, `war` (kill tally against enemy clans; `war end`, `war history [page]`), `tag [<tag>\|clear]`, `playtime [player]`, `stats [clan]`, `seen [clan]`, `claiminfo`, `stuck` (safe-ground teleport with a cooldown), `chatspy` (staff only), `slowchat [<seconds>\|off]` (clan chat slow mode, moderators set it) |
 | Presentation and administration | `/f melody <melody>`, `lang [code]`, `help [page]`, `reload` (needs `mineclans.admin`), `delete <clan>` (needs `mineclans.admin.delete`), `cooldown clear <player>` (needs `mineclans.admin.cooldown`) |
 
 `/f home` accepts `list` and `tp` as aliases for `menu` and `go`, and `del` for
@@ -150,6 +151,7 @@ default; `false` means nobody has it until a permissions plugin grants it.
 | `mineclans.stats` | true | View a clan summary with `/f stats [clan]`. |
 | `mineclans.compare` | true | Compare two clan summaries with `/f compare <clan> <clan>`. |
 | `mineclans.achievements` | true | View clan achievement tiers with `/f achievements [clan]`. |
+| `mineclans.tasks` | true | View the clan TASKS counter with `/f tasks`. |
 | `mineclans.slowchat` | true | Read the clan chat slow mode with `/f slowchat`. Setting it needs moderator or above. |
 | `mineclans.color` | true | Store colour codes, hex and gradients in clan MOTD and description. Without it they are stripped. |
 | `mineclans.chatspy` | op | Use `/f chatspy` to read clan and alliance chat from other clans. |
@@ -288,7 +290,7 @@ server to apply them:
 | `role-editor.yml` | Leader-only grid that `/f roles` opens to allow or deny each permission per role, with its icons. | `enabled: true` |
 | `seen.yml` | `/f seen`, last-login times for members. | `enabled: true` |
 | `compare.yml` | `/f compare <clan> <clan>` side-by-side summary and `show-bank`. | `enabled: true` |
-| `achievements.yml` | `/f achievements`: tier thresholds for kills, level, claimed chunks and members. An empty list turns a track off. Optional `rewards.enabled` pays money and console commands once per clan. | `enabled: true` |
+| `achievements.yml` | `/f achievements`: tier thresholds for kills, level, claimed chunks, members and TASKS (`tasks: [10, 50, 100]`). An empty list turns a track off. Optional `rewards.enabled` pays money and console commands once per clan. | `enabled: true` |
 | `login-streak.yml` | Daily login streak: `timezone`, `cap`, and per-day `reward.money-per-day` and `reward.commands`. | `enabled: false` |
 | `stuck.yml` | `/f stuck` moves you to the nearest safe ground when you are wedged in blocks: cooldown in seconds and search radius. | `enabled: true` |
 | `sounds.yml` | Sound, volume and pitch of each feedback cue. | `enabled: true` |
