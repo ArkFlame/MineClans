@@ -269,6 +269,75 @@ Setup: install BlueMap, set `enabled: true` in `bluemap.yml`, restart.
 Record the BlueMap version and whether the reflection names (`BlueMapAPI.onEnable`, `getWorld`, `getMaps`,
 `getMarkerSets`, `ShapeMarker`, `MarkerSet`, `Shape.createRect`, `Color`) matched.
 
+### Item 14: /f stuck (about 3 minutes)
+
+Setup: `stuck.yml` has `cooldown-seconds: 300`. Use a second account to wedge you inside blocks (a block over
+your head and one at your feet), or stand in a one-block gap.
+
+1. Stand wedged and run `/f stuck`. Expected: you are moved to the nearest safe ground, and the message
+   "teleported" shows.
+2. Run `/f stuck` again straight away. Expected: the cooldown message with about 300 seconds left, and no move.
+3. Wait out the cooldown in open ground and run `/f stuck`. Expected: the "none" message, and you do not move.
+
+### Item 15: Clan creation fee charge and refund (about 5 minutes; needs Vault and an economy plugin)
+
+Setup: `creation-fee.yml` with `enabled: true`, `cost: 1000.0`, `refund-on-disband: true`. Restart.
+
+1. Balance 1500. Run `/f create <name>`. Expected: the clan exists, the balance is 500, and the fee message shows.
+2. Balance 500. Run `/f create <other name>`. Expected: no clan is created and the balance stays 500. The
+   denial message is shown.
+3. With the first clan, run `/f disband`. Expected: the "refunded" message for 1000, and the balance returns to
+   1500.
+4. Set `refund-on-disband: false`, restart, create and disband a clan. Expected: no refund message, and the
+   balance stays down by 1000.
+5. Set `enabled: false`, restart, create a clan. Expected: no charge.
+
+### Item 16: Ally and truce grants in protection.yml (about 6 minutes; needs two clans, one an ally)
+
+Setup: in the owner's `protection.yml` set `ally.container-access: true` and `truce.build: false`, leave the other
+switches false, restart. Use three accounts: an ally member, a truce member, and an enemy.
+
+1. Ally right-clicks a chest inside your claim. Expected: the chest opens.
+2. Ally breaks a block inside your claim. Expected: the break is denied, with the denial message.
+3. Ally right-clicks a lever or door in your claim. Expected: denied, because `ally.interact` is false.
+4. Truce member places a block inside your claim. Expected: denied, because `truce.build` is false.
+5. Enemy opens the same chest. Expected: denied, whatever the grants say.
+6. After a denied chest open, the chest must not flash open on the client. Expected: the chest stays shut in the
+   denied player's view (the block is re-sent).
+7. Set `ally.container-access: false`, restart, and repeat step 1. Expected: denied.
+
+### Item 17: Ender chest switch (about 2 minutes)
+
+Setup: `protection.yml` has `ender-chest-in-foreign-claims: true` (default). An enemy clan member stands in your
+claim.
+
+1. The enemy right-clicks an ender chest inside your claim. Expected: the ender chest opens.
+2. The enemy breaks the ender chest inside your claim. Expected: denied. Ender chests keep the normal rules for
+   breaking and placing.
+3. Set the switch to `false`, restart, and repeat step 1. Expected: denied, and the chest stays shut.
+4. Record whether `/f reload` applies the switch without a restart. The code re-reads it on reload, so the
+   result should match the code. A mismatch is a bug to report.
+
+### Item 18: Power loss on death with Redis (about 8 minutes; needs two servers sharing one Redis)
+
+Setup: `redis.yml` enabled on both servers, both pointing at the same Redis. `power.yml` has
+`power-loss-on-death: 1` on both. Find a clan with power 5 or more.
+
+1. Note the clan's total power on server A and on server B (`/f info` on each).
+2. Die on server A. Expected: the player's power drops by 1 on A, and within a few seconds the clan total is
+   one lower on both A and B.
+3. Die again on server B. Expected: one more point off, shown on both servers. No double loss, so the total drops
+   by exactly 1 per death.
+4. Set `power-loss-on-death: 0`, restart, and die. Expected: no power is lost on either server.
+5. Stop Redis, die on A, then start Redis. Expected: A keeps working and shows its own change. Record what B
+   shows after Redis returns; a mismatch is a bug to report with both `/f info` outputs.
+
+### Item 13b: BlueMap after the listener seam change
+
+The protection and move listeners were refactored behind seams (no behaviour change intended). Repeat items 3
+and 4 of Item 13 after claiming and releasing a chunk in the same session. Expected: the marker updates as before,
+and the server log has no error from `ChunkProtectionListener` or `PlayerMoveListener`.
+
 ## 4. How to record a result
 
 For each checklist, write one line in the owner's notes:

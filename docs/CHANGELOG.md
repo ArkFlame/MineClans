@@ -11,6 +11,20 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Fixed: a piston retract checked the cell beyond the moved block instead of the cell it is pulled into, so a
+  wilderness block pulled into the piston's own claim was wrongly blocked
+  (`ChunkProtectionListenerTest.retractingWildernessBlockIntoOwnClaimIsAllowed`, red on the old logic).
+- Fixed: `PlayerMoveListener.onPlayerMove` returns early on a null from or to location, and the teleport lookups
+  are null-safe (a shutdown-time move no longer depends on `MineClans.getInstance()` being set).
+- Changed: the "teleport cancelled" notice is sent only when a pending teleport was actually cancelled.
+- Changed: `ChunkProtectionListener` and `PlayerMoveListener` take package-private seams (claims, membership, notices,
+  scheduler hop, clock, settings; teleports and chunk changes). The public constructors build the same production
+  adapters, so runtime wiring is unchanged. Covered by `ChunkProtectionListenerTest` and `PlayerMoveListenerTest`
+  (break and interact cancellation, explosion filtering, piston blocking, denial throttle, same-chunk fast path,
+  damage cancelling a warmup).
+- Docs: `docs/VERIFICATION.md` gains manual checklist items 14 to 18 (`/f stuck`, creation fee charge and refund,
+  ally and truce grants and the ender chest switch, power loss on death with Redis) and item 13b (BlueMap after
+  the seam change).
 - Changed: an ender chest is personal storage, so opening one inside a claim you do not belong to is allowed by default.
   New `protection.yml` switch `ender-chest-in-foreign-claims` (default `true`, off when `protection.yml` is disabled).
   Breaking, placing and entity actions on an ender chest keep the normal claim rules. Before this change the ender chest
