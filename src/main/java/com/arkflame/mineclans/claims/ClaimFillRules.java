@@ -34,8 +34,8 @@ public final class ClaimFillRules {
         LIMIT_REACHED,
         /** Command-level: a chunk was refused by the normal claim rules during validation, nothing was taken. */
         BLOCKED,
-        /** Command-level: a claim was refused midway, so the chunks already taken were released again. */
-        ROLLED_BACK
+        /** Command-level: the batch could not be saved, so nothing was claimed. */
+        WRITE_FAILED
     }
 
     /** A chunk coordinate. */

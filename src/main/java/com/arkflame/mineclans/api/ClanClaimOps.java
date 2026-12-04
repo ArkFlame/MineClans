@@ -1,5 +1,6 @@
 package com.arkflame.mineclans.api;
 
+import java.util.List;
 import java.util.UUID;
 import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
@@ -8,6 +9,7 @@ import com.arkflame.mineclans.api.events.EventDispatcher;
 import com.arkflame.mineclans.hooks.WorldGuardReflectionUtil;
 import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.api.results.ClaimResult;
+import com.arkflame.mineclans.claims.ClaimFillRules;
 import com.arkflame.mineclans.claims.ClaimRules;
 import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.features.AuditLogFeature;
@@ -121,10 +123,60 @@ final class ClanClaimOps {
         }
     }
 
+    /**
+     * All-or-nothing claim of several chunks for one clan ({@code /f claim fill}). Runs on the database thread.
+     * Every chunk is checked with the normal rules first; then the cancellable {@code ClaimEvent} and WorldGuard are
+     * consulted for each chunk; then the whole set is written in one transaction and cached once. Any refusal
+     * claims nothing.
+     */
+    ClaimResult claimChunks(Player player, UUID claimingFaction, List<ClaimFillRules.Cell> cells, String worldName) {
+        ClaimedChunks claims = ctx.getClaimedChunks();
+        if (MineClans.getInstance().getDisbandTombstones().isDisbanded(claimingFaction)) {
+            return ClaimResult.CLAN_GONE;
+        }
+        for (ClaimFillRules.Cell cell : cells) {
+            ClaimResult check = canBeClaimed(claimingFaction, cell.x, cell.z, worldName);
+            if (!check.isSuccess()) {
+                return check;
+            }
+        }
+        Faction faction = ctx.getFaction(claimingFaction);
+        WorldGuardReflectionUtil worldGuard = MineClans.getInstance().getWorldGuardIntegration();
+        for (ClaimFillRules.Cell cell : cells) {
+            if (faction != null && EventDispatcher.fireCancellable(
+                    new ClaimEvent(player, faction, cell.x, cell.z, worldName, ClaimEvent.Action.CLAIM))) {
+                return ClaimResult.CANCELLED;
+            }
+            if (worldGuard != null && worldGuard.isEnabled() && worldGuard.chunkOverlapsRegion(cell.x, cell.z, worldName)) {
+                return ClaimResult.CANCELLED;
+            }
+        }
+        switch (claims.claimBatch(claimingFaction, cells, worldName, true)) {
+            case OK:
+                if (faction != null) {
+                    for (ClaimFillRules.Cell cell : cells) {
+                        AuditLogFeature.record(faction, actorName(player), "claim", chunkDetail(cell.x, cell.z, worldName));
+                    }
+                }
+                return ClaimResult.SUCCESS;
+            case BUSY:
+            case TAKEN:
+                return ClaimResult.ALREADY_CLAIMED;
+            case SKIPPED:
+                return ClaimResult.CLAN_GONE;
+            default:
+                return ClaimResult.WRITE_FAILED;
+        }
+    }
+
     ClaimResult canBeClaimed(UUID claimingFactionId, int x, int z, String worldName) {
         // Gather the facts, then let the pure rule decide (see ClaimRules.decideClaim for the order).
         Faction claimingFaction = claimingFactionId == null ? null : ctx.getFaction(claimingFactionId);
         ClaimedChunks claims = ctx.getClaimedChunks();
+        if (claims.isBatchReserved(x, z, worldName, MineClans.getServerId())) {
+            // A batch claim (/f claim fill) is writing this chunk right now; its outcome is not known yet.
+            return ClaimResult.ALREADY_CLAIMED;
+        }
         UUID chunkFactionId = claims.getClaimingFactionId(x, z, worldName);
         Faction chunkFaction = chunkFactionId == null ? null : ctx.getFaction(chunkFactionId);
         boolean adjacent = false;

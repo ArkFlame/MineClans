@@ -41,9 +41,32 @@ public class ClaimedChunks {
 
         void unclaimChunk(int chunkX, int chunkZ, String worldName, String serverName);
 
+        /**
+         * Writes every cell in one transaction, but only if none of them is already owned in the database.
+         * Returns {@code false} with nothing written when one is owned; throws (with nothing written) on a failure.
+         */
+        default boolean claimChunksIfFree(UUID factionId, List<ClaimFillRules.Cell> cells, String worldName,
+                String serverName) {
+            throw new UnsupportedOperationException("this store has no batch claim");
+        }
+
         Set<ChunkCoordinate> getClaimedChunks(UUID factionId);
 
         Map<UUID, Set<ChunkCoordinate>> getAllClaimedChunks();
+    }
+
+    /** Result of {@link #claimBatch}. Only {@link #OK} changes the in-memory claims. */
+    public enum BatchOutcome {
+        /** Every chunk is saved and cached. */
+        OK,
+        /** A chunk is already claimed in memory, or a batch or single write for it is still in flight. Nothing written. */
+        BUSY,
+        /** The database says a chunk is owned by someone. Nothing written. */
+        TAKEN,
+        /** The clan started disbanding, so the write was not admitted. Nothing written. */
+        SKIPPED,
+        /** The database refused the transaction. Nothing written, nothing cached. */
+        FAILED
     }
 
     /** Everything outside the claim maps: the database executor, the disband guard, dynmap, redis and logging. */
@@ -81,6 +104,10 @@ public class ClaimedChunks {
     private final List<ClaimReleaseListener> releaseListeners = new CopyOnWriteArrayList<>();
     /** Queued chunk writes that have not finished. Each completes normally; failures are handled in place. */
     private final Set<CompletableFuture<?>> pendingWrites = ConcurrentHashMap.newKeySet();
+    /** Count of queued single-chunk writes per chunk key that have not finished. Guards {@link #claimBatch}. */
+    private final Map<String, Integer> pendingByKey = new ConcurrentHashMap<>();
+    /** Chunk keys held by a batch claim whose transaction is still running. Guarded by the monitor. */
+    private final Set<String> reservedKeys = new java.util.HashSet<>();
 
     public ClaimedChunks(Store store) {
         this(store, true);
@@ -313,6 +340,7 @@ public class ClaimedChunks {
      * with no lock held, and only while the clan is not disbanding.
      */
     private void queueWrite(String key, UUID clanId, Runnable write, Runnable rollback, Consumer<Throwable> onFailure) {
+        pendingByKey.merge(key, 1, Integer::sum);
         CompletableFuture<?> tracked = chunkLanes.submit(key,
                 () -> host.runDatabaseWrite(() -> {
                     if (!host.tombstones().writeIfLive(clanId, write)) {
@@ -325,7 +353,76 @@ public class ClaimedChunks {
                     return null;
                 });
         pendingWrites.add(tracked);
-        tracked.whenComplete((ignored, error) -> pendingWrites.remove(tracked));
+        tracked.whenComplete((ignored, error) -> {
+            pendingWrites.remove(tracked);
+            pendingByKey.computeIfPresent(key, (k, count) -> count <= 1 ? null : count - 1);
+        });
+    }
+
+    /**
+     * True while a batch claim holds this chunk. The claim rules refuse the chunk meanwhile, so a single claim cannot
+     * slip in between the batch's check and its cache update.
+     */
+    public synchronized boolean isBatchReserved(int x, int z, String worldName, String serverName) {
+        return reservedKeys.contains(chunkKey(x, z, worldName, serverName));
+    }
+
+    /**
+     * All-or-nothing claim of {@code cells} for one clan, run on the calling (database) thread. The in-memory claims
+     * stay untouched until the one transaction has committed; then every chunk is cached and broadcast together.
+     *
+     * <p>Steps: reserve the chunks (refused as {@link BatchOutcome#BUSY} if any is claimed in memory or has a write
+     * in flight), write them in one transaction that refuses if the database already owns one ({@link
+     * BatchOutcome#TAKEN}), then update the cache. If the transaction fails, nothing is cached.
+     */
+    public BatchOutcome claimBatch(UUID factionId, List<ClaimFillRules.Cell> cells, String worldName,
+            boolean publishUpdate) {
+        String serverName = host.localServerId();
+        List<String> keys = new java.util.ArrayList<>(cells.size());
+        synchronized (this) {
+            for (ClaimFillRules.Cell cell : cells) {
+                String key = chunkKey(cell.x, cell.z, worldName, serverName);
+                if (reservedKeys.contains(key) || pendingByKey.containsKey(key)
+                        || worldChunkMap.getChunk(cell.x, cell.z, worldName, serverName) != null) {
+                    return BatchOutcome.BUSY;
+                }
+                keys.add(key);
+            }
+            reservedKeys.addAll(keys);
+        }
+        boolean[] written = new boolean[1];
+        BatchOutcome failure = null;
+        try {
+            boolean live = host.tombstones().writeIfLive(factionId,
+                    () -> written[0] = store.claimChunksIfFree(factionId, cells, worldName, serverName));
+            if (!live) {
+                failure = BatchOutcome.SKIPPED;
+            } else if (!written[0]) {
+                failure = BatchOutcome.TAKEN;
+            }
+        } catch (RuntimeException error) {
+            host.warn("MineClans could not save a batch of chunk claims; nothing was claimed", error);
+            failure = BatchOutcome.FAILED;
+        }
+        synchronized (this) {
+            reservedKeys.removeAll(keys);
+            if (failure != null) {
+                return failure;
+            }
+            // Committed: cache and broadcast in the same monitor section so no reader sees a half-batch.
+            for (ClaimFillRules.Cell cell : cells) {
+                ChunkCoordinate existing = getChunkAt(cell.x, cell.z, worldName, serverName);
+                if (existing != null) {
+                    removeFromMemory(existing);
+                }
+                ChunkCoordinate chunk = new ChunkCoordinate(factionId, cell.x, cell.z, worldName, serverName, null);
+                claim(factionId, chunk);
+                if (publishUpdate) {
+                    host.publishChunk(factionId, cell.x, cell.z, worldName, serverName, false);
+                }
+            }
+        }
+        return BatchOutcome.OK;
     }
 
     private void onWriteFailed(Throwable cause, Runnable rollback, Consumer<Throwable> onFailure) {

@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -12,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.claims.ClaimFillRules;
 import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.providers.DatabaseProvider;
@@ -71,6 +73,30 @@ public class ClaimedChunksDAO implements ClaimedChunks.Store {
 
     public void unclaimChunk(int chunkX, int chunkZ, String worldName, String serverName) {
         provider.executeUpdateQuery(UNCLAIM_CHUNK_QUERY, chunkX, chunkZ, worldName, serverName);
+    }
+
+    /**
+     * One transaction: checks every cell is unowned, then inserts them all. Any owned cell, or any SQL error, rolls
+     * the whole batch back, so the caller either gets every chunk or none.
+     */
+    @Override
+    public boolean claimChunksIfFree(UUID factionId, List<ClaimFillRules.Cell> cells, String worldName,
+            String serverName) {
+        return provider.withTransaction(connection -> {
+            for (ClaimFillRules.Cell cell : cells) {
+                boolean owned = provider.executeQuery(connection, "claimChunksIfFree", GET_CHUNK_OWNER_QUERY,
+                        ResultSet::next, cell.x, cell.z, worldName, serverName);
+                if (owned) {
+                    return false;
+                }
+            }
+            Timestamp now = new Timestamp(System.currentTimeMillis());
+            for (ClaimFillRules.Cell cell : cells) {
+                provider.executeUpdate(connection, "claimChunksIfFree", CLAIM_CHUNK_QUERY, factionId.toString(),
+                        cell.x, cell.z, worldName, serverName, now);
+            }
+            return true;
+        });
     }
 
     public void unclaimAllChunks(UUID factionId) {

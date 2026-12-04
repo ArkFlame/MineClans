@@ -379,6 +379,15 @@ public class MineClansAPI {
         return claim.claimChunk(player, claimingFaction, x, z, worldName, publishUpdate);
     }
 
+    /**
+     * All-or-nothing claim of several chunks, written in one transaction. Call from a database thread. Nothing is
+     * claimed unless the result is {@link ClaimResult#SUCCESS}.
+     */
+    public ClaimResult claimChunks(Player player, UUID claimingFaction,
+            java.util.List<com.arkflame.mineclans.claims.ClaimFillRules.Cell> cells, String worldName) {
+        return claim.claimChunks(player, claimingFaction, cells, worldName);
+    }
+
     public ClaimResult canBeClaimed(UUID claimingFactionId, int x, int z, String worldName) {
         return claim.canBeClaimed(claimingFactionId, x, z, worldName);
     }

@@ -10,7 +10,9 @@ public enum ClaimResult {
     CANCELLED("factions.claim.cancelled"),
     CHUNK_FACTION_GONE("factions.claim.success"),
     /** The claiming clan is being disbanded; the claim was not written. */
-    CLAN_GONE("factions.claim.clan_gone");
+    CLAN_GONE("factions.claim.clan_gone"),
+    /** A batch claim (for example {@code /f claim fill}) could not be saved; nothing was claimed. */
+    WRITE_FAILED("factions.claim.write_failed");
 
     private final String messagePath;
 

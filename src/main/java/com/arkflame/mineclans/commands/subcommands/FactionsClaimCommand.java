@@ -1,7 +1,5 @@
 package com.arkflame.mineclans.commands.subcommands;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 
 import org.bukkit.Chunk;
@@ -107,8 +105,8 @@ public class FactionsClaimCommand {
                     text = messages.getText("factions.claim.fill-limit", "%count%", String.valueOf(report.count),
                             "%limit%", String.valueOf(report.limit));
                     break;
-                case ROLLED_BACK:
-                    text = messages.getText("factions.claim.fill-rolled-back", "%count%", String.valueOf(report.count));
+                case WRITE_FAILED:
+                    text = messages.getText("factions.claim.write_failed");
                     break;
                 case BLOCKED:
                 default:
@@ -150,26 +148,16 @@ public class FactionsClaimCommand {
         if (plan.outcome != ClaimFillRules.Outcome.OK) {
             return new FillReport(plan.outcome, plan.regionSize, faction.getClaimLimit(), "");
         }
-        // All-or-nothing: every chunk must pass the normal claim rules before the first one is taken.
-        for (ClaimFillRules.Cell cell : plan.cells) {
-            ClaimResult check = api.canBeClaimed(factionId, cell.x, cell.z, worldName);
-            if (!check.isSuccess()) {
-                return new FillReport(ClaimFillRules.Outcome.BLOCKED, 0, 0,
-                        mineClans.getMessages(player).getText(check.getMessagePath()));
-            }
+        // One batch: validated in memory, checked and written in one transaction, cached once after the commit.
+        ClaimResult result = api.claimChunks(player, factionId, plan.cells, worldName);
+        if (result.isSuccess()) {
+            return new FillReport(ClaimFillRules.Outcome.OK, plan.cells.size(), 0, "");
         }
-        List<ClaimFillRules.Cell> taken = new ArrayList<>();
-        for (ClaimFillRules.Cell cell : plan.cells) {
-            ClaimResult result = api.claimChunk(player, factionId, cell.x, cell.z, worldName, true);
-            if (!result.isSuccess()) {
-                for (ClaimFillRules.Cell undo : taken) {
-                    api.unclaimChunk(player, factionId, undo.x, undo.z, worldName);
-                }
-                return new FillReport(ClaimFillRules.Outcome.ROLLED_BACK, taken.size(), 0, "");
-            }
-            taken.add(cell);
+        if (result == ClaimResult.WRITE_FAILED) {
+            return new FillReport(ClaimFillRules.Outcome.WRITE_FAILED, 0, 0, "");
         }
-        return new FillReport(ClaimFillRules.Outcome.OK, taken.size(), 0, "");
+        return new FillReport(ClaimFillRules.Outcome.BLOCKED, 0, 0,
+                mineClans.getMessages(player).getText(result.getMessagePath()));
     }
 
     public static void handleClaimResult(Player player, ClaimResult result, int chunkX, int chunkZ, String worldName) {
