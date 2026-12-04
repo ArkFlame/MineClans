@@ -1,15 +1,15 @@
 package com.arkflame.mineclans.menus;
 
 import java.util.ArrayList;
-import java.util.concurrent.CompletableFuture;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
-import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.modernlib.menus.Menu;
 import com.arkflame.mineclans.modernlib.menus.items.MenuItem;
 import com.arkflame.mineclans.services.PreviewGate;
@@ -19,35 +19,91 @@ import com.arkflame.mineclans.services.UpgradesService.Requirement;
 import com.arkflame.mineclans.services.UpgradesService.Tier;
 import com.arkflame.mineclans.utils.InventoryUtil;
 
+/**
+ * Clan upgrade shop: one icon per upgrade track. Only a plain click on an icon may start a purchase; the purchase
+ * gate in {@link UpgradesService} stops a second attempt while the first is still running.
+ *
+ * <p>The menu reads the plugin through {@link Host}. The live server supplies {@link Host#live}; unit tests supply a
+ * fake, so the click table runs without a running plugin.
+ */
 public final class UpgradesMenu extends Menu {
     private static final String BASE_PATH = "menus.upgrades.";
+    private static final UpgradeType[] TYPES = {UpgradeType.MEMBER_CAP, UpgradeType.POWER_CAP,
+            UpgradeType.CHEST_PAGES, UpgradeType.HOME_SLOTS};
 
-    private final UpgradesService service;
+    /** Everything the menu reads from or writes to the plugin. */
+    interface Host {
+        String text(Player who, String path);
+
+        String title(Player viewer, Faction faction);
+
+        int rows(int fallback);
+
+        int number(String path, int fallback);
+
+        Material material(String path, String fallback, String... legacy);
+
+        short data(String path, short fallback);
+
+        void send(Player who, String text);
+
+        void playOpen(Player who);
+
+        void playFail(Player who);
+
+        boolean disbanded(UUID clan);
+
+        /** The leader, or a bank-permitted member when the bank can pay. Checked again on every click. */
+        boolean canPurchase(Faction faction, Player who);
+
+        Tier nextTier(Faction faction, UpgradeType type);
+
+        CompletableFuture<List<Requirement>> canUpgradeAsync(Faction faction, Player who, Tier tier);
+
+        void upgrade(Faction faction, Player who, UpgradeType type, Tier tier, Runnable refresh);
+
+        void runForEntity(Player who, Runnable task);
+
+        /** True while the menu is the viewer's open inventory. A closed menu never receives a late value. */
+        boolean isOpenFor(Player who, UpgradesMenu menu);
+
+        void warn(String message);
+
+        /** The server-backed host: every call goes to the live plugin, as the menu did before the seam. */
+        static Host live(UpgradesService service) {
+            return new LiveHost(service);
+        }
+    }
+
+    private final Host host;
     private final Faction faction;
-    private final MenuConfig config;
     private final Player viewer;
     private final PreviewGate previews = new PreviewGate();
 
     public UpgradesMenu(UpgradesService service, Faction faction, Player viewer) {
-        super(title(viewer, faction), MenuConfig.load(MineClans.getInstance(), "upgrades").rows(5));
-        this.service = service;
-        this.faction = faction;
-        this.viewer = viewer;
-        this.config = MenuConfig.load(MineClans.getInstance(), "upgrades");
-        border();
-        render(viewer);
-        setItem(closeSlot(), closeButton(viewer));
-        MineClans.getInstance().getSounds().playMenuOpen(viewer);
+        this(viewer, faction, Host.live(service));
     }
 
-    private static String title(Player viewer, Faction faction) {
-        return MineClans.getInstance().getMessages(viewer).getText(BASE_PATH + "title",
-                "%faction%", faction.getDisplayName());
+    UpgradesMenu(Player viewer, Faction faction, Host host) {
+        super(host.title(viewer, faction), host.rows(5));
+        this.host = host;
+        this.faction = faction;
+        this.viewer = viewer;
+        border();
+        render(viewer);
+        setItem(closeSlot(), closeButton());
+        host.playOpen(viewer);
+    }
+
+    /** Shift, double, number-key, middle and drop clicks must not start a purchase, so only plain clicks act. */
+    @Override
+    public boolean plainClicksOnly() {
+        return true;
     }
 
     private void border() {
-        Material pane = config.material("border-material", "GRAY_STAINED_GLASS_PANE", "STAINED_GLASS_PANE");
-        short data = config.data("border-data", (short) 7);
+        Material pane = host.material("border-material", "GRAY_STAINED_GLASS_PANE", "STAINED_GLASS_PANE");
+        short data = host.data("border-data", (short) 7);
         MenuItem filler = new MenuItem(pane, 1, data, " ");
         int rows = getSize() / 9;
         for (int slot = 0; slot < getSize(); slot++) {
@@ -60,14 +116,13 @@ public final class UpgradesMenu extends Menu {
     }
 
     private int closeSlot() {
-        return config.number("close-slot", UpgradesMenuLayout.closeSlot(getSize()));
+        return host.number("close-slot", UpgradesMenuLayout.closeSlot(getSize()));
     }
 
-    private MenuItem closeButton(Player viewer) {
-        Material material = config.material("close-material", "BARRIER");
-        return new MenuItem(material, 1, (short) 0,
-                MineClans.getInstance().getMessages(viewer).getText(BASE_PATH + "close.name"),
-                MineClans.getInstance().getMessages(viewer).getText(BASE_PATH + "close.lore")) {
+    private MenuItem closeButton() {
+        Material material = host.material("close-material", "BARRIER");
+        return new MenuItem(material, 1, (short) 0, host.text(viewer, BASE_PATH + "close.name"),
+                host.text(viewer, BASE_PATH + "close.lore")) {
             @Override
             public void onClick(Player player, int slot) {
                 player.closeInventory();
@@ -82,29 +137,26 @@ public final class UpgradesMenu extends Menu {
      */
     private void render(Player viewer) {
         long renderId = previews.beginRender();
-        boolean leader = service.canPurchase(faction, viewer);
-        UpgradeType[] types = {UpgradeType.MEMBER_CAP, UpgradeType.POWER_CAP, UpgradeType.CHEST_PAGES,
-                UpgradeType.HOME_SLOTS};
-        int[] slots = UpgradesMenuLayout.iconSlots(getSize(), types.length);
-        for (int i = 0; i < types.length; i++) {
-            UpgradeType type = types[i];
+        boolean leader = host.canPurchase(faction, viewer);
+        int[] slots = UpgradesMenuLayout.iconSlots(getSize(), TYPES.length);
+        for (int i = 0; i < TYPES.length; i++) {
+            UpgradeType type = TYPES[i];
             int slot = slots[i];
-            Tier tier = service.nextTier(faction, type);
+            Tier tier = host.nextTier(faction, type);
             if (tier == null) {
                 setItem(slot, icon(type, viewer, leader, null, null));
                 continue;
             }
-            CompletableFuture<List<Requirement>> pending = service.canUpgradeAsync(faction, viewer, tier);
+            CompletableFuture<List<Requirement>> pending = host.canUpgradeAsync(faction, viewer, tier);
             if (pending.isDone()) {
                 setItem(slot, icon(type, viewer, leader, tier, pending.join()));
                 continue;
             }
             setItem(slot, icon(type, viewer, leader, tier, null));
-            previews.fill(renderId, pending, task -> MineClans.runForEntity(viewer, task), () -> isOpenFor(viewer),
+            previews.fill(renderId, pending, task -> host.runForEntity(viewer, task), () -> host.isOpenFor(viewer, this),
                     (requirements, error) -> {
                         if (error != null) {
-                            MineClans.getInstance().getLogger().warning("MineClans could not read the upgrade preview: "
-                                    + error);
+                            host.warn("MineClans could not read the upgrade preview: " + error);
                             return;
                         }
                         setItem(slot, icon(type, viewer, leader, tier, requirements));
@@ -112,64 +164,66 @@ public final class UpgradesMenu extends Menu {
         }
     }
 
-    /** True while this menu is the open inventory of the viewer. A closed menu never receives a late value. */
-    private boolean isOpenFor(Player viewer) {
-        return viewer.isOnline() && InventoryUtil.getTopInventory(viewer).getHolder() == this;
-    }
-
     /**
      * One upgrade icon. {@code tier} is null for max level. {@code requirements} is null while the balance is loading.
      */
     private MenuItem icon(UpgradeType type, Player viewer, boolean leader, Tier tier, List<Requirement> requirements) {
-        ConfigWrapper messages = MineClans.getInstance().getMessages(viewer);
         List<String> lore = new ArrayList<>();
-        lore.add(messages.getText(BASE_PATH + "level").replace("%level%",
+        lore.add(host.text(viewer, BASE_PATH + "level").replace("%level%",
                 String.valueOf(faction.getUpgradeLevel(type))));
         if (tier == null) {
-            lore.add(messages.getText(BASE_PATH + "max_level"));
+            lore.add(host.text(viewer, BASE_PATH + "max_level"));
         } else {
             String effect = type == UpgradeType.CHEST_PAGES
-                    ? messages.getText(BASE_PATH + "next_effect.chest_pages").replace("%value%",
+                    ? host.text(viewer, BASE_PATH + "next_effect.chest_pages").replace("%value%",
                             String.valueOf(tier.value))
-                    : messages.getText(BASE_PATH + "next_effect." + type.key()).replace("%value%",
+                    : host.text(viewer, BASE_PATH + "next_effect." + type.key()).replace("%value%",
                             String.valueOf(tier.value));
-            lore.add(messages.getText(BASE_PATH + "next_effect_line").replace("%effect%", effect));
+            lore.add(host.text(viewer, BASE_PATH + "next_effect_line").replace("%effect%", effect));
             if (requirements == null) {
-                lore.add(messages.getText(BASE_PATH + "requirement.checking"));
+                lore.add(host.text(viewer, BASE_PATH + "requirement.checking"));
             } else {
                 for (Requirement requirement : requirements) {
                     String key = requirement.passed ? BASE_PATH + "requirement.passed"
                             : BASE_PATH + "requirement.failed";
-                    lore.add(messages.getText(key).replace("%requirement%",
-                            requirement.localize(catalog -> messages.getText(catalog))));
+                    lore.add(host.text(viewer, key).replace("%requirement%",
+                            requirement.localize(catalog -> host.text(viewer, catalog))));
                 }
             }
-            lore.add(leader ? messages.getText(BASE_PATH + "click") : messages.getText(BASE_PATH + "leader_only"));
+            lore.add(leader ? host.text(viewer, BASE_PATH + "click") : host.text(viewer, BASE_PATH + "leader_only"));
         }
-        Material material = config.material("icons." + type.key(), type.icon);
-        return new MenuItem(material, 1, (short) 0, messages.getText(BASE_PATH + "icon." + type.key()), lore) {
+        Material material = host.material("icons." + type.key(), type.icon);
+        return new MenuItem(material, 1, (short) 0, host.text(viewer, BASE_PATH + "icon." + type.key()), lore) {
             @Override
             public void onClick(Player player, int slot) {
-                MineClans plugin = MineClans.getInstance();
-                if (!service.canPurchase(faction, player)) {
-                    // Disbanded clan or lost role: the menu is stale, so close it instead of offering a purchase.
-                    player.sendMessage(plugin.getMessages(player).getText("features.upgrades.leader-only"));
-                    player.closeInventory();
-                    return;
-                }
-                if (tier == null) {
-                    // Maximum level: say so, instead of a silent click.
-                    player.sendMessage(plugin.getMessages(player).getText("features.upgrades.max-level"));
-                    plugin.getSounds().playUpgradeFail(player);
-                    return;
-                }
-                service.upgrade(faction, player, type, tier, () -> {
-                    if (player.isOnline() && InventoryUtil.getTopInventory(player).getHolder() == UpgradesMenu.this) {
-                        render(player);
-                    }
-                });
+                purchaseClick(player, type, tier);
             }
         };
+    }
+
+    /**
+     * One plain click on an icon. The purchase rights are read again here, not from the render, so a menu opened before
+     * a demotion or a disband cannot still buy. A purchase that is already running is refused by the clan's gate in the
+     * service, so two quick clicks start one attempt.
+     */
+    private void purchaseClick(Player player, UpgradeType type, Tier tier) {
+        if (host.disbanded(faction.getId()) || !host.canPurchase(faction, player)) {
+            // Disbanded clan or lost role: the menu is stale, so close it instead of offering a purchase.
+            host.send(player, host.text(player, "features.upgrades.leader-only"));
+            player.closeInventory();
+            return;
+        }
+        if (tier == null) {
+            // Maximum level: say so, instead of a silent click.
+            host.send(player, host.text(player, "features.upgrades.max-level"));
+            host.playFail(player);
+            return;
+        }
+        host.upgrade(faction, player, type, tier, () -> {
+            if (host.isOpenFor(player, this)) {
+                render(player);
+            }
+        });
     }
 
     public Faction getFaction() {
@@ -178,5 +232,102 @@ public final class UpgradesMenu extends Menu {
 
     public Player getViewer() {
         return viewer;
+    }
+
+    /** The live server. Every call goes to the plugin singleton, exactly as the menu did before the seam existed. */
+    private static final class LiveHost implements Host {
+        private final UpgradesService service;
+        private final MenuConfig config;
+
+        LiveHost(UpgradesService service) {
+            this.service = service;
+            this.config = MenuConfig.load(MineClans.getInstance(), "upgrades");
+        }
+
+        @Override
+        public String text(Player who, String path) {
+            return MineClans.getInstance().getMessages(who).getText(path);
+        }
+
+        @Override
+        public String title(Player viewer, Faction faction) {
+            return MineClans.getInstance().getMessages(viewer).getText(BASE_PATH + "title",
+                    "%faction%", faction.getDisplayName());
+        }
+
+        @Override
+        public int rows(int fallback) {
+            return config.rows(fallback);
+        }
+
+        @Override
+        public int number(String path, int fallback) {
+            return config.number(path, fallback);
+        }
+
+        @Override
+        public Material material(String path, String fallback, String... legacy) {
+            return config.material(path, fallback, legacy);
+        }
+
+        @Override
+        public short data(String path, short fallback) {
+            return config.data(path, fallback);
+        }
+
+        @Override
+        public void send(Player who, String text) {
+            who.sendMessage(text);
+        }
+
+        @Override
+        public void playOpen(Player who) {
+            MineClans.getInstance().getSounds().playMenuOpen(who);
+        }
+
+        @Override
+        public void playFail(Player who) {
+            MineClans.getInstance().getSounds().playUpgradeFail(who);
+        }
+
+        @Override
+        public boolean disbanded(UUID clan) {
+            return MineClans.getInstance().getDisbandTombstones().isDisbanded(clan);
+        }
+
+        @Override
+        public boolean canPurchase(Faction faction, Player who) {
+            return service.canPurchase(faction, who);
+        }
+
+        @Override
+        public Tier nextTier(Faction faction, UpgradeType type) {
+            return service.nextTier(faction, type);
+        }
+
+        @Override
+        public CompletableFuture<List<Requirement>> canUpgradeAsync(Faction faction, Player who, Tier tier) {
+            return service.canUpgradeAsync(faction, who, tier);
+        }
+
+        @Override
+        public void upgrade(Faction faction, Player who, UpgradeType type, Tier tier, Runnable refresh) {
+            service.upgrade(faction, who, type, tier, refresh);
+        }
+
+        @Override
+        public void runForEntity(Player who, Runnable task) {
+            MineClans.runForEntity(who, task);
+        }
+
+        @Override
+        public boolean isOpenFor(Player who, UpgradesMenu menu) {
+            return who.isOnline() && InventoryUtil.getTopInventory(who).getHolder() == menu;
+        }
+
+        @Override
+        public void warn(String message) {
+            MineClans.getInstance().getLogger().warning(message);
+        }
     }
 }
