@@ -41,6 +41,11 @@ public class ParkedChestPagesTest {
                 }
                 return CompletableFuture.completedFuture(null);
             }
+
+            @Override
+            public void after(long delayMillis, Runnable task) {
+                task.run();
+            }
         };
     }
 
@@ -112,7 +117,7 @@ public class ParkedChestPagesTest {
                     write.run();
                     return true;
                 },
-                1, 0L, 0L, millis -> { });
+                1, 0L, 0L);
 
         // First save fails after its attempts: the caller parks the page, as ClanChestOps does on FAILED.
         String data = "chest-data";
