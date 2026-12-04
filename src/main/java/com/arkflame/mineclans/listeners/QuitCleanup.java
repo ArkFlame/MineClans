@@ -23,6 +23,7 @@ public final class QuitCleanup {
         host.hideHolograms(player);
         host.forgetLanguage(player);
         host.forgetChatSpy(playerId);
+        host.cancelBankPrompt(playerId);
         if (host.hasCachedFaction(playerId)) {
             if (host.hasRallyPoint(playerId)) {
                 host.removeFakeBeacon(player);

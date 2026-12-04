@@ -73,6 +73,14 @@ public class PlayerQuitListener implements Listener {
         }
 
         @Override
+        public void cancelBankPrompt(UUID playerId) {
+            FactionPlayer cached = factionPlayerManager.getIfCached(playerId);
+            if (cached != null) {
+                cached.cancelEnteringAmount();
+            }
+        }
+
+        @Override
         public boolean hasCachedFaction(UUID playerId) {
             return cachedFaction(playerId) != null;
         }

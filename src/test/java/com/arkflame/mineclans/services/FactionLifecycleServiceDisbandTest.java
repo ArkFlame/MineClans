@@ -60,6 +60,14 @@ public class FactionLifecycleServiceDisbandTest {
         }
 
         @Override
+        public void forgetBankPrompts(java.util.Collection<UUID> memberIds) {
+            calls.add("forgetBankPrompts");
+            promptedMembers = new ArrayList<>(memberIds);
+        }
+
+        List<UUID> promptedMembers = new ArrayList<>();
+
+        @Override
         public void recordDisband(String clanName, String actorName) {
             calls.add("recordDisband:" + clanName);
         }
@@ -87,10 +95,11 @@ public class FactionLifecycleServiceDisbandTest {
 
     /**
      * The one cleanup table every committed removal must follow, whichever entry point started it: caches first, then
-     * the main-thread stage, then plugin services, then the audit row. Admin delete and disband both use it.
+     * the main-thread stage, then plugin services, then the members' pending bank prompts, then the audit row. Admin
+     * delete and disband both use it.
      */
     private static List<String> cleanupTable(String lowerCaseClanName) {
-        return Arrays.asList("forgetClanCaches", "serverThread", "forgetPluginServices",
+        return Arrays.asList("forgetClanCaches", "serverThread", "forgetPluginServices", "forgetBankPrompts",
                 "recordDisband:" + lowerCaseClanName);
     }
 
@@ -172,6 +181,21 @@ public class FactionLifecycleServiceDisbandTest {
 
         assertEquals("admin delete must run the shared cleanup table", cleanupTable("alpha"), adminCalls);
         assertEquals("disband must run the same shared cleanup table", cleanupTable("bravo"), disbandCalls);
+    }
+
+    @Test
+    public void disbandDropsEveryMembersPendingBankPrompt() throws Exception {
+        Faction clan = clan("Charlie");
+        UUID owner = UUID.randomUUID();
+        UUID member = UUID.randomUUID();
+        clan.setOwner(owner);
+        clan.setMembers(new java.util.ArrayList<>(Arrays.asList(owner, member)));
+        host.tombstones.mark(clan.getId());
+
+        service().commitDelete(clan, "admin");
+
+        assertEquals("the bank prompt cleanup gets the clan's members", Arrays.asList(owner, member),
+                host.promptedMembers);
     }
 
     @Test

@@ -26,6 +26,7 @@ import com.arkflame.mineclans.managers.FactionManager;
 import com.arkflame.mineclans.managers.FactionPlayerManager;
 import com.arkflame.mineclans.managers.LeaderboardManager;
 import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.providers.DatabaseExecutor;
 import com.arkflame.mineclans.providers.DatabaseTransaction;
 import com.arkflame.mineclans.providers.ClanDataPurge;
@@ -69,6 +70,9 @@ public class FactionLifecycleService {
 
         /** Drops the plugin-owned clan services: tags, welcome text, wars, claim flags and roles. */
         void forgetPluginServices(UUID factionId);
+
+        /** Drops each member's pending bank amount prompt. Shared by admin delete and disband. */
+        void forgetBankPrompts(java.util.Collection<UUID> memberIds);
 
         void recordDisband(String clanName, String actorName);
 
@@ -147,6 +151,20 @@ public class FactionLifecycleService {
             com.arkflame.mineclans.features.SlowChatFeature.forget(factionId);
             if (plugin.getClanChatHistory() != null) {
                 plugin.getClanChatHistory().forget(factionId);
+            }
+        }
+
+        @Override
+        public void forgetBankPrompts(java.util.Collection<UUID> memberIds) {
+            MineClans plugin = MineClans.getInstance();
+            if (plugin == null || plugin.getFactionPlayerManager() == null) {
+                return;
+            }
+            for (UUID memberId : memberIds) {
+                FactionPlayer cached = plugin.getFactionPlayerManager().getIfCached(memberId);
+                if (cached != null) {
+                    cached.cancelEnteringAmount();
+                }
             }
         }
 
@@ -268,6 +286,8 @@ public class FactionLifecycleService {
      */
     void commitDelete(Faction faction, String actorName) throws Exception {
         UUID factionId = faction.getId();
+        // Snapshot before the cache purge, which can empty the live member set.
+        java.util.List<UUID> members = new java.util.ArrayList<>(faction.getMembers());
         DisbandTombstones tombstones = host.tombstones();
         boolean committed = false;
         try {
@@ -290,7 +310,7 @@ public class FactionLifecycleService {
         host.runOnServerThread(() -> {
             factionManager.removeFactionFromCache(faction);
             leaderboardManager.invalidateAfterFactionRemoval();
-            forgetMainThreadClanState(factionId);
+            forgetMainThreadClanState(factionId, members);
         });
 
         host.recordDisband(faction.getName(), actorName);
@@ -304,12 +324,13 @@ public class FactionLifecycleService {
      * Main-thread state that the row delete cannot reach: the chunk map and holograms, tags, welcome text, wars,
      * claim flags and roles. Mirrors what {@code FactionManager.disbandFaction} clears on the admin path.
      */
-    private void forgetMainThreadClanState(UUID factionId) {
+    private void forgetMainThreadClanState(UUID factionId, java.util.Collection<UUID> members) {
         if (claimedChunks != null) {
             claimedChunks.unclaimAllChunks(factionId);
             claimedChunks.notifyClanReleased(factionId);
         }
         host.forgetPluginServices(factionId);
+        host.forgetBankPrompts(members);
     }
 
     public CompletableFuture<Void> leaveFaction(UUID playerId, UUID factionId) {

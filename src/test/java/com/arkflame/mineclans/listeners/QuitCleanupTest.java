@@ -39,6 +39,9 @@ public class QuitCleanupTest {
         @Override public void forgetChatSpy(UUID playerId) {
             calls.add("chatspy:" + playerId.equals(ID));
         }
+        @Override public void cancelBankPrompt(UUID playerId) {
+            calls.add("bankprompt:" + playerId.equals(ID));
+        }
         @Override public boolean hasCachedFaction(UUID playerId) {
             return cachedFaction;
         }
@@ -62,7 +65,7 @@ public class QuitCleanupTest {
         }
     }
 
-    private static final String BASE_ORDER_NO_FACTION = "borders,glow,teleport,holograms,language,chatspy:true,save";
+    private static final String BASE_ORDER_NO_FACTION = "borders,glow,teleport,holograms,language,chatspy:true,bankprompt:true,save";
 
     private static String join(List<String> calls) {
         StringBuilder sb = new StringBuilder();
@@ -80,13 +83,13 @@ public class QuitCleanupTest {
         // columns: cached faction, rally point, save error, expected call order
         Object[][] table = {
             {false, false, null, BASE_ORDER_NO_FACTION},
-            {true, false, null, "borders,glow,teleport,holograms,language,chatspy:true,effects,save"},
-            {true, true, null, "borders,glow,teleport,holograms,language,chatspy:true,beacon,effects,save"},
+            {true, false, null, "borders,glow,teleport,holograms,language,chatspy:true,bankprompt:true,effects,save"},
+            {true, true, null, "borders,glow,teleport,holograms,language,chatspy:true,bankprompt:true,beacon,effects,save"},
             {false, true, null, BASE_ORDER_NO_FACTION},
             {false, false, new IllegalStateException("db down"),
                 BASE_ORDER_NO_FACTION + ",report:db down"},
             {true, true, new IllegalStateException("db down"),
-                "borders,glow,teleport,holograms,language,chatspy:true,beacon,effects,save,report:db down"},
+                "borders,glow,teleport,holograms,language,chatspy:true,bankprompt:true,beacon,effects,save,report:db down"},
         };
 
         for (Object[] row : table) {
@@ -126,5 +129,7 @@ public class QuitCleanupTest {
                     1, Collections.frequency(calls, step));
         }
         assertEquals(1, calls.stream().filter(c -> c.startsWith("chatspy:")).count());
+        assertEquals("the pending bank amount prompt is dropped exactly once",
+                1, calls.stream().filter(c -> c.startsWith("bankprompt:")).count());
     }
 }

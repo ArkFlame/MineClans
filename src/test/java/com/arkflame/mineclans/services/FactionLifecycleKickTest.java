@@ -60,6 +60,10 @@ public class FactionLifecycleKickTest {
         }
 
         @Override
+        public void forgetBankPrompts(java.util.Collection<UUID> memberIds) {
+        }
+
+        @Override
         public void recordDisband(String clanName, String actorName) {
         }
 

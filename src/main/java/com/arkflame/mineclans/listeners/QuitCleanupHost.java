@@ -24,6 +24,9 @@ public interface QuitCleanupHost {
 
     void forgetChatSpy(UUID playerId);
 
+    /** Drops the player's pending bank amount prompt, so a rejoin never accepts a stale chat line as a deposit. */
+    void cancelBankPrompt(UUID playerId);
+
     /** True when the departing player has a faction in the in-memory cache. */
     boolean hasCachedFaction(UUID playerId);
 

@@ -63,6 +63,10 @@ public class FactionLifecycleCommitDeleteSqliteTest {
         }
 
         @Override
+        public void forgetBankPrompts(java.util.Collection<UUID> memberIds) {
+        }
+
+        @Override
         public void recordDisband(String clanName, String actorName) {
             calls.add("recordDisband:" + clanName);
         }
