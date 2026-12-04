@@ -98,8 +98,8 @@ reply and logs a warning; the old value stays until restart. Every other switch 
 Every copy of a clan name was traced. `ClanRenameRefresh` (services) runs the hooks after a rename; `ClanRenameRefreshTest`
 checks each hook is called with fakes, and that one failing hook does not stop the others.
 
-Refreshed on rename: Dynmap and BlueMap markers (the description line; the marker label keeps its creation-time text
-until the chunk is re-created), live claim holograms (`HologramService.refreshClan`, rebuilt on each viewer's thread),
+Refreshed on rename: Dynmap and BlueMap markers (the description line and, since the disband/throttle pass, the Dynmap
+label through `DynmapIntegration.syncMarkerLabel`; BlueMap rebuilds its shape each flush), live claim holograms (`HologramService.refreshClan`, rebuilt on each viewer's thread),
 leaderboard pages (`LeaderboardFeature.invalidateCache`, the cache is now static). The faction name index, the database
 row, the Redis name and the audit row were already handled by the rename path.
 
@@ -117,8 +117,36 @@ live Dynmap, BlueMap or Folia server. See LIVE-TEST-PLAN P3.10.
 Found and fixed in passing: the in-memory ban-name cache of a disbanded clan was never cleared (`ExtrasFeature.forgetClan`
 is now called from the lifecycle forget path).
 
-Unverified for MOTD: join display timing on Folia (runForEntityLater) and the per-player throttle across a real rejoin.
+Unverified for MOTD: join display timing on Folia (runForEntityLater). The per-player throttle is now `MotdJoinThrottle`
+(unit-tested with a fake clock across quit and rejoin); the live rejoin is still unchecked.
 `/f disband` relies on the lifecycle forget path; confirm the feature rows of a disbanded clan are removed with the clan.
+
+## Disband purge, throttle and static-map audit (resolved)
+
+Resolved in this pass, each with a test that failed first:
+- Dynmap marker label kept its creation-time name after `/f rename`. `DynmapMarkerLabelTest` (proxy fake).
+- MOTD join throttle map: records inside the window survived quit forever. `MotdJoinThrottleTest` (fake clock): join
+  sweeps expired records, quit drops expired ones, hard cap `MAX_TRACKED`.
+- `JoinRequestFeature` per-clan request-name cache and alert cooldown survived a disband. `JoinRequestClanForgetTest`.
+- `ClanDataPurgeTest.everyTableWithAClanColumnIsProbedOrAllowListed`: any SQLite table with a `faction_id` or `clan_id`
+  column must be probed or allow-listed. It found `clan_achievements` was purged but never tested; now seeded and probed.
+
+Checked, no leak: every SQLite table in `ClanDataPurge` (purge runs in one transaction); chest pages, relation requests,
+join history, quests, perks, upgrades, progress, bank log, war rows; kept on purpose: war history, playtime, marker
+preferences, player links, wallet refunds. Feature rows (motd, bans, homes, warps, roles, join requests, kill milestones)
+live in `factions_features` and go with `removeFaction`. Static and instance maps checked by grep: `DisbandTombstones`
+(TTL prune), `DisbandConfirmation` (prune past threshold), `FactionPlayerManager.online` (quit), `HomesFeature`,
+`SlowChatFeature`, `MuteFeature`, `KillMilestoneFeature`, `LanguageService` (quit), `FactionBenefitsManager` (chunk
+removal on move/quit), `PerkService`, `QuestService`, `RolesService`, `ClanLevelService`, `LeaderboardManager` (forget
+path). Bounded by config or class names: `ParticleUtil`, `PacketParticleUtil`, `Titles`, `SoundUtil`, `RanksDAO`
+`UNKNOWN_RANKS`, `KillMilestoneFeature.WARNED`, `AchievementRewards.WARNED`.
+
+Declined: member leave/kick deleting `claim_trust` rows. Trust is refused for members (`targetIsMember`), so a leaving
+member has no grant to remove; the join path already calls `forgetPlayer`. Leave and kick do not change that.
+
+Unverified: pending join requests a player left behind when they join another clan (the request rows are keyed by clan
+and name). The accept path was not read in this pass.
+Unverified: the Dynmap label on a live server, the MOTD rejoin on a live server.
 
 ## Known limitations
 
