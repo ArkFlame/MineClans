@@ -1,0 +1,122 @@
+package com.arkflame.mineclans.features;
+
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.logging.Level;
+
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+
+import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.features.LoginStreakRules.Step;
+import com.arkflame.mineclans.providers.daos.sql.PlayerLoginStreakDAO;
+import com.arkflame.mineclans.scheduler.EconomyThread;
+
+import net.milkbowl.vault.economy.Economy;
+
+/**
+ * Daily login streak. On join, a new local day either extends the player's streak, starts it again after a gap, or
+ * changes nothing. The read and the write run on the database lane; money, commands and messages hop to the
+ * economy thread and the player's own thread. Off unless {@code login-streak.yml} sets {@code enabled: true}.
+ * Nothing runs on a timer: the streak is only checked when the player joins.
+ */
+public final class LoginStreakService {
+    static final String FEATURE = "login-streak";
+
+    private final MineClans plugin;
+
+    public LoginStreakService(MineClans plugin) {
+        this.plugin = plugin;
+    }
+
+    public boolean enabled() {
+        return plugin.getConfigService().getBoolean(FEATURE, "enabled", false);
+    }
+
+    /** Checks the join's day on the database lane and rewards it when it is a new day. Completes at once when off. */
+    public CompletableFuture<Void> onJoin(Player player) {
+        if (!enabled()) {
+            return CompletableFuture.completedFuture(null);
+        }
+        UUID id = player.getUniqueId();
+        ZoneId zone = LoginStreakRules.zone(text(FEATURE, "timezone"));
+        int cap = plugin.getConfigService().getInt(FEATURE, "cap", LoginStreakRules.DEFAULT_CAP);
+        long now = System.currentTimeMillis();
+        return plugin.getDatabaseExecutor().supply(() -> claim(id, now, zone, cap)).thenAccept(step -> {
+            if (step != null) {
+                reward(player, step);
+            }
+        }).exceptionally(error -> {
+            plugin.getLogger().log(Level.WARNING, "MineClans could not check the login streak", error);
+            return null;
+        });
+    }
+
+    /** Database lane: reads the stored streak, applies the rule and writes only when the day counts. */
+    Step claim(UUID id, long now, ZoneId zone, int cap) {
+        PlayerLoginStreakDAO dao = plugin.getDatabaseProvider().getPlayerLoginStreakDAO();
+        PlayerLoginStreakDAO.Row row = dao.find(id);
+        long today = LoginStreakRules.dayOf(now, zone);
+        Step step = LoginStreakRules.step(row == null ? null : row.lastDay, row == null ? 0 : row.streak, today, cap);
+        if (step.rewarded) {
+            dao.save(id, step.lastDay, step.streak);
+            return step;
+        }
+        return null;
+    }
+
+    private void reward(Player player, Step step) {
+        double money = LoginStreakRules.money(number("money-per-day"), step.streak);
+        List<String> commands = commands();
+        if (money > 0.0 && plugin.isVaultHooked()) {
+            // Vault is not thread-safe, so the deposit hops to the economy thread first.
+            EconomyThread.server().call(() -> {
+                Economy economy = plugin.getVaultEconomy();
+                if (economy != null && player.isOnline()) {
+                    economy.depositPlayer(player, money);
+                }
+                return null;
+            }).exceptionally(error -> {
+                plugin.getLogger().log(Level.WARNING, "MineClans could not pay a login streak reward", error);
+                return null;
+            });
+        }
+        MineClans.runForEntity(player, () -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            for (String command : commands) {
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
+                        LoginStreakRules.command(command, player.getName(), step.streak));
+            }
+            String key = step.reset ? "reset" : "day";
+            player.sendMessage(plugin.getLanguages().messages(player.getUniqueId())
+                    .getText("features." + FEATURE + "." + key, "%streak%", Integer.toString(step.streak)));
+        });
+    }
+
+    private List<String> commands() {
+        List<String> out = new ArrayList<>();
+        Object raw = plugin.getConfigService().get(FEATURE, "reward.commands");
+        if (raw instanceof List) {
+            for (Object item : (List<?>) raw) {
+                if (item != null) {
+                    out.add(item.toString());
+                }
+            }
+        }
+        return out;
+    }
+
+    private double number(String path) {
+        return plugin.getConfigService().getDouble(FEATURE, "reward." + path, 0.0);
+    }
+
+    private String text(String feature, String path) {
+        Object raw = plugin.getConfigService().get(feature, path);
+        return raw == null ? null : raw.toString();
+    }
+}

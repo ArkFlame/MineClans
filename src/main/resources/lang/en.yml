@@ -795,6 +795,9 @@ features:
     unit-minute: "m"
     unit-second: "s"
     pending: "&7-"
+  login-streak:
+    day: "&6Login streak: &e%streak% &6day(s) in a row."
+    reset: "&7Your login streak started again. Today is day &e%streak%&7."
   achievements:
     header: "&6Achievements of &e%faction%&6:"
     title: "&6Title: &e%title%"

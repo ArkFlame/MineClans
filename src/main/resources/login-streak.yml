@@ -1,0 +1,12 @@
+# Daily login streak. A player who logs in on a new local day extends the streak by one; a missed day starts it at 1.
+# Off by default. Nothing runs on a timer: the streak is only checked when a player joins.
+enabled: false
+# The day boundary uses this zone, for example America/New_York or Europe/Madrid. Unknown zones fall back to UTC.
+timezone: "UTC"
+# The highest streak counted. Rewards keep paying each new day at the cap.
+cap: 30
+reward:
+  # Money per streak day: the streak number times this amount. 0 pays nothing.
+  money-per-day: 0.0
+  # Console commands run for each new day. %player% is the player and %streak% is the current streak.
+  commands: []

@@ -96,6 +96,8 @@ public class PlayerJoinListener implements Listener {
                     // A no-op unless achievements.yml turns rewards on; then it checks the clan's newly reached tiers.
                     mineClans.getAchievementRewards().evaluate(faction);
                 }
+                // Off unless login-streak.yml enables it; the check itself runs on the database lane.
+                mineClans.getLoginStreak().onJoin(player);
             });
         });
     }

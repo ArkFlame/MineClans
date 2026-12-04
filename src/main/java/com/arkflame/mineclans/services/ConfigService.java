@@ -76,6 +76,7 @@ public final class ConfigService {
         route("seen");
         route("compare");
         route("achievements");
+        route("login-streak");
         route("claiminfo");
         route("banklog");
         route("stats");

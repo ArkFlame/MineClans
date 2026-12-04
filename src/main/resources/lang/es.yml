@@ -795,6 +795,9 @@ features:
     unit-minute: "min"
     unit-second: "s"
     pending: "&7-"
+  login-streak:
+    day: "&6Racha de inicio de sesión: &e%streak% &6día(s) seguidos."
+    reset: "&7Tu racha de inicio de sesión volvió a empezar. Hoy es el día &e%streak%&7."
   achievements:
     header: "&6Logros de &e%faction%&6:"
     title: "&6Título: &e%title%"

@@ -146,6 +146,7 @@ public class MineClans extends JavaPlugin {
         private final String wars;
         private final String warHistory;
         private final String clanAchievements;
+        private final String playerLoginStreak;
         private final String prefix;
 
         private SqlTableNames(String prefix) {
@@ -174,6 +175,7 @@ public class MineClans extends JavaPlugin {
             this.wars = prefix + "_wars";
             this.warHistory = prefix + "_war_history";
             this.clanAchievements = prefix + "_clan_achievements";
+            this.playerLoginStreak = prefix + "_player_login_streak";
         }
 
         public static SqlTableNames fromPrefix(String prefix) {
@@ -207,6 +209,7 @@ public class MineClans extends JavaPlugin {
         public String getWars() { return wars; }
         public String getWarHistory() { return warHistory; }
         public String getClanAchievements() { return clanAchievements; }
+        public String getPlayerLoginStreak() { return playerLoginStreak; }
 
         /** The configured table prefix. Index names carry it, because SQLite index names are global per file. */
         public String getPrefix() { return prefix; }
@@ -492,6 +495,15 @@ public class MineClans extends JavaPlugin {
     private com.arkflame.mineclans.features.AchievementRewardService achievementRewards;
 
     /** Shared by /f achievements, the title placeholder and the join check, so every reader sees one title cache. */
+    private com.arkflame.mineclans.features.LoginStreakService loginStreak;
+
+    public synchronized com.arkflame.mineclans.features.LoginStreakService getLoginStreak() {
+        if (loginStreak == null) {
+            loginStreak = new com.arkflame.mineclans.features.LoginStreakService(this);
+        }
+        return loginStreak;
+    }
+
     public synchronized com.arkflame.mineclans.features.AchievementRewardService getAchievementRewards() {
         if (achievementRewards == null) {
             achievementRewards = new com.arkflame.mineclans.features.AchievementRewardService(this);

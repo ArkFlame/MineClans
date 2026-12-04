@@ -63,6 +63,7 @@ public class DatabaseProvider {
     private com.arkflame.mineclans.providers.daos.sql.PlaytimeDAO playtimeDAO;
     private com.arkflame.mineclans.providers.daos.sql.ClaimTrustDAO claimTrustDAO;
     private com.arkflame.mineclans.providers.daos.sql.ClanAchievementDAO clanAchievementDAO;
+    private com.arkflame.mineclans.providers.daos.sql.PlayerLoginStreakDAO playerLoginStreakDAO;
     private WarDAO warDAO;
     private WarHistoryDAO warHistoryDAO;
 
@@ -99,6 +100,7 @@ public class DatabaseProvider {
         playtimeDAO = new com.arkflame.mineclans.providers.daos.sql.PlaytimeDAO(this);
         claimTrustDAO = new com.arkflame.mineclans.providers.daos.sql.ClaimTrustDAO(this);
         clanAchievementDAO = new com.arkflame.mineclans.providers.daos.sql.ClanAchievementDAO(this);
+        playerLoginStreakDAO = new com.arkflame.mineclans.providers.daos.sql.PlayerLoginStreakDAO(this);
         warDAO = new WarDAO(this);
         warHistoryDAO = new WarHistoryDAO(this);
 
@@ -407,6 +409,10 @@ public class DatabaseProvider {
 
     public com.arkflame.mineclans.providers.daos.sql.ClanAchievementDAO getClanAchievementDAO() {
         return clanAchievementDAO;
+    }
+
+    public com.arkflame.mineclans.providers.daos.sql.PlayerLoginStreakDAO getPlayerLoginStreakDAO() {
+        return playerLoginStreakDAO;
     }
 
     public com.arkflame.mineclans.providers.daos.sql.ClaimTrustDAO getClaimTrustDAO() {

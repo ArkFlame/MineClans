@@ -77,6 +77,11 @@ public class DatabaseMigrationRunner {
             provider.getClanAchievementDAO().createTable();
             migrationDao.markMigrationApplied(achievementsMigration, "clan achievement reward grants table created");
         }
+        String loginStreakMigration = "2026_12_04_player_login_streak_v1";
+        if (!migrationDao.isMigrationApplied(loginStreakMigration)) {
+            provider.getPlayerLoginStreakDAO().createTable();
+            migrationDao.markMigrationApplied(loginStreakMigration, "player login streak table created");
+        }
         String warsMigration = "2026_12_03_war_results_v1";
         if (!migrationDao.isMigrationApplied(warsMigration)) {
             provider.getWarDAO().createTable();
