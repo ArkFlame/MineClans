@@ -1,5 +1,6 @@
 package com.arkflame.mineclans.listeners;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
@@ -38,13 +39,38 @@ public class VersionSafetyTest {
             "EntityType.TURTLE",
     };
 
+    /**
+     * Listeners that exist only on 1.13+. MineClans loads each one only after probing for its event class, so the
+     * file may name post-1.8 types. Every other listener source must stay 1.8-clean.
+     */
+    private static final List<String> MODERN_ONLY_LISTENERS = java.util.Arrays.asList(
+            "StructureGrowthListener.java");
+
     @Test
     public void listenerSourcesDoNotReferenceTypesMissingOn18() throws IOException {
         List<String> offenders = Files.walk(LISTENERS)
                 .filter(path -> path.toString().endsWith(".java"))
+                .filter(path -> !MODERN_ONLY_LISTENERS.contains(path.getFileName().toString()))
                 .flatMap(VersionSafetyTest::offendingLines)
                 .collect(Collectors.toList());
         assertTrue("1.8-unsafe references: " + offenders, offenders.isEmpty());
+    }
+
+    @Test
+    public void modernOnlyListenersAreTheOnlyOnesNamingStructureGrowEvent() throws IOException {
+        List<String> users = Files.walk(LISTENERS)
+                .filter(path -> path.toString().endsWith(".java"))
+                .filter(path -> {
+                    try {
+                        return Files.readAllLines(path, StandardCharsets.UTF_8).stream()
+                                .anyMatch(line -> line.contains("StructureGrowEvent"));
+                    } catch (IOException e) {
+                        throw new IllegalStateException(e);
+                    }
+                })
+                .map(path -> path.getFileName().toString())
+                .collect(Collectors.toList());
+        assertEquals("StructureGrowEvent must stay behind the 1.13+ probe", MODERN_ONLY_LISTENERS, users);
     }
 
     private static Stream<String> offendingLines(Path file) {

@@ -28,6 +28,7 @@ public class SoftDependencyIsolationTest {
         "de.oliver.fancyholograms.",            // FancyHolograms
         "eu.decentsoftware.holograms.",         // DecentHolograms
         "com.sk89q.",                           // WorldGuard
+        "de.bluecolored.bluemap.",              // BlueMap (reflective use only, must never link)
         "redis.clients.jedis.",                 // Redis client
     };
 
@@ -47,6 +48,9 @@ public class SoftDependencyIsolationTest {
         "com.arkflame.mineclans.hooks.ProtocolLibHook",
         "com.arkflame.mineclans.hooks.DynmapIntegration",
         "com.arkflame.mineclans.hooks.WorldGuardReflectionUtil",
+        "com.arkflame.mineclans.hooks.BlueMapIntegration",
+        "com.arkflame.mineclans.hooks.MapMarkers",
+        "com.arkflame.mineclans.hooks.DynmapMarkerBatch",
         "com.arkflame.mineclans.holograms.HologramService",
         "com.arkflame.mineclans.effects.BorderService",
         "com.arkflame.mineclans.effects.GlowService",

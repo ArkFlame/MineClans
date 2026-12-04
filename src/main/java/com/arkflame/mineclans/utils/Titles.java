@@ -210,7 +210,11 @@ public class Titles {
 
             sendPacket(player, actionBarPacket);
         } catch (Exception e) {
-            player.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(message));
+            try {
+                player.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(message));
+            } catch (RuntimeException | LinkageError unsupported) {
+                // Plain CraftBukkit without the bungee chat API: the action bar is cosmetic, so drop it quietly.
+            }
         }
     }
 

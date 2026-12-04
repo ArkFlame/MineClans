@@ -15,6 +15,7 @@ import com.arkflame.mineclans.services.LanguageService;
 
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.event.server.PluginEnableEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -62,7 +63,8 @@ public class DynmapIntegration implements Listener {
                 }
             }
             plugin.getLogger().warning("Dynmap integration failed during setup");
-        } catch (Exception e) {
+        } catch (RuntimeException | LinkageError e) {
+            // LinkageError: a Dynmap build whose API differs from the compiled one must degrade, not fail onEnable.
             plugin.getLogger().log(Level.WARNING, "Failed to initialize Dynmap integration", e);
         }
         // Reset if setup fails
@@ -119,7 +121,23 @@ public class DynmapIntegration implements Listener {
             return;
         }
         for (Map.Entry<String, DynmapMarkerBatch.Change> entry : changes.entrySet()) {
-            applyChange(entry.getKey(), entry.getValue());
+            try {
+                applyChange(entry.getKey(), entry.getValue());
+            } catch (RuntimeException | LinkageError e) {
+                // One bad marker must not abort the scheduled flush for every other claim in the batch.
+                plugin.getLogger().log(Level.WARNING, "Dynmap marker update failed for " + entry.getKey(), e);
+            }
+        }
+    }
+
+    /** Dynmap was disabled: its marker set goes with it, so forget the handles instead of calling into it. */
+    @EventHandler
+    public void onPluginDisable(PluginDisableEvent event) {
+        if (event.getPlugin().getName().equalsIgnoreCase("dynmap")) {
+            batch.clear();
+            dynmap = null;
+            markerAPI = null;
+            factionMarkers = null;
         }
     }
 

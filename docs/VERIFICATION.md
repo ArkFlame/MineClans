@@ -504,3 +504,34 @@ console excerpt.
   JUnit on JDK 21, because Maven is blocked in this environment.
 - Not verified on a server: any of the above on a real 1.8, 1.12 or 26.3 server. The reflection paths are checked by
   reading the code, not by running the old server.
+
+## Soft-dependency audit, 1.8 method sweep, structure growth (2026-12-03)
+
+- Soft-dependency audit (`src/main`). PlaceholderAPI, Vault, ProtocolLib, Dynmap, PacketEvents, the hologram plugins
+  and WorldGuard are referenced directly only from their own hook classes and from `MineClans` through `isPluginEnabled`
+  guards; BlueMap is reflective only (string constants). No startup class references a soft-dependency type in its
+  field, signature or static initializer on the startup path.
+- Found and fixed: `DynmapIntegration` caught only `Exception`, so a `LinkageError` from a mismatched Dynmap build
+  escaped `onEnable`; the scheduled flush also aborted on the first bad marker. Both now catch `RuntimeException |
+  LinkageError`. The listener was registered only when Dynmap was already enabled at startup, so a late-loading Dynmap
+  was never picked up; it is now always registered and clears its handles on `PluginDisableEvent`.
+- Found and fixed: `ProtocolLibHook.CachedBeacon.restoreAll` returned at the first unloaded chunk, leaving fake blocks
+  behind; it now skips that cell and continues. Packet creation sits inside the guard.
+- Found and fixed: `Titles.sendActionBar` fallback could throw a `LinkageError` on a server without the bungee chat API.
+- Coverage: `SoftDependencyIsolationTest` now hides `de.bluecolored.bluemap.` and loads `BlueMapIntegration`,
+  `MapMarkers` and `DynmapMarkerBatch` on the hidden-loader startup path.
+- 1.8 sweep, checked against the 1.8.8 spigot-api jar with `javap`: `Player.sendTitle(String,String)` exists (used with
+  a fallback in `Titles`), `Player.spigot()` exists, `PlayerInventory.getItemInHand()` exists. `getItemInMainHand`,
+  `Entity.getPassengers`, `ItemMeta.setCustomModelData`, `getPersistentDataContainer`, `setGlowing`, `getAttribute`,
+  `setCooldown`, `getPlayerProfile` and `Block.getBlockData` are absent from `src/main` or reached only reflectively.
+  Not swept: every `Material`, `Sound`, `Enchantment` and `PotionEffectType` constant name (see `modernlib` helpers).
+- Protection gap: `StructureGrowEvent` (1.13+). `StructureGrowthListener` cancels or trims growth whose blocks land
+  in a claim owned by someone other than the sapling's owner. Registered only after `Class.forName` succeeds. Switch
+  `structure-growth` in `protection.yml`, default `true`. Falling blocks are physics-only and were skipped.
+- Automated: `StructureGrowthListenerTest` (6 tests through the event type, owner lookup and switch) and
+  `VersionSafetyTest` (the only listener allowed to name `StructureGrowEvent` is `StructureGrowthListener.java`).
+  Full run with `javac` (JDK 8 target) plus JUnit on JDK 21: 1,138 tests run. The only three "failures" were
+  shared fixture classes (`BukkitFakes`, `MicroBench`, `ClanSeedFixture`) that were passed to JUnit as test classes
+  by mistake, so they are not real failures.
+- Not verified: no server run, no real Dynmap, ProtocolLib or 1.8 server. The Dynmap flush guard and the ProtocolLib
+  restore fix have no unit test (they need live plugin objects); they are verified by reading the code only.

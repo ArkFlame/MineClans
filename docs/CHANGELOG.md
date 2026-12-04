@@ -19,6 +19,16 @@ work below landed in a large refactor and hardening pass in late 2026, so
   are now reached by reflection with a 1.8 fallback. Particle spawning no longer throws `NoClassDefFoundError` on 1.8.
 - Changed: a denied armor stand, end crystal, boat or minecart placement resends the placed-at block and the inventory,
   so the item does not show as placed on the client.
+- Added (1.13+): `StructureGrowthListener` cancels tree and mushroom growth that crosses from the wilderness, or from
+  another clan's claim, into a claim. Growth into unclaimed land or inside the sapling's own claim is unchanged. The
+  listener is registered only after a probe for `StructureGrowEvent`, and the switch is `structure-growth` in
+  `protection.yml` (default `true`).
+- Fixed: a Dynmap build whose API differs from the compiled one (a `LinkageError`) degrades to a warning in setup and
+  in the scheduled marker flush, instead of failing `onEnable` or aborting the whole flush. Dynmap's disable event now
+  drops its marker handles, and the listener is registered even when Dynmap loads after MineClans.
+- Fixed: a ProtocolLib fake beacon restores the remaining cells when one chunk is unloaded (it used to stop there), and
+  packet build errors stay inside the hook.
+- Fixed (1.8): the action-bar fallback in `Titles` no longer leaks a `LinkageError` when the bungee chat API is missing.
 
 - Added: claim protection gap closures in `ChunkProtectionListener`, all through `ProtectionRules` with the same relation
   and grant policy as the existing rules. Version-safe: every new event class is in the Bukkit API since 1.8, and item

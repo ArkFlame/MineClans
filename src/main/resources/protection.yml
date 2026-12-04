@@ -6,6 +6,9 @@ enabled: true
 # Ender chests are personal storage. When true, anyone may open an ender chest inside a claim
 # they do not belong to. Breaking or placing one still follows the normal claim rules.
 ender-chest-in-foreign-claims: true
+# Tree and mushroom growth (1.13+) cannot cross into a claim owned by a different clan, and a sapling growing
+# in the wilderness cannot grow into any claim. Growth into unclaimed land or inside the sapling's own claim is unchanged.
+structure-growth: true
 ally:
   # Place blocks and use buckets inside your claims.
   build: false
