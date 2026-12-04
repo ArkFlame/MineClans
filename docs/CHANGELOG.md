@@ -13,6 +13,16 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 - Fixed: enabling the plugin with `events.enabled: true` threw "The embedded resource config.yml cannot be found" because `ClanEventManager` called `saveDefaultConfig()` and the jar ships no config.yml. The call is removed and `NoLegacyConfigResourceTest` guards it.
 
+- Fixed: a feature file in the data folder that is not valid YAML no longer aborts enable. The broken file is moved to
+  `<feature>.yml.broken-<millis>`, the bundled defaults are written in its place, and a warning names both files. A
+  malformed legacy `config.yml` is ignored and left in place.
+- Fixed: the buff shop never loaded configured buffs (the loop condition was inverted), and a server with `buffs`
+  disabled threw `NullPointerException` during enable. Malformed buff effect strings are skipped with a warning.
+- Fixed (1.8 to 1.11): `RED_BED` falls back to `BED`. Home-slots level 1 costs two beds, and its menu icon used to
+  disappear on those servers. Upgrade items, quest items and `Materials.get` all use the same fallback.
+- Changed: ProtocolLib block restores reuse the cached `ProtocolManager`, and modern servers no longer call the
+  deprecated `Block#getData`.
+
 - Fixed: `/f disband` asks for confirmation only from a leader. A clanless player or a lower rank gets the real
   "must be LEADER" reply straight away.
 - Fixed (1.8): dispensers no longer throw on every event, because `Block#getBlockData` and `Directional` are 1.13+ and

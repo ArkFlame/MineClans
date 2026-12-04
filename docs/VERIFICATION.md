@@ -535,3 +535,31 @@ console excerpt.
   by mistake, so they are not real failures.
 - Not verified: no server run, no real Dynmap, ProtocolLib or 1.8 server. The Dynmap flush guard and the ProtocolLib
   restore fix have no unit test (they need live plugin objects); they are verified by reading the code only.
+
+## Enable-path audit (config, enum names, ProtocolLib)
+
+- Scope: `onEnable` required and optional stages, `ConfigService` and its migration, every bundled resource name,
+  every `Material`/`Sound`/`Particle`/`PotionEffectType` lookup in `src/main/java`, and `ProtocolLibHook`.
+- Resource names: every `ConfigService` route has a matching `src/main/resources/<feature>.yml`, and `lang/en.yml` and
+  `lang/es.yml` exist. Every `saveResource`/`saveDefault`/`getResource` argument names a bundled file.
+- Found and fixed, each with a test written first and seen failing:
+  - `BuffManager.loadBuffs` inverted its condition: configured buffs never loaded, and `buffs` disabled threw
+    `NullPointerException` at enable. `BuffManagerTest` (3 tests).
+  - `ConfigService` threw `InvalidConfigurationException` for any malformed feature file, failing the required config
+    stage. It now quarantines the file and uses defaults. `ConfigServiceTest` (8 tests, incl. a 1.2.1-shaped legacy
+    fixture and a malformed legacy file).
+  - `RED_BED` (1.12+) had no 1.8 to 1.11 fallback: upgrade item requirement dropped, icon AIR.
+    `MaterialFallbacksTest` (4 tests).
+- Constant-name sweep: 152 candidate names (YAML values, uppercase Java literals, `Material/Sound/Particle/...`
+  references) checked against the 1.8.8 and 26.3 spigot-api jars with `javap`. Names missing on one version are all
+  either legacy-only (used as secondary entries in alias lists: `SoundUtil` alias groups, `BukkitBorderRenderer`
+  pairs, `Materials.get` pairs) or 26-only with a 1.8 alias (`SoundUtil`). The only bundled default with no fallback
+  was `RED_BED`, now fixed. Enum lookups go through `matchMaterial`, `getMaterial`, `getByName`, `Sound.valueOf` and
+  `Particle.valueOf`, all present on both jars, and all handle null or unknown names without throwing.
+- `ProtocolLibHook`: the restore path reuses the cached `ProtocolManager`, and `Block#getData` runs only before the
+  BlockData API (`ProtocolLibHookTest`, 2 tests for the guard).
+- Harness: Maven is hook-blocked in this session, so tests were compiled with `javac` against the local
+  `~/.m2` spigot-api 1.20.1 and its pinned dependencies, then run with JUnit 4.13.2.
+- Not verified: no live server on 1.8, 1.12, 1.20 or 26.3. The ProtocolLib restore path and the 26.3 block-state
+  restore are verified by reading only. Modern restores still send the material without block state (stairs, slabs)
+  because the bundled ProtocolLib 5.0 has no BlockData overload; the code uses one if a newer build provides it.
