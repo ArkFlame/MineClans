@@ -6,11 +6,23 @@ import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.results.DepositResult;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
+import com.arkflame.mineclans.utils.AmountParser;
 import com.arkflame.mineclans.utils.NumberUtil;
 
 public class FactionsDepositCommand {
     public static void onCommand(Player player, ModernArguments args) {
-        double amount = args.getDouble(1);
+        onCommand(player, args.getText(1));
+    }
+
+    /** Typed amount from /f deposit or the chat prompt. Parsed by {@link AmountParser}; refused text is echoed. */
+    public static void onCommand(Player player, String rawAmount) {
+        double amount = AmountParser.parse(rawAmount);
+        if (Double.isNaN(amount)) {
+            MineClans mineClans = MineClans.getInstance();
+            ChatColors.sendMessage(player, mineClans.getMessages(player).getText("factions.deposit.invalid_amount")
+                    .replace("%amount%", AmountParser.echo(rawAmount)));
+            return;
+        }
         onCommand(player, amount);
     }
 

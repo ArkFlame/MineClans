@@ -7,12 +7,27 @@ import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.results.WithdrawResult;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
+import com.arkflame.mineclans.utils.AmountParser;
 import com.arkflame.mineclans.utils.NumberUtil;
 
 public class FactionsWithdrawCommand {
     public static void onCommand(Player player, ModernArguments args) {
-        double amount = args.getDouble(1);
+        onCommand(player, args.getText(1));
+    }
 
+    /** Typed amount from /f withdraw or the chat prompt. Parsed by {@link AmountParser}; refused text is echoed. */
+    public static void onCommand(Player player, String rawAmount) {
+        if (!com.arkflame.mineclans.services.RoleGate.allowed(player, "withdraw")) {
+            ChatColors.sendMessage(player, ChatColor.RED + MineClans.getInstance().getMessages(player)
+                    .getText("factions.withdraw.no_permission"));
+            return;
+        }
+        double amount = AmountParser.parse(rawAmount);
+        if (Double.isNaN(amount)) {
+            ChatColors.sendMessage(player, ChatColor.RED + MineClans.getInstance().getMessages(player)
+                    .getText("factions.withdraw.invalid_amount").replace("%amount%", AmountParser.echo(rawAmount)));
+            return;
+        }
         onCommand(player, amount);
     }
 
