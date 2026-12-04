@@ -1,8 +1,13 @@
 package com.arkflame.mineclans.features;
 
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -26,6 +31,9 @@ import com.arkflame.mineclans.utils.ColorUtil;
 public final class ExtrasFeature extends FeatureCommand implements Listener {
     private static final String BANS = "bans";
     private static final String MOTD = "motd";
+    private static final int BANS_PER_PAGE = 10;
+    /** Banned names per clan, filled by /f bans and by bans and unbans on this server. Tab completion reads only this. */
+    private static final Map<UUID, Set<String>> BAN_NAMES = new ConcurrentHashMap<>();
 
     public ExtrasFeature(MineClans plugin) {
         super(plugin, "extras", "extras");
@@ -69,6 +77,18 @@ public final class ExtrasFeature extends FeatureCommand implements Listener {
                 .getFeatures(faction.getId(), BANS).containsKey(playerId.toString());
     }
 
+    /** Banned names for /f unban completion, from the cache only. Empty until the list was read or changed here. */
+    public static List<String> completeUnban(Player player) {
+        MineClans plugin = MineClans.getInstance();
+        if (plugin == null || plugin.getFactionPlayerManager() == null) {
+            return Collections.emptyList();
+        }
+        FactionPlayer member = plugin.getFactionPlayerManager().getIfCached(player.getUniqueId());
+        Faction own = member == null ? null : member.getFaction();
+        Set<String> cached = own == null ? null : BAN_NAMES.get(own.getId());
+        return cached == null ? Collections.<String>emptyList() : ClanBanRules.completions(cached, "");
+    }
+
     private void run(Player player, String action, String[] args) {
         switch (action) {
             case "delhome":
@@ -79,6 +99,9 @@ public final class ExtrasFeature extends FeatureCommand implements Listener {
                 break;
             case "unban":
                 unban(player, args);
+                break;
+            case "bans":
+                bans(player, args);
                 break;
             case "motd":
                 motd(player, args);
@@ -131,6 +154,7 @@ public final class ExtrasFeature extends FeatureCommand implements Listener {
             }
             guardedWrite(player, own.getId(), () -> {
                 dao().setFeature(own.getId(), BANS, targetId.toString(), args[0]);
+                BAN_NAMES.computeIfAbsent(own.getId(), id -> ConcurrentHashMap.newKeySet()).add(args[0]);
                 return true;
             }, ignored -> send(player, "extras.ban-done", "%player%", args[0]));
         });
@@ -151,9 +175,58 @@ public final class ExtrasFeature extends FeatureCommand implements Listener {
                 send(player, "extras.player-missing", "%player%", args[0]);
                 return;
             }
-            guardedWrite(player, own.getId(), () -> dao().setFeature(own.getId(), BANS, targetId.toString(), null),
-                    ignored -> send(player, "extras.unban-done", "%player%", args[0]));
+            guardedWrite(player, own.getId(), () -> {
+                dao().setFeature(own.getId(), BANS, targetId.toString(), null);
+                Set<String> cached = BAN_NAMES.get(own.getId());
+                if (cached != null) {
+                    cached.removeIf(name -> name.equalsIgnoreCase(args[0]));
+                }
+                return true;
+            }, ignored -> send(player, "extras.unban-done", "%player%", args[0]));
         });
+    }
+
+    /** /f bans [page]: the clan's banned names, read from the database on the database executor. Moderators only. */
+    private void bans(Player player, String[] args) {
+        Faction own = faction(player, true);
+        if (own == null) {
+            return;
+        }
+        int requested = 1;
+        if (args.length > 1 || (args.length == 1 && !isPageNumber(args[0]))) {
+            send(player, "extras.bans-usage");
+            return;
+        }
+        if (args.length == 1) {
+            requested = Integer.parseInt(args[0]);
+        }
+        final int wanted = requested;
+        query(player, () -> {
+            List<String> names = ClanBanRules.names(dao().getFeatures(own.getId(), BANS));
+            BAN_NAMES.put(own.getId(), ConcurrentHashMap.newKeySet());
+            BAN_NAMES.get(own.getId()).addAll(names);
+            return names;
+        }, names -> {
+            if (names.isEmpty()) {
+                send(player, "extras.bans-empty");
+                return;
+            }
+            int pages = ClanBanRules.pageCount(names.size(), BANS_PER_PAGE);
+            int page = ClanBanRules.clampPage(wanted, pages);
+            send(player, "extras.bans-header", "%count%", Integer.toString(names.size()),
+                    "%page%", Integer.toString(page), "%pages%", Integer.toString(pages));
+            for (String name : ClanBanRules.page(names, page, BANS_PER_PAGE)) {
+                send(player, "extras.bans-line", "%player%", name);
+            }
+        });
+    }
+
+    private static boolean isPageNumber(String text) {
+        try {
+            return Integer.parseInt(text) >= 1;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     private void motd(Player player, String[] args) {

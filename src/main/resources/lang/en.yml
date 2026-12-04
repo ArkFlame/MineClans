@@ -999,7 +999,7 @@ features:
     failed: "&cCould not process chunk %x%, %z%."
     no-permission: "&cYour clan role does not allow %permission%."
   extras:
-    usage: "&eUsage: /f delhome | motd [text] | ban <player> | unban <player>"
+    usage: "&eUsage: /f delhome | motd [text] | ban <player> | unban <player> | bans [page]"
     delhome-no-permission: "&cYou must be a co-leader to delete the clan home."
     delhome-done: "&aClan home deleted."
     ban-usage: "&eUsage: /f ban <player>"
@@ -1014,6 +1014,10 @@ features:
     motd-cleared: "&aClan MOTD cleared."
     motd-invalid: "&cThe MOTD must be 1-%max% visible characters (colour codes do not count)."
     motd-join: "&eClan MOTD: &f%motd%"
+    bans-usage: "&eUsage: /f bans [page]"
+    bans-header: "&eBanned players (%count%) - page %page%/%pages%:"
+    bans-line: "&f- %player%"
+    bans-empty: "&7Your clan has no banned players."
   requests:
     usage: "&eUsage: /f request <clan> | requests | accept <player> | deny <player>"
     request-usage: "&eUsage: /f request <clan>"

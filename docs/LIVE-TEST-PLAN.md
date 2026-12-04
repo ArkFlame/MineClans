@@ -241,6 +241,15 @@ These are the features that changed the most. Each one is a click table, so test
 - Command: `/f compare LiveTest <other clan>`. Expected: both clans' power, members and balance. No error.
 - Inspect: console for `Exception`.
 
+### P3.9 Ban list (`/f bans`) and unban completion
+
+- As a moderator with 11 bans (`/f ban` eleven test names), run `/f bans`: expect the header `(11) - page 1/2` and ten
+  names sorted A-Z ignoring case. `/f bans 2` shows the eleventh. `/f bans 9` clamps to page 2.
+- Type `/f unban ` and press Tab: expect the banned names, not online players. A player who is not a moderator gets the
+  no-permission line from `/f bans`.
+- Failure looks like: a Tab press that stalls, names from other clans, an unsorted or unclamped page.
+- Inspect: the `features` rows for feature `extras`, key `bans`.
+
 ### P3.8 Join requests: alerts, answers, deny cooldown, tab completion (`requests.yml`)
 
 - As `Gamma` (not in a clan) run `/f request <closed clan>`. As a moderator of that clan (online, role has `invite`),

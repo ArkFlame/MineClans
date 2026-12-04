@@ -94,6 +94,7 @@ public class FactionsCommand extends ModernCommand {
         addPlayer("motd", "[text]", (p, a) -> ExtrasFeature.handle(p, "motd", a.getArgs(1)));
         addPlayer("ban", "<player>", (p, a) -> ExtrasFeature.handle(p, "ban", a.getArgs(1)));
         addPlayer("unban", "<player>", (p, a) -> ExtrasFeature.handle(p, "unban", a.getArgs(1)));
+        addPlayer("bans", "[page]", (p, a) -> ExtrasFeature.handle(p, "bans", a.getArgs(1)));
         addPlayer("request", "<clan>", (p, a) -> JoinRequestFeature.handle(p, "request", a.getArgs(1)));
         addPlayer("requests", "", (p, a) -> JoinRequestFeature.handle(p, "requests", a.getArgs(1)));
         addPlayer("accept", "<player>", (p, a) -> JoinRequestFeature.handle(p, "accept", a.getArgs(1)));
@@ -150,7 +151,8 @@ public class FactionsCommand extends ModernCommand {
             case "delhome":
             case "motd":
             case "ban":
-            case "unban": feature = "extras"; break;
+            case "unban":
+            case "bans": feature = "extras"; break;
             case "request":
             case "requests":
             case "accept":
@@ -254,7 +256,6 @@ public class FactionsCommand extends ModernCommand {
             case "demote":
             case "transfer":
             case "ban":
-            case "unban":
             case "mute":
             case "unmute":
                 if (sender instanceof Player) {
@@ -332,6 +333,10 @@ public class FactionsCommand extends ModernCommand {
                 }
                 // /f untrust <name> completes from the trusted list; the feature name is "trust", so route it here.
                 // /f accept and /f deny complete requester names from the cached pending list, never the database.
+                // /f unban completes banned names from the cached ban list, never the database.
+                if (first.equalsIgnoreCase("unban") && args.length == 2) {
+                    suggestions.addAll(ExtrasFeature.completeUnban((Player) sender));
+                }
                 if ((first.equalsIgnoreCase("accept") || first.equalsIgnoreCase("deny")) && args.length == 2) {
                     suggestions.addAll(JoinRequestFeature.completePending((Player) sender, args[1]));
                 }

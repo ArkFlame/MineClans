@@ -999,7 +999,7 @@ features:
     failed: "&cNo se pudo procesar el chunk %x%, %z%."
     no-permission: "&cTu rol en el clan no permite %permission%."
   extras:
-    usage: "&eUso: /f delhome | motd [texto] | ban <jugador> | unban <jugador>"
+    usage: "&eUso: /f delhome | motd [texto] | ban <jugador> | unban <jugador> | bans [pagina]"
     delhome-no-permission: "&cDebes ser co-líder para eliminar el hogar del clan."
     delhome-done: "&aHogar del clan eliminado."
     ban-usage: "&eUso: /f ban <jugador>"
@@ -1014,6 +1014,10 @@ features:
     motd-cleared: "&aMOTD del clan eliminado."
     motd-invalid: "&cEl MOTD debe tener entre 1 y %max% caracteres visibles (los códigos de color no cuentan)."
     motd-join: "&eMOTD del clan: &f%motd%"
+    bans-usage: "&eUso: /f bans [pagina]"
+    bans-header: "&eJugadores prohibidos (%count%) - pagina %page%/%pages%:"
+    bans-line: "&f- %player%"
+    bans-empty: "&7Tu clan no tiene jugadores prohibidos."
   requests:
     usage: "&eUso: /f request <clan> | requests | accept <jugador> | deny <jugador>"
     request-usage: "&eUso: /f request <clan>"
