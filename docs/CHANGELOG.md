@@ -20,6 +20,15 @@ work below landed in a large refactor and hardening pass in late 2026, so
   (clan, tier), and the insert-if-absent decides who grants it, so concurrent checks cannot pay twice. Off until
   `rewards.enabled: true`. The title shows in `/f achievements` and `%mineclans_title%`. Migration
   `2026_12_04_clan_achievements_v1`; the clan's rows are removed with the clan.
+- Changed: achievement titles load without a prior `/f achievements` view. `%mineclans_title%` starts one non-blocking
+  database-lane load on a miss and shows the title on the next request. `/f info` reads the title on the database lane
+  and shows it on a new `%achievement_title%` line of the `who` format (messages.yml, lang/en.yml, lang/es.yml). A clan
+  with no title gets no blank line. Servers that keep their own copy of messages.yml must add that token to see it.
+  Disband drops the cached title.
+- Changed: achievement rewards are also evaluated after kills, level-ups, single-chunk claims, joins and leaves. Each
+  clan is evaluated at most once per 5 seconds on the database lane, and a change inside that window gets one trailing
+  run. A run does nothing when `rewards.enabled` is false or the reached tiers did not change. Each tier is still
+  granted once. Kicks and `/f claim fill` do not trigger an evaluation yet; the next join, leave or claim does.
 - Added: `/f compare <clan> <clan>` puts two clan summaries side by side (members, online, kills, level, bank, claimed
   chunks, power). The leading side of each row is green, a tie yellow. Read-only, no clan of your own needed. Config
   `compare.yml` (`enabled`, `show-bank`); permission `mineclans.compare`.

@@ -941,3 +941,24 @@ artifacts), JUnitCore. Not run on a live server.
 - Full suite, final tree (javac, scratchpad build.sh and runtests.sh): OK (1424 tests), 0 failures. The earlier
   baseline had 59 failures on an older classpath that lacked slf4j-api; 43 of them were `NoClassDefFoundError` for
   slf4j or HikariCP. The two runs used different classpaths, so the 59 to 0 change is not a like-for-like comparison.
+
+## Achievement titles, reward triggers, seam tests and gap sweep (2026-12-04, worktree agent-a6608f4d950310c14)
+
+Build: `mvn` is blocked by the hook in this session, so every check was compiled with `javac -proc:none` against the
+local `~/.m2` jars (Spigot 1.20.1, SQLite 3.46.0.0, Guava 33.8.0, SnakeYAML 2.7, HikariCP 3.4.5, JUnit 4.13.2). The
+classpath used every local jar as a fallback, so it is not the pinned dependency graph. Full main tree: compiles
+(`javac` over all of `src/main/java`, exit 0 after each unit).
+
+- Unit 1, titles: `ClanTitleCacheTest` (6 tests) failed to compile before `ClanTitleCache` existed, then passed.
+  `ClanTitleLoadTest` (3 tests, SQLite) passes. Not verified on a server: the placeholder and `/f info` output.
+- Unit 2, rewards: `AchievementEvaluationDebouncerTest` (6 tests) and `AchievementGrantOnceTest` (2 tests, SQLite)
+  failed to compile before the classes existed, then passed. Not verified: the hooks fire on a live server (kill, level,
+  claim, join, leave). The service itself needs a running plugin and is not unit-tested.
+- Unit 3, seams: `ChatSpyDeliveryRuleTest` (5), `FactionsWhoTitleLineTest` (3), `AchievementThresholdsTest` (2) failed
+  to compile before the seams were extracted, then passed. `ChatSpyManagerTest`, `AchievementReportTest` still pass.
+- Unit 4, gap sweep: no new feature. README already lists clan home warmup, friendly fire, descriptions, bank log, war
+  scoreboard, alliance requests and roles. Two gaps remain and were declined this round: a role-permission editor menu
+  (no menu exists for `/f roles`; needs a GUI with click tests) and clan name colour in the nametag (needs scoreboard
+  teams, which are a Folia and packet risk). Not verified: nothing in this unit changed behaviour.
+- Not verified anywhere: the in-game title line, the debounce timer under a real server thread, and the disband race
+  where a title load that started before disband can write the title back after `forget`.
