@@ -52,18 +52,27 @@ public final class StuckFeature extends FeatureCommand {
             send(player, "stuck.cooldown", "%seconds%", String.valueOf(remaining));
             return;
         }
-        MineClans.runForEntity(player, () -> relocate(player, radius, now));
+        MineClans.runForEntity(player, () -> relocate(player, radius, now, cooldownMillis));
     }
 
-    private void relocate(Player player, int radius, long now) {
+    private void relocate(Player player, int radius, long now, long cooldownMillis) {
         Location target = findSafeSpot(player.getLocation(), radius);
         if (target == null) {
             send(player, "stuck.none");
             return;
         }
         player.teleport(target);
-        lastUse.put(player.getUniqueId(), now);
+        recordUse(lastUse, player.getUniqueId(), now, cooldownMillis);
         send(player, "stuck.teleported");
+    }
+
+    /**
+     * Records a successful use at {@code now}. Uses whose cooldown has already run out are dropped first, so the map
+     * holds only players still inside a cooldown. Quit does not clear entries: that would let a relog skip the cooldown.
+     */
+    static void recordUse(Map<UUID, Long> uses, UUID playerId, long now, long cooldownMillis) {
+        uses.values().removeIf(usedAt -> now - usedAt >= cooldownMillis);
+        uses.put(playerId, now);
     }
 
     /**

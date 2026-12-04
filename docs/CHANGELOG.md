@@ -11,6 +11,16 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Fixed: `StuckFeature.lastUse` kept one entry per player who ever used `/f stuck` and never shrank. A new use now
+  drops entries whose cooldown has expired (`StuckFeatureUseTest`, red before `recordUse`). Quit still keeps the entry,
+  so a relog cannot skip the cooldown.
+- Fixed: `HologramService.show()` recorded a claim-throttle entry for a viewer who had already left, and nothing removed
+  it (`HologramViewerLifecycleTest.offlineViewerGetsNoThrottleEntry`, red without the `isOnline` guard).
+- Added: `ViewerHolograms` seam so `PlayerMoveListener` quit and world-change handling is testable
+  (`PlayerMoveListenerTest`, `HologramViewerLifecycleTest`).
+- Added: `ChunkProtectionListenerTest` now covers block place, buckets, vehicles, hangings, armor stands, animals,
+  hostile mobs, fluids, dispensers, hoppers, fire, farmland, ender pearls, quit cooldown, reload timing and grants.
+  No listener bug was found in this pass.
 - Fixed: a piston retract checked the cell beyond the moved block instead of the cell it is pulled into, so a
   wilderness block pulled into the piston's own claim was wrongly blocked
   (`ChunkProtectionListenerTest.retractingWildernessBlockIntoOwnClaimIsAllowed`, red on the old logic).
