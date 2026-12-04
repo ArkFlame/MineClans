@@ -106,6 +106,14 @@ public class ChunkProtectionListener implements Listener {
     }
 
     /**
+     * Drops every player's denial-message cooldown. Called when this listener is unregistered because claiming was
+     * switched off mid-session, so no stale cooldown survives into a later re-enable.
+     */
+    public void forgetAllThrottles() {
+        messageThrottle.clear();
+    }
+
+    /**
      * Core protection logic - determines if a player can perform an action in a
      * chunk
      *

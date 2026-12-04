@@ -66,6 +66,11 @@ public class FactionLifecycleCommitDeleteSqliteTest {
         public void recordDisband(String clanName, String actorName) {
             calls.add("recordDisband:" + clanName);
         }
+
+        @Override
+        public org.bukkit.entity.Player onlinePlayer(UUID playerId) {
+            return null;
+        }
     }
 
     private final DatabaseExecutor executor = new DatabaseExecutor();

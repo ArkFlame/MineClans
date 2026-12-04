@@ -35,4 +35,9 @@ final class ProtectionMessageThrottle {
     void forget(UUID playerId) {
         lastMessageAt.remove(playerId);
     }
+
+    /** Forgets every cooldown, when the listener stops handling events (claims disabled mid-session). */
+    void clear() {
+        lastMessageAt.clear();
+    }
 }

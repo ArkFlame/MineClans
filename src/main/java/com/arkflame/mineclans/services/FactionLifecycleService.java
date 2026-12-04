@@ -70,6 +70,9 @@ public class FactionLifecycleService {
         void forgetPluginServices(UUID factionId);
 
         void recordDisband(String clanName, String actorName);
+
+        /** The online player with this id, or null. The default host asks the server; tests answer directly. */
+        Player onlinePlayer(UUID playerId);
     }
 
     /** Default host: every touchpoint goes through the plugin singleton, exactly as before the seam existed. */
@@ -77,6 +80,11 @@ public class FactionLifecycleService {
         @Override
         public DisbandTombstones tombstones() {
             return MineClans.getInstance().getDisbandTombstones();
+        }
+
+        @Override
+        public Player onlinePlayer(UUID playerId) {
+            return Bukkit.getPlayer(playerId);
         }
 
         @Override
@@ -174,7 +182,7 @@ public class FactionLifecycleService {
             if (check.rejection != null) {
                 return CompletableFuture.completedFuture(check.rejection);
             }
-            return CompletableFuture.completedFuture(drain.deleteNow(MineClans.getInstance().getDisbandTombstones(),
+            return CompletableFuture.completedFuture(drain.deleteNow(host.tombstones(),
                     check.faction.getId(), () -> commitAdminDelete(check, factionName)));
         }
         return CompletableFuture.supplyAsync(() -> adminCheck(factionName, actorId), databaseExecutor.getExecutor())
@@ -201,7 +209,7 @@ public class FactionLifecycleService {
         if (faction == null) {
             return new AdminCheck(null, null, AdminDeleteResult.error("Clan not found: " + factionName));
         }
-        Player actor = actorId == null ? null : Bukkit.getPlayer(actorId);
+        Player actor = actorId == null ? null : host.onlinePlayer(actorId);
         if (EventDispatcher.fireCancellable(new FactionDisbandEvent(actor, faction, true))) {
             return new AdminCheck(null, null, AdminDeleteResult.error("Disband cancelled by a plugin"));
         }
@@ -223,7 +231,7 @@ public class FactionLifecycleService {
      * The wait happens on the drain's own thread, not on a database thread.
      */
     private <T> CompletableFuture<T> deleteAfterDrain(UUID clanId, Supplier<T> delete) {
-        DisbandTombstones tombstones = MineClans.getInstance().getDisbandTombstones();
+        DisbandTombstones tombstones = host.tombstones();
         tombstones.mark(clanId);
         return drain.thenDelete(tombstones, clanId, databaseExecutor.getExecutor(), delete);
     }
@@ -387,8 +395,7 @@ public class FactionLifecycleService {
             // Plugin disabling: the checks and the delete run synchronously on this thread.
             Faction faction = disbandCheck(factionId, actorId);
             if (faction != null) {
-                drain.deleteNow(MineClans.getInstance().getDisbandTombstones(), factionId,
-                        () -> commitDisband(faction, actorId));
+                drain.deleteNow(host.tombstones(), factionId, () -> commitDisband(faction, actorId));
             }
             return CompletableFuture.completedFuture(null);
         }
@@ -414,7 +421,7 @@ public class FactionLifecycleService {
                 return null;
             }
 
-            if (EventDispatcher.fireCancellable(new FactionDisbandEvent(Bukkit.getPlayer(actorId), faction, false))) {
+            if (EventDispatcher.fireCancellable(new FactionDisbandEvent(host.onlinePlayer(actorId), faction, false))) {
                 return null;
             }
             return faction;
@@ -427,7 +434,7 @@ public class FactionLifecycleService {
     /** Runs after the drain, on a database thread (or inline when shutting down). Failures are logged, not thrown. */
     private Void commitDisband(Faction faction, UUID actorId) {
         try {
-            Player actor = Bukkit.getPlayer(actorId);
+            Player actor = host.onlinePlayer(actorId);
             commitDelete(faction, actor == null ? "?" : actor.getName());
         } catch (Exception e) {
             MineClans.getInstance().getLogger().severe("Disband faction failed: " + e.getMessage());

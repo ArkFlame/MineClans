@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
 import org.junit.After;
@@ -62,6 +63,20 @@ public class FactionLifecycleServiceDisbandTest {
         public void recordDisband(String clanName, String actorName) {
             calls.add("recordDisband:" + clanName);
         }
+
+        @Override
+        public org.bukkit.entity.Player onlinePlayer(UUID playerId) {
+            return null;
+        }
+    }
+
+    /**
+     * The one cleanup table every committed removal must follow, whichever entry point started it: caches first, then
+     * the main-thread stage, then plugin services, then the audit row. Admin delete and disband both use it.
+     */
+    private static List<String> cleanupTable(String lowerCaseClanName) {
+        return Arrays.asList("forgetClanCaches", "serverThread", "forgetPluginServices",
+                "recordDisband:" + lowerCaseClanName);
     }
 
     private static final Logger LOGGER = Logger.getLogger("FactionLifecycleServiceDisbandTest");
@@ -120,9 +135,28 @@ public class FactionLifecycleServiceDisbandTest {
 
         service().commitDelete(clan, "admin");
 
-        // Caches first (database-side state), then the main-thread stage, then the audit row. Faction lowercases names.
-        assertEquals(Arrays.asList("forgetClanCaches", "serverThread", "forgetPluginServices", "recordDisband:alpha"),
-                host.calls);
+        // Faction lowercases names.
+        assertEquals(cleanupTable("alpha"), host.calls);
+    }
+
+    @Test
+    public void adminDeleteAndDisbandRunTheSameCleanupTable() throws Exception {
+        Faction admin = clan("Alpha");
+        factionManager.cache(admin);
+        service().deleteAsAdmin("Alpha", null).get(10, TimeUnit.SECONDS);
+        List<String> adminCalls = new ArrayList<>(host.calls);
+        host.calls.clear();
+
+        Faction disbanded = clan("Bravo");
+        UUID owner = UUID.randomUUID();
+        disbanded.setOwner(owner);
+        disbanded.setMembers(new java.util.ArrayList<>(Arrays.asList(owner)));
+        factionManager.cache(disbanded);
+        service().disbandFaction(disbanded.getId(), owner).get(10, TimeUnit.SECONDS);
+        List<String> disbandCalls = new ArrayList<>(host.calls);
+
+        assertEquals("admin delete must run the shared cleanup table", cleanupTable("alpha"), adminCalls);
+        assertEquals("disband must run the same shared cleanup table", cleanupTable("bravo"), disbandCalls);
     }
 
     @Test

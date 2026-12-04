@@ -1357,6 +1357,7 @@ public class MineClans extends JavaPlugin {
                 break;
             case UNREGISTER:
                 HandlerList.unregisterAll(chunkProtectionListener);
+                chunkProtectionListener.forgetAllThrottles();
                 claimsListenerRegistered = false;
                 break;
             default:
