@@ -214,5 +214,14 @@ written 1.8 clamp rule. Keep it opt-in.
 
 ## Review notes (adversarial review of the last 60 commits)
 
-Unconfirmed suspicions, not fixed. Each needs a test or a live check before a fix.
+No open suspicions. Each item below was fixed with a test that failed before the change.
+
+### Resolved
+
+- Achievement tier set remembered before the grant write (`AchievementRewardService.settle`): `5598e3c`. Failed write now leaves the set unremembered and is retried.
+- Economy lambdas calling `player.isOnline()` off the server thread: `e7acc12`. Recipients are filtered on the server or player thread before the economy hop.
+- Reward money NaN, Infinity, negative or huge (`AchievementRewards.moneyOf`): `8766e7a`. Invalid amounts pay 0 with a one-time warning.
+- `LoginStreakService.claim` read-then-write across two database lanes: `244da59`. Striped per-player lock around read, rule and write.
+- MySQL `INSERT IGNORE` hiding real errors (`ClanAchievementDAO.grantIfAbsent`): `5038c11`. Only error 1062 means already granted.
+- `ClaimTrustFeature.trust` leaving-the-clan race: `2c47040`. Membership is re-checked on the database lane inside the write.
 

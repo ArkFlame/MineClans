@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed (review notes)
+- Achievement rewards are retried when the grant write fails; the reached tier set is remembered only after the write succeeds.
+- Achievement payouts and login streak rewards check whether the player is online on the player's own thread, not on the economy thread.
+- Reward money that is NaN, infinite, negative or too large is paid as 0, with a one-time warning naming the setting.
+- A login streak is rewarded once when the same player joins twice at the same time on one server.
+- MySQL achievement grants no longer hide errors such as truncation or foreign-key failures as "already granted".
+- Claim trust is not granted for a clan the sender has just left.
+
 ### Added (this round, documented)
 - Clan compare (`/f compare`), clan achievements (`/f achievements`), daily login streak, `/c` command-alias routing,
   role editor, clan chat history, kill milestones, respawn at clan home and clan chat slow mode (`/f slowchat`) are
