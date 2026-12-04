@@ -34,7 +34,7 @@ public class EconomyHopCompositionTest {
     private static void simulatedVaultCall() {
         long end = System.nanoTime() + VAULT_CALL_NANOS;
         while (System.nanoTime() < end) {
-            Thread.onSpinWait();
+            Thread.yield();
         }
     }
 
