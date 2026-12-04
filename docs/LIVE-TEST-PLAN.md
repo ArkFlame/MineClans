@@ -141,6 +141,22 @@ These are the features that changed the most. Each one is a click table, so test
 - Failure looks like: a reward paid twice on one day; a tier paid on every check.
 - Inspect: `achievements.yml`, `login-streak.yml`; database table `clan_achievements`, `player_login_streak`.
 
+### P1.8 Radar glow, trail and Bloodbath polish (new in this round, all unverified on a server)
+
+- Radar glow: set `glow.enabled: true` in `radar.yml` with PacketEvents installed, reload. Two clients, one clan on
+  each side, within `radius`. Expected: the viewer sees the member glow green and the enemy red; the other client sees
+  no glow on the viewer. Leave range: the glow ends within about 3 seconds. A 1.8 client: no glow, compass only.
+  Failure looks like: a glow on the wrong client, a glow stuck after leaving range, a log line "Radar glow disabled".
+- Radar trail: `trail.enabled: true`, `trail.particle: CRIT`. Expected: particles at each target for the viewer only.
+- Bloodbath kill feed: run a Bloodbath with two clans. Expected: members of both clans get one kill-feed line per kill,
+  no more than one line every 3 seconds. End: the chat lists "Bloodbath top clans" with up to three lines, most kills first.
+- Scheduled start: add `schedule: every-minutes: 1` to a preset (test value). Expected: after the first minute the next
+  gap between events starts that preset. The random pool still runs in between.
+- Events off: `events.yml` `enabled: false`. Expected: `/f help` and `/f <tab>` do not list `events`; `/f events`
+  says the events feature is disabled. `/radar <tab>` offers nothing.
+- Inspect: `radar.yml` (`glow`, `trail`), `events.yml` (`schedule`), `messages.yml` (`event.bloodbath.kill-feed`,
+  `event.bloodbath.summary`).
+
 ## P2: claims, protection and trust (about 20 minutes)
 
 ### P2.1 Claim trust (item 20 of `VERIFICATION.md`)

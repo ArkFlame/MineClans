@@ -45,6 +45,10 @@ public final class ClanEvent {
     private final BloodbathRules.Tally bloodbathTally = new BloodbathRules.Tally();
     private final Map<String, Faction> bloodbathClans = new ConcurrentHashMap<>();
     private final Map<String, Long> bloodbathLastKill = new ConcurrentHashMap<>();
+    /** Minimum gap between two kill-feed lines of one Bloodbath, so a brawl does not flood the chat. */
+    static final long KILL_FEED_GAP_MILLIS = 3000L;
+    private volatile BloodbathRules.KillFeedThrottle bloodbathFeed = new BloodbathRules.KillFeedThrottle(
+            KILL_FEED_GAP_MILLIS);
 
     public ClanEvent(EventConfig config) {
         addObjectives(EventObjective.fromConfig(config));
@@ -183,6 +187,8 @@ public final class ClanEvent {
             String winnerName = winner == null ? null : winner.getName();
             if (winner == null && isBloodbath()) {
                 announceBloodbathWithoutWinner();
+            } else if (isBloodbath()) {
+                announceBloodbathSummary();
             }
             for (Player player : Bukkit.getOnlinePlayers()) {
                 MineClans.runForEntity(player, () -> {
@@ -276,6 +282,7 @@ public final class ClanEvent {
         bloodbathTally.reset();
         bloodbathClans.clear();
         bloodbathLastKill.clear();
+        bloodbathFeed = new BloodbathRules.KillFeedThrottle(KILL_FEED_GAP_MILLIS);
     }
 
     /**
@@ -308,8 +315,65 @@ public final class ClanEvent {
             bloodbathLastKill.put(pair, now);
             // A clan with a valid kill took part in this run, so the clan task counter credits it.
             participants.add(killerFaction.getId());
+            announceBloodbathKill(killer, victim, killerFaction, victimFaction, now);
         }
         return verdict;
+    }
+
+    /**
+     * Kill-feed line for the members of the two clans involved, at most one per {@link #KILL_FEED_GAP_MILLIS}. Runs on
+     * the victim's region thread; each recipient gets the line on their own thread.
+     */
+    private void announceBloodbathKill(FactionPlayer killer, FactionPlayer victim, Faction killerFaction,
+            Faction victimFaction, long now) {
+        if (!bloodbathFeed.tryAcquire(now)) {
+            return;
+        }
+        final java.util.Set<UUID> involved = new java.util.HashSet<>(killerFaction.getMembers());
+        involved.addAll(victimFaction.getMembers());
+        final String killerName = killer.getName();
+        final String victimName = victim.getName();
+        final String killerClan = killerFaction.getName();
+        final String victimClan = victimFaction.getName();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (!involved.contains(player.getUniqueId())) {
+                continue;
+            }
+            MineClans.runForEntity(player, () -> {
+                if (!player.isOnline()) {
+                    return;
+                }
+                ConfigWrapper messages = MineClans.getInstance().getMessages(player);
+                player.sendMessage(messages.getText("event.bloodbath.kill-feed", "%killer%", killerName,
+                        "%killerClan%", killerClan, "%victim%", victimName, "%victimClan%", victimClan));
+            });
+        }
+    }
+
+    /** Global chat summary of the three clans with the most Bloodbath kills. Sent on the global thread. */
+    private void announceBloodbathSummary() {
+        List<String> top = BloodbathRules.topClans(bloodbathTally.kills(), bloodbathTally.reachedAt(), 3);
+        if (top.isEmpty()) {
+            return;
+        }
+        List<String> lines = new ArrayList<>();
+        for (int i = 0; i < top.size(); i++) {
+            Faction clan = bloodbathClans.get(top.get(i));
+            String clanName = clan == null ? top.get(i) : clan.getName();
+            lines.add(messagesLine(i + 1, clanName, bloodbathTally.killsOf(top.get(i))));
+        }
+        MineClans.runSync(() -> {
+            ConfigWrapper messages = MineClans.getInstance().getMessages();
+            Bukkit.broadcastMessage(messages.getText("event.bloodbath.summary.header"));
+            for (String line : lines) {
+                Bukkit.broadcastMessage(line);
+            }
+        });
+    }
+
+    private static String messagesLine(int rank, String clanName, long kills) {
+        return MineClans.getInstance().getMessages().getText("event.bloodbath.summary.line", "%rank%",
+                String.valueOf(rank), "%clan%", clanName, "%kills%", String.valueOf(kills));
     }
 
     /** Bloodbath winner by most kills, or null when no clan has a kill (the event then has no winner). */

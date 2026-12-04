@@ -78,8 +78,9 @@ public class ClanEventManager {
                                     }
                                     boolean baseReveal = "base-reveal"
                                             .equalsIgnoreCase(config.getString(path + ".mode", ""));
+                                    int scheduleEvery = config.getInt(path + ".schedule.every-minutes", 0);
                                     return new EventConfig(name, description, objectives, commands, deposit, bloodbath,
-                                            baseReveal);
+                                            baseReveal, scheduleEvery);
                                 })));
         return Collections.unmodifiableMap(parsed);
     }

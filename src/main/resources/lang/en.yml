@@ -11,6 +11,10 @@ event:
       title: "&cBloodbath over!"
       subtitle: "&7No clan scored a valid kill."
       broadcast: "&cThe Bloodbath ended with no winner: no clan scored a valid kill."
+    kill-feed: "&7[Bloodbath] &c%killerClan% &7> &f%killer% &7killed &f%victim% &7(%victimClan%)"
+    summary:
+      header: "&6Bloodbath top clans:"
+      line: "&e#%rank% &f%clan% &7- &e%kills% kills"
 
 menus:
   buffs:

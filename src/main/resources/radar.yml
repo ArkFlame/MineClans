@@ -16,3 +16,14 @@ colours:
   ally: "&9"
   # Enemy clan members and every player revealed during a Bloodbath.
   enemy: "&c"
+# Team-colour glow seen only by the radar viewer (PacketEvents needed, 1.9+ clients only). Green members, blue allies,
+# red enemies. Viewers on older clients and servers without PacketEvents keep the action-bar compass only.
+glow:
+  # Turn the glow on. Off by default: it sends extra packets for every target in range.
+  enabled: false
+# A particle at each target in range, shown to the radar viewer only. Costs one particle packet per target per pass.
+trail:
+  # Turn the trail on. Off by default.
+  enabled: false
+  # Particle name used for the trail (a Bukkit particle name, for example CRIT, FLAME or HAPPY_VILLAGER).
+  particle: "CRIT"

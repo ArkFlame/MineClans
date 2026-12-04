@@ -149,6 +149,8 @@ public class FactionsCommand extends ModernCommand {
             case "withdraw":
             case "bank": feature = "bank"; break;
             case "buff": feature = "buffs"; break;
+            // events.yml enabled: false hides /f events from help and tab and refuses it with the disabled message.
+            case "events": feature = "events"; break;
             case "chest":
             case "power": feature = name; break;
             case "delhome":
@@ -302,6 +304,10 @@ public class FactionsCommand extends ModernCommand {
         String[] args = completionTokens(rawArgs);
         if (isChatAlias(alias)) {
             return chatAliasCompletions(sender, rawArgs, args);
+        }
+        if (isRadarAlias(alias)) {
+            // /radar takes no arguments: it toggles the radar, so it offers nothing rather than every subcommand.
+            return new ArrayList<>();
         }
         LanguageService languages = MineClans.getInstance() == null ? null : MineClans.getInstance().getLanguages();
         if (sender instanceof Player && languages != null && languages.isEnabled()

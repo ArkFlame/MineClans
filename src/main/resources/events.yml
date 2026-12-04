@@ -156,6 +156,11 @@ custom-events:
   #     repeat-cooldown-seconds: 60
   #     # Ticks between reveal updates on the viewer's screen.
   #     update-ticks: 20
+  #   # Scheduled starts: start this preset every N minutes. 0 keeps it in the random pool only. The first period
+  #   # counts from the moment the server first picks events, and a due preset starts at the next gap between events.
+  #   schedule:
+  #     # Minutes between scheduled starts (0 = random pool only).
+  #     every-minutes: 0
   #   # Rewards for the winning clan.
   #   rewards:
   #     # Console commands; {player} is replaced with a clan member's name.
