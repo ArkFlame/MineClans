@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.potion.PotionEffectType;
 
@@ -39,32 +40,64 @@ public class BuffManager {
 
     private void loadBuffs() {
         buffs.clear();
+        // Buffs are off (empty config) or the section was removed: start with an empty shop.
         if (config == null || !config.contains("buffs.custom-buffs")) {
-            for (String buffName : config.getConfigurationSection("buffs.custom-buffs").getKeys(false)) {
-                String path = "buffs.custom-buffs." + buffName;
+            return;
+        }
+        ConfigurationSection section = config.getConfigurationSection("buffs.custom-buffs");
+        if (section == null) {
+            return;
+        }
+        for (String buffName : section.getKeys(false)) {
+            String path = "buffs.custom-buffs." + buffName;
 
-                String displayName = config.getString(path + ".display_name");
-                List<String> lore = config.getStringList(path + ".lore");
-                double price = config.getDouble(path + ".price");
-                int slot = config.getInt(path + ".slot");
+            String displayName = config.getString(path + ".display_name");
+            List<String> lore = config.getStringList(path + ".lore");
+            double price = config.getDouble(path + ".price");
+            int slot = config.getInt(path + ".slot");
 
-                List<BuffEffect> effects = new ArrayList<>();
-                for (String effectStr : config.getStringList(path + ".effects")) {
-                    String[] parts = effectStr.split(",");
-                    PotionEffectType type = PotionEffectType.getByName(parts[0]);
-                    if (type == null) {
-                        MineClans.getInstance().getLogger().warning("Invalid effect: " + parts[0]);
-                        continue;
-                    }
-                    int amplifier = Integer.parseInt(parts[1]);
-                    int duration = Integer.parseInt(parts[2]);
-                    effects.add(new BuffEffect(type, amplifier, duration));
+            List<BuffEffect> effects = new ArrayList<>();
+            for (String effectStr : config.getStringList(path + ".effects")) {
+                BuffEffect effect = parseEffect(effectStr);
+                if (effect == null) {
+                    warn("Skipping invalid buff effect '" + effectStr + "' in buff " + buffName);
+                    continue;
                 }
-                String material = config.getString(path + ".material");
-
-                Buff buff = new Buff(buffName, displayName, lore, effects, price, slot, material);
-                buffs.put(buffName, buff);
+                effects.add(effect);
             }
+            String material = config.getString(path + ".material");
+
+            Buff buff = new Buff(buffName, displayName, lore, effects, price, slot, material);
+            buffs.put(buffName, buff);
+        }
+    }
+
+    /** Parses "EFFECT,amplifier,duration". Returns null for anything malformed or unknown; never throws. */
+    static BuffEffect parseEffect(String effectStr) {
+        if (effectStr == null) {
+            return null;
+        }
+        String[] parts = effectStr.split(",");
+        if (parts.length < 3) {
+            return null;
+        }
+        PotionEffectType type = PotionEffectType.getByName(parts[0].trim());
+        if (type == null) {
+            return null;
+        }
+        try {
+            int amplifier = Integer.parseInt(parts[1].trim());
+            int duration = Integer.parseInt(parts[2].trim());
+            return new BuffEffect(type, amplifier, duration);
+        } catch (NumberFormatException exception) {
+            return null;
+        }
+    }
+
+    private static void warn(String message) {
+        MineClans plugin = MineClans.getInstance();
+        if (plugin != null) {
+            plugin.getLogger().warning(message);
         }
     }
 
