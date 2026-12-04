@@ -71,6 +71,18 @@ public class FactionLifecycleCommitDeleteSqliteTest {
         public org.bukkit.entity.Player onlinePlayer(UUID playerId) {
             return null;
         }
+
+        @Override
+        public void memberLeft(org.bukkit.entity.Player player, Faction faction, boolean kicked) {
+        }
+
+        @Override
+        public void clanChanged(UUID factionId) {
+        }
+
+        @Override
+        public void removeMember(Faction faction, UUID playerId) {
+        }
     }
 
     private final DatabaseExecutor executor = new DatabaseExecutor();

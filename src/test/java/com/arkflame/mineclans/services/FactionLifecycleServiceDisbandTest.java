@@ -68,6 +68,21 @@ public class FactionLifecycleServiceDisbandTest {
         public org.bukkit.entity.Player onlinePlayer(UUID playerId) {
             return null;
         }
+
+        @Override
+        public void memberLeft(org.bukkit.entity.Player player, Faction faction, boolean kicked) {
+            calls.add("memberLeft");
+        }
+
+        @Override
+        public void clanChanged(UUID factionId) {
+            calls.add("clanChanged");
+        }
+
+        @Override
+        public void removeMember(Faction faction, UUID playerId) {
+            calls.add("removeMember");
+        }
     }
 
     /**

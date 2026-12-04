@@ -74,6 +74,15 @@ public class FactionLifecycleService {
 
         /** The online player with this id, or null. The default host asks the server; tests answer directly. */
         Player onlinePlayer(UUID playerId);
+
+        /** Fires {@code MemberLeaveEvent} for a member who left or was kicked. */
+        void memberLeft(Player player, Faction faction, boolean kicked);
+
+        /** Tells the achievement service that a clan's membership changed, so its rewards are evaluated again. */
+        void clanChanged(UUID factionId);
+
+        /** Drops a member from the cached clan. Its live form also refreshes score and power, which need the plugin. */
+        void removeMember(Faction faction, UUID playerId);
     }
 
     /** Default host: every touchpoint goes through the plugin singleton, exactly as before the seam existed. */
@@ -144,6 +153,21 @@ public class FactionLifecycleService {
         @Override
         public void recordDisband(String clanName, String actorName) {
             AuditLogFeature.recordDisband(clanName, actorName);
+        }
+
+        @Override
+        public void memberLeft(Player player, Faction faction, boolean kicked) {
+            EventDispatcher.fire(new MemberLeaveEvent(player, faction, kicked));
+        }
+
+        @Override
+        public void clanChanged(UUID factionId) {
+            AchievementRewardService.clanChanged(factionId);
+        }
+
+        @Override
+        public void removeMember(Faction faction, UUID playerId) {
+            faction.removeMember(playerId);
         }
     }
 
@@ -354,14 +378,14 @@ public class FactionLifecycleService {
                     return null;
                 });
 
-                MineClans.runSync(() -> {
-                    faction.removeMember(targetId);
+                host.runOnServerThread(() -> {
+                    host.removeMember(faction, targetId);
                     if (redisProvider != null) {
                         redisProvider.removePlayer(factionId, targetId);
                     }
                 });
-                EventDispatcher.fire(new MemberLeaveEvent(Bukkit.getPlayer(targetId), faction, true));
-                AchievementRewardService.clanChanged(factionId);
+                host.memberLeft(host.onlinePlayer(targetId), faction, true);
+                host.clanChanged(factionId);
             } catch (Exception e) {
                 MineClans.getInstance().getLogger().severe("Kick player failed: " + e.getMessage());
             }
