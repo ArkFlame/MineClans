@@ -2,10 +2,11 @@ package com.arkflame.mineclans.providers;
 
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
-import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.logging.Logger;
 
 import com.arkflame.mineclans.MineClans;
@@ -23,275 +24,220 @@ public class DatabaseMigrationRunner {
         this.migrationDao = new SchemaMigrationDAO(provider, MineClans.getSqlTableNames().getSchemaMigrations());
     }
 
+    /** The body of one schema step. It may throw; the runner decides what a throw means. */
+    interface Body {
+        void run() throws Exception;
+    }
+
+    /** A named schema step, recorded as applied only after its body returns normally. */
+    static final class Step {
+        final String id;
+        final Body body;
+
+        Step(String id, Body body) {
+            this.id = id;
+            this.body = body;
+        }
+    }
+
+    /**
+     * Runs the pending steps in order. The first failure stops the run: that step is not recorded as applied, the
+     * steps after it are not attempted, and a severe log names the migration. The caller still creates the DAO
+     * tables, so a failed migration does not stop the plugin from starting.
+     */
     public void runMigrations() {
         migrationDao.createTable();
-        migratePlayersUuidKeyV2();
-        migrateInvitesCompositeKeyV2();
-        migrateFactionsRallyV2();
-        migratePlayerJoinHistoryV1();
-        migrateMarkerPreferencesV1();
-        String upgradeMigration = "2026_12_03_faction_upgrades_v1";
-        if (!migrationDao.isMigrationApplied(upgradeMigration)) {
-            provider.getUpgradeDAO().createTable();
-            migrationDao.markMigrationApplied(upgradeMigration, "faction upgrade levels table created");
+        for (Step step : steps()) {
+            try {
+                step.body.run();
+            } catch (Exception e) {
+                logger.severe("SCHEMA MIGRATION FAILED: " + step.id + " - " + e.getMessage()
+                        + ". It is not recorded as applied, and the migrations after it were NOT run this start."
+                        + " Fix the cause and restart.");
+                return;
+            }
         }
-        String featuresMigration = "2026_12_03_faction_features_v1";
-        if (!migrationDao.isMigrationApplied(featuresMigration)) {
-            provider.getFactionDAO().createFeatureTable();
-            migrationDao.markMigrationApplied(featuresMigration, "faction feature settings table created");
+    }
+
+    List<Step> steps() {
+        List<Step> steps = new ArrayList<>();
+        if (!provider.isSqlite()) {
+            steps.add(pending("2026_06_14_players_uuid_key_v2", "players player_id migrated to CHAR(36)",
+                    this::migratePlayersUuidKeyV2));
+            steps.add(pending("2026_06_14_invites_composite_key_v2", "invites migrated to composite primary key",
+                    this::migrateInvitesCompositeKeyV2));
         }
-        String questMigration = "2026_12_03_faction_quests_v1";
-        if (!migrationDao.isMigrationApplied(questMigration)) {
-            provider.getQuestDAO().createTable();
-            migrationDao.markMigrationApplied(questMigration, "faction quest progress table created");
-        }
-        String perkMigration = "2026_12_03_faction_perks_v1";
-        if (!migrationDao.isMigrationApplied(perkMigration)) {
-            provider.getPerkDAO().createTable();
-            migrationDao.markMigrationApplied(perkMigration, "faction perks table created");
-        }
-        String progressMigration = "2026_12_03_faction_progress_v1";
-        if (!migrationDao.isMigrationApplied(progressMigration)) {
-            provider.getClanProgressDAO().createTable();
-            migrationDao.markMigrationApplied(progressMigration, "faction level progress table created");
-        }
-        String refundMigration = "2026_12_03_faction_upgrade_refunds_v1";
-        if (!migrationDao.isMigrationApplied(refundMigration)) {
-            provider.getUpgradeRefundDAO().createTable();
-            migrationDao.markMigrationApplied(refundMigration, "pending upgrade refunds table created");
-        }
+        steps.add(pending("2026_06_14_factions_rally_v2", "factions rally column added", this::migrateFactionsRallyV2));
+        steps.add(pending("2026_06_14_player_join_history_v1", "player_join_history table created",
+                this::migratePlayerJoinHistoryV1));
+        steps.add(pending("2026_06_14_marker_preferences_v1", "marker_preferences table created",
+                this::migrateMarkerPreferencesV1));
+        steps.add(pending("2026_12_03_faction_upgrades_v1", "faction upgrade levels table created",
+                () -> provider.getUpgradeDAO().createTable()));
+        steps.add(pending("2026_12_03_faction_features_v1", "faction feature settings table created",
+                () -> provider.getFactionDAO().createFeatureTable()));
+        steps.add(pending("2026_12_03_faction_quests_v1", "faction quest progress table created",
+                () -> provider.getQuestDAO().createTable()));
+        steps.add(pending("2026_12_03_faction_perks_v1", "faction perks table created",
+                () -> provider.getPerkDAO().createTable()));
+        steps.add(pending("2026_12_03_faction_progress_v1", "faction level progress table created",
+                () -> provider.getClanProgressDAO().createTable()));
+        steps.add(pending("2026_12_03_faction_upgrade_refunds_v1", "pending upgrade refunds table created",
+                () -> provider.getUpgradeRefundDAO().createTable()));
         // Idempotent: CREATE TABLE IF NOT EXISTS is valid on both SQLite and MySQL, and the
         // table name comes from the configured prefix (SqlTableNames).
-        String playtimeMigration = "2026_12_03_member_playtime_v1";
-        if (!migrationDao.isMigrationApplied(playtimeMigration)) {
-            provider.getPlaytimeDAO().createTable();
-            migrationDao.markMigrationApplied(playtimeMigration, "member playtime table created");
-        }
-        String claimTrustMigration = "2026_12_03_claim_trust_v1";
-        if (!migrationDao.isMigrationApplied(claimTrustMigration)) {
-            provider.getClaimTrustDAO().createTable();
-            migrationDao.markMigrationApplied(claimTrustMigration, "claim trust table created");
-        }
-        String achievementsMigration = "2026_12_04_clan_achievements_v1";
-        if (!migrationDao.isMigrationApplied(achievementsMigration)) {
-            provider.getClanAchievementDAO().createTable();
-            migrationDao.markMigrationApplied(achievementsMigration, "clan achievement reward grants table created");
-        }
-        String loginStreakMigration = "2026_12_04_player_login_streak_v1";
-        if (!migrationDao.isMigrationApplied(loginStreakMigration)) {
-            provider.getPlayerLoginStreakDAO().createTable();
-            migrationDao.markMigrationApplied(loginStreakMigration, "player login streak table created");
-        }
-        String warsMigration = "2026_12_03_war_results_v1";
-        if (!migrationDao.isMigrationApplied(warsMigration)) {
+        steps.add(pending("2026_12_03_member_playtime_v1", "member playtime table created",
+                () -> provider.getPlaytimeDAO().createTable()));
+        steps.add(pending("2026_12_03_claim_trust_v1", "claim trust table created",
+                () -> provider.getClaimTrustDAO().createTable()));
+        steps.add(pending("2026_12_04_clan_achievements_v1", "clan achievement reward grants table created",
+                () -> provider.getClanAchievementDAO().createTable()));
+        steps.add(pending("2026_12_04_player_login_streak_v1", "player login streak table created",
+                () -> provider.getPlayerLoginStreakDAO().createTable()));
+        steps.add(pending("2026_12_03_war_results_v1", "running wars and war history tables created", () -> {
             provider.getWarDAO().createTable();
             provider.getWarHistoryDAO().createTable();
-            migrationDao.markMigrationApplied(warsMigration, "running wars and war history tables created");
-        }
+        }));
+        return steps;
     }
 
-    private void migratePlayersUuidKeyV2() {
-        if (provider.isSqlite()) {
-            return;
-        }
-        String migrationId = "2026_06_14_players_uuid_key_v2";
-        if (migrationDao.isMigrationApplied(migrationId)) {
-            return;
-        }
+    private Step pending(String id, String details, Body body) {
+        return new Step(id, () -> {
+            if (migrationDao.isMigrationApplied(id)) {
+                return;
+            }
+            body.run();
+            migrationDao.markMigrationApplied(id, details);
+        });
+    }
 
+    private void migratePlayersUuidKeyV2() throws Exception {
         String playersTable = MineClans.getSqlTableNames().getPlayers();
+        if (!tableExists(playersTable) || !hasTextBlobPrimaryKey(playersTable)) {
+            return;
+        }
         String shadowTable = playersTable + "__mc_migrate_20260614";
         String backupTable = playersTable + "__mc_backup_20260614";
-
-        try {
-            if (tableExists(playersTable) && hasTextBlobPrimaryKey(playersTable)) {
-                if (tableExists(shadowTable) || tableExists(backupTable)) {
-                    logger.warning("Migration tables already exist for " + playersTable + ". Manual intervention required.");
-                    return;
-                }
-
-                String createShadow = "CREATE TABLE " + shadowTable + " (" +
-                        "player_id CHAR(36) NOT NULL PRIMARY KEY," +
-                        "faction_id CHAR(36) NULL," +
-                        "join_date TIMESTAMP(3) NULL," +
-                        "last_active TIMESTAMP(3) NULL," +
-                        "kills INT NOT NULL DEFAULT 0," +
-                        "deaths INT NOT NULL DEFAULT 0," +
-                        "power DOUBLE NOT NULL DEFAULT 1," +
-                        "max_power INT NOT NULL DEFAULT 10," +
-                        "name VARCHAR(16) NULL," +
-                        "INDEX idx_players_faction_id (faction_id)," +
-                        "INDEX idx_players_name (name))";
-
-                provider.executeUpdateQuery(createShadow);
-
-                String copyData = "INSERT INTO " + shadowTable + " (player_id, faction_id, join_date, last_active, kills, deaths, power, max_power, name) " +
-                        "SELECT " +
-                        "CAST(player_id AS CHAR(36)), " +
-                        "CAST(faction_id AS CHAR(36)), " +
-                        "join_date, last_active, kills, deaths, power, max_power, name " +
-                        "FROM " + playersTable;
-
-                provider.executeUpdateQuery(copyData);
-
-                long sourceCount = countRows(playersTable);
-                long shadowCount = countRows(shadowTable);
-
-                if (sourceCount != shadowCount) {
-                    logger.warning("Row count mismatch in migration: source=" + sourceCount + " shadow=" + shadowCount);
-                    return;
-                }
-
-                String renameCanonical = "RENAME TABLE " + playersTable + " TO " + backupTable;
-                String renameShadow = "RENAME TABLE " + shadowTable + " TO " + playersTable;
-
-                try (Connection conn = provider.getConnection();
-                     Statement stmt = conn.createStatement()) {
-                    stmt.executeUpdate(renameCanonical);
-                    stmt.executeUpdate(renameShadow);
-                }
-
-                logger.info("Migrated " + playersTable + " player_id from TEXT to CHAR(36). Backup: " + backupTable);
-            }
-
-            migrationDao.markMigrationApplied(migrationId, "players player_id migrated to CHAR(36)");
-        } catch (SQLException e) {
-            logger.severe("Migration failed: " + migrationId + " - " + e.getMessage());
-        }
+        String createShadow = "CREATE TABLE " + shadowTable + " (" +
+                "player_id CHAR(36) NOT NULL PRIMARY KEY," +
+                "faction_id CHAR(36) NULL," +
+                "join_date TIMESTAMP(3) NULL," +
+                "last_active TIMESTAMP(3) NULL," +
+                "kills INT NOT NULL DEFAULT 0," +
+                "deaths INT NOT NULL DEFAULT 0," +
+                "power DOUBLE NOT NULL DEFAULT 1," +
+                "max_power INT NOT NULL DEFAULT 10," +
+                "name VARCHAR(16) NULL," +
+                "INDEX idx_players_faction_id (faction_id)," +
+                "INDEX idx_players_name (name))";
+        String copyData = "INSERT INTO " + shadowTable + " (player_id, faction_id, join_date, last_active, kills, deaths, power, max_power, name) " +
+                "SELECT " +
+                "CAST(player_id AS CHAR(36)), " +
+                "CAST(faction_id AS CHAR(36)), " +
+                "join_date, last_active, kills, deaths, power, max_power, name " +
+                "FROM " + playersTable;
+        rebuildTable(playersTable, shadowTable, backupTable, createShadow, copyData);
     }
 
-    private void migrateInvitesCompositeKeyV2() {
-        if (provider.isSqlite()) {
-            return;
-        }
-        String migrationId = "2026_06_14_invites_composite_key_v2";
-        if (migrationDao.isMigrationApplied(migrationId)) {
-            return;
-        }
-
+    private void migrateInvitesCompositeKeyV2() throws Exception {
         String invitedTable = MineClans.getSqlTableNames().getInvited();
+        if (!tableExists(invitedTable) || !hasSingleColumnPrimaryKey(invitedTable)) {
+            return;
+        }
         String shadowTable = invitedTable + "__mc_migrate_20260614";
         String backupTable = invitedTable + "__mc_backup_20260614";
+        String createShadow = "CREATE TABLE " + shadowTable + " (" +
+                "faction_id CHAR(36) NOT NULL," +
+                "member_id CHAR(36) NOT NULL," +
+                "PRIMARY KEY (faction_id, member_id)," +
+                "INDEX idx_invited_member_id (member_id))";
+        String copyData = "INSERT INTO " + shadowTable + " (faction_id, member_id) " +
+                "SELECT CAST(faction_id AS CHAR(36)), CAST(member_id AS CHAR(36)) FROM " + invitedTable;
+        rebuildTable(invitedTable, shadowTable, backupTable, createShadow, copyData);
+    }
 
+    /**
+     * Rebuilds {@code table} under a new key without ever leaving it missing. The copy goes into {@code shadow}, the
+     * row counts are compared, and then one multi-table RENAME (atomic in MySQL) moves the original to {@code backup}
+     * and the shadow into place. If anything fails before that statement the original is untouched and the shadow is
+     * dropped. A shadow left by an earlier failed start is dropped and rebuilt. A backup that exists while the table
+     * still has the old key means a previous run got an unexpected state, so the step stops for a human.
+     */
+    void rebuildTable(String table, String shadow, String backup, String createShadow, String copyData)
+            throws Exception {
+        if (tableExists(backup)) {
+            throw new IllegalStateException(backup + " exists while " + table
+                    + " still has the old key. Manual intervention required.");
+        }
+        dropIfExists(shadow);
         try {
-            if (tableExists(invitedTable) && hasSingleColumnPrimaryKey(invitedTable)) {
-                if (tableExists(shadowTable) || tableExists(backupTable)) {
-                    logger.warning("Migration tables already exist for " + invitedTable + ". Manual intervention required.");
-                    return;
-                }
-
-                String createShadow = "CREATE TABLE " + shadowTable + " (" +
-                        "faction_id CHAR(36) NOT NULL," +
-                        "member_id CHAR(36) NOT NULL," +
-                        "PRIMARY KEY (faction_id, member_id)," +
-                        "INDEX idx_invited_member_id (member_id))";
-
-                provider.executeUpdateQuery(createShadow);
-
-                String copyData = "INSERT INTO " + shadowTable + " (faction_id, member_id) " +
-                        "SELECT CAST(faction_id AS CHAR(36)), CAST(member_id AS CHAR(36)) FROM " + invitedTable;
-
-                provider.executeUpdateQuery(copyData);
-
-                long sourceCount = countRows(invitedTable);
-                long shadowCount = countRows(shadowTable);
-
-                if (sourceCount != shadowCount) {
-                    logger.warning("Row count mismatch in migration: source=" + sourceCount + " shadow=" + shadowCount);
-                    return;
-                }
-
-                String renameCanonical = "RENAME TABLE " + invitedTable + " TO " + backupTable;
-                String renameShadow = "RENAME TABLE " + shadowTable + " TO " + invitedTable;
-
-                try (Connection conn = provider.getConnection();
-                     Statement stmt = conn.createStatement()) {
-                    stmt.executeUpdate(renameCanonical);
-                    stmt.executeUpdate(renameShadow);
-                }
-
-                logger.info("Migrated " + invitedTable + " to composite primary key. Backup: " + backupTable);
+            provider.executeUpdateQuery(createShadow);
+            provider.executeUpdateQuery(copyData);
+            long sourceCount = countRows(table);
+            long shadowCount = countRows(shadow);
+            if (sourceCount != shadowCount) {
+                throw new IllegalStateException("Row count mismatch in migration: source=" + sourceCount
+                        + " shadow=" + shadowCount);
             }
+            try (Connection conn = provider.getConnection();
+                 Statement stmt = conn.createStatement()) {
+                stmt.executeUpdate("RENAME TABLE " + table + " TO " + backup + ", " + shadow + " TO " + table);
+            }
+        } catch (Exception e) {
+            discardShadow(shadow);
+            throw e;
+        }
+        logger.info("Migrated " + table + " to its new key. Backup: " + backup);
+    }
 
-            migrationDao.markMigrationApplied(migrationId, "invites migrated to composite primary key");
-        } catch (SQLException e) {
-            logger.severe("Migration failed: " + migrationId + " - " + e.getMessage());
+    private void dropIfExists(String table) {
+        provider.executeUpdateQuery("DROP TABLE IF EXISTS " + table);
+    }
+
+    private void discardShadow(String shadow) {
+        try {
+            dropIfExists(shadow);
+        } catch (RuntimeException e) {
+            logger.warning("Could not drop migration shadow " + shadow + ": " + e.getMessage());
         }
     }
 
-    private void migrateFactionsRallyV2() {
-        String migrationId = "2026_06_14_factions_rally_v2";
-        if (migrationDao.isMigrationApplied(migrationId)) {
-            return;
-        }
-
+    private void migrateFactionsRallyV2() throws SQLException {
         String factionsTable = MineClans.getSqlTableNames().getFactions();
-
-        try {
-            if (tableExists(factionsTable) && !columnExists(factionsTable, "rally")) {
-                String alterQuery = "ALTER TABLE " + factionsTable + " ADD COLUMN rally VARCHAR(255) NULL";
-                provider.executeUpdateQuery(alterQuery);
-                logger.info("Added rally column to " + factionsTable);
-            }
-
-            migrationDao.markMigrationApplied(migrationId, "factions rally column added");
-        } catch (SQLException e) {
-            logger.severe("Migration failed: " + migrationId + " - " + e.getMessage());
+        if (tableExists(factionsTable) && !columnExists(factionsTable, "rally")) {
+            provider.executeUpdateQuery("ALTER TABLE " + factionsTable + " ADD COLUMN rally VARCHAR(255) NULL");
+            logger.info("Added rally column to " + factionsTable);
         }
     }
 
-    private void migratePlayerJoinHistoryV1() {
-        String migrationId = "2026_06_14_player_join_history_v1";
-        if (migrationDao.isMigrationApplied(migrationId)) {
-            return;
-        }
-
+    private void migratePlayerJoinHistoryV1() throws SQLException {
         String joinHistoryTable = MineClans.getSqlTableNames().getPlayerJoins();
-
-        try {
-            if (!tableExists(joinHistoryTable)) {
-                String createTable = "CREATE TABLE " + joinHistoryTable + " (" +
-                        "event_id CHAR(36) NOT NULL PRIMARY KEY," +
-                        "faction_id CHAR(36) NOT NULL," +
-                        "player_id CHAR(36) NOT NULL," +
-                        "player_name VARCHAR(16) NOT NULL," +
-                        "server_name VARCHAR(64) NOT NULL," +
-                        "joined_at " + provider.getDialect().timestampType() + " NOT NULL" +
-                        provider.getDialect().inlineIndexes("idx_player_joins_faction_time (faction_id, joined_at)") +
-                        ")";
-                provider.executeUpdateQuery(createTable);
-                SqlIndexes.ensure(provider, joinHistoryTable, "idx_player_joins_faction_time", "(faction_id, joined_at)");
-                logger.info("Created " + joinHistoryTable + " table");
-            }
-
-            migrationDao.markMigrationApplied(migrationId, "player_join_history table created");
-        } catch (SQLException e) {
-            logger.severe("Migration failed: " + migrationId + " - " + e.getMessage());
+        if (!tableExists(joinHistoryTable)) {
+            String createTable = "CREATE TABLE " + joinHistoryTable + " (" +
+                    "event_id CHAR(36) NOT NULL PRIMARY KEY," +
+                    "faction_id CHAR(36) NOT NULL," +
+                    "player_id CHAR(36) NOT NULL," +
+                    "player_name VARCHAR(16) NOT NULL," +
+                    "server_name VARCHAR(64) NOT NULL," +
+                    "joined_at " + provider.getDialect().timestampType() + " NOT NULL" +
+                    provider.getDialect().inlineIndexes("idx_player_joins_faction_time (faction_id, joined_at)") +
+                    ")";
+            provider.executeUpdateQuery(createTable);
+            SqlIndexes.ensure(provider, joinHistoryTable, "idx_player_joins_faction_time", "(faction_id, joined_at)");
+            logger.info("Created " + joinHistoryTable + " table");
         }
     }
 
-    private void migrateMarkerPreferencesV1() {
-        String migrationId = "2026_06_14_marker_preferences_v1";
-        if (migrationDao.isMigrationApplied(migrationId)) {
-            return;
-        }
-
+    private void migrateMarkerPreferencesV1() throws SQLException {
         String markerPrefsTable = MineClans.getSqlTableNames().getMarkerPreferences();
-
-        try {
-            if (!tableExists(markerPrefsTable)) {
-                String createTable = "CREATE TABLE " + markerPrefsTable + " (" +
-                        "player_id CHAR(36) NOT NULL," +
-                        "marker_key VARCHAR(32) NOT NULL," +
-                        "enabled BOOLEAN NOT NULL," +
-                        "PRIMARY KEY (player_id, marker_key))";
-                provider.executeUpdateQuery(createTable);
-                logger.info("Created " + markerPrefsTable + " table");
-            }
-
-            migrationDao.markMigrationApplied(migrationId, "marker_preferences table created");
-        } catch (SQLException e) {
-            logger.severe("Migration failed: " + migrationId + " - " + e.getMessage());
+        if (!tableExists(markerPrefsTable)) {
+            String createTable = "CREATE TABLE " + markerPrefsTable + " (" +
+                    "player_id CHAR(36) NOT NULL," +
+                    "marker_key VARCHAR(32) NOT NULL," +
+                    "enabled BOOLEAN NOT NULL," +
+                    "PRIMARY KEY (player_id, marker_key))";
+            provider.executeUpdateQuery(createTable);
+            logger.info("Created " + markerPrefsTable + " table");
         }
     }
 

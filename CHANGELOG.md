@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Fixed (review notes)
+- MySQL players and invites key migrations are crash-safe: the new table is built under a shadow name, copied, row-counted, then swapped with one atomic `RENAME TABLE`. A failure leaves the original table in place and drops only the shadow; a shadow left by an earlier start is rebuilt.
+- A failed schema migration is logged at severe with its id, is not recorded as applied, and stops the migrations after it in that start. Before, one failed migration could abort database startup.
 - Achievement rewards are retried when the grant write fails; the reached tier set is remembered only after the write succeeds.
 - Achievement payouts and login streak rewards check whether the player is online on the player's own thread, not on the economy thread.
 - Reward money that is NaN, infinite, negative or too large is paid as 0, with a one-time warning naming the setting.
