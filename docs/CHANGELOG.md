@@ -11,6 +11,14 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Fixed: claim alert cooldowns are checked, recorded and pruned as one atomic step per clan. A prune could drop a clan's
+  slot while another thread was recording an alert, so two alerts could go out for one cooldown.
+- Fixed: a staff member who quits while spying on clan chat no longer stays in the spy set.
+- Fixed: `/f delete` (admin delete) now clears quest, perk, slow-chat and chat-history state, as the in-game disband does.
+- Changed (internal): upgrade payment and refund decisions (balance source, refund route, item removal per stack) are a
+  pure `UpgradePlanner` with a unit test. Behaviour is unchanged.
+- Fixed: Spanish wording in clan kill milestones (opening `¡`) and trust list paging (`página`). A new catalog test checks
+  the format of the chat history, claim alert, kill milestone, slow chat, trust and disband messages.
 - Fixed: claim alert cooldowns and the trusted-player name cache no longer grow for every clan or player ever seen.
   Alert cooldowns for clans whose every cooldown has passed are dropped once more than 1024 clans are tracked. The
   name cache holds at most 4096 names. Memory audit table: `docs/PERFORMANCE.md` section 15.
