@@ -260,12 +260,38 @@ public class MineClansAPI {
         return combat.focus(player, factionName);
     }
 
+    /**
+     * Withdraws from the clan bank into the player's wallet.
+     * <p>
+     * <b>Blocking.</b> The Vault call runs on the server thread and this call waits for it. Call it only from an async
+     * or database thread. On the server thread it runs inline. On a Folia region thread it waits for the global thread,
+     * which can deadlock. From any other thread use {@link #withdrawAsync}.
+     */
     public WithdrawResult withdraw(Player player, double amount) {
         return bank.withdraw(player, amount);
     }
 
+    /**
+     * Non-blocking {@link #withdraw}. The work runs on the database lane and the future completes with the same result.
+     * Safe from any thread.
+     */
+    public java.util.concurrent.CompletableFuture<WithdrawResult> withdrawAsync(Player player, double amount) {
+        return bank.withdrawAsync(player, amount);
+    }
+
+    /**
+     * Deposits from the player's wallet into the clan bank.
+     * <p>
+     * <b>Blocking.</b> Same thread rule as {@link #withdraw}: async or database threads only. From any other thread
+     * use {@link #depositAsync}.
+     */
     public DepositResult deposit(Player player, double amount) {
         return bank.deposit(player, amount);
+    }
+
+    /** Non-blocking {@link #deposit}. The work runs on the database lane. Safe from any thread. */
+    public java.util.concurrent.CompletableFuture<DepositResult> depositAsync(Player player, double amount) {
+        return bank.depositAsync(player, amount);
     }
 
     public void updatePower(FactionPlayer player, double amount, boolean publishUpdate) {

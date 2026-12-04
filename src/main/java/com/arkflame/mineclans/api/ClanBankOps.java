@@ -173,4 +173,44 @@ final class ClanBankOps {
         return new DepositResult(DepositResultType.SUCCESS, amount); // Deposit successful
     }
 
+
+    /**
+     * Non-blocking {@link #withdraw}: the bank call runs on the database lane, so the caller never waits for the server
+     * thread. Safe from any thread.
+     */
+    java.util.concurrent.CompletableFuture<WithdrawResult> withdrawAsync(Player player, double amount) {
+        return offload(lane(), () -> withdraw(player, amount));
+    }
+
+    /** Non-blocking {@link #deposit}: runs on the database lane. Safe from any thread. */
+    java.util.concurrent.CompletableFuture<DepositResult> depositAsync(Player player, double amount) {
+        return offload(lane(), () -> deposit(player, amount));
+    }
+
+    private static com.arkflame.mineclans.providers.DatabaseExecutor lane() {
+        MineClans plugin = MineClans.getInstance();
+        return plugin == null ? null : plugin.getDatabaseExecutor();
+    }
+
+    /**
+     * Runs a blocking bank call on the database lane and returns its future. A missing or stopped lane completes the
+     * future exceptionally. The caller is never blocked either way.
+     */
+    static <T> java.util.concurrent.CompletableFuture<T> offload(
+            com.arkflame.mineclans.providers.DatabaseExecutor lane, java.util.function.Supplier<T> work) {
+        if (lane == null) {
+            return failed(new IllegalStateException("MineClans is not running"));
+        }
+        try {
+            return lane.supply(work::get);
+        } catch (java.util.concurrent.RejectedExecutionException refused) {
+            return failed(refused);
+        }
+    }
+
+    private static <T> java.util.concurrent.CompletableFuture<T> failed(RuntimeException error) {
+        java.util.concurrent.CompletableFuture<T> future = new java.util.concurrent.CompletableFuture<>();
+        future.completeExceptionally(error);
+        return future;
+    }
 }

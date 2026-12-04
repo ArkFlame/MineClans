@@ -10,8 +10,9 @@ import net.milkbowl.vault.economy.Economy;
 
 /**
  * A {@link BankEconomy} over a Vault {@link Economy} supplied on each call. A null Vault response counts as failure.
- * Every Vault call runs on the server thread through {@link EconomyThread}, so a clan deposit or refund made from an
- * async or region thread does not touch the provider off its thread.
+ * Every Vault call runs on the server thread through {@link EconomyThread}. Each method here blocks until that thread
+ * answers, so call it only from an async or database thread. Region and main-thread callers use the non-blocking
+ * {@code MineClansAPI.withdrawAsync} and {@code depositAsync} instead.
  */
 final class VaultBankEconomy implements BankEconomy {
     private final Supplier<Economy> economy;
