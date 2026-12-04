@@ -103,6 +103,8 @@ public final class ConfigService {
         route("respawn-home");
         route("slow-chat");
         route("rename");
+        route("commands");
+        route("branding");
     }
 
     private static void route(String feature, String... paths) {

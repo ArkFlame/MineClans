@@ -138,7 +138,7 @@ public class FactionsClaimsCommand {
         // Add footer with pagination help if there are multiple pages
         if (maxPage > 1) {
             ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "footer")
-                    .replace("%command%", "/f claims")
+                    .replace("%command%", "/" + com.arkflame.mineclans.utils.BrandPlaceholders.label() + " claims")
                     .replace("%page%", String.valueOf(page))
                     .replace("%max_page%", String.valueOf(maxPage))));
         }

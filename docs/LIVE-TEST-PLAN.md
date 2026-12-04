@@ -212,6 +212,16 @@ These are the features that changed the most. Each one is a click table, so test
   second kill only.
 - Inspect: `plugin.yml` aliases; `kill-milestones.yml`, `chat.yml`.
 
+### P3.3 Labels, branding and claims toggle
+
+- Set `disable-labels: [f, c, clan, guilds, guild, factions]` in `commands.yml` and restart. `/f help` must say
+  "Unknown command" for each removed label, `/clans help` must work, and the usage lines must start with `/clans`.
+  Check the tab list of a client that reconnects.
+- Set `branding.yml` `name: Clans` and restart. Messages, help and menu text that used `%brand%` must say "Clans".
+- Set `claims.yml` `enabled: false` and restart. `/clans claim` must say the feature is disabled, `/clans help` must
+  not list claim commands, and `/c claim` must be clan chat.
+- Inspect: `commands.yml`, `branding.yml`, `claims.yml`; the console line "commands.yml: unregistered [...]".
+
 ### P3.4 Clan chat slow mode (`/f slowchat`)
 
 - As a leader: `/f slowchat 10`, then send two clan messages within 10 seconds. Expected: the first goes out, the second

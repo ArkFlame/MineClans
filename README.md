@@ -245,6 +245,8 @@ server to apply them:
 | `banklog.yml` | `/f banklog` history: `keep-days` of entries kept (0 keeps everything). | `enabled: true` |
 | `border-effects.yml` | Client-side claim borders drawn for each player individually. | `enabled: true` |
 | `buffs.yml` | Buff shop: potion effects, prices, slots and icons. | `enabled: true` |
+| `branding.yml` | The product name in player-visible text: `name` (default `MineClans`) fills `%brand%` and `plural-name` (default `clans`) fills `%brand_plural%` in messages, menus and help. Set `name: Clans` to rename it with one key. `enabled: false` restores the older Factions wording. Internal ids, permissions and `%factions_...%` placeholders do not change. | `enabled: true` |
+| `commands.yml` | Command labels. `labels` lists the labels to keep registered, in order (declared in plugin.yml only). `disable-labels` unregisters labels at startup, for example `[f]` leaves `/clans` to type. Help and usage text show the first remaining label. Restart after changing it. | `enabled: true` |
 | `chat.yml` | Clan and alliance chat switching and the `clan-tag` chat format. `command-alias` (`enabled`, `mode`, `allow-list`, `block-list`) sets which words typed after `/c` run a subcommand instead of chat. | `enabled: true` |
 | `chatspy.yml` | Staff read-only copy of clan and alliance chat (`/f chatspy`). | `enabled: true` |
 | `chest.yml` | Shared clan chest. | `enabled: true` |
@@ -273,7 +275,7 @@ server to apply them:
 | `perks.yml` | Temporary potion perks bought with clan bank money. | `enabled: true` |
 | `playtime.yml` | Member playtime tracking (`/f playtime`) and how often it is written (`flush-minutes`). | `enabled: true` |
 | `plugin.yml` | Plugin metadata, command aliases and permission declarations. | none (plugin descriptor) |
-| `power.yml` | Power recovery, permission-based power tiers and multipliers, and `power-loss-on-death` (power lost per death; `0` disables it). Loss stops at -10. | `enabled: true` |
+| `power.yml` | Power recovery, permission-based power tiers and multipliers, and `power-loss-on-death` (power lost per death; `0` disables it). Loss stops at -10. `enabled: false` stops recovery and `/f power`; it does not switch off the claim cap or the raid rule (see the FAQ below). | `enabled: true` |
 | `protection.yml` | Per-action switches for allies and truce partners inside your claims: `ally.build`, `ally.break`, `ally.interact`, `ally.container-access`, and the same four under `truce`. All default to `false`, so nothing changes until an owner turns one on. Enemies, neutral clans and clanless players are never granted. Boarding a vehicle uses the `interact` switch. `ender-chest-in-foreign-claims` (default `true`) lets any player open an ender chest inside a claim they do not belong to, because ender chests are personal storage; breaking or placing one still follows the claim rules. `structure-growth` (default `true`, 1.13+ only) stops tree and mushroom growth from crossing into a claim owned by another clan or from the wilderness; growth into unclaimed land or inside the sapling's own claim is unchanged. `projectile-interact` (default `true`, 1.11+) stops a player's arrow or other projectile from switching a button, pressure plate, target or bell inside a claim the player may not interact with; the allies, truce and trust interact grants apply. `lectern` (default `true`, 1.14+) applies the same interact grant to taking a book from a lectern. | `enabled: true` |
 | `quests.yml` | Daily and weekly clan quests and their rewards. | `enabled: true` |
 | `redis.yml` | Cross-server updates: host, port, TLS, channel and auth. | `enabled: true` |
@@ -310,6 +312,23 @@ server to apply them:
 under `src/main/resources` must appear here, every `enabled:` value written in the
 table must match the top-level key in that file, and a file with a switch must name
 it in its row.
+
+## FAQ: disabling claims
+
+**How do I turn claiming off?** Set `enabled: false` in `claims.yml`. Then `/f claim`, `unclaim`, `claims`, `tpclaim`,
+`map` and `mapmode` are hidden from help and tab completion, and typing them says the feature is disabled (after `/c`
+they are clan chat). The claim menus do not open, and the chunk protection listener is not registered, so there are
+no claim borders, raid or intrusion alerts, and no claim-based protection.
+
+**Does power still gate anything claim-related then?** No. The claim cap (`min(40 + Power Cap effect, power)`) is only
+read by the claim commands, and the overclaim (raid) rule is only read by chunk protection. Both are off, so power
+has no claim effect. Power still does its other jobs: `/f power`, recovery, tiers, death loss, and the clan power shown
+in stats and leaderboards.
+
+**Can I turn power off while keeping claims?** Not cleanly. `power.yml` `enabled: false` stops periodic recovery and
+the `/f power` command, but the claim cap and the raid rule keep reading the clan's stored power. So a clan's claims are
+still capped by its last stored power, and a low stored power still makes it raidable. Separating them would need a new
+cap and raid model, which this version does not have. Power-related limits can only be changed by leaving power on.
 
 ## Placeholders
 

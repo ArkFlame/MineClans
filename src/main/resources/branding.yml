@@ -1,0 +1,7 @@
+# Product name in player-visible text. false: the older Factions wording is used everywhere.
+enabled: true
+# The name shown wherever the product is named (the %brand% placeholder). Set it to Clans to rename the product text
+# with this one key. Internal ids, permissions and the %faction...% placeholders do not change.
+name: MineClans
+# The lower-case plural used inside sentences (the %brand_plural% placeholder). Match it to name.
+plural-name: clans

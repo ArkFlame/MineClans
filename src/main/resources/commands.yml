@@ -1,0 +1,17 @@
+# Command labels. false: every label in plugin.yml stays registered, as before.
+enabled: true
+# Labels to keep registered, in order. Only labels declared in plugin.yml work here; an unknown label is logged and
+# ignored. The first kept label that is not mineclans is the label shown in help and usage text (/%label% ...).
+labels:
+  - f
+  - c
+  - clans
+  - clan
+  - guilds
+  - guild
+  - factions
+  - mineclans
+# Labels to unregister at startup, applied after labels. For example f here leaves only /clans to type. Typing a
+# removed label says "Unknown command". Restart the server after changing this file: labels are not re-registered
+# on /f reload. If every label would be removed, mineclans stays registered so the plugin can still be used.
+disable-labels: []

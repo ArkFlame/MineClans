@@ -2,9 +2,11 @@ package com.arkflame.mineclans;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -34,7 +36,10 @@ import org.bukkit.plugin.java.JavaPlugin;
 import com.arkflame.mineclans.api.MineClansAPI;
 import com.arkflame.mineclans.buff.BuffManager;
 import com.arkflame.mineclans.claims.ClaimedChunks;
+import com.arkflame.mineclans.commands.CommandLabelRegistry;
+import com.arkflame.mineclans.commands.CommandLabelRules;
 import com.arkflame.mineclans.commands.FactionsCommand;
+import com.arkflame.mineclans.utils.BrandPlaceholders;
 import com.arkflame.mineclans.events.ClanEventManager;
 import com.arkflame.mineclans.events.ClanEventScheduler;
 import com.arkflame.mineclans.effects.BorderService;
@@ -794,6 +799,7 @@ public class MineClans extends JavaPlugin {
             throw new IllegalStateException("Could not load or migrate MineClans configuration", e);
         }
         configService.logStartupSummary();
+        applyBranding();
         config = new ConfigWrapper(this, getConfig());
         cacheHotConfig();
         messages = new ConfigWrapper(this, "messages.yml").saveDefault().load();
@@ -1110,6 +1116,52 @@ public class MineClans extends JavaPlugin {
             }
         };
         factionsCommand.register(this);
+        applyCommandLabels();
+    }
+
+    /** branding.yml: the product name and plural behind %brand% and %brand_plural%. */
+    private void applyBranding() {
+        if (!configService.getBoolean("branding", "enabled", true)) {
+            BrandPlaceholders.setBrand(BrandPlaceholders.LEGACY_NAME, BrandPlaceholders.LEGACY_PLURAL);
+            return;
+        }
+        Object name = configService.get("branding", "name");
+        Object plural = configService.get("branding", "plural-name");
+        BrandPlaceholders.setBrand(name == null ? null : String.valueOf(name),
+                plural == null ? null : String.valueOf(plural));
+    }
+
+    /**
+     * commands.yml: unregisters the labels listed under disable-labels (and any label missing from labels) and sets the
+     * label that help and usage text show. Declared labels come from plugin.yml, so Bukkit already routes them.
+     */
+    private void applyCommandLabels() {
+        if (!configService.getBoolean("commands", "enabled", true)) {
+            return;
+        }
+        List<String> declared = new ArrayList<>();
+        declared.add(CommandLabelRules.COMMAND_NAME);
+        Map<String, Map<String, Object>> commands = getDescription().getCommands();
+        Map<String, Object> commandEntry = commands == null ? null : commands.get(CommandLabelRules.COMMAND_NAME);
+        Object aliases = commandEntry == null ? null : commandEntry.get("aliases");
+        if (aliases instanceof Collection) {
+            for (Object alias : (Collection<?>) aliases) {
+                declared.add(String.valueOf(alias));
+            }
+        } else if (aliases != null) {
+            declared.add(String.valueOf(aliases));
+        }
+        CommandLabelRules.Resolution resolution = CommandLabelRules.resolve(declared,
+                configService.get("commands", "labels"), configService.get("commands", "disable-labels"));
+        for (String warning : resolution.warnings()) {
+            getLogger().warning(warning);
+        }
+        int removed = CommandLabelRegistry.remove(this, resolution.remove());
+        BrandPlaceholders.setLabel(resolution.primary());
+        if (!resolution.remove().isEmpty()) {
+            getLogger().info("commands.yml: unregistered " + resolution.remove() + " (" + removed
+                    + " command map entries); usage text shows /" + resolution.primary());
+        }
     }
 
     /** PlaceholderAPI expansions. Touched only when PlaceholderAPI is enabled. */

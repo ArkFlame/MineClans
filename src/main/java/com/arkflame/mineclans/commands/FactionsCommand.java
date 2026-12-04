@@ -24,6 +24,7 @@ import com.arkflame.mineclans.modernlib.commands.ModernCommand;
 import com.arkflame.mineclans.services.LanguageService;
 import com.arkflame.mineclans.services.RankAssignmentRules;
 import com.arkflame.mineclans.services.UpgradesService;
+import com.arkflame.mineclans.utils.BrandPlaceholders;
 import com.arkflame.mineclans.utils.MelodyUtil;
 
 public class FactionsCommand extends ModernCommand {
@@ -172,6 +173,13 @@ public class FactionsCommand extends ModernCommand {
             case "untrust":
             case "trusted": feature = "trust"; break;
             case "rename": feature = "rename"; break;
+            // Claim commands follow claims.yml: with claiming off they are hidden from help and tab, and say disabled.
+            case "claim":
+            case "unclaim":
+            case "claims":
+            case "tpclaim":
+            case "map":
+            case "mapmode": feature = "claims"; break;
             default: feature = null;
         }
         add(name, arguments, (sender, args) -> run.accept((Player) sender, args), null, feature, aliases);
@@ -194,14 +202,16 @@ public class FactionsCommand extends ModernCommand {
 
     public static Map<String, String> helpUsages(CommandSender sender) {
         Map<String, String> usages = new LinkedHashMap<>();
+        // The first label left after commands.yml, so /clans is shown when /f is disabled.
+        String label = "/" + BrandPlaceholders.label() + " ";
         COMMANDS.forEach((name, command) -> {
             if (name.equals(command.name) && command.isVisible(sender)) {
-                usages.put(name, "/f " + name + (command.arguments.isEmpty() ? "" : " " + command.arguments));
+                usages.put(name, label + name + (command.arguments.isEmpty() ? "" : " " + command.arguments));
             }
         });
         for (FeatureCommand feature : featureCommands()) {
             if (feature.enabled() && !usages.containsKey(feature.name)) {
-                usages.put(feature.name, "/f " + feature.name);
+                usages.put(feature.name, label + feature.name);
             }
         }
         return usages;
@@ -419,7 +429,27 @@ public class FactionsCommand extends ModernCommand {
             blocked = plugin.getConfigService().get("chat", "command-alias.block-list");
         }
         return ChatAliasRules.dispatches(enabled, mode, ChatAliasRules.allowList(allowed),
-                ChatAliasRules.blockList(blocked), name, isKnownSubcommand(name), rest, takesArguments(name));
+                ChatAliasRules.blockList(blocked), name, isRunnableSubcommand(name), rest, takesArguments(name));
+    }
+
+    /**
+     * A word that names a subcommand or feature that is switched on. A disabled one (claims off, say) is chat after
+     * {@code /c}, not a "feature disabled" notice.
+     */
+    boolean isRunnableSubcommand(String name) {
+        if (!isKnownSubcommand(name)) {
+            return false;
+        }
+        Subcommand command = COMMANDS.get(name);
+        if (command != null) {
+            return command.isEnabled();
+        }
+        for (FeatureCommand feature : features) {
+            if (feature.name.equalsIgnoreCase(name)) {
+                return feature.enabled();
+            }
+        }
+        return true;
     }
 
     /**

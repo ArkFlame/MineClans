@@ -84,7 +84,7 @@ public class FactionsListCommand {
             ChatColors.sendMessage(player, messages.getText("factions.list.footer")
                     .replace("%current_page%", String.valueOf(page))
                     .replace("%total_pages%", String.valueOf(totalPages))
-                    .replace("%command%", "/f list"));
+                    .replace("%command%", "/" + com.arkflame.mineclans.utils.BrandPlaceholders.label() + " list"));
         }
     }
 }

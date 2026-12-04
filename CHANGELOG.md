@@ -6,6 +6,12 @@
   and `/c invite` work. Other first words are clan chat. `command-alias.allow-list` is now an optional override,
   `mode: allow-list` restores the old model, and `command-alias.block-list` (empty by default) lists words that are
   always chat. `/c chat <word>` says a subcommand word in chat. Tab completion after `/c` offers the same words.
+- Added: `commands.yml` with `labels` and `disable-labels`. Unregisters labels such as `f` at startup (restart needed),
+  so `/clans` can be the only label players see. Help and usage text show the first remaining label.
+- Added: `branding.yml` with `name` (default `MineClans`, placeholder `%brand%`) and `plural-name` (`%brand_plural%`).
+  `enabled: false` restores the Factions wording. Lang and messages files now use `%label%` for the usage prefix.
+- Changed: claim subcommands (`claim`, `unclaim`, `claims`, `tpclaim`, `map`, `mapmode`) follow `claims.yml`
+  `enabled` and are hidden from help and tab when claiming is off. FAQ in the README explains what power still does.
 
 ## 2.0.0 - 2026-12-04
 

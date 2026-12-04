@@ -15,6 +15,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.Plugin;
 
 import com.arkflame.mineclans.modernlib.utils.ChatColors;
+import com.arkflame.mineclans.utils.BrandPlaceholders;
 
 import java.nio.file.Files;
 
@@ -143,23 +144,25 @@ public class ConfigWrapper {
             return text;
         }
         text = ChatColors.color(baseText(key));
-        if (config != null && config.isString(key)) {
+        if (config != null && config.isString(key) && !BrandPlaceholders.isDynamic(getString(key))) {
             colorTextMap.put(key, text);
         }
         return text;
     }
 
     /**
-     * Returns the raw text with {@code %prefix%} substituted but without color
-     * codes, so placeholder variants do not repeat both string operations.
+     * Returns the raw text with {@code %prefix%}, {@code %brand%}, {@code %brand_plural%} and {@code %label%}
+     * substituted but without color codes, so placeholder variants do not repeat both string operations. Text that
+     * holds a brand or label placeholder is not cached, because those values can change at reload.
      */
     private String baseText(String key) {
         String text = baseTextMap.get(key);
         if (text != null) {
             return text;
         }
-        text = getString(key).replace("%prefix%", getString("prefix"));
-        if (config != null && config.isString(key)) {
+        String raw = getString(key);
+        text = BrandPlaceholders.apply(raw.replace("%prefix%", getString("prefix")));
+        if (config != null && config.isString(key) && !BrandPlaceholders.isDynamic(raw)) {
             baseTextMap.put(key, text);
         }
         return text;
