@@ -13,6 +13,7 @@ import com.arkflame.mineclans.api.results.ToggleChatResult;
 import com.arkflame.mineclans.api.results.ToggleChatResult.ToggleChatState;
 import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.menus.EnteringType;
+import com.arkflame.mineclans.services.BankPromptState;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -29,8 +30,8 @@ public class FactionPlayer {
     private int deaths = 0;
     private volatile ToggleChatResult.ToggleChatState chat = ToggleChatState.DISABLED;
     private Collection<UUID> killedPlayers = new HashSet<>();
-    private EnteringType enteringType = EnteringType.DEPOSIT;
-    private long enteringTime = 0;
+    /** The one pending bank amount prompt; see {@link BankPromptState}. */
+    private final BankPromptState<EnteringType> bankPrompt = new BankPromptState<>();
     private long lastHomeRequest = 0;
     private volatile double power = 1;
     private volatile int maxPower = 10;
@@ -258,20 +259,29 @@ public class FactionPlayer {
         }
     }
 
-    public void setEnteringAmount(EnteringType type) {
-        this.enteringType = type;
-        this.enteringTime = System.currentTimeMillis();
+    /** Arms the chat amount prompt. @return the token that identifies this prompt for {@link #expireEnteringAmount} */
+    public long setEnteringAmount(EnteringType type) {
+        return bankPrompt.arm(type, System.currentTimeMillis());
     }
 
+    /** @return the armed prompt type while its 30 second window is open, else null. Does not consume it. */
     public EnteringType getEnteringTypeIfValid() {
-        long currentTime = System.currentTimeMillis();
+        return bankPrompt.peek(System.currentTimeMillis());
+    }
 
-        // Check if less than 30 seconds (30,000 milliseconds) have passed
-        if (currentTime - enteringTime <= 30_000) {
-            return enteringType;
-        } else {
-            return null; // Timeout, returning null
-        }
+    /** Takes the pending prompt for one typed amount; the prompt is gone afterwards. */
+    public EnteringType consumeEnteringAmount() {
+        return bankPrompt.consume(System.currentTimeMillis());
+    }
+
+    /** Clears the pending prompt (cancel word, quit, disband). */
+    public void cancelEnteringAmount() {
+        bankPrompt.cancel();
+    }
+
+    /** @return true when the prompt with this token was still pending and has now expired */
+    public boolean expireEnteringAmount(long token) {
+        return bankPrompt.expireIfCurrent(token);
     }
 
     public boolean shouldTeleportHome() {

@@ -653,6 +653,7 @@ factions:
   bank:
     type_amount: "&ePlease type the amount in the chat:"
     expired: "&cTime expired. Please try again."
+    cancelled: "&7Bank amount cancelled."
     no_faction: "&cYou have no clan"
   deposit:
     success_menu: "&aYou have deposited %amount% (%percentage%%) to your clan's balance."

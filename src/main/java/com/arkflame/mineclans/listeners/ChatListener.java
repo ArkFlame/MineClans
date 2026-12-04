@@ -23,6 +23,7 @@ import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.features.MuteFeature;
 import com.arkflame.mineclans.features.SlowChatFeature;
 import com.arkflame.mineclans.menus.EnteringType;
+import com.arkflame.mineclans.utils.AmountParser;
 import com.arkflame.mineclans.managers.ChatSpyManager;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
@@ -38,6 +39,8 @@ import com.arkflame.mineclans.models.FactionPlayer;
  */
 public class ChatListener implements Listener {
     private static final String PLACEHOLDER_API = "PlaceholderAPI";
+    /** Typed in place of an amount to end a bank prompt early. Not localized: it is a fixed command word. */
+    static final String BANK_CANCEL_WORD = "cancel";
 
     private final boolean chatEnabled;
     private final boolean bankEnabled;
@@ -63,6 +66,11 @@ public class ChatListener implements Listener {
         String message = event.getMessage();
 
         if (factionPlayer != null) {
+            // A pending bank amount prompt takes the next line before any clan channel can, so a typed amount
+            // never reaches clan or public chat.
+            if (bankEnabled && handleBankPrompt(event, player, factionPlayer, message)) {
+                return;
+            }
             ChatChannel channel = ChatChannel.route(chatEnabled, factionPlayer.getChatMode());
             if (channel.isClanChannel()) {
                 Faction current = factionPlayer.getFactionIfCached();
@@ -96,36 +104,66 @@ public class ChatListener implements Listener {
                 }
             }
 
-            // Check for an active entering type for deposit/withdraw within 30 seconds
-            EnteringType enteringType = bankEnabled ? factionPlayer.getEnteringTypeIfValid() : null;
-            if (enteringType != null) {
-                event.setCancelled(true); // Cancel chat input as we are handling it here
-
-                final String messageText = message;
-                MineClans.runForEntity(player, () -> {
-                    try {
-                        double amount = Double.parseDouble(messageText);
-
-                        switch (enteringType) {
-                            case WITHDRAWAL:
-                                FactionsWithdrawCommand.onCommand(player, amount);
-                                break;
-                            case DEPOSIT:
-                                FactionsDepositCommand.onCommand(player, amount);
-                                break;
-                        }
-
-                    } catch (NumberFormatException e) {
-                        String basePath = enteringType == EnteringType.WITHDRAWAL ? "factions.withdraw." : "factions.deposit.";
-                        ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "invalid_amount").replace("%amount%", messageText));
-                    }
-                });
-            }
         }
 
         if (!event.isCancelled() && chatEnabled) {
             decorateGlobal(event, player, plugin.getChatSettings());
         }
+    }
+
+    /**
+     * Answers the one pending bank prompt with this chat line. Returns false when no prompt is pending, so the
+     * line goes on through normal routing. When a prompt is pending the line is always cancelled, so it never
+     * reaches public chat, whatever it says.
+     *
+     * <p>The line is parsed here with {@link AmountParser}. A refused amount keeps the prompt open so it can be
+     * typed again until the window closes. The cancel word ends the prompt. A valid amount consumes the prompt
+     * and is handed to the same command path as /f deposit and /f withdraw, which re-checks the role at the
+     * moment the amount arrives, on the region thread of the player.
+     */
+    private boolean handleBankPrompt(AsyncPlayerChatEvent event, Player player, FactionPlayer factionPlayer,
+            String message) {
+        EnteringType pending = factionPlayer.getEnteringTypeIfValid();
+        if (pending == null) {
+            return false;
+        }
+        event.setCancelled(true);
+        String text = message == null ? "" : message.trim();
+
+        if (BANK_CANCEL_WORD.equalsIgnoreCase(text)) {
+            factionPlayer.cancelEnteringAmount();
+            sendLocalized(player, "factions.bank.cancelled");
+            return true;
+        }
+        if (!AmountParser.isValid(text)) {
+            String basePath = pending == EnteringType.WITHDRAWAL ? "factions.withdraw." : "factions.deposit.";
+            String echo = AmountParser.echo(text);
+            sendLocalized(player, basePath + "invalid_amount", "%amount%", echo);
+            return true;
+        }
+
+        EnteringType taken = factionPlayer.consumeEnteringAmount();
+        if (taken == null) {
+            return true; // The window closed between the check and the take; the line stays private.
+        }
+        MineClans.runForEntity(player, () -> {
+            if (taken == EnteringType.WITHDRAWAL) {
+                FactionsWithdrawCommand.onCommand(player, text);
+            } else {
+                FactionsDepositCommand.onCommand(player, text);
+            }
+        });
+        return true;
+    }
+
+    private static void sendLocalized(Player player, String key, String... replacements) {
+        MineClans.runForEntity(player, () -> {
+            String line = MineClans.getInstance().getMessages(player).getText(key);
+            for (int i = 0; i + 1 < replacements.length; i += 2) {
+                line = line.replace(replacements[i], replacements[i + 1]);
+            }
+            ChatColors.sendMessage(player, line);
+        });
     }
 
     private static FactionChatResult sendChannel(ChatChannel channel, Player player, String message) {

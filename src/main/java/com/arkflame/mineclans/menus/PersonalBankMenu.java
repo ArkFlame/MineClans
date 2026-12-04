@@ -192,14 +192,15 @@ class DepositWithdrawMenu extends Menu {
         }
         ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText("factions.bank.type_amount"));
 
+        // The notice fires only if this same prompt is still pending: a typed amount or a newer prompt
+        // makes it stale, so it stays quiet.
+        long token = factionPlayer.setEnteringAmount(enteringType);
         MineClans.runForEntityLater(player, () -> {
-            if (player.isOnline()) {
+            if (player.isOnline() && factionPlayer.expireEnteringAmount(token)) {
                 ChatColors.sendMessage(player,
                         MineClans.getInstance().getMessages(player).getText("factions.bank.expired"));
             }
         }, 20 * 30);
-
-        factionPlayer.setEnteringAmount(enteringType);
     }
 
     private class PercentageItem extends MenuItem {
