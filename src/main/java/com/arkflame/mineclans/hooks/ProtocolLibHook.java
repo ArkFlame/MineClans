@@ -171,18 +171,64 @@ public class ProtocolLibHook {
     }
 
     public void sendBlockChange(Player player, Block block) {
-        if (enabled && protocolManager != null) {
-            PacketContainer packet = ProtocolLibrary.getProtocolManager()
-                    .createPacket(PacketType.Play.Server.BLOCK_CHANGE);
+        if (!enabled || protocolManager == null || player == null || block == null)
+            return;
+        try {
+            PacketContainer packet = protocolManager.createPacket(PacketType.Play.Server.BLOCK_CHANGE);
             BlockPosition position = new BlockPosition(block.getX(), block.getY(), block.getZ());
             packet.getBlockPositionModifier().write(0, position);
-            packet.getBlockData().write(0,
-                    WrappedBlockData.createData(block.getType(), block.getData()));
+            packet.getBlockData().write(0, blockDataOf(block));
+            protocolManager.sendServerPacket(player, packet);
+        } catch (RuntimeException | LinkageError e) {
+            Bukkit.getLogger().severe("[ProtocolLibHook] Failed to restore block: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Block state for a restore packet. Pre-BlockData servers (1.12 and older) need the numeric data value;
+     * modern servers never call the deprecated Block.getData(), and use the BlockData overload when this
+     * ProtocolLib build has one.
+     */
+    static WrappedBlockData blockDataOf(Block block) {
+        if (LEGACY_BLOCK_DATA) {
+            return WrappedBlockData.createData(block.getType(), block.getData());
+        }
+        if (CREATE_FROM_BLOCK_DATA != null) {
             try {
-                ProtocolLibrary.getProtocolManager().sendServerPacket(player, packet);
-            } catch (Exception e) {
-                Bukkit.getLogger().severe("[ProtocolLibHook] Failed to restore block: " + e.getMessage());
+                return (WrappedBlockData) CREATE_FROM_BLOCK_DATA.invoke(null, block.getBlockData());
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // This ProtocolLib build rejected the BlockData overload: fall through to the material form.
             }
+        }
+        return WrappedBlockData.createData(block.getType());
+    }
+
+    /** True when the server predates org.bukkit.block.data.BlockData (1.12 and older). */
+    static boolean legacyBlockData(boolean blockDataApiPresent) {
+        return !blockDataApiPresent;
+    }
+
+    static boolean hasClass(String name) {
+        try {
+            Class.forName(name, false, ProtocolLibHook.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException | LinkageError e) {
+            return false;
+        }
+    }
+
+    private static final boolean LEGACY_BLOCK_DATA = legacyBlockData(hasClass("org.bukkit.block.data.BlockData"));
+
+    private static final java.lang.reflect.Method CREATE_FROM_BLOCK_DATA = findCreateFromBlockData();
+
+    private static java.lang.reflect.Method findCreateFromBlockData() {
+        if (LEGACY_BLOCK_DATA) {
+            return null;
+        }
+        try {
+            return WrappedBlockData.class.getMethod("createData", org.bukkit.block.data.BlockData.class);
+        } catch (NoSuchMethodException | LinkageError e) {
+            return null;
         }
     }
 }
