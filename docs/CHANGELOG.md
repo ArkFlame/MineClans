@@ -31,6 +31,8 @@ work below landed in a large refactor and hardening pass in late 2026, so
   Plugin disable cancels pending trailing runs and refuses new ones.
 - Changed: achievement rewards are also evaluated after a kick (command or API) and after a `/f claim fill` completes,
   through the same debouncer as the other triggers.
+- Docs: README lists `/f compare` and `/f achievements` in the commands table, and the `command-alias` block in the
+  `chat.yml` row of the configuration table. `compare.yml`, `achievements.yml` and `login-streak.yml` already had rows.
 - Changed: achievement rewards are also evaluated after kills, level-ups, single-chunk claims, joins and leaves. Each
   clan is evaluated at most once per 5 seconds on the database lane, and a change inside that window gets one trailing
   run. A run does nothing when `rewards.enabled` is false or the reached tiers did not change. Each tier is still

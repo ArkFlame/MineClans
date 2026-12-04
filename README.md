@@ -86,6 +86,7 @@ is switched off in its `enabled:` file answers with the "feature disabled" messa
 | Territory | `/f claim`, `unclaim [all]`, `claims [page]`, `map`, `tpclaim <number>` (alias `claimtp`), `autoclaim`, `autounclaim`, `borders`, `mapmode` (alias `claimparticles`), `power [player]`, `fly`, `god` |
 | Coordination | `/f chat [f\|a\|t\|public]` (alias `c`), `tl`/`telllocation`, `ff`/`friendlyfire`, `sethome`, `rally`, `nearby`/`near [radius]`, `motd [text]`, `ban <player>`, `unban <player>`, `delhome` |
 | Oversight | `/f audit [page]` lists the newest joins, leaves, kicks, rank changes, claims, unclaims, home changes, relation changes, large bank withdrawals, upgrade purchases, renames, blocked disband attempts and mutes. Each entry is written only after its action succeeds, so refused or rolled-back actions never appear (moderators and above; each kind can be switched off under `events:` in `audit.yml`). `/f audit disbanded [page]` lists completed disbands with the clan name; those entries survive the clan's deletion (admins with `mineclans.admin.audit`). A player who left or was kicked waits 60 minutes before rejoining the same clan (see `rejoin-cooldown.yml`); an admin can clear that wait with `/f cooldown clear <player>`. A kick also lifts any clan mute the player had. `/f mute <player> <minutes>`, `/f unmute <player>` |
+| Comparison and progress | `/f compare <clan> <clan>` (permission `mineclans.compare`, settings in `compare.yml`), `/f achievements [clan]` (permission `mineclans.achievements`, tiers in `achievements.yml`) |
 | Economy and progression | `/f bank`, `deposit <amount>` (alias `d`), `withdraw <amount>` (alias `w`), `chest`, `upgrades`, `level`, `quests`, `perks [buy <perk>]`, `buff`, `events [start\|end]` (alias `event`), `banklog [page]` |
 | Homes and warps | `/f home [menu\|go <name>\|set [name]\|delete <name>]`, `/f warp [list\|go <name>\|set <name>\|delete <name>]` |
 | Relations and roles | `/f relations [list\|ally\|truce\|enemy\|neutral\|accept\|deny <clan>]`, `relationaccept <clan>` (alias `acceptrelation`), `relationdeny <clan>` (alias `denyrelation`), `/f roles [set <role> <permission> <allow\|deny>\|reset]` |
@@ -206,7 +207,7 @@ server to apply them:
 | `banklog.yml` | `/f banklog` history: `keep-days` of entries kept (0 keeps everything). | `enabled: true` |
 | `border-effects.yml` | Client-side claim borders drawn for each player individually. | `enabled: true` |
 | `buffs.yml` | Buff shop: potion effects, prices, slots and icons. | `enabled: true` |
-| `chat.yml` | Clan and alliance chat switching and the `clan-tag` chat format. | `enabled: true` |
+| `chat.yml` | Clan and alliance chat switching and the `clan-tag` chat format. `command-alias` (`enabled`, `allow-list`) sets which words typed after `/c` run a subcommand instead of chat. | `enabled: true` |
 | `chatspy.yml` | Staff read-only copy of clan and alliance chat (`/f chatspy`). | `enabled: true` |
 | `chest.yml` | Shared clan chest. | `enabled: true` |
 | `claim-flags.yml` | Claim flags changed with `/f claimflags`, and the `protections` toggles. Each one defaults to `true` (protected). The `entity-placement` and `entity-block-change` toggles were added with the gap closures. | `enabled: true` |
