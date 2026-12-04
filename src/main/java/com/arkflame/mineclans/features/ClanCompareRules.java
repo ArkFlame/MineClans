@@ -16,7 +16,7 @@ public final class ClanCompareRules {
 
     /** The compared metrics, in the order the command prints them. */
     public enum Metric {
-        MEMBERS, ONLINE, KILLS, LEVEL, BANK, CLAIMS, POWER
+        MEMBERS, ONLINE, KILLS, LEVEL, BANK, CLAIMS, POWER, TASKS
     }
 
     /** Which clan a row favours. */
@@ -33,8 +33,13 @@ public final class ClanCompareRules {
         public final double bank;
         public final int claims;
         public final int power;
+        public final int tasks;
 
         public Side(int members, int online, int kills, int level, double bank, int claims, int power) {
+            this(members, online, kills, level, bank, claims, power, 0);
+        }
+
+        public Side(int members, int online, int kills, int level, double bank, int claims, int power, int tasks) {
             this.members = members;
             this.online = online;
             this.kills = kills;
@@ -42,6 +47,7 @@ public final class ClanCompareRules {
             this.bank = bank;
             this.claims = claims;
             this.power = power;
+            this.tasks = tasks;
         }
     }
 
@@ -65,6 +71,11 @@ public final class ClanCompareRules {
      * hidden balance cannot leak through who leads.
      */
     public static List<Row> rows(Side left, Side right, boolean showBank) {
+        return rows(left, right, showBank, false);
+    }
+
+    /** As {@link #rows(Side, Side, boolean)}, with the TASKS row last when {@code showTasks} is set. */
+    public static List<Row> rows(Side left, Side right, boolean showBank, boolean showTasks) {
         List<Row> rows = new ArrayList<>();
         rows.add(new Row(Metric.MEMBERS, left.members, right.members));
         rows.add(new Row(Metric.ONLINE, left.online, right.online));
@@ -75,6 +86,9 @@ public final class ClanCompareRules {
         }
         rows.add(new Row(Metric.CLAIMS, left.claims, right.claims));
         rows.add(new Row(Metric.POWER, left.power, right.power));
+        if (showTasks) {
+            rows.add(new Row(Metric.TASKS, left.tasks, right.tasks));
+        }
         return Collections.unmodifiableList(rows);
     }
 

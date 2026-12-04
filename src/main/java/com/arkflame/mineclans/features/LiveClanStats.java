@@ -95,6 +95,12 @@ final class LiveClanStats implements ClanStatsSource {
         return faction(clanId).getPower();
     }
 
+    /** Reads the clan's TASKS total with a database read, so it must run on the database lane. */
+    @Override
+    public int tasks(UUID clanId) {
+        return plugin.getDatabaseProvider().getClanTaskDAO().load(clanId).tasks;
+    }
+
     private Faction faction(UUID clanId) {
         Faction faction = known.get(clanId);
         if (faction == null) {

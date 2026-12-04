@@ -4,10 +4,13 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.providers.DatabaseProvider;
+import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 import com.arkflame.mineclans.services.TaskRules;
 
 /**
@@ -23,6 +26,7 @@ public class ClanTaskDAO {
     private final DatabaseProvider provider;
     private final String statsTable;
     private final String logTable;
+    private final String factionsTable;
     private final Object lock = new Object();
 
     /** Running totals for one clan. */
@@ -57,6 +61,7 @@ public class ClanTaskDAO {
         this.provider = provider;
         this.statsTable = MineClans.getSqlTableNames().getClanTaskStats();
         this.logTable = MineClans.getSqlTableNames().getClanTaskLog();
+        this.factionsTable = MineClans.getSqlTableNames().getFactions();
     }
 
     public void createTable() {
@@ -139,6 +144,26 @@ public class ClanTaskDAO {
                 return new Totals(rows.getInt(1), rows.getInt(2), rows.getInt(3), rows.getInt(4));
             }
         }
+    }
+
+    /**
+     * One page of clans ranked by tasks completed, highest first, ties by clan id. Each entry is {name, tasks, events
+     * won}. A clan without a faction row (disbanded) is left out. Runs on the database lane.
+     */
+    public List<String[]> top(int limit, int offset) {
+        List<String[]> entries = new ArrayList<>();
+        provider.executeSelectQuery("SELECT f.name, t.tasks_completed, t.events_won FROM " + statsTable
+                + " t JOIN " + factionsTable + " f ON t.clan_id = f.faction_id"
+                + " ORDER BY t.tasks_completed DESC, t.clan_id ASC LIMIT ? OFFSET ?", new ResultSetProcessor() {
+                    @Override
+                    public void run(ResultSet rows) throws SQLException {
+                        while (rows.next()) {
+                            entries.add(new String[] {rows.getString(1), Integer.toString(rows.getInt(2)),
+                                    Integer.toString(rows.getInt(3))});
+                        }
+                    }
+                }, limit, offset);
+        return entries;
     }
 
     /** Current totals for a clan; zeros when it has none. */

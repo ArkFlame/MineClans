@@ -12,7 +12,7 @@ import java.util.UUID;
 public final class AchievementReport {
 
     /** Track keys in print order. A track whose tier list is empty or absent is skipped. */
-    static final String[] TRACKS = {"kills", "level", "claims", "members"};
+    static final String[] TRACKS = {"kills", "level", "claims", "members", "tasks"};
 
     private AchievementReport() {
     }
@@ -50,6 +50,8 @@ public final class AchievementReport {
                 return source.chunks(clanId);
             case "members":
                 return source.members(clanId);
+            case "tasks":
+                return source.tasks(clanId);
             default:
                 return 0L;
         }
