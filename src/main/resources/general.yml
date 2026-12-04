@@ -18,4 +18,5 @@ score-weights:
 # contains (default, blocked anywhere, so "Model" is blocked by "mod"), word (whole words only,
 # so "Model" is allowed but "super-mod" is not) or exact (the whole name must be the word).
 name-blacklist:
+  # How blacklisted words are matched: contains, word or exact.
   match: contains

@@ -2,5 +2,7 @@
 # Searches within "radius" blocks (max 16) and never teleports onto lava, water, fire or cactus.
 # The cooldown is kept in memory per player, so no database table is needed.
 enabled: true
+# Seconds a player must wait between two uses of /f stuck.
 cooldown-seconds: 300
+# Blocks searched around the player for safe ground (max 16).
 radius: 8

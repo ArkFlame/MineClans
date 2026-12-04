@@ -6,12 +6,15 @@ interval: 25
 time-limit: 5
 # Event identifiers and their competition definitions.
 custom-events:
+  # Competition id: diamond-mining-competition.
   diamond-mining-competition:
     # Event title and objective description shown to players.
     name: "Diamond Rush"
+    # Event title and objective description shown to players.
     description: "Mine 50 diamonds before other clans to claim victory!"
     # Objective types and required action counts.
     objectives:
+      # Diamond ore blocks to mine (count).
       diamond_mine: 50
     # Rewards for the first clan to finish.
     rewards:
@@ -20,57 +23,105 @@ custom-events:
         - "give {player} diamond_block 1"
       # Amount deposited in the winning clan's bank.
       deposit: 5
+  # Competition id: faction-warfare.
   faction-warfare:
+    # Event title shown to players.
     name: "Clan Warfare"
+    # Objective description shown to players.
     description: "Eliminate 25 enemy clan members to dominate the battlefield!"
+    # Objective types and required action counts.
     objectives:
+      # Enemy clan members to kill (count).
       faction_kill: 25
+    # Rewards for the first clan to finish.
     rewards:
+      # Console commands; {player} is replaced with a clan member's name.
       commands:
         - "give {player} golden_apple 1"
+      # Amount deposited in the winning clan's bank.
       deposit: 5
+  # Competition id: ore-extraction-challenge.
   ore-extraction-challenge:
+    # Event title shown to players.
     name: "Ore Extraction Race"
+    # Objective description shown to players.
     description: "Extract 500 blocks of ore faster than any other clan!"
+    # Objective types and required action counts.
     objectives:
+      # Blocks to mine (count).
       block_mine: 500
+    # Rewards for the first clan to finish.
     rewards:
+      # Console commands; {player} is replaced with a clan member's name.
       commands:
         - "give {player} emerald 1"
+      # Amount deposited in the winning clan's bank.
       deposit: 5
+  # Competition id: monster-slaying-competition.
   monster-slaying-competition:
+    # Event title shown to players.
     name: "Monster Hunt"
+    # Objective description shown to players.
     description: "Slay 250 mobs to prove your clan's combat prowess!"
+    # Objective types and required action counts.
     objectives:
+      # Mobs to kill (count).
       mob_kill: 250
+    # Rewards for the first clan to finish.
     rewards:
+      # Console commands; {player} is replaced with a clan member's name.
       commands:
         - "give {player} enchanted_golden_apple 1"
+      # Amount deposited in the winning clan's bank.
       deposit: 5
+  # Competition id: bountiful-harvest-challenge.
   bountiful-harvest-challenge:
+    # Event title shown to players.
     name: "Bountiful Harvest"
+    # Objective description shown to players.
     description: "Harvest 1000 crops before other clans to reap the rewards!"
+    # Objective types and required action counts.
     objectives:
+      # Crops to harvest (count).
       crop_harvest: 1000
+    # Rewards for the first clan to finish.
     rewards:
+      # Console commands; {player} is replaced with a clan member's name.
       commands:
         - "give {player} pumpkin_pie 1"
+      # Amount deposited in the winning clan's bank.
       deposit: 5
+  # Competition id: timber-felling-competition.
   timber-felling-competition:
+    # Event title shown to players.
     name: "Timber Felling Challenge"
+    # Objective description shown to players.
     description: "Gather 2000 logs faster than any other clan!"
+    # Objective types and required action counts.
     objectives:
+      # Logs to gather (count).
       wood_mine: 2000
+    # Rewards for the first clan to finish.
     rewards:
+      # Console commands; {player} is replaced with a clan member's name.
       commands:
         - "give {player} dark_oak_log 1"
+      # Amount deposited in the winning clan's bank.
       deposit: 5
+  # Competition id: anglers-tournament.
   anglers-tournament:
+    # Event title shown to players.
     name: "Angler's Tournament"
+    # Objective description shown to players.
     description: "Catch 400 fish before your rivals to claim the title of master angler!"
+    # Objective types and required action counts.
     objectives:
+      # Fish to catch (count).
       fishing: 400
+    # Rewards for the first clan to finish.
     rewards:
+      # Console commands; {player} is replaced with a clan member's name.
       commands:
         - "give {player} cooked_salmon 1"
+      # Amount deposited in the winning clan's bank.
       deposit: 5

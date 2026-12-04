@@ -1,6 +1,7 @@
 # Per-role permission toggles for clan commands.
 # Leaders may override any role for their own clan with /f roles set <role> <permission> <allow|deny>.
 enabled: true
+# Permissions that can be toggled per role.
 permissions:
   - invite
   - kick
@@ -10,49 +11,95 @@ permissions:
   - warp
   - sethome
   - chest
+# Default permission grants for each clan role.
 roles:
+  # Clan leader: full control of the clan.
   leader:
+    # Invite players into the clan.
     invite: true
+    # Kick members out of the clan.
     kick: true
+    # Claim chunks for the clan.
     claim: true
+    # Unclaim chunks from the clan.
     unclaim: true
+    # Withdraw money from the clan bank.
     withdraw: true
+    # Use clan warps.
     warp: true
+    # Set the clan home.
     sethome: true
+    # Open the clan chest.
     chest: true
+  # Co-leader: same defaults as the leader.
   coleader:
+    # Invite players into the clan.
     invite: true
+    # Kick members out of the clan.
     kick: true
+    # Claim chunks for the clan.
     claim: true
+    # Unclaim chunks from the clan.
     unclaim: true
+    # Withdraw money from the clan bank.
     withdraw: true
+    # Use clan warps.
     warp: true
+    # Set the clan home.
     sethome: true
+    # Open the clan chest.
     chest: true
+  # Moderator: can manage members and land but not spend the bank.
   moderator:
+    # Invite players into the clan.
     invite: true
+    # Kick members out of the clan.
     kick: true
+    # Claim chunks for the clan.
     claim: true
+    # Unclaim chunks from the clan.
     unclaim: true
+    # Withdraw money from the clan bank.
     withdraw: false
+    # Use clan warps.
     warp: true
+    # Set the clan home.
     sethome: true
+    # Open the clan chest.
     chest: true
+  # Member: basic access, no management.
   member:
+    # Invite players into the clan.
     invite: false
+    # Kick members out of the clan.
     kick: false
+    # Claim chunks for the clan.
     claim: false
+    # Unclaim chunks from the clan.
     unclaim: false
+    # Withdraw money from the clan bank.
     withdraw: false
+    # Use clan warps.
     warp: true
+    # Set the clan home.
     sethome: true
+    # Open the clan chest.
     chest: true
+  # Recruit: newest members, no privileges by default.
   recruit:
+    # Invite players into the clan.
     invite: false
+    # Kick members out of the clan.
     kick: false
+    # Claim chunks for the clan.
     claim: false
+    # Unclaim chunks from the clan.
     unclaim: false
+    # Withdraw money from the clan bank.
     withdraw: false
+    # Use clan warps.
     warp: false
+    # Set the clan home.
     sethome: false
+    # Open the clan chest.
     chest: false

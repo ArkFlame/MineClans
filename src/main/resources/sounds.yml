@@ -7,67 +7,111 @@ enabled: true
 sounds:
   # Played for general informational messages.
   info:
+    # Turn this cue on (true) or off (false).
     enabled: true
+    # Bukkit sound name to play.
     sound: BLOCK_NOTE_BLOCK_PLING
+    # Loudness; 1.0 is the normal range.
     volume: 1.0
+    # Playback speed; 1.0 is normal, higher is a higher note.
     pitch: 1.0
   # Played when a player enters a claimed chunk.
   claim-enter:
+    # Turn this cue on (true) or off (false).
     enabled: true
+    # Bukkit sound name to play.
     sound: BLOCK_NOTE_BLOCK_PLING
+    # Loudness; 1.0 is the normal range.
     volume: 1.0
+    # Playback speed; 1.0 is normal, higher is a higher note.
     pitch: 1.2
   # Played when a menu button is clicked.
   menu-click:
+    # Turn this cue on (true) or off (false).
     enabled: true
+    # Bukkit sound name to play.
     sound: UI_BUTTON_CLICK
+    # Loudness; 1.0 is the normal range.
     volume: 0.6
+    # Playback speed; 1.0 is normal, higher is a higher note.
     pitch: 1.0
   # Played when a menu is opened.
   menu-open:
+    # Turn this cue on (true) or off (false).
     enabled: true
+    # Bukkit sound name to play.
     sound: BLOCK_NOTE_BLOCK_PLING
+    # Loudness; 1.0 is the normal range.
     volume: 0.5
+    # Playback speed; 1.0 is normal, higher is a higher note.
     pitch: 1.6
   # Played when a chunk is claimed.
   claim:
+    # Turn this cue on (true) or off (false).
     enabled: true
+    # Bukkit sound name to play.
     sound: ENTITY_PLAYER_LEVELUP
+    # Loudness; 1.0 is the normal range.
     volume: 0.8
+    # Playback speed; 1.0 is normal, higher is a higher note.
     pitch: 1.2
   # Played when a chunk is unclaimed.
   unclaim:
+    # Turn this cue on (true) or off (false).
     enabled: true
+    # Bukkit sound name to play.
     sound: ENTITY_EXPERIENCE_ORB_PICKUP
+    # Loudness; 1.0 is the normal range.
     volume: 0.7
+    # Playback speed; 1.0 is normal, higher is a higher note.
     pitch: 0.9
   # Played when a player is invited.
   invite:
+    # Turn this cue on (true) or off (false).
     enabled: true
+    # Bukkit sound name to play.
     sound: BLOCK_NOTE_BLOCK_PLING
+    # Loudness; 1.0 is the normal range.
     volume: 0.9
+    # Playback speed; 1.0 is normal, higher is a higher note.
     pitch: 1.4
   # Played when an upgrade purchase succeeds.
   upgrade-success:
+    # Turn this cue on (true) or off (false).
     enabled: true
+    # Bukkit sound name to play.
     sound: ENTITY_PLAYER_LEVELUP
+    # Loudness; 1.0 is the normal range.
     volume: 1.0
+    # Playback speed; 1.0 is normal, higher is a higher note.
     pitch: 1.0
   # Played when an upgrade purchase fails.
   upgrade-fail:
+    # Turn this cue on (true) or off (false).
     enabled: true
+    # Bukkit sound name to play.
     sound: ENTITY_VILLAGER_NO
+    # Loudness; 1.0 is the normal range.
     volume: 0.8
+    # Playback speed; 1.0 is normal, higher is a higher note.
     pitch: 1.0
   # Played on every teleport countdown tick.
   teleport-countdown:
+    # Turn this cue on (true) or off (false).
     enabled: true
+    # Bukkit sound name to play.
     sound: BLOCK_NOTE_BLOCK_PLING
+    # Loudness; 1.0 is the normal range.
     volume: 0.5
+    # Playback speed; 1.0 is normal, higher is a higher note.
     pitch: 1.8
   # Played when a member is kicked.
   kick:
+    # Turn this cue on (true) or off (false).
     enabled: true
+    # Bukkit sound name to play.
     sound: ENTITY_VILLAGER_NO
+    # Loudness; 1.0 is the normal range.
     volume: 0.8
+    # Playback speed; 1.0 is normal, higher is a higher note.
     pitch: 0.8

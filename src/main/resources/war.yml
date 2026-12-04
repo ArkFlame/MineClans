@@ -20,6 +20,9 @@ duration-hours: 0
 # The money comes out of the loser's bank and is written to banklog as war-loss and war-payout.
 #   PERCENT: take reward-percent of the loser's bank balance.
 #   FIXED:   take reward-fixed, capped at what the loser's bank holds.
+# How the reward is calculated: PERCENT or FIXED.
 reward-mode: PERCENT
+# Percent of the loser's bank balance taken when reward-mode is PERCENT.
 reward-percent: 10.0
+# Flat amount taken when reward-mode is FIXED, capped at the loser's balance.
 reward-fixed: 0.0

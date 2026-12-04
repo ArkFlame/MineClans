@@ -6,9 +6,11 @@ personal-bank-menu:
   title: "Personal Bank"
 # Amount selection inventory settings.
 deposit-withdraw-menu:
+  # Settings for the deposit amount screen.
   deposit:
     # Inventory title in deposit mode.
     title: "Deposit"
+  # Settings for the withdraw amount screen.
   withdraw:
     # Inventory title in withdrawal mode.
     title: "Withdraw"

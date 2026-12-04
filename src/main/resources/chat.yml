@@ -4,10 +4,15 @@ enabled: true
 # Symbols shown before a member's name in clan chat. Keys are the rank names.
 # Empty text means no symbol. Colors use & codes or hex (#RRGGBB).
 roles:
+  # Symbol for the clan leader.
   LEADER: "**"
+  # Symbol for the co-leader.
   COLEADER: "*"
+  # Symbol for moderators (none by default).
   MODERATOR: ""
+  # Symbol for regular members (none by default).
   MEMBER: ""
+  # Symbol for recruits (none by default).
   RECRUIT: ""
 
 # Clan channels. Placeholders:
@@ -36,19 +41,29 @@ roles:
 #      prefix_alliance and prefix_truce).
 # When languages are enabled, each recipient gets the format for their own language.
 channels:
+  # Your own clan's chat channel.
   faction:
+    # Text placed before each line in the faction channel.
     prefix: "&e[Clan] "
+    # Layout of each faction chat line.
     format: "{prefix}{role}{player}&7: &f{message}"
+  # Alliance chat channel shared with allied clans.
   alliance:
+    # Text placed before each line in the alliance channel.
     prefix: "&d[Alliance] "
+    # Layout of each alliance chat line.
     format: "{prefix}[{clan}] {role}{player}&7: &f{message}"
+  # Truce chat channel shared with clans in a truce.
   truce:
+    # Text placed before each line in the truce channel.
     prefix: "&6[Truce] "
+    # Layout of each truce chat line.
     format: "{prefix}[{clan}] {role}{player}&7: &f{message}"
 
 # Global (public) chat. When enabled, the clan tag is added in front of the name
 # of the format that the chat plugin already set. Other prefixes are kept.
 global:
+  # Add the clan tag to global chat lines.
   enabled: true
   # PlaceholderAPI template for the tag, used when PlaceholderAPI is installed and resolves it.
   # %factions_tag% is the short clan tag from /f tag, or the clan name when the clan has none.

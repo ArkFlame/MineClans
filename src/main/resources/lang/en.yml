@@ -243,7 +243,6 @@ factions:
     fill-limit: "&cClaiming this %count% chunk area would go past your clan's limit of %limit%."
     fill-blocked: "&cThe area cannot be claimed (%reason%). Nothing was claimed."
     fill-done: "&aClaimed %count% chunks around you."
-    fill-rolled-back: "&cA chunk in the area was refused while claiming, so the %count% chunks already taken were released."
     write_failed: "&cThat claim change could not be saved and was undone. Please try again."
     disabled: "&cClaiming is disabled in your clan"
     cancelled: "&cClaiming was cancelled by another plugin."

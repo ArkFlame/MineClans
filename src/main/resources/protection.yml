@@ -16,6 +16,7 @@ structure-growth: true
 projectile-interact: true
 # Taking a book from a lectern inside a claim follows the interact grant below. Needs 1.14+.
 lectern: true
+# What allied clans may do inside your claims.
 ally:
   # Place blocks and use buckets inside your claims.
   build: false
@@ -26,6 +27,7 @@ ally:
   interact: false
   # Open containers such as chests, barrels, hoppers and shulker boxes.
   container-access: false
+# What clans in a truce may do inside your claims.
 truce:
   # Place blocks and use buckets inside your claims.
   build: false

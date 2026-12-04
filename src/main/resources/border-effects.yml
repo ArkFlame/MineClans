@@ -11,9 +11,15 @@ particle: VILLAGER_HAPPY
 spacing: 4.0
 # Use PacketEvents fake blocks/particles when the plugin is installed.
 use-packetevents: true
+# Border colour per relation, as hex RGB.
 colors:
+  # Border colour for your own clan's claims.
   own: "#55FF55"
+  # Border colour for allied clans' claims.
   ally: "#55FFFF"
+  # Border colour for enemy clans' claims.
   enemy: "#FF5555"
+  # Border colour for neutral clans' claims.
   neutral: "#FFFF55"
+  # Border colour for unclaimed (wilderness) chunks.
   wild: "#AAAAAA"

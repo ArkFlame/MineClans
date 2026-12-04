@@ -1,74 +1,141 @@
 # Allow clans to complete daily and weekly quests for shared rewards.
 enabled: true
 # Daily quests reset at midnight UTC; weekly quests reset on Monday.
+# Quest types: block-mine, player-kill, deposit-money.
 daily:
+  # Quest id: mine-100.
   mine-100:
+    # Quest title shown in the quest menu.
     name: "Stonecutter"
+    # Quest objective shown in the quest menu.
     description: "Mine 100 blocks as a clan."
+    # Progress source: block-mine, player-kill or deposit-money.
     type: block-mine
+    # Amount of progress needed to complete the quest.
     target: 100
+    # Rewards paid to the clan when the quest completes.
     rewards:
+      # Clan bank money paid on completion.
       money: 250
+      # Clan experience granted on completion.
       xp: 25
+      # Upgrade points granted to the clan on completion.
       points: 1
+      # Extra items included in the reward (material and amount).
       items:
         - material: IRON_INGOT
+          # Number of items in the reward.
           amount: 4
+  # Quest id: kill-5.
   kill-5:
+    # Quest title shown in the quest menu.
     name: "First Blood"
+    # Quest objective shown in the quest menu.
     description: "Defeat 5 enemy clan members."
+    # Progress source: block-mine, player-kill or deposit-money.
     type: player-kill
+    # Amount of progress needed to complete the quest.
     target: 5
+    # Rewards paid to the clan when the quest completes.
     rewards:
+      # Clan bank money paid on completion.
       money: 500
+      # Clan experience granted on completion.
       xp: 40
+      # Upgrade points granted to the clan on completion.
       points: 1
+  # Quest id: deposit-1000.
   deposit-1000:
+    # Quest title shown in the quest menu.
     name: "War Chest"
+    # Quest objective shown in the quest menu.
     description: "Deposit 1,000 into the clan bank."
+    # Progress source: block-mine, player-kill or deposit-money.
     type: deposit-money
+    # Amount of progress needed to complete the quest.
     target: 1000
+    # Rewards paid to the clan when the quest completes.
     rewards:
+      # Clan bank money paid on completion.
       money: 300
+      # Clan experience granted on completion.
       xp: 30
+      # Upgrade points granted to the clan on completion.
       points: 1
+      # Power added to each member's power on completion.
       power: 2
+# Quests that reset every Monday.
 weekly:
+  # Quest id: mine-1000.
   mine-1000:
+    # Quest title shown in the quest menu.
     name: "Deep Delving"
+    # Quest objective shown in the quest menu.
     description: "Mine 1,000 blocks as a clan this week."
+    # Progress source: block-mine, player-kill or deposit-money.
     type: block-mine
+    # Amount of progress needed to complete the quest.
     target: 1000
+    # Rewards paid to the clan when the quest completes.
     rewards:
+      # Clan bank money paid on completion.
       money: 2500
+      # Clan experience granted on completion.
       xp: 200
+      # Upgrade points granted to the clan on completion.
       points: 3
+      # Power added to each member's power on completion.
       power: 5
+      # Extra items included in the reward (material and amount).
       items:
         - material: DIAMOND
+          # Number of items in the reward.
           amount: 4
+  # Quest id: kill-25.
   kill-25:
+    # Quest title shown in the quest menu.
     name: "Clan Warfare"
+    # Quest objective shown in the quest menu.
     description: "Defeat 25 enemy clan members this week."
+    # Progress source: block-mine, player-kill or deposit-money.
     type: player-kill
+    # Amount of progress needed to complete the quest.
     target: 25
+    # Rewards paid to the clan when the quest completes.
     rewards:
+      # Clan bank money paid on completion.
       money: 4000
+      # Clan experience granted on completion.
       xp: 300
+      # Upgrade points granted to the clan on completion.
       points: 4
+      # Power added to each member's power on completion.
       power: 8
+      # Extra items included in the reward (material and amount).
       items:
         - material: GOLDEN_APPLE
+          # Number of items in the reward.
           amount: 4
+  # Quest id: deposit-10000.
   deposit-10000:
+    # Quest title shown in the quest menu.
     name: "Treasury"
+    # Quest objective shown in the quest menu.
     description: "Deposit 10,000 into the clan bank this week."
+    # Progress source: block-mine, player-kill or deposit-money.
     type: deposit-money
+    # Amount of progress needed to complete the quest.
     target: 10000
+    # Rewards paid to the clan when the quest completes.
     rewards:
+      # Clan bank money paid on completion.
       money: 2000
+      # Clan experience granted on completion.
       xp: 250
+      # Upgrade points granted to the clan on completion.
       points: 3
+      # Extra items included in the reward (material and amount).
       items:
         - material: GOLD_INGOT
+          # Number of items in the reward.
           amount: 16

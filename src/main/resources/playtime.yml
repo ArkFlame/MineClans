@@ -2,4 +2,5 @@
 # memory and written to the database every flush-minutes and when the player quits; nothing is
 # written per tick. Only members of your own clan can be looked up. Turn off to stop tracking.
 enabled: true
+# Minutes between writes of in-memory playtime to the database.
 flush-minutes: 5

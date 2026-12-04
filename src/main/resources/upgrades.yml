@@ -23,82 +23,141 @@ base_member_cap: 5
 upgrades:
   # Raises the maximum number of clan members.
   member_cap:
+    # Purchasable levels of this track, cheapest first.
     levels:
       # Effect of the first level and what it costs to buy.
       - value: 5
+        # What the buyer must have before this level can be bought.
         requirements:
+          # Money the buyer must pay (Vault currency, from the source set by payment-source).
           money: 1000
+          # Minimum number of clan members required.
           min_members: 2
+          # Minimum number of kills the clan must have.
           min_kills: 10
+          # Items removed from the buyer's inventory.
           items:
             - material: IRON_INGOT
+              # Number of matching items the buyer must have.
               amount: 16
               # Optional constraints, uncomment to require a specific kind of item:
               # name: "&6Clan Ingot"
               # lore-contains: "clan"
               # custom-model-data: 1001
+      # Effect of the second level and what it costs to buy.
       - value: 10
+        # What the buyer must have before this level can be bought.
         requirements:
+          # Money the buyer must pay (Vault currency, from the source set by payment-source).
           money: 2500
+          # Minimum number of clan members required.
           min_members: 4
+          # Minimum number of kills the clan must have.
           min_kills: 25
+          # Items removed from the buyer's inventory.
           items:
             - material: GOLD_INGOT
+              # Number of matching items the buyer must have.
               amount: 16
   # Raises the clan power cap.
   power_cap:
+    # Purchasable levels of this track, cheapest first.
     levels:
+      # Effect of the first level and what it costs to buy.
       - value: 25
+        # What the buyer must have before this level can be bought.
         requirements:
+          # Money the buyer must pay (Vault currency, from the source set by payment-source).
           money: 1000
+          # Minimum number of clan members required.
           min_members: 2
+          # Minimum number of kills the clan must have.
           min_kills: 10
+          # Items removed from the buyer's inventory.
           items:
             - material: REDSTONE
+              # Number of matching items the buyer must have.
               amount: 32
+      # Effect of the second level and what it costs to buy.
       - value: 50
+        # What the buyer must have before this level can be bought.
         requirements:
+          # Money the buyer must pay (Vault currency, from the source set by payment-source).
           money: 2500
+          # Minimum number of clan members required.
           min_members: 4
+          # Minimum number of kills the clan must have.
           min_kills: 25
+          # Items removed from the buyer's inventory.
           items:
             - material: DIAMOND
+              # Number of matching items the buyer must have.
               amount: 8
   # Raises the number of pages in the shared clan chest.
   chest_pages:
+    # Purchasable levels of this track, cheapest first.
     levels:
+      # Effect of the first level and what it costs to buy.
       - value: 2
+        # What the buyer must have before this level can be bought.
         requirements:
+          # Money the buyer must pay (Vault currency, from the source set by payment-source).
           money: 1000
+          # Minimum number of clan members required.
           min_members: 2
+          # Minimum number of kills the clan must have.
           min_kills: 10
+          # Items removed from the buyer's inventory.
           items:
             - material: CHEST
+              # Number of matching items the buyer must have.
               amount: 8
+      # Effect of the second level and what it costs to buy.
       - value: 3
+        # What the buyer must have before this level can be bought.
         requirements:
+          # Money the buyer must pay (Vault currency, from the source set by payment-source).
           money: 2500
+          # Minimum number of clan members required.
           min_members: 4
+          # Minimum number of kills the clan must have.
           min_kills: 25
+          # Items removed from the buyer's inventory.
           items:
             - material: CHEST
+              # Number of matching items the buyer must have.
               amount: 16
   # Extra clan homes unlocked on top of base-slots in homes.yml (/f home dashboard).
   home_slots:
+    # Purchasable levels of this track, cheapest first.
     levels:
+      # Effect of the first level and what it costs to buy.
       - value: 1
+        # What the buyer must have before this level can be bought.
         requirements:
+          # Money the buyer must pay (Vault currency, from the source set by payment-source).
           money: 1500
+          # Minimum number of clan members required.
           min_members: 2
+          # Minimum number of kills the clan must have.
           min_kills: 5
+          # Items removed from the buyer's inventory.
           items:
             - material: RED_BED
+              # Number of matching items the buyer must have.
               amount: 2
+      # Effect of the second level and what it costs to buy.
       - value: 3
+        # What the buyer must have before this level can be bought.
         requirements:
+          # Money the buyer must pay (Vault currency, from the source set by payment-source).
           money: 4000
+          # Minimum number of clan members required.
           min_members: 5
+          # Minimum number of kills the clan must have.
           min_kills: 20
+          # Items removed from the buyer's inventory.
           items:
             - material: ENDER_PEARL
+              # Number of matching items the buyer must have.
               amount: 16
