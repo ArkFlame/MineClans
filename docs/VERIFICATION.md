@@ -905,4 +905,8 @@ artifacts), JUnitCore. Not run on a live server.
   - `KillMilestoneRules`: ignore quoted numbers (4 fail), accept zero (4 fail), drop the sort (1 fail), drop the cap
     (1 fail), `<=` to `<` at the top of a range (1 fail), `>` to `>=` at the bottom (1 fail). All killed.
   - Not mutated: `FactionsCommand.routesToChat`, which only the `/c` dispatch test covers.
-- Migration test for an old schema: see the entry below this list if it landed in the same change.
+- Upgrade from the first SQLite schema: `OldSchemaUpgradeSqliteTest`, 2 tests, passing. The fixture is the players and
+  factions tables as the SQLite commit 014e0fb created them, with two players and one clan. After `createTables()`
+  every row is kept, `name_lower` is added and backfilled (`BoB` gives `bob`), its index is created, the migration is
+  recorded, and a second run changes nothing. Not covered: the MySQL-only `players` key migration and the
+  `invites` composite-key migration, which need a MySQL server.
