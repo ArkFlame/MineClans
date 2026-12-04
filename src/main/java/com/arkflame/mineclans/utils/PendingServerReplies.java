@@ -36,7 +36,13 @@ public final class PendingServerReplies {
 
     /** Records that {@code player} asked for their server at {@code nowMillis}. */
     public void ask(UUID player, Consumer<String> callback, long nowMillis) {
-        byPlayer.computeIfAbsent(player, id -> new ConcurrentLinkedDeque<>()).add(new Pending(callback, nowMillis));
+        // The add runs inside compute: answer() can remove an emptied queue from the map under the same key lock, and
+        // an add on a queue fetched before that removal would be lost (its callback never runs, never expires).
+        byPlayer.compute(player, (id, queue) -> {
+            ConcurrentLinkedDeque<Pending> target = queue == null ? new ConcurrentLinkedDeque<>() : queue;
+            target.add(new Pending(callback, nowMillis));
+            return target;
+        });
     }
 
     /** Removes and returns the oldest request of {@code player}, or null when none is waiting. */

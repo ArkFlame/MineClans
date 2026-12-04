@@ -77,4 +77,57 @@ public class PendingServerRepliesTest {
         assertEquals(0, replies.size());
         assertNull(replies.answer(ALICE));
     }
+
+    /**
+     * Asks and answers race on one player, so the queue is emptied and removed while another thread adds to it. No
+     * request may be lost: every ask is either answered or still waiting.
+     */
+    @Test
+    public void concurrentAskAndAnswerLoseNoRequest() throws Exception {
+        for (int round = 0; round < 50; round++) {
+            PendingServerReplies replies = new PendingServerReplies(Long.MAX_VALUE / 4);
+            int askers = 3;
+            int perAsker = 2000;
+            java.util.concurrent.atomic.AtomicInteger answered = new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.atomic.AtomicBoolean asking = new java.util.concurrent.atomic.AtomicBoolean(true);
+            java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+            List<Thread> threads = new java.util.ArrayList<>();
+            for (int i = 0; i < askers; i++) {
+                threads.add(new Thread(() -> {
+                    try {
+                        start.await();
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                    for (int j = 0; j < perAsker; j++) {
+                        replies.ask(ALICE, server -> { }, j);
+                    }
+                }));
+            }
+            Thread answerer = new Thread(() -> {
+                try {
+                    start.await();
+                } catch (InterruptedException e) {
+                    return;
+                }
+                while (asking.get() || replies.size() > 0) {
+                    if (replies.answer(ALICE) != null) {
+                        answered.incrementAndGet();
+                    }
+                }
+            });
+            threads.add(answerer);
+            for (Thread thread : threads) {
+                thread.start();
+            }
+            start.countDown();
+            for (int i = 0; i < askers; i++) {
+                threads.get(i).join();
+            }
+            asking.set(false);
+            answerer.join();
+
+            assertEquals("round " + round, askers * perAsker, answered.get() + replies.size());
+        }
+    }
 }
