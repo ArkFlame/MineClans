@@ -235,13 +235,37 @@ Second adversarial pass over code outside the last 60 commits. Confirmed bugs we
 - Event winner paid twice when two region threads finished the same event (`ClanEvent.finish`, check-then-set on `isActive`): fixed by `ClanEvent.claimEnd()`, a compare-and-set. Test: `ClanEventEndOnceTest`.
 - `DatabaseProvider.withTransaction` skipped the rollback on a runtime failure (`DatabaseException` is unchecked), and the `finally` restore of auto-commit then committed partial writes. Fixed: rollback on `RuntimeException` too. Test: `WithTransactionRollbackTest`.
 
+### Resolved in the third pass (Part A, then Part B)
+
+- `ClanEventScheduler` timer read `event` twice, so a clear from the command thread could throw an NPE. The pass is now `tick(now)`, which snapshots each field once. Fields are volatile. Test: `ClanEventSchedulerTickTest`. Commit `55b1093`.
+- `ClanEventScheduler.handleCountdown` read `nextEvent` inside a later lambda. The name is captured first. Covered by the same commit (no test: the title path needs a live Bukkit server).
+- `ClanEventManager.eventConfigs` was a shared `HashMap`. It is now an immutable map from `parse(FileConfiguration)`, swapped through a volatile field on `reload()`. Test: `ClanEventManagerParseTest`. Commit `42f035f`.
+- `ClanEvent`: `isActive` was already an `AtomicBoolean`. The `config` field is now `final`. Commit `acc5459`.
+- `ClanChestOps.endChestUpdate` dropped a page after the last retry. The page is now held in memory (`ParkedChestPages`) and re-queued through `ChestSaveSequencer` on the next chest open, edit start or edit end, including the close-edits stage at shutdown. A newer edit supersedes the held copy. The first failure logs at severe. Test: `ParkedChestPagesTest`, which drives the real sequencer. Commit `2de7f3b`.
+  Still open: a held page is lost if the server restarts before a retry succeeds. Nothing is persisted. A page that saves on retry does not publish a Redis refresh, so other servers may show the older chest until their next read.
+- `VaultBankEconomy` threw NullPointerException on a missing economy provider. It now returns false. `ClanBankOps.depositOrFalse` treats a throwing deposit as failed, so the withdraw rollback runs and the refund log fires. Test: `ClanBankThrowingEconomyTest`. Commit `290883d`.
+- `FactionMessageSub.onMessage` threw on a message without a sender separator, and on truncated packets. Jedis ends the subscription on any exception from `onMessage`, so every server missed updates until the reconnect. Each message is now contained. Test: `FactionMessageSubMalformedTest`. Commit `90eda4f`.
+- `PendingServerReplies.ask` could add to a queue that `answer` had just removed from the map, so the request was never answered or expired. The add now runs inside `compute`. The stress test (`concurrentAskAndAnswerLoseNoRequest`) lost 445 of 6000 requests before the fix and passes after. Commit `7105add`.
+
 ### Suspicions (not confirmed by a test)
 
-- `ClanEventScheduler` timer reads the `event` field twice (`event != null` then `event.isActive()`). `ClanEventManager.stopCurrentEvent` can set it to null on the command thread between the two reads, which throws an NPE on the timer. The field is also not volatile. Fix idea: snapshot into a local and make the field volatile. Needs the timer body extracted into a testable method first.
-- `ClanEventScheduler.handleCountdown` reads the `nextEvent` field inside a lambda that runs later on a region thread. If the timer starts the event first, `nextEvent` is null and the title lambda throws. Fix idea: capture the name in a local before the lambda.
-- `ClanEventManager.eventConfigs` is a plain `HashMap`, written by `reload()` on the command thread and read by the timer (`getEventConfigs`). Fix idea: publish an immutable copy through a volatile field.
-- `ClanChestOps.endChestUpdate`: when the chest save fails after all retries, the page data is dropped and the only trace is a log line. Players lose the chest edit with no message. This is a design gap (no spill file or retry-later), not a one-line fix.
-- `ClanEventScheduler` and `ClanEvent` read `isActive` and `event` across threads without volatile. Both are written on one thread and read on another.
+- `DatabaseMigrationRunner.migratePlayersUuidKeyV2` (MySQL only): the two renames are not in a transaction. If `RENAME TABLE players TO backup` succeeds and `RENAME shadow TO players` fails, the `players` table is gone. The migration is not marked, but the next start sees no `players` table, skips it and marks it applied. Fix: on a failed second rename, rename the backup back. Needs a MySQL or JDBC fake to test. Confirmed by reading only.
+- `DatabaseMigrationRunner.migratePlayersUuidKeyV2`: a failure during the copy leaves the shadow table. Every later start then logs "Manual intervention required" and returns without repair. Fix: drop a shadow table that exists while `players` still has the TEXT key and no backup exists. Needs MySQL to test.
+- `DatabaseMigrationRunner.runMigrations`: there is no per-migration try. A failing `createTable` stops every later migration in the same run. The caller's handling was not read.
+- `ClanBankOps.deposit`: if `ctx.factionManager.deposit` throws after the player was charged, no refund runs. Only a false return is refunded.
+- `ClanBankOps.withdraw`: a Vault deposit that throws after it actually credited the player rolls back the clan debit, so the money is duplicated. A Vault call cannot be checked for partial effect. The safer rule is to log and not roll back on a throw. Needs a decision.
+- `DynmapIntegration.scheduleFlush`: when the scheduler is null, `flush()` runs on the calling thread, which may be a region thread. Dynmap's marker API is documented as main-thread only.
+- `ChestSaveSequencer` retry settle: `RetryPolicy` backoff sleeps on the database lane. A long outage queues every clan's chest saves behind it. Not measured.
+
+### Clean areas checked
+
+- `ClanEventManager.loadConfiguration`: `Collectors.toMap` cannot throw on null values here. The mapper always returns a non-null `EventConfig`, and map keys are unique.
+- `ClanAchievementDAO`: duplicate handling is limited to MySQL 1062 (already covered above).
+- `MineClans.onDisable` stage order: chests close first, then tasks stop, flush, detach, drain the executor, close pools. Chest saves during shutdown run inline.
+- Per-player static maps in `HomesFeature`, `SlowChatFeature`, `MuteFeature`, `KillMilestoneFeature`: each has a removal path (quit, prune or expiry).
+- `MineClansPlaceholder.onPlaceholderRequest0`: null player guarded, exceptions caught, unloaded data resolves to empty.
+- `ClanEvent.isActive` is an `AtomicBoolean`; `objectives` is a `ConcurrentHashMap`; `claimEnd` is a compare-and-set.
+- `EconomyThread.await` rethrows the cause of a failed hop. That is why the bank fixes above convert throws to false at the adapter, not the caller.
 
 ### Clean areas checked
 
@@ -253,5 +277,6 @@ Second adversarial pass over code outside the last 60 commits. Confirmed bugs we
 
 ### Not reviewed in this pass
 
-- Dynmap and BlueMap hook internals, BungeeCord/Redis messaging, war/raid services, bank/economy hooks beyond the event payout, and the non-chest parts of `DatabaseMigrationRunner`.
+- `WarService` (539 lines, war and raid state), `BungeeUtil` (server-switch plumbing), `RedisJedis` reconnect and publish paths, `BlueMapIntegration` (312 lines, not read), `MapMarkers`, and the rest of `DatabaseMigrationRunner` (the v2 migrations other than the players key, and the caller's error handling). Dynmap was read only for its flush path.
+- `BankMoveFlow` and `ClanBankOps.deposit` beyond the refund path: the `factionManager.deposit` throw case is listed above.
 - Maven was blocked by a hook in this environment. Tests were compiled and run with `javac` and `org.junit.runner.JUnitCore` against `~/.m2` jars.
