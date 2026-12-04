@@ -394,9 +394,10 @@ work, and Vault economy. No live server was used. Verdicts come from reading the
 
 ### Not verified
 
-- No Folia server was run. The Folia rows need a region-thread check. Vault calls from a region thread now block that
-  thread until the global thread runs them. Section 10 measures the queue wait with a simulated global thread, not on
-  Folia.
+- No Folia server was run. The Folia rows need a region-thread check. Region callers of `buff`, the personal bank
+  menu, the create fee and the event payout now use `EconomyThread.call` and do not wait (section 11). The upgrade
+  purchase in `UpgradesService` still waits on the global thread from a region. Section 10 measures the queue wait
+  with a simulated global thread, not on Folia.
 - The skull profile fetch on Paper was not measured live. The fix removes the lookup by construction, not by timing.
 - The unit tests were compiled and run with `javac` and JUnit against `~/.m2` jars, because `mvn` is blocked in this
   session. No full-suite run: about 15 test classes (holograms, hooks, listeners, perf micro-benches, one SQLite lifecycle test)
@@ -426,3 +427,32 @@ Paper tick is unmeasured.
 - `BankInterestTask` does not touch Vault. Its only mention of a lock is for the bank balance, so no hop was added.
 - Maven was blocked by the sandbox hook, so the build was checked with javac against the local repository. The tests
   listed above were run with JUnit 4 directly, not through `mvn test`.
+
+## 11. Folia region hops (non-blocking economy callers)
+
+Rule: a caller on a region, entity or main thread must not wait on the global thread, because the global thread may be
+waiting on that same region. Such a caller uses `EconomyThread.call` and chains a continuation. Only an async or database
+thread may use `await`.
+
+- `buff/Buff.withdraw`: returns a future. `menus/items/BuffItem` hops back to the player's region for the message and the
+  activation. The `no_money` message is sent by `Buff.sendNoMoney` on the region.
+- `menus/PersonalBankMenu` (percentage deposit and withdraw): the Vault balance read uses `call`. The clan bank call
+  blocks on the server thread, so it runs on an async thread and the message returns to the region.
+- `commands/subcommands/FactionsCreateCommand`: the fee charge runs on an async thread, then the create and the outcome
+  message on the creator's region. The fee settlement runs on an async thread, then the settlement line and the outcome
+  on the region, in the same order as before.
+- `events/ClanEvent.rewardWinnerFaction`: fire-and-forget `call`. Failures are logged as a warning.
+- `MineClans` shutdown chest close: on Folia, an unowned player is only scheduled. The direct close is gone.
+
+Measured: not measured live. The change removes a wait on the region thread by construction. Test:
+`EconomyThreadTest.regionCallerDoesNotBlockWhileGlobalTaskIsPending` (a parked global task, a region thread that must
+return from `call` before the task is released).
+
+Still blocking on a region thread, and not fixed: `services/UpgradesService` purchase. Its `charge` reads
+`wallet.balance()` and calls `wallet.withdraw` and `chargeBank` through `await`, during the click on the region. Moving it
+needs a state machine across the async payment steps, and the item and inventory steps must stay on the region.
+Measure before changing it: watch tick time while an upgrade is bought with a wallet on Folia.
+
+Shared sync paths (`ClanBankOps`, `CreationFeeLedger`, `VaultBankEconomy`) still use `await`. They are correct only
+from async or database threads. The region callers in this review reach them through an async hop. Other API callers
+(`MineClansAPI` bank and fee methods) were not audited for their calling thread.

@@ -233,6 +233,26 @@ Back up the test database first.
 2. Make a claim near a region boundary and walk across it. Expected: no thread
    errors (`Accessing ... off thread` or `Region` exceptions).
 3. Run `/f home` from two regions at once. Expected: both teleport without error.
+4. Buy a paid buff from the buff menu on a player in a different region than the global thread. Expected: the buff
+   activates once, the price is taken once, and the click does not stall the region (watch the tick time while the
+   Vault call runs). A player with too little money gets the `no_money` message on their own region.
+5. Open the personal bank menu and click a deposit and a withdraw percentage. Expected: the balance is read, the clan
+   bank moves money, and the success message appears on the player's region without a thread error.
+6. Create a clan with the creation fee on (`enabled: true` and a `cost` above 0 in `creation-fee.yml`). Expected: the fee is charged
+   before the clan appears, the settlement line (`fee-charged` or `fee-returned`) shows before the outcome title, and
+   no `Accessing ... off thread` error appears in the console.
+7. Finish a clan event with a positive `deposit` and a winner on a region other than the global thread. Expected: the
+   winners are paid once, and the console has no warning from `MineClans could not pay the event reward`.
+8. Shut down the server with a player holding a faction chest open in another region. Expected: no thread error, and
+   the chest contents are saved. The inventory may stay open until quit; Bukkit closes it then.
+9. Run `/f reload` with a clan menu open on each region. Expected: each menu closes on its own region, and no
+   `Accessing ... off thread` error appears.
+10. Disband a clan with members in several regions. Expected: each member's open clan menu closes on that member's
+    region; the owner's refund (if `refund-on-disband` is on) lands once.
+
+Not yet changed for Folia (still blocks a region thread, see `docs/PERFORMANCE.md` section 11): the upgrade purchase in
+`UpgradesService` (wallet and bank calls run during the click). Watch the tick time when buying an upgrade with a
+wallet on a busy region.
 
 ### Item 10: Startup stage order (about 2 minutes)
 

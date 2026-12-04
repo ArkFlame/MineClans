@@ -11,6 +11,17 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Added: `EconomyThread.call`, a non-blocking economy hop. Region and entity callers chain continuations instead of
+  `await`. Test: `EconomyThreadTest.regionCallerDoesNotBlockWhileGlobalTaskIsPending`.
+- Changed: buff purchases, the personal bank percentage menu, the clan creation fee (charge and settlement) and the
+  clan event payout no longer block a region thread on the global economy thread. Bank calls from menus run on an async
+  thread. `Buff.withdraw` returns a future.
+- Fixed: the shutdown faction-chest close called `closeInventory` on a player owned by another region on Folia. It now
+  schedules the close on that player's region only.
+- Not changed: the upgrade purchase in `UpgradesService` still waits on the global thread during the click (see
+  `docs/PERFORMANCE.md` section 11).
+- Unverified: no Folia or Paper server was run for these changes. Checks are in `docs/VERIFICATION.md` Folia item 9.
+
 - Fixed: a clan disband looked up the owner's Bukkit offline player on the disband callback before the refund. The owner
   UUID now goes to `CreationFeeService.giveBack`, and the lookup happens inside the server-thread hop. Test:
   `CreationFeeRefundHopTest`.
