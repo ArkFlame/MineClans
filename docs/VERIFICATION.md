@@ -25,8 +25,12 @@ The last full run of all 251 test classes passed 1,656 tests (1,638 before round
 - Changed: `Menu.plainClicksOnly()` opt-in. Upgrades, members, perks, buffs, quests and clan chest arrows act only on
   plain left and right clicks. Members and upgrades menus read the plugin through host seams and close on disband.
 - Automated: `UpgradesMenuClickTest`, `MembersMenuClickTest`, `RoleEditorMenuClickTest`.
-- Not automated: click tables for the personal bank, perks, buffs and quests menus. They read the plugin singleton
-  directly and have no host seam yet, so they are covered only by code review and by the live plan.
+- Not automated: click tables for the personal bank and quests menus. They read the plugin singleton directly and
+  have no host seam yet, so they are covered only by code review and by the live plan.
+- Automated (perks): `PerksMenuClickTest` runs the perk shop through the real `MenuListener` with a `PerksMenu.Host`
+  fake: plain clicks buy once, shift, double, number-key, middle and drop clicks are cancelled and buy nothing, a
+  demoted, stale-clan, non-owner or disbanded viewer is refused, and disband closes the menu via `OpenMenus`. The
+  in-flight purchase gate is `PerkService.PurchaseGate`, tested in `PerkServicePurchaseTest`, not in the menu test.
 - Unverified: a real shift-click, number-key and drop-click on each menu on a live server.
 
 ### Round 3: personal bank gate
