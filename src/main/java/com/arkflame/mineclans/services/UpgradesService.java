@@ -298,17 +298,23 @@ public class UpgradesService implements Listener {
             List<ItemStack> taken) {
         UpgradeItemRequirement.Allocation allocation = UpgradeItemRequirement.allocate(cost, Facts.listOf(contents));
         if (!allocation.complete()) throw new IllegalStateException("Upgrade items changed during payment");
+        int[] amounts = new int[contents.length];
         for (int slot = 0; slot < contents.length; slot++) {
-            int owed = allocation.removed(slot);
-            if (owed <= 0) continue;
-            ItemStack item = contents[slot];
+            amounts[slot] = contents[slot] == null ? 0 : contents[slot].getAmount();
+        }
+        for (UpgradePlanner.SlotTake take : UpgradePlanner.itemTakes(amounts, allocation::removed)) {
+            ItemStack item = contents[take.slot];
             ItemStack removed = item.clone();
-            removed.setAmount(owed);
-            ItemStack leftover = item.clone();
-            leftover.setAmount(item.getAmount() - owed);
-            inventory.setItem(slot, owed == item.getAmount() ? null : leftover);
+            removed.setAmount(take.removed);
+            inventory.setItem(take.slot, take.emptied ? null : leftoverOf(item, take.leftover));
             taken.add(removed);
         }
+    }
+
+    private static ItemStack leftoverOf(ItemStack item, int amount) {
+        ItemStack leftover = item.clone();
+        leftover.setAmount(amount);
+        return leftover;
     }
 
     public boolean isLeader(Faction faction, Player player) {
@@ -370,14 +376,21 @@ public class UpgradesService implements Listener {
             funds = purchase.paidWithPoint ? Funds.NONE
                     : chooseFunds(paymentSource, leaderOfClan, bankPermitted, faction.getBalance(), tier.money);
             if (funds == Funds.WALLET) wallet = wallets.apply(player);
-            if (purchase.paidWithPoint) {
-                balance = CompletableFuture.completedFuture(tier.money);
-            } else if (funds == Funds.BANK) {
-                balance = CompletableFuture.completedFuture(faction.getBalance());
-            } else if (wallet == null) {
-                balance = CompletableFuture.completedFuture(null);
-            } else {
-                balance = wallet.balance();
+            switch (UpgradePlanner.balanceSource(purchase.paidWithPoint, funds == Funds.BANK, funds == Funds.WALLET,
+                    wallet != null)) {
+                case POINT:
+                    balance = CompletableFuture.completedFuture(tier.money);
+                    break;
+                case BANK:
+                    balance = CompletableFuture.completedFuture(faction.getBalance());
+                    break;
+                case WALLET:
+                    balance = wallet.balance();
+                    break;
+                case UNKNOWN:
+                default:
+                    balance = CompletableFuture.completedFuture(null);
+                    break;
             }
         } catch (RuntimeException startFailure) {
             faction.endUpgrade();
@@ -648,9 +661,10 @@ public class UpgradesService implements Listener {
     private CompletableFuture<Boolean> deliver(Player player, UpgradeRefund refund) {
         // A clan being disbanded has no bank left to pay into (its balance is deleted with it), so its refund is
         // paid to the player's wallet instead of being deposited into a row that is about to disappear.
-        boolean toBank = refund.funds == UpgradeRefund.Funds.CLAN_BANK && refund.money > 0
-                && !plugin.getDisbandTombstones().isDisbanded(refund.factionId);
-        if (toBank) {
+        boolean clanBankCandidate = refund.funds == UpgradeRefund.Funds.CLAN_BANK && refund.money > 0;
+        boolean disbanding = clanBankCandidate && plugin.getDisbandTombstones().isDisbanded(refund.factionId);
+        UpgradePlanner.RefundRoute route = UpgradePlanner.refundRoute(refund.funds, refund.money, disbanding);
+        if (route == UpgradePlanner.RefundRoute.CLAN_BANK) {
             Faction bank = plugin.getFactionManager().getFactionIfCached(refund.factionId);
             if (bank == null || !plugin.getFactionManager().deposit(refund.factionId, refund.money)) {
                 return CompletableFuture.completedFuture(false);
@@ -665,7 +679,7 @@ public class UpgradesService implements Listener {
             announce(player, refund, true, giveBackItems(player, decodeItems(refund.items)));
             return CompletableFuture.completedFuture(true);
         }
-        if (refund.money <= 0) {
+        if (route == UpgradePlanner.RefundRoute.ITEMS_ONLY) {
             announce(player, refund, false, giveBackItems(player, decodeItems(refund.items)));
             return CompletableFuture.completedFuture(true);
         }
