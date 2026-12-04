@@ -324,6 +324,7 @@ factions:
     footer: "&7 \n&r &cPara ver más, usa '&f/%label% help <página>&c'\n&7&m-------------------------"
     page: "&cNúmero de página inválido. Se muestra la página 1."
     usage:
+      radar: "Activa o desactiva el radar de clanes cercanos"
       create: "Crea un clan nuevo"
       request: "Pide unirte a un clan cerrado"
       requests: "Lista las solicitudes pendientes (moderadores)"
@@ -714,6 +715,10 @@ features:
     cooldown: "&cPuedes usar /%label% stuck otra vez en &e%seconds%&cs."
     teleported: "&aTe has movido a un suelo seguro."
     none: "&cNo hay suelo seguro cerca. Muévete un poco e inténtalo de nuevo."
+  radar:
+    no-permission: "&cNo tienes permiso para usar el radar."
+    enabled: "&aEl radar está &l&2ACTIVADO&a. Los miembros de clanes cercanos aparecen en tu barra de acción."
+    disabled: "&aEl radar está &l&cDESACTIVADO&a."
   chatspy:
     no-permission: "&cNo tienes permiso para usar el espía de chat."
     enabled: "&aEl espía de chat está &l&2ACTIVADO&a. Verás el chat de clan y de alianza de otros clanes."

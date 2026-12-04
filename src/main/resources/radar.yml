@@ -1,0 +1,18 @@
+# Radar: /f radar shows nearby clan members, allies and enemies as an action-bar compass line.
+enabled: true
+# Blocks around the viewer within which other players are shown (3D distance, clamped to 1..512).
+radius: 40
+# Show enemy clan members too. Allies and your own clan are always shown when they are in range.
+include-enemies: true
+# Most targets listed on the compass line; the nearest come first (clamped to 1..20).
+max-targets: 5
+# Ticks between radar updates. Lower values refresh faster but cost more server time.
+update-interval-ticks: 10
+# Colours of each target group, as colour codes (use & as the prefix).
+colours:
+  # Your own clan members.
+  member: "&a"
+  # Allied clan members.
+  ally: "&9"
+  # Enemy clan members and every player revealed during a Bloodbath.
+  enemy: "&c"

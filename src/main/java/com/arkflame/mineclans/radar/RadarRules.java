@@ -20,16 +20,24 @@ public final class RadarRules {
         MEMBER, ALLY, ENEMY, IGNORE
     }
 
-    /** One radar candidate: a player name, relation and squared distance from the viewer. */
+    /** One radar candidate: a player name, relation, squared distance and the horizontal offset from the viewer. */
     public static final class Target {
         public final String name;
         public final Relation relation;
         public final double distanceSq;
+        public final double dx;
+        public final double dz;
 
         public Target(String name, Relation relation, double distanceSq) {
+            this(name, relation, distanceSq, 0, 0);
+        }
+
+        public Target(String name, Relation relation, double distanceSq, double dx, double dz) {
             this.name = name;
             this.relation = relation;
             this.distanceSq = distanceSq;
+            this.dx = dx;
+            this.dz = dz;
         }
     }
 

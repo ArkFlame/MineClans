@@ -130,7 +130,8 @@ public class FactionsCommand extends ModernCommand {
                 new AchievementsFeature(plugin), new ClaimInfoFeature(plugin),
                 new BankLogFeature(plugin), new StatsFeature(plugin), new WarsFeature(plugin),
                 new TagFeature(plugin), new WelcomeFeature(plugin), new PlaytimeFeature(plugin),
-                new StuckFeature(plugin), new com.arkflame.mineclans.features.SlowChatFeature(plugin))) {
+                new StuckFeature(plugin), new com.arkflame.mineclans.features.SlowChatFeature(plugin),
+                new com.arkflame.mineclans.features.RadarFeature(plugin))) {
             if (feature != null) {
                 commands.add(feature);
             }

@@ -293,6 +293,17 @@ public class MineClans extends JavaPlugin {
     }
 
     /** Removes expired rejoin cooldown rows every ten minutes, off the server thread and off the join path. */
+    /** Radar refresh timer. Each pass hops to the viewers' regions; the interval is read once at enable. */
+    private void scheduleRadar() {
+        SchedulerProvider provider = scheduler();
+        if (provider == null) {
+            return;
+        }
+        long interval = Math.max(1, getConfigService().getInt("radar", "update-interval-ticks", 10));
+        tasks.start(RADAR_TASK, () -> provider.runTaskTimerAsync(
+                () -> com.arkflame.mineclans.radar.RadarService.getInstance().tick(this), interval, interval));
+    }
+
     private void schedulePruneRejoinCooldowns() {
         SchedulerProvider provider = scheduler();
         if (provider == null) {
@@ -450,6 +461,7 @@ public class MineClans extends JavaPlugin {
     private final TaskRegistry tasks = new TaskRegistry();
     private static final String BANK_LOG_PRUNE_TASK = "bank-log-prune";
     private static final String REJOIN_PRUNE_TASK = "rejoin-prune";
+    private static final String RADAR_TASK = "radar";
     static final String PERK_TASK = "perks";
     static final String CLAN_EVENT_TASK = "clan-events";
     static final String INACTIVE_TASK = "inactive";
@@ -915,6 +927,7 @@ public class MineClans extends JavaPlugin {
         // Bank history older than banklog.keep-days is pruned at start and then every six hours; 0 keeps everything.
         schedulePruneBankLog();
         schedulePruneRejoinCooldowns();
+        scheduleRadar();
         webhookService = new WebhookService(this);
 
         clanEventManager = new ClanEventManager(this);
@@ -1605,6 +1618,7 @@ public class MineClans extends JavaPlugin {
         }
         tasks.stop(BANK_LOG_PRUNE_TASK);
         tasks.stop(REJOIN_PRUNE_TASK);
+        tasks.stop(RADAR_TASK);
         if (playtimeTracker != null) {
             // Cancel the timer first, then write every open session so no playtime is lost on stop.
             playtimeTracker.cancel();

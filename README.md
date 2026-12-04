@@ -152,6 +152,7 @@ default; `false` means nobody has it until a permissions plugin grants it.
 | `mineclans.slowchat` | true | Read the clan chat slow mode with `/f slowchat`. Setting it needs moderator or above. |
 | `mineclans.color` | true | Store colour codes, hex and gradients in clan MOTD and description. Without it they are stripped. |
 | `mineclans.chatspy` | op | Use `/f chatspy` to read clan and alliance chat from other clans. |
+| `mineclans.radar` | everyone | Use `/f radar` to show nearby clan members, allies and enemies on the action bar (`radar.yml`). |
 | `mineclans.fly` | op | Use `/f fly` inside owned claims. |
 | `mineclans.god` | op | Use `/f god` inside owned claims. |
 | `mineclans.vanish` | op | Players with this node are left out of `/f nearby` results. |
@@ -279,6 +280,7 @@ server to apply them:
 | `protection.yml` | Per-action switches for allies and truce partners inside your claims: `ally.build`, `ally.break`, `ally.interact`, `ally.container-access`, and the same four under `truce`. All default to `false`, so nothing changes until an owner turns one on. Enemies, neutral clans and clanless players are never granted. Boarding a vehicle uses the `interact` switch. `ender-chest-in-foreign-claims` (default `true`) lets any player open an ender chest inside a claim they do not belong to, because ender chests are personal storage; breaking or placing one still follows the claim rules. `structure-growth` (default `true`, 1.13+ only) stops tree and mushroom growth from crossing into a claim owned by another clan or from the wilderness; growth into unclaimed land or inside the sapling's own claim is unchanged. `projectile-interact` (default `true`, 1.11+) stops a player's arrow or other projectile from switching a button, pressure plate, target or bell inside a claim the player may not interact with; the allies, truce and trust interact grants apply. `lectern` (default `true`, 1.14+) applies the same interact grant to taking a book from a lectern. | `enabled: true` |
 | `quests.yml` | Daily and weekly clan quests and their rewards. | `enabled: true` |
 | `redis.yml` | Cross-server updates: host, port, TLS, channel and auth. | `enabled: true` |
+| `radar.yml` | Nearby clan radar for `/f radar`: `radius` in blocks, `include-enemies`, `max-targets` and `update-interval-ticks`, and the colours of members, allies and enemies. | `enabled: true` |
 | `rejoin-cooldown.yml` | `cooldown-minutes` before a player who left or was kicked can rejoin that clan (default 60). Turning it off removes the wait. | `enabled: true` |
 | `relations.yml` | Ally, truce, enemy and neutral relation requests and limits. | `enabled: true` |
 | `roles.yml` | Per-role clan permissions and leader overrides. Permission names are case-insensitive: they are trimmed and lower-cased on load. | `enabled: true` |
