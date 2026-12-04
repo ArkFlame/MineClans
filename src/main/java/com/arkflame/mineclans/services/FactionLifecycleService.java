@@ -361,6 +361,7 @@ public class FactionLifecycleService {
                     }
                 });
                 EventDispatcher.fire(new MemberLeaveEvent(Bukkit.getPlayer(targetId), faction, true));
+                AchievementRewardService.clanChanged(factionId);
             } catch (Exception e) {
                 MineClans.getInstance().getLogger().severe("Kick player failed: " + e.getMessage());
             }

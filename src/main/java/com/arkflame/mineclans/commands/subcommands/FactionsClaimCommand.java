@@ -8,6 +8,7 @@ import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.MineClansAPI;
 import com.arkflame.mineclans.claims.ClaimFillRules;
+import com.arkflame.mineclans.features.AchievementRewardService;
 import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.claims.OverlapMemo;
 import com.arkflame.mineclans.hooks.WorldGuardReflectionUtil;
@@ -193,6 +194,7 @@ public class FactionsClaimCommand {
         ClaimResult result = api.claimChunks(player, factionId, planned.plan.cells, worldName,
                 planned.worldGuardOverlaps);
         if (result.isSuccess()) {
+            AchievementRewardService.clanChanged(factionId);
             return new FillReport(ClaimFillRules.Outcome.OK, planned.plan.cells.size(), 0, "");
         }
         if (result == ClaimResult.WRITE_FAILED) {

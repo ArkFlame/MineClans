@@ -419,6 +419,7 @@ final class ClanMemberOps {
         ctx.provider.getMemberDAO().removeMember(faction.getId(), kickedPlayer.getPlayerId());
 
         EventDispatcher.fire(new MemberLeaveEvent(kickedPlayer.getPlayer(), faction, kickedByMember));
+        AchievementRewardService.clanChanged(faction.getId());
 
         // A kick or a self-leave both start the rejoin cooldown and show up in the audit log.
         long now = System.currentTimeMillis();
