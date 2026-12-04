@@ -30,8 +30,13 @@ final class RelationTransitions {
     private RelationTransitions() {
     }
 
+    /** Lower-cases a typed keyword so {@code ALLY} and {@code Accept} match like {@code ally} and {@code accept}. */
+    private static String keyword(String action) {
+        return action == null ? "" : action.trim().toLowerCase(Locale.ROOT);
+    }
+
     static boolean isKnown(String action) {
-        switch (action) {
+        switch (keyword(action)) {
             case "ally":
             case "truce":
             case "enemy":
@@ -46,7 +51,7 @@ final class RelationTransitions {
 
     /** The relation an action asks for; null for accept/deny (and for unknown actions). */
     static RelationType requestedType(String action) {
-        switch (action) {
+        switch (keyword(action)) {
             case "ally":
                 return RelationType.ALLY;
             case "truce":

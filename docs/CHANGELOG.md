@@ -35,6 +35,11 @@ work below landed in a large refactor and hardening pass in late 2026, so
   tag and welcome checked the switch only inside the service. So with the feature turned off, a player outside a clan
   now sees the `disabled` reply, not `no-clan`. Tag and welcome answer `disabled` before the permission check too. Tests:
   `FeatureValidationTest`.
+- Fixed (user-visible): relation keywords (`ally`, `truce`, `enemy`, `neutral`, `accept`, `deny`) match in any case
+  inside `RelationTransitions`, so a caller that passes `ALLY` or `Accept` gets the same result as `ally` or `accept`.
+  The other keyword arguments (`confirm`, `fill`, `all`, `clear`, `list`, `go`, `allow`, `deny` and page numbers) were
+  already case-insensitive or lower-cased before comparison; the audit is in the commit message. Player names resolve
+  case-insensitively through the lower-cased cache key, `LOWER(` in the player query and `Bukkit.getPlayerExact`.
 - Changed: the trust enemy check is a pure rule (`ClaimTrustRules.enemyEitherWay`, `ClaimTrustRules.trustAnswer`). Both
   the add path and the protection path read it, and tests cover the full add-decision matrix and both enemy directions.
 - Changed: `/c` routing is a pure rule (`FactionsCommand.routesToChat`). `/c` with no words takes the same dispatch as

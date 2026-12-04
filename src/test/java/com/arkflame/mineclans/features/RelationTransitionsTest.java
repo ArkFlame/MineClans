@@ -14,6 +14,23 @@ import com.arkflame.mineclans.features.RelationTransitions.Outcome;
 /** Characterizes the /relations decision table that used to live inline in RelationsFeature.act. */
 public class RelationTransitionsTest {
 
+    @Test
+    public void relationKeywordsAreMatchedWhateverTheCase() {
+        assertTrue(RelationTransitions.isKnown("ALLY"));
+        assertTrue(RelationTransitions.isKnown("Accept"));
+        assertTrue(RelationTransitions.isKnown("DENY"));
+        assertFalse(RelationTransitions.isKnown(null));
+        assertFalse(RelationTransitions.isKnown("friend"));
+    }
+
+    @Test
+    public void requestedRelationIsMatchedWhateverTheCase() {
+        assertEquals(RelationType.TRUCE, RelationTransitions.requestedType("Truce"));
+        assertEquals(RelationType.ENEMY, RelationTransitions.requestedType("ENEMY"));
+        assertNull(RelationTransitions.requestedType("Accept"));
+        assertNull(RelationTransitions.requestedType(null));
+    }
+
     private static Outcome run(String action, boolean missing, boolean same, RelationType pending,
             RelationType current, boolean canAlly, boolean canEnemy) {
         return RelationTransitions.decide(action, missing, same, pending, current, canAlly, canEnemy);
