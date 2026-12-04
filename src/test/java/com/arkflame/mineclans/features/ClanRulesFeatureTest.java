@@ -118,12 +118,16 @@ public class ClanRulesFeatureTest {
         java.util.UUID clanB = java.util.UUID.randomUUID();
         long now = System.currentTimeMillis();
         MuteFeature.ACTIVE.put(player, new MuteFeature.Mute(clanB, now + 60_000L));
+        try {
+            MuteFeature.forgetCached(player, clanA);
+            assertTrue(MuteFeature.isMuted(player, clanB, now));
 
-        MuteFeature.forgetCached(player, clanA);
-        assertTrue(MuteFeature.isMuted(player, clanB, now));
-
-        MuteFeature.forgetCached(player, clanB);
-        assertFalse(MuteFeature.isMuted(player, clanB, now));
+            MuteFeature.forgetCached(player, clanB);
+            assertFalse(MuteFeature.isMuted(player, clanB, now));
+        } finally {
+            // MuteFeature.ACTIVE is a static cache shared by every test in the JVM.
+            MuteFeature.ACTIVE.remove(player);
+        }
     }
 
     private YamlConfiguration load(String path) throws Exception {

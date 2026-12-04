@@ -6,6 +6,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.util.UUID;
 
+import org.junit.After;
 import org.junit.Test;
 
 import com.arkflame.mineclans.features.MuteFeature.Mute;
@@ -14,6 +15,13 @@ import com.arkflame.mineclans.features.MuteFeature.Mute;
 public class MuteJoinRaceTest {
     private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-000000000042");
     private static final UUID CLAN = UUID.fromString("00000000-0000-0000-0000-0000000000c1");
+
+    /** MuteFeature keeps its session and cache in statics; a failed test must not leak them into the next one. */
+    @After
+    public void resetSharedMuteState() {
+        MuteFeature.endSession(PLAYER);
+        MuteFeature.ACTIVE.remove(PLAYER);
+    }
 
     @Test
     public void loadThatFinishesWhileOnlineIsCached() {
