@@ -101,16 +101,73 @@ public class ConfigServiceTest {
         assertFalse(new File(directory.getRoot(), "config.yml.bak").exists());
     }
 
+    /**
+     * A malformed feature file must never abort enable: it is moved aside as a
+     * ".broken-" copy, the bundled defaults are written in its place, and the
+     * other features load normally.
+     */
     @Test
-    public void leavesLegacyFileInPlaceWhenMigrationCannotLoadAFeature() throws Exception {
-        File legacy = new File(directory.getRoot(), "config.yml");
-        Files.write(legacy.toPath(), "bungee: false\n".getBytes(StandardCharsets.UTF_8));
-        Files.write(new File(directory.getRoot(), "claims.yml").toPath(),
-                "warmup: [\n".getBytes(StandardCharsets.UTF_8));
+    public void malformedFeatureFileIsQuarantinedAndDefaultsUsed() throws Exception {
+        String broken = "warmup: [\n";
+        Files.write(new File(directory.getRoot(), "claims.yml").toPath(), broken.getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(directory.getRoot(), "warps.yml").toPath(),
+                "enabled: false\n".getBytes(StandardCharsets.UTF_8));
 
-        org.junit.Assert.assertThrows(InvalidConfigurationException.class, this::load);
+        ConfigService service = load();
+        assertNotNull(service.get("claims", "warmup"));
+        assertFalse(service.isEnabled("warps"));
+        assertTrue(service.isEnabled("claims"));
+        File[] quarantined = directory.getRoot().listFiles((dir, name) -> name.startsWith("claims.yml.broken-"));
+        assertNotNull(quarantined);
+        assertEquals(1, quarantined.length);
+        assertEquals(broken, new String(Files.readAllBytes(quarantined[0].toPath()), StandardCharsets.UTF_8));
+        assertEquals(service.get("claims", "warmup"), load().get("claims", "warmup"));
+    }
+
+    /**
+     * A plausible 1.2.1-shaped config.yml with every section a 1.2.1 server might have. Migration must not throw,
+     * must keep the migrated values, and must leave the feature files loadable on the next start.
+     */
+    @Test
+    public void realisticLegacyFixtureMigratesAndReloadsTheSameView() throws Exception {
+        File legacy = new File(directory.getRoot(), "config.yml");
+        Files.write(legacy.toPath(), ("serverId: 7f9c2d4e-1111-4222-8333-944455556666\n"
+                + "bungee: false\n"
+                + "chat: {enabled: false}\n"
+                + "chest: {enabled: true}\n"
+                + "claims: {enabled: true, warmup: 12, max-points-per-player: 3}\n"
+                + "events: {enabled: true, interval: 10, time-limit: 5, custom-events: {}}\n"
+                + "home: {warmup: 4}\n"
+                + "mysql: {enabled: false, table-prefix: legacy_, url: '', username: u, password: p}\n"
+                + "power: {enabled: true, max_power_permissions: [1, 2]}\n"
+                + "menus: {personal_bank: {title: Bank}}\n"
+                + "unknown-section: {anything: [1, 2, 3]}\n")
+                .getBytes(StandardCharsets.UTF_8));
+
+        ConfigService first = load();
+        assertFalse(legacy.exists());
+        assertFalse(first.isEnabled("chat"));
+        assertEquals(10, first.getInt("events", "interval", -1));
+        assertEquals(12, first.getInt("claims", "warmup", -1));
+        assertEquals(4, first.compatibilityView().getInt("home.warmup"));
+        assertEquals("legacy_", first.get("database", "table-prefix"));
+        assertEquals("Bank", first.compatibilityView().getString("menus.personal_bank.title"));
+
+        ConfigService second = load();
+        assertEquals(first.compatibilityView().saveToString(), second.compatibilityView().saveToString());
+    }
+
+    /** A malformed legacy config.yml is ignored and left in place; defaults load and nothing is migrated. */
+    @Test
+    public void malformedLegacyFileIsLeftInPlaceAndDefaultsLoad() throws Exception {
+        File legacy = new File(directory.getRoot(), "config.yml");
+        Files.write(legacy.toPath(), "bungee: [\n".getBytes(StandardCharsets.UTF_8));
+
+        ConfigService service = load();
         assertTrue(legacy.isFile());
         assertFalse(new File(directory.getRoot(), "config.yml.bak").exists());
+        assertTrue(service.isEnabled("chat"));
+        assertNotNull(service.compatibilityView().getString("serverId"));
     }
 
     private ConfigService load() throws Exception {

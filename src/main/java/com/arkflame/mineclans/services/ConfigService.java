@@ -127,7 +127,7 @@ public final class ConfigService {
         Files.createDirectories(directory.toPath());
         File legacyFile = new File(directory, "config.yml");
         File backup = new File(directory, "config.yml.bak");
-        YamlConfiguration legacy = legacyFile.exists() && !backup.exists() ? load(legacyFile) : null;
+        YamlConfiguration legacy = legacyFile.exists() && !backup.exists() ? loadLegacy(legacyFile) : null;
         if (legacy != null) {
             normalizeLegacyDatabase(legacy);
         }
@@ -139,7 +139,7 @@ public final class ConfigService {
             ensureFile(filename, file);
             mergeMissingDefaults(filename, file);
 
-            YamlConfiguration config = load(file);
+            YamlConfiguration config = loadOrQuarantine(filename, file);
             boolean changed = false;
             if (legacy != null) {
                 for (Map.Entry<String, String> path : feature.getValue().entrySet()) {
@@ -400,6 +400,46 @@ public final class ConfigService {
         YamlConfiguration config = new YamlConfiguration();
         config.load(file);
         return config;
+    }
+
+    /** Legacy config.yml that does not parse is ignored and left in place for the owner to fix. */
+    private YamlConfiguration loadLegacy(File legacyFile) throws IOException {
+        try {
+            return load(legacyFile);
+        } catch (InvalidConfigurationException exception) {
+            warn("config.yml is not valid YAML, so it was not migrated and is left in place: "
+                    + firstLine(exception));
+            return null;
+        }
+    }
+
+    /**
+     * Loads a feature file. A file that does not parse is moved aside to "name.yml.broken-&lt;millis&gt;",
+     * the bundled defaults are written in its place, and enable continues with those defaults.
+     */
+    private YamlConfiguration loadOrQuarantine(String filename, File file) throws IOException {
+        try {
+            return load(file);
+        } catch (InvalidConfigurationException exception) {
+            File broken = new File(directory, filename + ".broken-" + System.currentTimeMillis());
+            Files.move(file.toPath(), broken.toPath());
+            String bundled = defaultText(filename);
+            Files.write(file.toPath(), (bundled == null ? "" : bundled).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            warn(filename + " is not valid YAML (" + firstLine(exception) + "); the broken file was moved to "
+                    + broken.getName() + " and bundled defaults were restored. Check the general server-id if it was "
+                    + "in that file.");
+            try {
+                return load(file);
+            } catch (InvalidConfigurationException bundledProblem) {
+                throw new IOException("Bundled defaults for " + filename + " are not valid YAML", bundledProblem);
+            }
+        }
+    }
+
+    private static String firstLine(Exception exception) {
+        String message = String.valueOf(exception.getMessage());
+        int newline = message.indexOf('\n');
+        return newline < 0 ? message : message.substring(0, newline);
     }
 
     private static void normalizeLegacyDatabase(YamlConfiguration legacy) {
