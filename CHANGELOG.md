@@ -7,7 +7,13 @@
 - `/f bans [page]` lists the clan's banned players, ten per page, for moderators. `/f unban` completes names from the cached ban list, so a Tab press never reads the database.
 - Join requests (`requests.yml`) get five extras. A requester who is online hears the answer to `/f accept` or `/f deny` on their own thread. Reviewers who can accept requests get one alert when a request arrives, at most once per `alert-cooldown-seconds`. A request older than `expire-hours` (72 by default, 0 keeps them) is dropped when the clan's list is read, with no timer. A clan's denial blocks the same player's new request for `deny-cooldown-hours` (24 by default). `/f accept` and `/f deny` complete requester names from an in-memory list that never reads the database on a tab press.
 
+### Changed
+- The clan MOTD has its own `motd.yml`: `max-length` (moved from `extras.yml`, which the deprecation list now reports), `show-on-join`, `join-delay-ticks`, `throttle-seconds` and `who-may-set`. `enabled: false` turns `/f motd` off.
+- The MOTD is cleaned on save and on display: obfuscation codes, click and hover JSON and interactive tags are removed.
+
 ### Fixed (review notes)
+- `/f rename` refreshes the Dynmap and BlueMap marker descriptions, the live claim holograms and the cached leaderboard pages, so none of them shows the old name after the rename. Open inventory titles still show the old name until the menu is reopened, because Bukkit cannot retitle an open inventory.
+- A disbanded clan's ban list is cleared from memory, so `/f unban` completion no longer offers names for a clan that is gone.
 - A chest page save that fails is retried on a timer instead of sleeping on the database thread, so a failing clan no longer delays other clans' saves. The clan's own later saves still wait behind its retry, so page order is kept.
 - Bank money calls are classified the same way for withdrawals and deposits. A clean refusal (Vault answers failure, no provider, or the call never reached Vault because the server-thread hop was rejected) is rolled back or reported as an error. A throw from Vault after the call may have run is UNCERTAIN: the debit or charge is kept and staff get a severe log line. A deposit whose charge throws reports the new `UNCERTAIN` deposit result (`deposit.uncertain` message) instead of a plain error. A throw from the balance check counts as "cannot afford" with a warning. `EconomyThread` documents which outcomes return and which throw.
 - The `withdraw.uncertain` message is also in the legacy `messages.yml` catalog, so the catalog parity tests pass again.

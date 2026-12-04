@@ -276,6 +276,22 @@ These are the features that changed the most. Each one is a click table, so test
 - Failure looks like: a name that reverts after a restart, a charge with no rename, a cooldown that ignores
   `cooldown-seconds`, a rename that does not refresh the dynmap label or the placeholder.
 - Inspect: the faction row `name` in the database, the `audit` row with action `rename`, `rename.yml`.
+- After a rename, with a claim that has the Dynmap or BlueMap marker on: the marker description shows the new name
+  (`/f map` and the web map). A member standing in the claim with a hologram showing sees the new name at once.
+  `/f top` and the leaderboard pages show the new name, not a cached old one, right after the rename.
+
+### P3.11 Clan MOTD (`/f motd`, `motd.yml`)
+
+- As a moderator run `/f motd Welcome &aFriends`. Expected: the saved line with the colour. `/f motd` shows it back.
+- Try `/f motd &kHidden {"text":"x"}`: the stored text has no obfuscation and no braces. Try a 200-character text:
+  expect the too-long line with the `max-length` value.
+- A member below `who-may-set` (default MODERATOR) gets the no-permission line when setting the MOTD.
+- Leave and rejoin inside `throttle-seconds`: the MOTD does not repeat. Join after the window: it shows once,
+  `join-delay-ticks` after the join.
+- `show-on-join: false`: `/f motd` still works and nothing shows on join.
+- `/f motd clear` removes it.
+- Failure looks like: the MOTD repeats on every rejoin, the message appears before the player is on the server,
+  a click or hover tag survives in the text, or a 1.8 server shows a broken hex code.
 
 ## Folia (about 10 minutes; needs a Folia server)
 
