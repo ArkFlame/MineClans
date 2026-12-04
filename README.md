@@ -42,6 +42,7 @@ Deeper guides live in `docs/`:
 | Claim info | `/f claiminfo` names the clan that owns the chunk you stand in and its relation to you (`claiminfo.yml`). |
 | Chat spy | Staff with `mineclans.chatspy` get a read-only copy of clan and alliance chat from clans they are not in (`chatspy.yml`). |
 | Clan welcome | `/f welcome <title> \| <subtitle>` (leader) sets the title a player sees when they join the clan, in place of the generic join title. `/f welcome clear` removes it. Stored per clan, read from memory on join. |
+| Clan chat history | Optional (`chat-history.yml`, off by default). The newest clan chat lines are kept in memory for each clan, and a member who joins the server is shown them again, in their own language. Nothing is written to disk; a restart or a disband clears them. |
 | Claim alerts | Online clan members get a chat line when an outsider is stopped from changing blocks in their claim (raid) or an enemy or clanless player walks into it (intrusion). Each kind is rate-limited per clan (`claim-alerts.yml`, 60 seconds by default). Nothing is stored; alerts only reach members who are online. |
 | Clan creation fee | Optional fee taken from the Vault economy when a clan is created (`creation-fee.yml`, off by default). It is returned if creation fails, and to the leader on disband when `refund-on-disband` is true. |
 | Roles | Per-role clan permissions that leaders can override with `/f roles`. |
@@ -231,6 +232,7 @@ server to apply them:
 | `tag.yml` | Short clan tag (`/f tag`): on/off and the 2-5 character length limits. | `enabled: true` |
 | `welcome.yml` | Clan welcome title on join (`/f welcome`): on/off, the length limit and the title timing. | `enabled: true` |
 | `trust.yml` | Claim trust: `/f trust <player>`, `/f untrust <player>` and `/f trusted`. A clan moderator or above grants a clanless, neutral or allied player build, break and interact access inside the clan's claims. Enemies are never trusted. `max-trusted-per-clan` caps the list (default 25), and `actions` picks what is granted (`container-access` is off by default). | `enabled: true` |
+| `chat-history.yml` | Clan chat history kept in memory only: on/off, the lines kept per clan (`size`, 1 to 200) and the lines a member is shown on join (`replay`). Nothing is written to disk. | `enabled: false` |
 | `claim-alerts.yml` | Online clan members are alerted to raids (an outsider stopped from changing blocks in a claim) and intrusions (an enemy or clanless player walking into a claimed chunk). Separate toggles for each, the cooldown per clan and kind in seconds (default 60, capped at 3600), and `moderators-only` to limit alerts to moderators and above. | `enabled: true` |
 | `bluemap.yml` | Clan claims as coloured areas on the BlueMap web map (one colour per clan). Needs BlueMap; never verified on a live server yet, see `docs/VERIFICATION.md`. | `enabled: false` (off by default) |
 | `creation-fee.yml` | Clan creation fee from Vault, its amount, and whether disband refunds it. Off by default. | `enabled: false` |

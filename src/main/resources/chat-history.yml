@@ -1,0 +1,7 @@
+# Clan chat history: the newest clan chat lines are kept in memory, per clan, and shown again to a member who joins
+# the server. Nothing is written to disk, a restart clears it, and a disbanded clan's lines are dropped. Off by default.
+enabled: false
+# Lines kept for each clan. The oldest line is dropped first. Clamped to 1 through 200.
+size: 30
+# Lines shown to a member on join, newest last. Never more than size.
+replay: 10

@@ -503,6 +503,8 @@ public class MineClans extends JavaPlugin {
     private com.arkflame.mineclans.services.TagService tagService;
     private com.arkflame.mineclans.services.CreationFeeService creationFeeService;
     private com.arkflame.mineclans.services.WelcomeService welcomeService;
+    private final com.arkflame.mineclans.chat.ClanChatHistory clanChatHistory =
+            new com.arkflame.mineclans.chat.ClanChatHistory();
     private com.arkflame.mineclans.tasks.PlaytimeTracker playtimeTracker;
     private com.arkflame.mineclans.features.AutoClaimFeature autoClaim;
     private com.arkflame.mineclans.features.ExtrasFeature extras;
@@ -521,6 +523,11 @@ public class MineClans extends JavaPlugin {
 
     public com.arkflame.mineclans.services.WelcomeService getWelcomeService() {
         return welcomeService;
+    }
+
+    /** In-memory clan chat history (chat-history.yml). Lives as long as the plugin is loaded. */
+    public com.arkflame.mineclans.chat.ClanChatHistory getClanChatHistory() {
+        return clanChatHistory;
     }
 
     public com.arkflame.mineclans.services.TagService getTagService() {

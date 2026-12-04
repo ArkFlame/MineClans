@@ -640,3 +640,16 @@ primary thread. The remaining ones are documented, not changed.
 Not verified: no Folia server. The set-home change was compiled with javac (`FactionsSetHomeCommand`), not run in game.
 The bungee branch's callback thread was not traced. The hop goes to the database lane from whatever thread calls it,
 so the result does not depend on that thread.
+
+## 14. Last Folia items (2026-12-04)
+
+Closes the open items of sections 12.2, 12.4, 12.8 and 13. No live or Folia server was run. Verdicts come from the code and the seam tests.
+
+| Item | Thread before | Change | Verdict |
+| --- | --- | --- | --- |
+| Single-chunk `/f claim`: WorldGuard checked again in `ClanClaimOps.claimChunk` (12.8 remaining item) | region for the first check, database lane for the second | The command resolves the chunk in an `OverlapMemo` on the region and passes `failClosed()`. The lane reads the memo only. | FIXED. Test: `OverlapMemoTest`. |
+| Disband fee refund from a direct API call (12.2 OPEN) | region caller waited on the server thread | `CreationFeeService.giveBackAsync` and `MineClansAPI.refundCreationFeeAsync` use `EconomyThread.call`. `disband()` itself pays nothing and never waits on economy, so the caller pays the `DisbandResult` refund through the async call. The command path is unchanged. | FIXED. Test: `CreationFeeRefundHopTest` (new cases). |
+| Dispenser shooter `getBlock()` on a foreign region (12.4 / 12.7) | projectile region | Kept. The dispenser handle gives only its coordinates and world (the claim owner lookup). No material, state or chunk is read. A test pins it. | DOCUMENTED. The Bukkit handle is taken from the shooter, not read from the world (UNVERIFIED against the pinned server source). Test: `ProjectileProtectionListenerTest`. |
+| Set-home BungeeCord reply thread (13, bungee branch not traced) | Bukkit plugin-message thread (main on Paper; on Folia, the player's thread is expected but unverified) | The callback table is keyed per player (the reply names the player). A request with no reply is answered with a null server name after 20 s. The callback itself starts only `runAsync`, then a database-lane hop. Nothing on the message thread touches a region or world. | FIXED. Test: `PendingServerRepliesTest`. |
+
+Not verified: all Folia thread claims above (no Folia server), and the live Bungee path (timing of the reply against the 20 s expiry).

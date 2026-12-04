@@ -741,6 +741,9 @@ features:
     saved: "&aBienvenida del clan guardada. Los nuevos miembros la verán al unirse."
     cleared: "&aBienvenida del clan eliminada. Los nuevos miembros verán el título general."
     too-long: "&cCada parte de la bienvenida del clan puede tener como máximo %max% caracteres."
+  chat-history:
+    header: "&7-- Chat reciente del clan --"
+    footer: "&7-- Fin del chat reciente del clan --"
   claim-alerts:
     raid: "&c[Alerta de parcela] &f%player%&7 fue detenido al cambiar bloques en tu parcela en %x%, %z%."
     intrusion: "&e[Alerta de parcela] &f%player%&7 entró en tu parcela en %x%, %z%."

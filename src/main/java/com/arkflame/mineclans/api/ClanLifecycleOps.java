@@ -119,6 +119,7 @@ final class ClanLifecycleOps {
             return new DisbandResult(DisbandResultState.CANCELLED, faction);
         }
         MineClans.getInstance().getClaimedChunks().unclaimAllChunks(faction.getId());
+        MineClans.getInstance().getClanChatHistory().forget(faction.getId());
         // Read the creation fee while the clan row still exists; the payout happens on the player's thread.
         double refund = MineClans.getInstance().getCreationFeeService().refundOwedOnDisband(faction.getId());
         ctx.factionPlayerManager.updateFaction(factionPlayer.getPlayerId(), null);

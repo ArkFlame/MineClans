@@ -776,3 +776,17 @@ Reviewed by reading the handlers, not by running a server.
   server and is not unit-tested. Full suite: `OK (1270 tests)` (javac and JUnitCore, as in the section above).
 - Unverified: live close on disband and reload, the Folia hop in `OpenMenus.closeFor`, and each menu's own purchase
   logic (only its click gate was reviewed).
+
+## Folia follow-ups, set-home replies and clan chat history (2026-12-04)
+
+No live server. Compiled with javac (`--release 17`) against the `~/.m2` jars, with `spigot-api` 1.20.1 first on the classpath and `snakeyaml` 2.2 first for the catalog tests. Run with JUnitCore. Maven was hook-blocked in this session.
+
+- Single-chunk `/f claim`: WorldGuard is asked once on the player's region through an `OverlapMemo`. The database lane gets `failClosed()` and never asks WorldGuard. Test: `OverlapMemoTest` (5).
+- Disband fee refund for API callers: `MineClansAPI.refundCreationFeeAsync` returns at once from a region and completes on the server thread. The command path is unchanged. Test: `CreationFeeRefundHopTest` (7, two new).
+- Dispenser shots: the dispenser handle is used for its coordinates and world only. Test: `ProjectileProtectionListenerTest` (15, one new).
+- Set-home `GetServer` replies: callbacks are kept per player and expire after 20 s with a null server name. Test: `PendingServerRepliesTest` (5).
+- Clan chat history (`chat-history.yml`, off by default): `ClanChatHistoryTest` (9).
+
+Manual check, to do on a server with chat-history on: send two clan lines, leave and rejoin, and read the header, the lines in your language, and the footer. Turn the switch off and confirm nothing is shown. Disband and confirm the lines are gone. Not run live.
+
+Unverified: every Folia behaviour above (no Folia server), the live Bungee reply path, and the claim path with a real WorldGuard region. The 4 failures in `LangParityTest`, `CatalogWordingTest` and `FallbackKeysCatalogTest` are about `entity-names.allay` missing from `es.yml`, the `messages.yml` versus `en.yml` key set, and `factions.unknown_clan` missing from `messages.yml`. None of them is a `chat-history` key. They were not re-run against the base commit, so whether they predate this change is unverified.

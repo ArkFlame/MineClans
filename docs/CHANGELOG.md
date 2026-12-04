@@ -11,6 +11,15 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Added: clan chat history (`chat-history.yml`, off by default). The newest clan chat lines are kept in memory per clan
+  and shown again, in the member's language, when they join the server. Nothing is written to disk; a disband clears the
+  clan's lines. Test: `ClanChatHistoryTest`.
+- Fixed: a set-home request reads the BungeeCord `GetServer` reply for its own player. A request with no reply expires
+  after 20 s with a null server name instead of being dropped. Test: `PendingServerRepliesTest`.
+- Added: `MineClansAPI.refundCreationFeeAsync`, a non-blocking disband fee refund for region callers. Test:
+  `CreationFeeRefundHopTest`.
+- Fixed: the single-chunk `/f claim` asks WorldGuard once, on the player's region. The database lane reads that answer
+  and never asks again (`MineClansAPI.claimChunk` overload). Test: `OverlapMemoTest`.
 - Fixed: the upgrade purchase no longer waits on the global economy thread from a region. Balance, withdraw and refund
   are async, and the chain hops back to the buyer (`services/UpgradePurchaseFlow`). The gate is released once on every
   path, and a refund is paid exactly once. Tests: `UpgradePurchaseFlowTest`.

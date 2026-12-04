@@ -740,6 +740,9 @@ features:
     saved: "&aClan welcome saved. New members will see it when they join."
     cleared: "&aClan welcome removed. New members see the default join title."
     too-long: "&cEach part of the clan welcome can have at most %max% characters."
+  chat-history:
+    header: "&7-- Recent clan chat --"
+    footer: "&7-- End of recent clan chat --"
   claim-alerts:
     raid: "&c[Claim alert] &f%player%&7 was stopped from changing blocks in your claim at %x%, %z%."
     intrusion: "&e[Claim alert] &f%player%&7 walked into your claim at %x%, %z%."

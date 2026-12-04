@@ -134,6 +134,8 @@ public class PlayerJoinListener implements Listener {
             ChatColors.sendMessage(player,
                     joinAnnouncementMessage.replace("%announcement%", announcement));
         }
+        // Recent clan chat, if chat-history.yml is on (in-memory lines only; a no-op when off or empty)
+        mineClans.getFactionManager().replayClanChat(player, faction);
         // Teleport to home
         if (factionPlayer.shouldTeleportHome() && player.isOnline()) {
             HomeResult homeResult = mineClans.getAPI().getHome(player);

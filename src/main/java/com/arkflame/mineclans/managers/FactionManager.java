@@ -2,6 +2,7 @@ package com.arkflame.mineclans.managers;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -13,13 +14,16 @@ import java.util.function.Consumer;
 
 import org.bukkit.entity.Player;
 
+import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.chat.ChatChannel;
 import com.arkflame.mineclans.chat.ChatFormat;
 import com.arkflame.mineclans.chat.ChatSettings;
+import com.arkflame.mineclans.chat.ClanChatHistory;
 import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.enums.RelationType;
+import com.arkflame.mineclans.services.ConfigService;
 import com.arkflame.mineclans.services.LanguageService;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.Relation;
@@ -28,6 +32,9 @@ import com.arkflame.mineclans.utils.FactionNamingUtil;
 import com.arkflame.mineclans.utils.LocationData;
 
 public class FactionManager {
+    /** The chat-history.yml feature key (clan chat kept in memory and shown on join). */
+    static final String CHAT_HISTORY = "chat-history";
+
     /**
      * Upper bound for the faction caches. A public server can grow the caches
      * without limit because every lookup by name/ID inserts a new faction, so
@@ -533,6 +540,54 @@ public class FactionManager {
      */
     public void sendLocalizedChat(Faction faction, String senderName, String roleSymbol, String message,
             boolean alliance) {
+        if (!alliance) {
+            rememberClanChat(faction, senderName, roleSymbol, message);
+        }
+        deliverLocalizedChat(faction, senderName, roleSymbol, message, alliance);
+    }
+
+    /** Clan chat history: keeps the line in memory when chat-history.yml is on. Clan line only, never alliance. */
+    private static void rememberClanChat(Faction faction, String senderName, String roleSymbol, String message) {
+        MineClans plugin = MineClans.getInstance();
+        ConfigService config = plugin == null ? null : plugin.getConfigService();
+        if (faction == null || config == null || !config.isEnabled(CHAT_HISTORY)) {
+            return;
+        }
+        plugin.getClanChatHistory().record(faction.getId(), senderName, roleSymbol, message, historySize(config),
+                System.currentTimeMillis());
+    }
+
+    /** Lines kept per clan, clamped to 1 through 200 as chat-history.yml says. */
+    static int historySize(ConfigService config) {
+        return Math.max(1, Math.min(200, config.getInt(CHAT_HISTORY, "size", 30)));
+    }
+
+    /**
+     * Shows a member the newest clan chat lines, in their own language, when they join. Does nothing when the
+     * feature is off or the clan has no lines. Call on the member's thread.
+     */
+    public void replayClanChat(Player player, Faction faction) {
+        MineClans plugin = MineClans.getInstance();
+        ConfigService config = plugin == null ? null : plugin.getConfigService();
+        if (player == null || faction == null || config == null || !config.isEnabled(CHAT_HISTORY)) {
+            return;
+        }
+        int count = ClanChatHistory.replayCount(config.getInt(CHAT_HISTORY, "replay", 10), historySize(config));
+        List<ClanChatHistory.Line> lines = plugin.getClanChatHistory().recent(faction.getId(), count);
+        if (lines.isEmpty()) {
+            return;
+        }
+        ConfigWrapper messages = plugin.getMessages(player);
+        ChatColors.sendMessage(player, messages.getText("features.chat-history.header"));
+        for (ClanChatHistory.Line line : lines) {
+            ChatColors.sendMessage(player, localizedLine(ChatChannel.FACTION, player, faction, line.sender,
+                    line.roleSymbol, line.message));
+        }
+        ChatColors.sendMessage(player, messages.getText("features.chat-history.footer"));
+    }
+
+    private void deliverLocalizedChat(Faction faction, String senderName, String roleSymbol, String message,
+            boolean alliance) {
         ChatChannel channel = alliance ? ChatChannel.ALLIANCE : ChatChannel.FACTION;
         Consumer<Player> send = player -> ChatColors.sendMessage(player,
                 localizedLine(channel, player, faction, senderName, roleSymbol, message));
@@ -542,7 +597,8 @@ public class FactionManager {
 
     /** Localized truce chat: the sender's clan keeps the clan line, truced clans get the truce line. */
     public void sendLocalizedTruceChat(Faction faction, String senderName, String roleSymbol, String message) {
-        sendLocalizedChat(faction, senderName, roleSymbol, message, false);
+        // Truce lines are not clan chat, so they are delivered without entering the clan chat history.
+        deliverLocalizedChat(faction, senderName, roleSymbol, message, false);
         sendLocalizedTruceToRelatedFactions(faction, senderName, roleSymbol, message);
     }
 
