@@ -36,7 +36,8 @@ public final class ExtrasFeature extends FeatureCommand implements Listener {
     /** Banned names per clan, filled by /f bans and by bans and unbans on this server. Tab completion reads only this. */
     private static final Map<UUID, Set<String>> BAN_NAMES = new ConcurrentHashMap<>();
     /** When each player was last shown the clan MOTD on join, in epoch millis. Throttles rejoin spam. */
-    private static final Map<UUID, Long> MOTD_SHOWN = new ConcurrentHashMap<>();
+    /** Join throttle for the clan MOTD: pruned on quit and on each join, and capped (see {@link MotdJoinThrottle}). */
+    private static final MotdJoinThrottle MOTD_THROTTLE = MotdJoinThrottle.system();
 
     public ExtrasFeature(MineClans plugin) {
         super(plugin, "extras", "extras");
@@ -312,13 +313,11 @@ public final class ExtrasFeature extends FeatureCommand implements Listener {
                     UUID factionId = own.getId();
                     plugin.getDatabaseExecutor().supply(() -> dao().getFeatures(factionId, MOTD).get("text"))
                             .thenAccept(value -> {
-                                long now = System.currentTimeMillis();
                                 long throttle = MotdRules.throttleMillis(motdSetting("throttle-seconds"));
                                 if (!MotdRules.showOnJoin(true, true, value) || !player.isOnline()
-                                        || MotdRules.throttled(MOTD_SHOWN.get(playerId), now, throttle)) {
+                                        || !MOTD_THROTTLE.tryShow(playerId, throttle)) {
                                     return;
                                 }
-                                MOTD_SHOWN.put(playerId, now);
                                 long delay = MotdRules.joinDelayTicks(motdSetting("join-delay-ticks"));
                                 MineClans.runForEntityLater(player, () -> {
                                     // The player may have left during the delay; the throttle stays recorded either way.
@@ -337,9 +336,6 @@ public final class ExtrasFeature extends FeatureCommand implements Listener {
      */
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        long throttle = MotdRules.throttleMillis(motdSetting("throttle-seconds"));
-        long now = System.currentTimeMillis();
-        MOTD_SHOWN.computeIfPresent(event.getPlayer().getUniqueId(),
-                (id, shownAt) -> now - shownAt >= throttle ? null : shownAt);
+        MOTD_THROTTLE.onQuit(event.getPlayer().getUniqueId(), MotdRules.throttleMillis(motdSetting("throttle-seconds")));
     }
 }
