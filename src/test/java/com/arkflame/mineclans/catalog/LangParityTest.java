@@ -30,8 +30,8 @@ public class LangParityTest {
 
     @Test
     public void spanishKeysMatchEnglishPlaceholdersAndColorCodes() throws Exception {
-        Map<String, String> english = flatten(load("lang/en.yml"));
-        Map<String, String> spanish = flatten(load("lang/es.yml"));
+        Map<String, String> english = CatalogFixtures.flatten(CatalogFixtures.load("lang/en.yml"));
+        Map<String, String> spanish = CatalogFixtures.flatten(CatalogFixtures.load("lang/es.yml"));
         List<String> problems = new ArrayList<>();
 
         for (String key : english.keySet()) {
@@ -76,37 +76,5 @@ public class LangParityTest {
             total++;
         }
         return total;
-    }
-
-    /** Every leaf key of the catalog, mapped to its text. Lists are joined so their codes and placeholders count. */
-    private static Map<String, String> flatten(YamlConfiguration yaml) {
-        Map<String, String> leaves = new TreeMap<>();
-        for (String key : yaml.getKeys(true)) {
-            Object value = yaml.get(key);
-            if (value instanceof ConfigurationSection) {
-                continue;
-            }
-            if (value instanceof List) {
-                leaves.put(key, String.join("\n", castStrings((List<?>) value)));
-            } else if (value != null) {
-                leaves.put(key, String.valueOf(value));
-            }
-        }
-        return leaves;
-    }
-
-    private static List<String> castStrings(List<?> values) {
-        List<String> out = new ArrayList<>();
-        for (Object value : values) {
-            out.add(String.valueOf(value));
-        }
-        return Collections.unmodifiableList(out);
-    }
-
-    private static YamlConfiguration load(String resource) throws Exception {
-        try (InputStreamReader reader = new InputStreamReader(
-                LangParityTest.class.getClassLoader().getResourceAsStream(resource), StandardCharsets.UTF_8)) {
-            return YamlConfiguration.loadConfiguration(reader);
-        }
     }
 }
