@@ -28,7 +28,7 @@ import com.arkflame.mineclans.services.UpgradeType;
 import com.arkflame.mineclans.utils.NumberUtil;
 
 /** Selects the first supported soft-linked hologram provider. */
-public final class HologramService implements ClaimReleaseListener {
+public final class HologramService implements ClaimReleaseListener, ViewerHolograms {
     /** The one live hologram per viewer, with what it describes so claim releases can find it. */
     private final Map<UUID, Shown> active = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastShown = new ConcurrentHashMap<>();
@@ -48,6 +48,29 @@ public final class HologramService implements ClaimReleaseListener {
         this.plugin = plugin;
         this.scheduler = scheduler;
         reload();
+    }
+
+    /**
+     * Test seam: a service with a given backend and no holograms.yml read, so quit, world-change and throttle
+     * behaviour can run without a server. Timers last 100 ticks and the claim throttle is one second.
+     */
+    HologramService(Plugin plugin, SchedulerProvider scheduler, HologramBackend backend, List<String> customLines) {
+        this.plugin = plugin;
+        this.scheduler = scheduler;
+        this.backend = backend;
+        this.customLines = customLines;
+        this.durationTicks = 100L;
+        this.throttleMillis = 1000L;
+    }
+
+    /** Number of viewers with a live hologram. Tests use it to check that quit leaves nothing behind. */
+    int activeCount() {
+        return active.size();
+    }
+
+    /** Number of viewers with a claim-throttle entry. Tests use it to check that quit leaves nothing behind. */
+    int throttledCount() {
+        return lastShown.size();
     }
 
     /** Re-reads holograms.yml, rebuilding the backend and display settings. */
@@ -195,6 +218,10 @@ public final class HologramService implements ClaimReleaseListener {
         if (backend == null || faction == null || player == null) {
             return;
         }
+        // A player who has left must not get a throttle entry: quit already forgot them, and nothing would remove it.
+        if (!player.isOnline()) {
+            return;
+        }
         // Text follows the viewer's own language, so resolve the catalog before anything else.
         ConfigWrapper viewer = messages(player);
         List<String> templates = linesFor(customLines, viewer == null ? null : key -> viewer.getStringList(key));
@@ -233,7 +260,7 @@ public final class HologramService implements ClaimReleaseListener {
         }
     }
 
-    private boolean claimThrottle(Player player) {
+    boolean claimThrottle(Player player) {
         if (throttleMillis <= 0) {
             return true;
         }
@@ -334,7 +361,7 @@ public final class HologramService implements ClaimReleaseListener {
         return "AIR".equals(material) || "CAVE_AIR".equals(material) || "VOID_AIR".equals(material);
     }
 
-    private void spawn(Player player, Location target, List<String> lines, Claim claim) {
+    void spawn(Player player, Location target, List<String> lines, Claim claim) {
         UUID playerId = player.getUniqueId();
         try {
             HologramBackend.Removal removal = backend.show(player, target, lines);
@@ -372,6 +399,7 @@ public final class HologramService implements ClaimReleaseListener {
     }
 
     /** Removes the player's live hologram, for example when they leave the claim. */
+    @Override
     public void hide(Player player) {
         if (player == null) {
             return;
@@ -390,6 +418,7 @@ public final class HologramService implements ClaimReleaseListener {
      * Called when a player leaves the server: removes their hologram now (not after the timer, which
      * may never fire on Folia) and forgets their throttle entry so the map only holds online players.
      */
+    @Override
     public void forget(Player player) {
         if (player == null) {
             return;

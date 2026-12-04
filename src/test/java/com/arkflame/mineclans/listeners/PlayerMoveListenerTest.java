@@ -8,15 +8,22 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.junit.Before;
 import org.junit.Test;
+
+import com.arkflame.mineclans.holograms.ViewerHolograms;
 
 /** Move fast path, teleport warmup cancellation and null guards of {@link PlayerMoveListener}. */
 public class PlayerMoveListenerTest {
@@ -147,5 +154,83 @@ public class PlayerMoveListenerTest {
 
         assertEquals(0, cancels);
         assertEquals(0, notices);
+    }
+
+    // ----- hologram quit and world change -----
+
+    /** Records what the quit and world-change handlers asked the hologram service to do. */
+    private static final class RecordingHolograms implements ViewerHolograms {
+        final List<UUID> hidden = new ArrayList<>();
+        final List<UUID> forgotten = new ArrayList<>();
+
+        @Override
+        public void hide(Player player) {
+            hidden.add(player.getUniqueId());
+        }
+
+        @Override
+        public void forget(Player player) {
+            forgotten.add(player.getUniqueId());
+        }
+    }
+
+    private static PlayerMoveListener listenerWith(ViewerHolograms holograms) {
+        return new PlayerMoveListener(new PlayerMoveListener.Moves() {
+            @Override
+            public boolean isTeleporting(Player p) {
+                return false;
+            }
+
+            @Override
+            public Location teleportStart(Player p) {
+                return null;
+            }
+
+            @Override
+            public boolean cancelTeleport(Player p) {
+                return false;
+            }
+
+            @Override
+            public void teleportCancelledNotice(Player p) {
+            }
+
+            @Override
+            public void chunkChanged(Player p, Location from, Location to, int fromX, int fromZ, int toX, int toZ) {
+            }
+
+            @Override
+            public ViewerHolograms holograms() {
+                return holograms;
+            }
+        });
+    }
+
+    @Test
+    public void quitForgetsTheViewerHologramOnceAndDoesNotHideItSeparately() {
+        RecordingHolograms holograms = new RecordingHolograms();
+        UUID id = UUID.randomUUID();
+
+        listenerWith(holograms).onQuit(new PlayerQuitEvent(player(id, false), "bye"));
+
+        assertEquals(Arrays.asList(id), holograms.forgotten);
+        assertTrue(holograms.hidden.isEmpty());
+    }
+
+    @Test
+    public void worldChangeHidesTheViewerHologram() {
+        RecordingHolograms holograms = new RecordingHolograms();
+        UUID id = UUID.randomUUID();
+
+        listenerWith(holograms).onWorldChange(new PlayerChangedWorldEvent(player(id, false), world));
+
+        assertEquals(Arrays.asList(id), holograms.hidden);
+        assertTrue(holograms.forgotten.isEmpty());
+    }
+
+    @Test
+    public void quitAndWorldChangeAreNoOpsWithoutAHologramService() {
+        listenerWith(null).onQuit(new PlayerQuitEvent(player, "bye"));
+        listenerWith(null).onWorldChange(new PlayerChangedWorldEvent(player, world));
     }
 }

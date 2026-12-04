@@ -13,6 +13,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 
 import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.holograms.ViewerHolograms;
 import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
@@ -34,18 +35,18 @@ public class PlayerMoveListener implements Listener {
     /** A clan hologram is anchored to the old world, so drop it when the player changes world. */
     @EventHandler
     public void onWorldChange(PlayerChangedWorldEvent event) {
-        MineClans plugin = MineClans.getInstance();
-        if (plugin != null && plugin.getHolograms() != null) {
-            plugin.getHolograms().hide(event.getPlayer());
+        ViewerHolograms holograms = moves.holograms();
+        if (holograms != null) {
+            holograms.hide(event.getPlayer());
         }
     }
 
     /** A quitting player's hologram and throttle entry are dropped so nothing outlives the session. */
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        MineClans plugin = MineClans.getInstance();
-        if (plugin != null && plugin.getHolograms() != null) {
-            plugin.getHolograms().forget(event.getPlayer());
+        ViewerHolograms holograms = moves.holograms();
+        if (holograms != null) {
+            holograms.forget(event.getPlayer());
         }
     }
 
@@ -214,10 +215,21 @@ public class PlayerMoveListener implements Listener {
 
         /** Called only on a real chunk or world change, never on the same-chunk fast path. */
         void chunkChanged(Player player, Location from, Location to, int fromX, int fromZ, int toX, int toZ);
+
+        /** The hologram service the quit and world-change handlers drive; null when none is running. */
+        default ViewerHolograms holograms() {
+            return null;
+        }
     }
 
     /** Production adapter. Every lookup is null-safe, so a move during shutdown does nothing instead of throwing. */
     private static final class PluginMoves implements Moves {
+        @Override
+        public ViewerHolograms holograms() {
+            MineClans plugin = MineClans.getInstance();
+            return plugin == null ? null : plugin.getHolograms();
+        }
+
         @Override
         public boolean isTeleporting(Player player) {
             MineClans plugin = MineClans.getInstance();
