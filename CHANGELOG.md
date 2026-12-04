@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Changed (refactor, no behaviour change): `FactionsCommand` is split along its existing seams. The subcommand table
+  moves to `FactionsSubcommands`, the feature list to `FactionsFeatureRegistry`, the help pages to `FactionsHelpUsages`
+  and the tab suggestions to `FactionsTabSuggestions`. `ChunkProtectionListener` keeps its handlers and moves the
+  non-player ownership decisions to `ChunkProtectionPhysics`. `MineClans` delegates its thread and region helpers to
+  `MineClansScheduling`. Public signatures are unchanged. Added `FactionsSubcommandTableTest`, `MineClansSchedulingTest`.
 - Added: `ColorCodeHygieneTest` guards every `messages.yml`, `lang/en.yml` and `lang/es.yml` value against a doubled
   `&&`, a stray `&` that is not a colour code, and an unfinished `&#` hex colour.
 - Added: radar team-colour glow (`glow.enabled` in `radar.yml`, default off). Each viewer gets green member, blue ally
