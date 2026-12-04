@@ -25,6 +25,20 @@ public final class MenuConfig {
         return new MenuConfig(section(plugin, "menus." + menu));
     }
 
+    /**
+     * Reads a whole feature file, such as role-editor.yml, as one menu section. Same fallbacks as {@link #load}: the
+     * live ConfigService when it exists, else the bundled file.
+     */
+    public static MenuConfig feature(Plugin plugin, String feature) {
+        if (plugin instanceof MineClans) {
+            MineClans mineClans = (MineClans) plugin;
+            if (mineClans.getConfigService() != null) {
+                return new MenuConfig(mineClans.getConfigService().getRoot(feature));
+            }
+        }
+        return new MenuConfig(new ConfigWrapper(plugin, feature + ".yml").saveDefault().load().getConfig());
+    }
+
     public static boolean globallyEnabled(Plugin plugin) {
         ConfigurationSection root = section(plugin, null);
         return root == null || root.getBoolean("enabled", true);

@@ -105,6 +105,17 @@ public class RolePermissionRulesTest {
     }
 
     @Test
+    public void theViewerKeepsTheirRankOnlyInsideTheMenusClan() {
+        java.util.UUID clan = java.util.UUID.randomUUID();
+        assertEquals(Rank.LEADER, RolePermissionRules.viewerRank(clan, clan, Rank.LEADER));
+        assertEquals("a member of another clan is not the menu's leader",
+                null, RolePermissionRules.viewerRank(clan, java.util.UUID.randomUUID(), Rank.LEADER));
+        assertEquals("a player with no clan profile is not a leader", null,
+                RolePermissionRules.viewerRank(clan, null, null));
+        assertEquals(null, RolePermissionRules.viewerRank(null, clan, Rank.LEADER));
+    }
+
+    @Test
     public void aToggleFlipsTheCurrentValue() {
         assertFalse(RolePermissionRules.nextValue(true));
         assertTrue(RolePermissionRules.nextValue(false));

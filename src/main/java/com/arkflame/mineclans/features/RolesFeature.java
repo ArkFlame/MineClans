@@ -11,6 +11,8 @@ import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.enums.Rank;
+import com.arkflame.mineclans.menus.MenuConfig;
+import com.arkflame.mineclans.menus.RoleEditorMenu;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.services.RolesService;
@@ -34,6 +36,10 @@ public final class RolesFeature extends FeatureCommand {
         Faction own = member == null ? null : member.getFaction();
         if (own == null) {
             send(player, "no-clan");
+            return;
+        }
+        if (args.length == 0 && service().enabled() && MenuConfig.feature(plugin, "role-editor").enabled(true)) {
+            new RoleEditorMenu(player, own).openInventory(player);
             return;
         }
         if (args.length == 0) {

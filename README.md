@@ -241,6 +241,7 @@ server to apply them:
 | `rejoin-cooldown.yml` | `cooldown-minutes` before a player who left or was kicked can rejoin that clan (default 60). Turning it off removes the wait. | `enabled: true` |
 | `relations.yml` | Ally, truce, enemy and neutral relation requests and limits. | `enabled: true` |
 | `roles.yml` | Per-role clan permissions and leader overrides. | `enabled: true` |
+| `role-editor.yml` | Leader-only grid that `/f roles` opens to allow or deny each permission per role, with its icons. | `enabled: true` |
 | `seen.yml` | `/f seen`, last-login times for members. | `enabled: true` |
 | `compare.yml` | `/f compare <clan> <clan>` side-by-side summary and `show-bank`. | `enabled: true` |
 | `achievements.yml` | `/f achievements`: tier thresholds for kills, level, claimed chunks and members. An empty list turns a track off. Optional `rewards.enabled` pays money and console commands once per clan. | `enabled: true` |

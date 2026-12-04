@@ -1,0 +1,38 @@
+# Leader-only editor for the per-role permissions in roles.yml. /f roles opens it with no arguments.
+# Turn it off to keep /f roles as the text list plus the /f roles set and reset commands.
+enabled: true
+# Icon for a permission the role may use. The first valid material is used; the rest are fallbacks for older servers.
+allow-material:
+  - LIME_DYE
+  - INK_SACK
+# Legacy data value for the allow icon, used by pre-1.13 servers (dye colour 10 is lime).
+allow-data: 10
+# Icon for a permission the role may not use.
+deny-material:
+  - GRAY_DYE
+  - INK_SACK
+# Legacy data value for the deny icon, used by pre-1.13 servers (dye colour 8 is gray).
+deny-data: 8
+# Icon for the leader row. The leader row can never be changed, so its cells show this icon.
+locked-material:
+  - IRON_BARS
+  - IRON_FENCE
+# Icon for the role name shown at the start of each row.
+role-material:
+  - NAME_TAG
+  - PAPER
+# Icon for the info button in the top-left corner.
+info-material:
+  - BOOK
+# Icon for the reset button (leader only). Reset restores the defaults from roles.yml for the whole clan.
+reset-material:
+  - TNT
+# Icon for the close button in the top-right corner.
+close-material:
+  - BARRIER
+# Border pane material; the first valid one is used, the rest are fallbacks for older servers.
+border-material:
+  - CYAN_STAINED_GLASS_PANE
+  - STAINED_GLASS_PANE
+# Legacy data value (colour) for the border pane, used by pre-1.13 servers.
+border-data: 3

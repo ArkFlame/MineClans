@@ -123,6 +123,28 @@ menus:
     close:
       name: "&cCerrar"
       lore: "&7Haz clic para cerrar este menú"
+  role-editor:
+    title: "&8Permisos por rol de %faction%"
+    info:
+      name: "&ePermisos por rol"
+      lore:
+        - "&7Haz clic en una casilla para permitir o negar"
+        - "&7un permiso a ese rol. Solo el líder puede editar."
+    role:
+      name: "&e%role%"
+      lore: "&7Permisos de este rol."
+      leader-lore: "&7El líder conserva todos los permisos."
+    cell:
+      allow: "&a%permission%: permitido"
+      deny: "&c%permission%: denegado"
+      lore: "&7Rol: &f%role%"
+      click: "&7Haz clic para cambiar este permiso."
+      view-only: "&7Solo el líder del clan puede cambiar esto."
+      locked: "&7La fila del líder está fija."
+    reset:
+      name: "&cRestablecer valores"
+      lore: "&7Restaura los valores de roles.yml para el clan."
+    close: "&cCerrar"
   members:
     title: "&8Miembros de %faction%"
     entry:
@@ -952,6 +974,8 @@ features:
     row: "&7%role%"
     saved: "&a%role% ahora puede %value% %permission%."
     reset: "&aLos permisos por rol volvieron a los valores por defecto."
+    locked: "&cLa fila del líder está fija y no puede cambiarse."
+    disbanded: "&cEste clan ya no existe."
   map:
     usage: "&eUso: /f map"
     header: "&6&lMapa del clan &7(&e%compass%&7) &f%world% &7@ %x%, %z%"

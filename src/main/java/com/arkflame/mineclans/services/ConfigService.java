@@ -59,6 +59,7 @@ public final class ConfigService {
         route("invite-expiry");
         route("relations");
         route("roles");
+        route("role-editor");
         route("map");
         route("autoclaim");
         route("extras");

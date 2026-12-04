@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 import com.arkflame.mineclans.enums.Rank;
 
@@ -71,6 +72,17 @@ public final class RolePermissionRules {
     /** The rows the editor shows as changeable, highest rank first. The leader row is never in this list. */
     public static List<Rank> editableRoles() {
         return EDITABLE;
+    }
+
+    /**
+     * The rank the viewer holds in the menu's clan, read from the live profile. Null when the profile is missing or
+     * belongs to another clan, so a stale cache entry from elsewhere never grants the leader's editor.
+     */
+    public static Rank viewerRank(UUID menuClan, UUID profileClan, Rank profileRank) {
+        if (menuClan == null || profileClan == null || !menuClan.equals(profileClan)) {
+            return null;
+        }
+        return profileRank;
     }
 
     /** The value a toggle writes: the opposite of what the cell shows. */
