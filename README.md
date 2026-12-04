@@ -55,7 +55,8 @@ Deeper guides live in `docs/`:
 | Clan creation fee | Optional fee taken from the Vault economy when a clan is created (`creation-fee.yml`, off by default). It is returned if creation fails, and to the leader on disband when `refund-on-disband` is true. |
 | Roles | Per-role clan permissions that leaders can override with `/f roles`. The leader grid is set up in `role-editor.yml`, and the roles themselves in `roles.yml`. |
 | Command shortcut `/c` | `/c` is clan chat. In the default `command-alias.mode: smart`, a first word that names any subcommand, alias or feature runs it (`/c create Alpha`, `/c invite Steve`); any other word is chat. Say a subcommand word in chat with `/c chat <word>`. Switch it off with `command-alias.enabled: false`. |
-| Events | Recurring clan competitions; the winning clan earns rewards. |
+| Events | Recurring clan competitions; the winning clan earns rewards. The Bloodbath preset (`events.yml`) makes the clan with the most kills win, with nearby players revealed on the action bar. |
+| Radar | `/f radar` shows nearby clan members, allies and enemies on the action bar (`radar.yml`). |
 | Audit log | `/f audit [page]` records joins, leaves, kicks, rank changes, claims, home and relation changes, large bank withdrawals, upgrades, renames, mutes and disbands. Each kind can be switched off in `audit.yml`. |
 | Chat mutes | Moderators silence a member in clan chat with `/f mute` and `/f unmute` (`mute.yml`). |
 | Rejoin cooldown | A player who left or was kicked waits before rejoining the same clan (`rejoin-cooldown.yml`, 60 minutes by default). |

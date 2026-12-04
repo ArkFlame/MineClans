@@ -330,3 +330,28 @@ One line per step in your notes:
 
 A PASS needs the observed result from the step, not only the absence of errors. Attach a screenshot for every menu
 step. A FAIL goes back with the step id, the server version, the screenshot and the console excerpt.
+
+### P3.12 Radar (`/f radar`, `radar.yml`)
+
+- Two players in the same clan, one in an allied clan and one enemy within `radius`. Run `/f radar`. Expected: the
+  action bar shows a compass line with green member, blue ally and red enemy entries and distances in blocks, and the
+  arrows turn when you turn. Run `/f radar` again: the line stops.
+- Set `include-enemies: false`: the enemy disappears. Walk out of `radius`: the target disappears.
+- Failure looks like: the line stays after the toggle is off, a player on another world shows, or the log has no
+  renderer line once at enable.
+- Known gap: no PacketEvents glow renderer in this build; PacketEvents present only changes the log text.
+
+### P3.13 Bloodbath (`events.yml`, example commented out)
+
+- Uncomment the `bloodbath:` example, `/f reload`, then `/f events start` with two clans. Two clans kill each other
+  with the kills counting only between different clans. Expected: the clan with more kills wins at the end.
+- Zero kills: the end title shows the default winner text. Ties: the clan that reached the top count first wins.
+- Repeat the same victim inside `repeat-cooldown-seconds`: it does not count again.
+- Failure looks like: a clan-mate kill counts, or the rewards go to a clan with fewer kills.
+- During a running Bloodbath, nearby players appear on everyone's action bar in red, even without `/f radar`
+  (`reveal-radius` and `reveal-mode` set the range). The timer uses `radar.yml` `update-interval-ticks`, not the
+  event's `update-ticks`, which is read but not used yet.
+
+### P3.14 Base reveal (not built)
+
+- Rules only (`BaseRevealRules`). No event preset, no action bar, no hologram, no `/f events bases` list yet.

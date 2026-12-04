@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Added: `/f radar` (permission `mineclans.radar`) toggles an action-bar compass with nearby clan members (green),
+  allies (blue) and enemies (red), with direction arrows from the viewer's yaw and distances in blocks. Configured in
+  `radar.yml`: `radius`, `include-enemies`, `max-targets`, `update-interval-ticks` and the colours. The PacketEvents
+  glow renderer is not in this build; the action bar is used on every version.
+- Added: Bloodbath event preset (`mode: bloodbath` in `events.yml`, example commented out). The clan with the most
+  kills wins. Only kills between different clans count (allies only with `allies-count: true`), a repeat of the same
+  victim inside `repeat-cooldown-seconds` does not count, and zero kills means no winner. During a running Bloodbath,
+  nearby players are shown to everyone on the action bar as enemies (`reveal-radius`, or `reveal-mode: all`).
+- Added: base-reveal rules (`BaseRevealRules`: which clans can be revealed and the hint line). The event preset, the
+  action bar, bossbar, hologram and `/f events bases` are not built yet.
 - Changed: `/c` runs any real subcommand by default (`command-alias.mode: smart`), so `/c create Alpha`, `/c join`
   and `/c invite` work. Other first words are clan chat. `command-alias.allow-list` is now an optional override,
   `mode: allow-list` restores the old model, and `command-alias.block-list` (empty by default) lists words that are
