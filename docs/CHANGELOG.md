@@ -22,6 +22,10 @@ work below landed in a large refactor and hardening pass in late 2026, so
 - Added: projectile protection. A player's projectile cannot switch a button, pressure plate, target or bell in a claim
   the player may not interact with (`projectile-interact` in `protection.yml`, default `true`, 1.11+). Registered only
   after a `getHitBlock` probe. Best effort: the projectile is removed; unverified on a live server.
+- Added: dispenser projectiles follow the same switch guard. A dispenser's arrow or other projectile that hits a button,
+  pressure plate, target or bell is allowed when the hit block is unclaimed or the dispenser sits in the same clan's
+  claim. A dispenser in wilderness or in another clan's claim is denied when the hit block is claimed. Same
+  `projectile-interact` switch. Unverified on a live server.
 - Added: lectern protection. Taking a book from a lectern in a claim follows the interact grant (`lectern` in
   `protection.yml`, default `true`, 1.14+). Registered only after a `PlayerTakeLecternBookEvent` class probe.
 - Changed: feature commands read the clan, rank, switches and settings through `FeatureSeam`, a plugin-free interface.

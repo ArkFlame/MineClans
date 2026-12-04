@@ -14,6 +14,7 @@ import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
+import org.bukkit.projectiles.BlockProjectileSource;
 import org.bukkit.projectiles.ProjectileSource;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.junit.Test;
@@ -65,7 +66,50 @@ public class ProjectileProtectionListenerTest {
             shot.askedBlock.set(block);
             return allowed;
         };
-        return new ProjectileProtectionListener(() -> switchOn, decision);
+        return new ProjectileProtectionListener(() -> switchOn, decision, (source, target) -> {
+            shot.asked.set(true);
+            shot.askedBlock.set(target);
+            return false;
+        });
+    }
+
+    /** A dispenser shooter whose {@link BlockProjectileSource#getBlock} is the given block. */
+    private static BlockProjectileSource dispenser(Block block) {
+        return (BlockProjectileSource) Proxy.newProxyInstance(BlockProjectileSource.class.getClassLoader(),
+                new Class<?>[] {BlockProjectileSource.class}, (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "getBlock":
+                            return block;
+                        case "toString":
+                            return "fake-dispenser";
+                        case "hashCode":
+                            return System.identityHashCode(proxy);
+                        case "equals":
+                            return proxy == args[0];
+                        default:
+                            return method.getReturnType() == boolean.class ? Boolean.FALSE : null;
+                    }
+                });
+    }
+
+    /** Dispenser predicate that records its two arguments and returns the given answer. */
+    private static final class DispenserDecision implements BiPredicate<Block, Block> {
+        final boolean answer;
+        final AtomicReference<Block> source = new AtomicReference<>();
+        final AtomicReference<Block> target = new AtomicReference<>();
+        final AtomicBoolean asked = new AtomicBoolean();
+
+        DispenserDecision(boolean answer) {
+            this.answer = answer;
+        }
+
+        @Override
+        public boolean test(Block dispenser, Block hit) {
+            asked.set(true);
+            source.set(dispenser);
+            target.set(hit);
+            return answer;
+        }
     }
 
     private static ProjectileHitEvent hit(Shot shot, Block block) {
@@ -129,6 +173,56 @@ public class ProjectileProtectionListenerTest {
         listener(false, false, shot).onProjectileHit(event);
         assertFalse(event.isCancelled());
         assertFalse(shot.asked.get());
+    }
+
+    @Test
+    public void dispenserInsideTheSameClaimIsAllowedAndGetsBothBlocks() {
+        Block dispenserBlock = BukkitFakes.block(10, 64, 10, Material.DISPENSER);
+        Block button = BukkitFakes.block(11, 64, 10, Material.STONE_BUTTON);
+        Shot shot = new Shot(dispenser(dispenserBlock));
+        DispenserDecision decision = new DispenserDecision(true);
+        ProjectileHitEvent event = hit(shot, button);
+        new ProjectileProtectionListener(() -> true, (player, block) -> false, decision).onProjectileHit(event);
+        assertFalse(event.isCancelled());
+        assertFalse(shot.removed.get());
+        assertTrue(decision.asked.get());
+        assertTrue(decision.source.get() == dispenserBlock);
+        assertTrue(decision.target.get() == button);
+    }
+
+    @Test
+    public void dispenserOutsideTheClaimIsCancelledAndRemoved() {
+        Block dispenserBlock = BukkitFakes.block(20, 64, 20, Material.DISPENSER);
+        Block plate = BukkitFakes.block(21, 64, 20, Material.STONE_PRESSURE_PLATE);
+        Shot shot = new Shot(dispenser(dispenserBlock));
+        DispenserDecision decision = new DispenserDecision(false);
+        ProjectileHitEvent event = hit(shot, plate);
+        new ProjectileProtectionListener(() -> true, (player, block) -> true, decision).onProjectileHit(event);
+        assertTrue(event.isCancelled());
+        assertTrue(shot.removed.get());
+        assertTrue(decision.asked.get());
+    }
+
+    @Test
+    public void dispenserShotAtAnUnswitchableBlockIsNeverAskedAbout() {
+        Block dispenserBlock = BukkitFakes.block(30, 64, 30, Material.DISPENSER);
+        Shot shot = new Shot(dispenser(dispenserBlock));
+        DispenserDecision decision = new DispenserDecision(false);
+        ProjectileHitEvent event = hit(shot, BukkitFakes.block(31, 64, 30, Material.STONE));
+        new ProjectileProtectionListener(() -> true, (player, block) -> false, decision).onProjectileHit(event);
+        assertFalse(event.isCancelled());
+        assertFalse(decision.asked.get());
+    }
+
+    @Test
+    public void dispenserIsIgnoredWhenTheSwitchIsOff() {
+        Block dispenserBlock = BukkitFakes.block(40, 64, 40, Material.DISPENSER);
+        Shot shot = new Shot(dispenser(dispenserBlock));
+        DispenserDecision decision = new DispenserDecision(false);
+        ProjectileHitEvent event = hit(shot, BukkitFakes.block(41, 64, 40, Material.OAK_BUTTON));
+        new ProjectileProtectionListener(() -> false, (player, block) -> false, decision).onProjectileHit(event);
+        assertFalse(event.isCancelled());
+        assertFalse(decision.asked.get());
     }
 
     @Test

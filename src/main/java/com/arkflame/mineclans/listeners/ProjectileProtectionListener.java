@@ -10,25 +10,39 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.ProjectileHitEvent;
+import org.bukkit.projectiles.BlockProjectileSource;
 
 /**
- * A projectile from a player may not switch a button, pressure plate, target or bell inside a claim that player may not
- * interact with. Arrows and other projectiles are otherwise free to hit these blocks, so a bow could open a foreign
- * base's door-linked redstone from outside. The decision reuses the interact grant of protection.yml (ally and truce
- * switches) and the per-player trust list, through {@link ChunkProtectionListener#mayInteractWithBlock}.
+ * A projectile may not switch a button, pressure plate, target or bell inside a claim that its shooter may not
+ * interact with. Arrows and other projectiles are otherwise free to hit these blocks, so a bow or a dispenser could
+ * open a foreign base's door-linked redstone from outside.
  *
- * <p>Registered only after {@code ProjectileHitEvent#getHitBlock} is probed, which is 1.11+. Non-player shooters, such
- * as dispensers, are not covered. Cancelling the event is best effort: the projectile is removed as well, but the
- * server may still apply the switch on versions that ignore the cancel. Unverified on a live server.
+ * <p>A player shooter is decided by {@link ChunkProtectionListener#mayInteractWithBlock}, which reuses the interact grant
+ * of protection.yml (ally and truce switches) and the per-player trust list. A dispenser shooter
+ * ({@link BlockProjectileSource}, present since 1.8) is decided by the dispenser predicate: allowed when the hit block
+ * is unclaimed or the dispenser sits in the same owner's claim, denied otherwise (see
+ * {@link ProtectionRules#dispenserMayFire}). Any other shooter, or none, is left alone.
+ *
+ * <p>Registered only after {@code ProjectileHitEvent#getHitBlock} is probed, which is 1.11+. Cancelling the event is best
+ * effort: the projectile is removed as well, but the server may still apply the switch on versions that ignore the
+ * cancel. Unverified on a live server.
  */
 public final class ProjectileProtectionListener implements Listener {
 
     private final BooleanSupplier enabled;
     private final BiPredicate<Player, Block> mayInteract;
+    private final BiPredicate<Block, Block> dispenserMayFire;
 
-    public ProjectileProtectionListener(BooleanSupplier enabled, BiPredicate<Player, Block> mayInteract) {
+    /**
+     * @param mayInteract decision for a player shooter: may this player interact with the block
+     * @param dispenserMayFire decision for a dispenser shooter: first argument is the dispenser block, second the hit
+     *        block
+     */
+    public ProjectileProtectionListener(BooleanSupplier enabled, BiPredicate<Player, Block> mayInteract,
+            BiPredicate<Block, Block> dispenserMayFire) {
         this.enabled = enabled;
         this.mayInteract = mayInteract;
+        this.dispenserMayFire = dispenserMayFire;
     }
 
     /** Blocks a projectile can switch on hit. Names are matched so the check holds on every supported version. */
@@ -46,14 +60,20 @@ public final class ProjectileProtectionListener implements Listener {
         if (block == null || !switchable(block.getType())) {
             return;
         }
-        if (!(event.getEntity().getShooter() instanceof Player)) {
-            return;
+        if (!isAllowed(event.getEntity().getShooter(), block)) {
+            event.setCancelled(true);
+            event.getEntity().remove();
         }
-        Player shooter = (Player) event.getEntity().getShooter();
-        if (mayInteract.test(shooter, block)) {
-            return;
+    }
+
+    /** True when the projectile may switch the block, or when its shooter is not one this guard decides about. */
+    private boolean isAllowed(Object shooter, Block block) {
+        if (shooter instanceof Player) {
+            return mayInteract.test((Player) shooter, block);
         }
-        event.setCancelled(true);
-        event.getEntity().remove();
+        if (shooter instanceof BlockProjectileSource) {
+            return dispenserMayFire.test(((BlockProjectileSource) shooter).getBlock(), block);
+        }
+        return true;
     }
 }

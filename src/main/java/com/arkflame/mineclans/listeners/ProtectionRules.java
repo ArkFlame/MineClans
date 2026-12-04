@@ -201,6 +201,21 @@ final class ProtectionRules {
     }
 
     /**
+     * A dispenser-fired projectile (arrow, snowball, egg and similar) hitting a switchable block. An unclaimed target
+     * is always allowed. A claimed target is allowed only when the dispenser sits in the same owner's claim; a
+     * dispenser in wilderness, in another clan's claim, or with an unknown owner (null) is denied.
+     *
+     * @param dispenserOwner the faction owning the dispenser's chunk, or null when unclaimed or unknown
+     * @param targetOwner the faction owning the hit block's chunk, or null when unclaimed
+     */
+    static boolean dispenserMayFire(UUID dispenserOwner, UUID targetOwner) {
+        if (targetOwner == null) {
+            return true;
+        }
+        return targetOwner.equals(dispenserOwner);
+    }
+
+    /**
      * @param cellOwner the faction owning the cell, or null when unclaimed
      * @param actorFaction the actor's faction, or null when clanless
      * @param otherRelation standing toward a different owner (ALLY, TRUCE, NEUTRAL or ENEMY); null means NEUTRAL

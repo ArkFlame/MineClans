@@ -941,7 +941,7 @@ public class MineClans extends JavaPlugin {
             return;
         }
         pluginManager.registerEvents(new ProjectileProtectionListener(this::projectileProtectionEnabled,
-                chunkProtectionListener::mayInteractWithBlock), this);
+                chunkProtectionListener::mayInteractWithBlock, chunkProtectionListener::dispenserMayFireAt), this);
     }
 
     private boolean projectileProtectionEnabled() {

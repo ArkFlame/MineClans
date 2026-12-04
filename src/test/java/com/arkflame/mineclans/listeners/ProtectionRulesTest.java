@@ -24,6 +24,22 @@ import com.arkflame.mineclans.listeners.ProtectionRules.Verdict;
 /** Every relation x action cell of the player policy, plus the non-player edge cases. No server needed. */
 public class ProtectionRulesTest {
 
+    @Test
+    public void dispenserShotsAtUnclaimedBlocksAreAlwaysAllowed() {
+        UUID clan = UUID.fromString("00000000-0000-0000-0000-0000000000c1");
+        assertTrue(ProtectionRules.dispenserMayFire(null, null));
+        assertTrue(ProtectionRules.dispenserMayFire(clan, null));
+    }
+
+    @Test
+    public void dispenserShotsAtClaimedBlocksAreAllowedOnlyFromTheSameOwner() {
+        UUID owner = UUID.fromString("00000000-0000-0000-0000-0000000000c2");
+        UUID other = UUID.fromString("00000000-0000-0000-0000-0000000000c3");
+        assertTrue(ProtectionRules.dispenserMayFire(owner, owner));
+        assertFalse(ProtectionRules.dispenserMayFire(other, owner));
+        assertFalse(ProtectionRules.dispenserMayFire(null, owner));
+    }
+
     private static final UUID CLAN_A = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID CLAN_B = UUID.fromString("00000000-0000-0000-0000-00000000000b");
 

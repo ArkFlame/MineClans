@@ -231,6 +231,14 @@ public class ChunkProtectionListener implements Listener {
         return canPlayerModifyInChunk(player, block, null, ProtectionRules.Action.INTERACT_BLOCKS);
     }
 
+    /**
+     * Dispenser-fired projectile decision: the dispenser's chunk owner must match the hit block's owner, or the hit
+     * block must be unclaimed. Cache only, never cancels anything, and never blocks the main thread.
+     */
+    public boolean dispenserMayFireAt(Block dispenser, Block target) {
+        return ProtectionRules.dispenserMayFire(ownerOf(dispenser), ownerOf(target));
+    }
+
     /** True when the block is a container (chest, barrel, hopper, furnace, shulker box and similar). */
     private static boolean isContainer(Block block) {
         return block.getState() instanceof InventoryHolder;
