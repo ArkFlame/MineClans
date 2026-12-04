@@ -13,7 +13,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -251,5 +253,54 @@ public class PerkServicePurchaseTest {
             pool.shutdownNow();
             assertTrue(pool.awaitTermination(10, TimeUnit.SECONDS));
         }
+    }
+
+    /**
+     * Two buy clicks land together, the way a double-click does: each goes through the gate and the submitter, as
+     * PerkService.purchase does. However the threads interleave, the clan is charged exactly once and owns the perk.
+     */
+    @Test
+    public void twoConcurrentBuyAttemptsChargeTheClanOnce() throws Exception {
+        Faction clan = clanWithBalance(100);
+        FakeStore store = new FakeStore(clan);
+        Map<UUID, Map<String, Long>> active = new ConcurrentHashMap<>();
+        PurchaseGate gate = new PurchaseGate();
+        Perk haste = perk(60);
+        CyclicBarrier together = new CyclicBarrier(2);
+        AtomicInteger settled = new AtomicInteger();
+        AtomicInteger granted = new AtomicInteger();
+        ExecutorService clicks = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<?>> attempts = new ArrayList<>();
+            for (int click = 0; click < 2; click++) {
+                attempts.add(clicks.submit(() -> {
+                    together.await(10, TimeUnit.SECONDS);
+                    if (gate.tryEnter(clan.getId())) {
+                        PerkService.submitPurchase(gate, clan.getId(),
+                                task -> CompletableFuture.runAsync(task),
+                                () -> {
+                                    if (PerkService.settlePurchase(store, active, clan, haste, NOW)
+                                            == PurchaseOutcome.GRANTED) {
+                                        granted.incrementAndGet();
+                                    }
+                                    settled.incrementAndGet();
+                                }).join();
+                    }
+                    return null;
+                }));
+            }
+            for (Future<?> attempt : attempts) {
+                attempt.get(30, TimeUnit.SECONDS);
+            }
+        } finally {
+            clicks.shutdownNow();
+            assertTrue(clicks.awaitTermination(10, TimeUnit.SECONDS));
+        }
+
+        assertEquals("the second click must not reach the bank once the first is settled", 1, granted.get());
+        assertEquals(1L, store.calls.stream().filter("withdraw"::equals).count());
+        assertEquals(40, clan.getBalance(), 0.0001);
+        assertTrue(active.get(clan.getId()).containsKey("haste"));
+        assertTrue(settled.get() >= 1);
     }
 }
