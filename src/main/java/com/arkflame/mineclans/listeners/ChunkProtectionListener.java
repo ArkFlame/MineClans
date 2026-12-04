@@ -3,9 +3,7 @@ package com.arkflame.mineclans.listeners;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 
 import org.bukkit.Material;
@@ -74,8 +72,7 @@ public class ChunkProtectionListener implements Listener {
     private final LongSupplier clock;
     private final Settings settings;
 
-    private final Map<UUID, Long> protectionMessageCooldowns = new ConcurrentHashMap<>();
-    private static final long PROTECTION_MESSAGE_COOLDOWN_MS = 5000; // 5 seconds
+    private final ProtectionMessageThrottle messageThrottle;
 
     private volatile boolean protectExplosions;
     private volatile boolean protectPistons;
@@ -117,6 +114,7 @@ public class ChunkProtectionListener implements Listener {
         this.hop = hop;
         this.clock = clock;
         this.settings = settings;
+        this.messageThrottle = new ProtectionMessageThrottle(clock);
         reloadSettings();
     }
 
@@ -144,7 +142,7 @@ public class ChunkProtectionListener implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        protectionMessageCooldowns.remove(event.getPlayer().getUniqueId());
+        messageThrottle.forget(event.getPlayer().getUniqueId());
     }
 
     /**
@@ -196,7 +194,7 @@ public class ChunkProtectionListener implements Listener {
             if (verdict == ProtectionRules.Verdict.DENY) {
                 notices.raided(player, claimingFactionId, block);
             }
-            if (takeMessageSlot(player.getUniqueId())) {
+            if (messageThrottle.takeSlot(player.getUniqueId())) {
                 if (verdict == ProtectionRules.Verdict.DENY_LOADING) {
                     notices.loading(player);
                 } else {
@@ -235,17 +233,6 @@ public class ChunkProtectionListener implements Listener {
 
     private boolean protectsMob(Entity entity) {
         return ProtectionRules.entityGuarded(ChunkProtectionTargets.mobKind(entity), protectAnimals, protectArmorStands);
-    }
-
-    /** Claims the player's message cooldown slot; false while the previous message is still in its window. */
-    boolean takeMessageSlot(UUID playerId) {
-        long now = clock.getAsLong();
-        Long lastMessage = protectionMessageCooldowns.get(playerId);
-        if (lastMessage != null && now - lastMessage < PROTECTION_MESSAGE_COOLDOWN_MS) {
-            return false;
-        }
-        protectionMessageCooldowns.put(playerId, now);
-        return true;
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
