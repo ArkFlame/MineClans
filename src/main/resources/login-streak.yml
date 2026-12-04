@@ -5,6 +5,7 @@ enabled: false
 timezone: "UTC"
 # The highest streak counted. Rewards keep paying each new day at the cap.
 cap: 30
+# What a player earns for each new streak day.
 reward:
   # Money per streak day: the streak number times this amount. 0 pays nothing.
   money-per-day: 0.0
