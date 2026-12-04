@@ -179,14 +179,16 @@ public final class BlueMapIntegration {
         String setId = MapMarkers.blueMapSetId(change.world);
         Faction faction = change.remove || change.factionId == null ? null
                 : MineClans.getInstance().getFactionManager().getFactionIfCached(change.factionId);
-        if (!change.remove && (change.factionId == null || faction == null)) {
-            // A style-only change has no owner to colour by, and an uncached faction is redrawn on its next refresh.
+        MapMarkers.MarkerAction action = MapMarkers.claimAction(change.remove, change.factionId, faction != null);
+        if (action == MapMarkers.MarkerAction.RESTYLE_ONLY) {
+            // BlueMap markers are not restyled in place: a style-only change has no owner to colour by.
             return;
         }
         for (Object map : (Collection<?>) invoke(blueWorld.get(), "getMaps")) {
             Map<String, Object> sets = mapOf(invoke(map, "getMarkerSets"));
             Object set = sets.get(setId);
-            if (change.remove) {
+            // An uncached owner removes the old marker too, so it cannot keep showing the previous owner.
+            if (action == MapMarkers.MarkerAction.REMOVE) {
                 if (set != null) {
                     mapOf(markersOf(set)).remove(markerId);
                 }
