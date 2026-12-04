@@ -2,9 +2,11 @@
 enabled: true
 # Buff identifiers and their shop entries.
 custom-buffs:
+  # Buff id: speed.
   speed:
     # Shop display name and description (support color codes).
     display_name: "&b&lSpeed Buff"
+    # Shop description lines (support color codes).
     lore:
       - "&7Give speed to your clan members"
     # Effects as TYPE,AMPLIFIER,DURATION_SECONDS; amplifier starts at zero.
@@ -15,48 +17,78 @@ custom-buffs:
     # Zero-based inventory slot and icon material.
     slot: 10
     material: SUGAR
+  # Buff id: mining_speed.
   mining_speed:
+    # Shop display name and description (support color codes).
     display_name: "&a&lMining Speed Buff"
+    # Shop description lines (support color codes).
     lore:
       - "&7Increase mining speed for your clan members"
+    # Effects as TYPE,AMPLIFIER,DURATION_SECONDS; amplifier starts at zero.
     effects:
       - "FAST_DIGGING,0,60"
+    # Cost deducted from the clan balance.
     price: 15
+    # Zero-based inventory slot and icon material.
     slot: 12
     material: IRON_PICKAXE
+  # Buff id: increase_damage.
   increase_damage:
+    # Shop display name and description (support color codes).
     display_name: "&c&lIncrease Damage Buff"
+    # Shop description lines (support color codes).
     lore:
       - "&7Increase damage for your clan members"
+    # Effects as TYPE,AMPLIFIER,DURATION_SECONDS; amplifier starts at zero.
     effects:
       - "INCREASE_DAMAGE,0,60"
+    # Cost deducted from the clan balance.
     price: 20
+    # Zero-based inventory slot and icon material.
     slot: 14
     material: IRON_SWORD
+  # Buff id: protection.
   protection:
+    # Shop display name and description (support color codes).
     display_name: "&9&lProtection Buff"
+    # Shop description lines (support color codes).
     lore:
       - "&7Increase protection for your clan members"
+    # Effects as TYPE,AMPLIFIER,DURATION_SECONDS; amplifier starts at zero.
     effects:
       - "DAMAGE_RESISTANCE,0,60"
+    # Cost deducted from the clan balance.
     price: 25
+    # Zero-based inventory slot and icon material.
     slot: 16
     material: IRON_CHESTPLATE
+  # Buff id: regeneration.
   regeneration:
+    # Shop display name and description (support color codes).
     display_name: "&d&lRegeneration Buff"
+    # Shop description lines (support color codes).
     lore:
       - "&7Regenerate health for your clan members"
+    # Effects as TYPE,AMPLIFIER,DURATION_SECONDS; amplifier starts at zero.
     effects:
       - "REGENERATION,0,60"
+    # Cost deducted from the clan balance.
     price: 30
+    # Zero-based inventory slot and icon material.
     slot: 30
     material: GOLDEN_APPLE
+  # Buff id: health_boost.
   health_boost:
+    # Shop display name and description (support color codes).
     display_name: "&e&lHealth Boost Buff"
+    # Shop description lines (support color codes).
     lore:
       - "&7Increase health for your clan members"
+    # Effects as TYPE,AMPLIFIER,DURATION_SECONDS; amplifier starts at zero.
     effects:
       - "HEALTH_BOOST,0,60"
+    # Cost deducted from the clan balance.
     price: 35
+    # Zero-based inventory slot and icon material.
     slot: 32
     material: REDSTONE_BLOCK
