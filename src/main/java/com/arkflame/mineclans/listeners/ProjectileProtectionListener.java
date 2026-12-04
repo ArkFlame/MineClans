@@ -94,6 +94,8 @@ public final class ProjectileProtectionListener implements Listener {
             return mayInteract.test((Player) shooter, block);
         }
         if (shooter instanceof BlockProjectileSource) {
+            // The dispenser handle is used only for its coordinates and world (the claim owner lookup). It is not a read
+            // of the dispenser's region state, so it is safe on a foreign Folia region. See PERFORMANCE.md section 14.
             return dispenserMayFire.test(((BlockProjectileSource) shooter).getBlock(), block);
         }
         return true;

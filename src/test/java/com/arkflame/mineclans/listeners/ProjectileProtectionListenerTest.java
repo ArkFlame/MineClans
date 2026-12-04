@@ -292,4 +292,48 @@ public class ProjectileProtectionListenerTest {
         assertTrue(materialRead.get());
         assertTrue(event.isCancelled()); // the fake reports OAK_BUTTON, a switchable block
     }
+
+    /** A block that records any read of its material, state or chunk. Coordinates and world are not tracked. */
+    private static Block touchTracked(AtomicBoolean touched) {
+        return (Block) Proxy.newProxyInstance(Block.class.getClassLoader(), new Class<?>[] {Block.class},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "getType":
+                        case "getState":
+                        case "getChunk":
+                            touched.set(true);
+                            return null;
+                        case "toString":
+                            return "tracked-block";
+                        case "hashCode":
+                            return System.identityHashCode(proxy);
+                        case "equals":
+                            return proxy == args[0];
+                        default:
+                            return method.getReturnType() == boolean.class ? Boolean.FALSE : null;
+                    }
+                });
+    }
+
+    /**
+     * A foreign dispenser shot is decided from the dispenser's block handle alone. The dispenser's material, state and
+     * chunk are never read (the claim owner needs only its coordinates and world), and neither is the hit block's.
+     */
+    @Test
+    public void dispenserShooterIsDecidedFromItsBlockHandleWithoutReadingMaterialOrState() {
+        AtomicBoolean dispenserTouched = new AtomicBoolean();
+        AtomicBoolean hitTouched = new AtomicBoolean();
+        Block dispenserBlock = touchTracked(dispenserTouched);
+        Shot shot = new Shot(dispenser(dispenserBlock));
+        DispenserDecision decision = new DispenserDecision(false);
+        ProjectileHitEvent event = hit(shot, touchTracked(hitTouched));
+        new ProjectileProtectionListener(() -> true, (player, block) -> true, decision, block -> false)
+                .onProjectileHit(event);
+        assertTrue(decision.asked.get());
+        assertTrue("the decision receives the dispenser's own handle", decision.source.get() == dispenserBlock);
+        assertFalse(dispenserTouched.get());
+        assertFalse(hitTouched.get());
+        assertTrue(event.isCancelled());
+        assertTrue(shot.removed.get());
+    }
 }
