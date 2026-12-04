@@ -216,4 +216,3 @@ written 1.8 clamp rule. Keep it opt-in.
 
 Unconfirmed suspicions, not fixed. Each needs a test or a live check before a fix.
 
-- `ClaimTrustFeature.trust`: the clan is read on the main thread before the write is queued. If the sender leaves the clan in between, the trust is still written for the old clan. Low impact.

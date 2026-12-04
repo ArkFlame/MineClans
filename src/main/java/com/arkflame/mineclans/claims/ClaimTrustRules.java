@@ -19,7 +19,9 @@ public final class ClaimTrustRules {
         /** The clan and the target's clan are enemies in either direction; enemies are never trusted. */
         ENEMY,
         ALREADY_TRUSTED,
-        LIMIT_REACHED
+        LIMIT_REACHED,
+        /** The sender left the clan before the write ran on the database lane, so nothing was written. */
+        NOT_MEMBER
     }
 
     private ClaimTrustRules() {

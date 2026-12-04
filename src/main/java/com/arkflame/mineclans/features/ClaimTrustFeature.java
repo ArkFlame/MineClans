@@ -19,6 +19,7 @@ import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.providers.daos.sql.ClaimTrustDAO;
+import com.arkflame.mineclans.providers.daos.sql.FactionPlayerDAO;
 
 /**
  * {@code /f trust}, {@code /f untrust} and {@code /f trusted}: a clan moderator grants a non-member build, break and
@@ -125,7 +126,9 @@ public final class ClaimTrustFeature extends FeatureCommand {
         UUID targetId = target.getUniqueId();
         String targetDisplay = target.getName();
         remember(names, target.getUniqueId(), targetDisplay);
-        guardedWrite(player, clanId, () -> cache.add(clanId, targetId, self, member, enemy, max), result -> {
+        UUID senderId = player.getUniqueId();
+        guardedWrite(player, clanId, () -> addIfStillMember(plugin.getDatabaseProvider().getFactionPlayerDAO(), cache,
+                senderId, clanId, targetId, self, member, enemy, max), result -> {
             switch (result) {
                 case ADDED:
                     send(player, "trusted", "%player%", targetDisplay);
@@ -142,12 +145,27 @@ public final class ClaimTrustFeature extends FeatureCommand {
                 case ALREADY_TRUSTED:
                     send(player, "already", "%player%", targetDisplay);
                     break;
+                case NOT_MEMBER:
+                    send(player, "clan-gone");
+                    break;
                 case LIMIT_REACHED:
                 default:
                     send(player, "limit", "%max%", String.valueOf(max));
                     break;
             }
         });
+    }
+
+    /**
+     * Database lane. Grants trust only while the sender still belongs to {@code clanId}. The command checked the clan on
+     * the server thread, so a sender who left in between must not add trust for the clan they left.
+     */
+    static AddResult addIfStillMember(FactionPlayerDAO players, ClaimTrustCache cache, UUID senderId, UUID clanId,
+            UUID targetId, boolean self, boolean member, boolean enemy, int max) {
+        if (!players.isMemberOf(senderId, clanId)) {
+            return AddResult.NOT_MEMBER;
+        }
+        return cache.add(clanId, targetId, self, member, enemy, max);
     }
 
     public void untrust(Player player, String targetName) {

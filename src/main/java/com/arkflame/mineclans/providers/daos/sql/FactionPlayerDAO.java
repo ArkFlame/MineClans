@@ -127,6 +127,19 @@ public class FactionPlayerDAO {
                 player.getPlayerId().toString());
     }
 
+    /** True when the player's stored clan is {@code factionId} right now. Read it on the database lane, inside a write. */
+    public boolean isMemberOf(UUID playerId, UUID factionId) {
+        final boolean[] member = { false };
+        provider.executeSelectQuery("SELECT 1 FROM " + tableName + " WHERE player_id = ? AND faction_id = ?",
+                new ResultSetProcessor() {
+                    @Override
+                    public void run(ResultSet resultSet) throws SQLException {
+                        member[0] = resultSet != null && resultSet.next();
+                    }
+                }, playerId.toString(), factionId.toString());
+        return member[0];
+    }
+
     public int updateFactionId(UUID playerId, Optional<UUID> factionId) {
         return provider.executeUpdateQuery(UPDATE_FACTION_ID_QUERY,
                 factionId.map(UUID::toString).orElse(null),
