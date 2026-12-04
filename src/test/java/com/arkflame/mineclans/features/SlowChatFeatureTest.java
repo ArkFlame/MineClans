@@ -30,7 +30,7 @@ public class SlowChatFeatureTest {
     @After
     public void tearDown() {
         SlowChatFeature.enabledCheck = originalCheck;
-        SlowChatFeature.set(clan, 0);
+        SlowChatFeature.forget(clan);
     }
 
     /** A message that never reaches the clan must not hold the player back for the next one. */
@@ -60,4 +60,14 @@ public class SlowChatFeatureTest {
         assertTrue(SlowChatFeature.reserve(clan, player, false, second + 1000) > 0);
     }
 
+    /** Disbanding a clan removes its slow-mode setting rather than leaving it behind. */
+    @Test
+    public void forgetRemovesTheClanSlowMode() {
+        SlowChatFeature.set(clan, 30);
+        assertEquals(30, SlowChatFeature.seconds(clan));
+
+        SlowChatFeature.forget(clan);
+
+        assertEquals(0, SlowChatFeature.seconds(clan));
+    }
 }

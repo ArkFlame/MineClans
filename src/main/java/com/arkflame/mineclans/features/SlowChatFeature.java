@@ -98,6 +98,13 @@ public final class SlowChatFeature extends FeatureCommand {
         }
     }
 
+    /** Drops a clan's slow-mode setting when the clan is disbanded, so the entry does not outlive the clan. */
+    public static void forget(UUID clanId) {
+        if (clanId != null) {
+            SECONDS.remove(clanId);
+        }
+    }
+
     /**
      * Gives back the slot {@link #reserve} took for a message that did not reach the clan, so a failed send does not
      * hold the player back. Only the send time {@code sentAt} that reserve recorded is undone; a newer send stays.

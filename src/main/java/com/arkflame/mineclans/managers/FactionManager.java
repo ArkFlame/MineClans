@@ -334,6 +334,7 @@ public class FactionManager {
             if (plugin != null && plugin.getWelcomeService() != null) {
                 plugin.getWelcomeService().forget(faction.getId());
             }
+            com.arkflame.mineclans.features.SlowChatFeature.forget(faction.getId());
             if (plugin != null && plugin.getWarService() != null) {
                 plugin.getWarService().forgetFaction(faction.getId());
             }
