@@ -76,6 +76,12 @@ final class ClanBankRules {
                 + ". Check whether the player received the money.";
     }
 
+    static String uncertainDepositMessage(String playerName, double amount, String clanName) {
+        return "MineClans deposit charge threw before the clan was credited, so the player may have paid with nothing "
+                + "credited: player=" + playerName + " amount=" + amount + " clan=" + clanName
+                + ". Reconcile: check the player's balance and credit the clan if the money was taken.";
+    }
+
     static String failedRefundMessage(String playerName, double amount, String clanName) {
         return "MineClans clan deposit failed after the player was charged, and the refund also failed: player="
                 + playerName + " amount=" + amount + " clan=" + clanName

@@ -64,13 +64,16 @@ final class ClanBankOps {
         }
     }
 
-    /** What the Vault payment to the player did, after the clan was already debited. */
+    /**
+     * What a Vault money call did, after the clan was already debited (withdrawal payout) or the player was already
+     * charged (deposit). See {@link BankEconomy} for how each Vault result maps to one of these.
+     */
     enum PayOutcome {
         /** Vault reported success. */
         PAID,
-        /** Vault reported failure: the player has nothing, so the debit is rolled back. */
+        /** A clean refusal: Vault answered failure, no provider exists, or the call never started. Nothing moved. */
         REFUSED,
-        /** Vault threw. It may have credited the player before it failed, so the debit is kept. */
+        /** Vault threw after the call may have run. The money may have moved, so the debit is kept. */
         UNKNOWN
     }
 
@@ -78,10 +81,54 @@ final class ClanBankOps {
     PayOutcome payWithdrawal(Player player, double amount, String clanName) {
         try {
             return economy.deposit(player, amount) ? PayOutcome.PAID : PayOutcome.REFUSED;
+        } catch (BankEconomy.NotStarted refused) {
+            return PayOutcome.REFUSED;
         } catch (RuntimeException error) {
             logger.get().log(Level.SEVERE,
                     ClanBankRules.uncertainWithdrawMessage(player.getName(), amount, clanName), error);
             return PayOutcome.UNKNOWN;
+        }
+    }
+
+    /**
+     * Takes the deposit amount from the player before the clan is credited. A throw is {@link PayOutcome#UNKNOWN}: the
+     * player may have been charged with nothing credited, so it is logged at severe with the player, clan and amount.
+     */
+    PayOutcome chargeDeposit(Player player, double amount, String clanName) {
+        try {
+            return economy.withdraw(player, amount) ? PayOutcome.PAID : PayOutcome.REFUSED;
+        } catch (BankEconomy.NotStarted refused) {
+            return PayOutcome.REFUSED;
+        } catch (RuntimeException error) {
+            logger.get().log(Level.SEVERE,
+                    ClanBankRules.uncertainDepositMessage(player.getName(), amount, clanName), error);
+            return PayOutcome.UNKNOWN;
+        }
+    }
+
+    /**
+     * The deposit result for a failed charge: a refusal is a plain error, an uncertain charge is UNCERTAIN. Returns
+     * null for {@link PayOutcome#PAID}, meaning the charge went through and the clan should be credited next.
+     */
+    static DepositResultType depositResultAfterCharge(PayOutcome outcome) {
+        switch (outcome) {
+            case PAID: return null;
+            case REFUSED: return DepositResultType.ERROR;
+            default: return DepositResultType.UNCERTAIN;
+        }
+    }
+
+    /**
+     * Read-only affordability check. A throw moves no money, so it is treated as "cannot afford" and logged at warning,
+     * not as uncertain.
+     */
+    boolean canAfford(Player player, double amount) {
+        try {
+            return economy.has(player, amount);
+        } catch (RuntimeException error) {
+            logger.get().log(Level.WARNING, "MineClans bank balance check threw; treating the player as unable to pay",
+                    error);
+            return false;
         }
     }
 
@@ -212,7 +259,7 @@ final class ClanBankOps {
             return new DepositResult(unchanged, 0);
         }
 
-        if (!economy.has(player, amount)) {
+        if (!canAfford(player, amount)) {
             return new DepositResult(DepositResultType.NO_MONEY, 0); // Player doesn't have sufficient permission
         }
 
@@ -221,10 +268,12 @@ final class ClanBankOps {
             return new DepositResult(DepositResultType.CANCELLED, 0);
         }
 
-        // Assuming your FactionManager class has a method to deposit currency
-        boolean withdrawn = economy.withdraw(player, amount);
-        if (!withdrawn)
-            return new DepositResult(DepositResultType.ERROR, 0);
+        // Charge the player first. A refusal moves nothing; an uncertain charge is reported, never credited or rolled back.
+        PayOutcome charged = chargeDeposit(player, amount, faction.getName());
+        DepositResultType chargeFailure = depositResultAfterCharge(charged);
+        if (chargeFailure != null) {
+            return new DepositResult(chargeFailure, 0);
+        }
         UUID clanId = faction.getId();
         boolean deposited = storeDeposit(player, amount, faction.getName(),
                 () -> ctx.factionManager.deposit(clanId, amount));

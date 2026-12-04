@@ -666,6 +666,7 @@ factions:
     error: "&cOcurrió un error al procesar el depósito. Inténtalo más tarde."
     invalid_amount: "&cCantidad inválida: $%amount%"
     no_economy: "&cVault no está instalado. No hay sistema de economía."
+    uncertain: "&cEl pago desde tu saldo falló después de que pudo cobrarse, así que el clan no recibió el dinero. Contacta al staff con la hora y la cantidad."
   create:
     title: "&aClan creado"
     subtitle: "&fHas creado el clan %faction%."

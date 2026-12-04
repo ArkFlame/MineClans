@@ -52,7 +52,17 @@ public final class EconomyThread {
         return submit(work);
     }
 
-    /** Same as {@link #call}; kept for existing callers. Runs the work on the server thread (inline when already there). */
+    /**
+     * Same as {@link #call}; kept for existing callers. Runs the work on the server thread (inline when already there).
+     * <p>
+     * Outcomes, for money calls that must be classified:
+     * <ul>
+     * <li>Returns the work's value. A value means the work ran to completion.</li>
+     * <li>Completes exceptionally with the exception the work threw. The work ran, so the effect is uncertain.</li>
+     * <li>Completes exceptionally with {@link RejectedExecutionException} when the hop was refused (no scheduler, or the
+     * server queue rejected the task). The work never ran, so no effect happened.</li>
+     * </ul>
+     */
     public <T> CompletableFuture<T> submit(Supplier<T> work) {
         CompletableFuture<T> future = new CompletableFuture<>();
         Runnable task = () -> {
@@ -80,6 +90,10 @@ public final class EconomyThread {
      * <p>
      * Blocking: only for callers on an async or database thread. A region or entity thread must use {@link #call}
      * and chain its continuation, because the global thread may itself be waiting on that region.
+     * <p>
+     * Outcomes: returns the work's value; rethrows what the work threw (the work ran, so the effect is uncertain);
+     * throws {@link RejectedExecutionException} when the hop was refused (the work never ran); throws
+     * {@link IllegalStateException} when the wait is interrupted (the work may still run later, so it is uncertain).
      */
     public <T> T await(Supplier<T> work) {
         if (onServerThread.getAsBoolean()) {

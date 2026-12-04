@@ -27,6 +27,11 @@ public class DepositResult {
         /** A listener cancelled the {@link com.arkflame.mineclans.api.events.BankTransactionEvent}. */
         CANCELLED,
         /** The clan is being disbanded; nothing was deposited. */
-        CLAN_GONE
+        CLAN_GONE,
+        /**
+         * The charge to the player threw, so the player may have been charged while the clan was not credited. Nothing
+         * is rolled back; staff have the severe log line with the player, clan and amount.
+         */
+        UNCERTAIN
     }
 }

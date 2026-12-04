@@ -666,6 +666,7 @@ factions:
     error: "&cAn error occurred while processing your deposit. Please try again later."
     invalid_amount: "&cInvalid amount entered: $%amount%"
     no_economy: "&cVault is not installed. No economy system present."
+    uncertain: "&cThe payment from your balance failed after it may have been taken, so the clan was not credited. Contact staff with the time and amount."
   create:
     title: "&aCreated Clan"
     subtitle: "&fYou created the clan %faction%."

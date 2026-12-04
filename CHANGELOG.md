@@ -4,6 +4,7 @@
 
 ### Fixed (review notes)
 - A chest page save that fails is retried on a timer instead of sleeping on the database thread, so a failing clan no longer delays other clans' saves. The clan's own later saves still wait behind its retry, so page order is kept.
+- Bank money calls are classified the same way for withdrawals and deposits. A clean refusal (Vault answers failure, no provider, or the call never reached Vault because the server-thread hop was rejected) is rolled back or reported as an error. A throw from Vault after the call may have run is UNCERTAIN: the debit or charge is kept and staff get a severe log line. A deposit whose charge throws reports the new `UNCERTAIN` deposit result (`deposit.uncertain` message) instead of a plain error. A throw from the balance check counts as "cannot afford" with a warning. `EconomyThread` documents which outcomes return and which throw.
 - The `withdraw.uncertain` message is also in the legacy `messages.yml` catalog, so the catalog parity tests pass again.
 - BlueMap claim updates and the enable refresh no longer throw a NullPointerException when no scheduler exists. Without a scheduler they run inline on the server thread, and are otherwise dropped with a one-time warning.
 - Dynmap marker updates are never applied from a non-server thread when no scheduler exists. The batch is drained and the change is skipped with a one-time warning; on the server thread the flush runs at once.
