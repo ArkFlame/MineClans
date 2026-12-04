@@ -12,6 +12,7 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -112,6 +113,34 @@ public class CounterUpsertSqliteTest {
         });
         assertEquals((long) THREADS * ROUNDS, value(url, "SELECT SUM(kills) FROM kills WHERE faction_id = '"
                 + shared + "'"));
+    }
+
+    /**
+     * Every round creates a fresh key and all threads reach its insert at the same moment (a cyclic barrier per round),
+     * so the update-then-insert race happens on every key. Each key must end at exactly THREADS.
+     */
+    @Test
+    public void simultaneousFirstInsertOfEachKeyLosesNothing() throws Exception {
+        String url = url();
+        createTable(url);
+        Object lock = new Object();
+        CyclicBarrier barrier = new CyclicBarrier(THREADS);
+        String faction = "44444444-4444-4444-4444-444444444444";
+        runConcurrently(url, lock, (sql, round) -> {
+            // Short wait: if one thread dies on a constraint error, the others must fail fast, not hang the run.
+            barrier.await(5, TimeUnit.SECONDS);
+            String enemy = String.format("%08d-0000-0000-0000-000000000000", round);
+            CounterUpsert.upsert(lock, sql,
+                    "UPDATE kills SET kills = kills + 1 WHERE faction_id = ? AND enemy_id = ?",
+                    new Object[] { faction, enemy },
+                    "INSERT INTO kills (faction_id, enemy_id, kills) VALUES (?, ?, 1)",
+                    new Object[] { faction, enemy });
+        });
+        assertEquals((long) THREADS * ROUNDS, value(url, "SELECT SUM(kills) FROM kills WHERE faction_id = '"
+                + faction + "'"));
+        assertEquals(ROUNDS, value(url, "SELECT COUNT(*) FROM kills WHERE faction_id = '" + faction + "'"));
+        assertEquals(THREADS, value(url, "SELECT MIN(kills) FROM kills WHERE faction_id = '" + faction + "'"));
+        assertEquals(THREADS, value(url, "SELECT MAX(kills) FROM kills WHERE faction_id = '" + faction + "'"));
     }
 
     private interface Round {
