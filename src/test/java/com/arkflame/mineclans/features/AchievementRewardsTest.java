@@ -1,6 +1,7 @@
 package com.arkflame.mineclans.features;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -92,6 +93,12 @@ public class AchievementRewardsTest {
         assertEquals("say a_player_b_c", AchievementRewards.command("say %clan%", "Bob", "a%player%b\"c"));
     }
 
+    @Test
+    public void onlyCommandsNamingPlayerRunPerMember() {
+        assertTrue(AchievementRewards.perPlayer("give %player% diamond 1"));
+        assertFalse(AchievementRewards.perPlayer("broadcast %clan% reached 10"));
+        assertFalse(AchievementRewards.perPlayer("say hello"));
+    }
 
     @Test
     public void titleIsTheHighestGrantedTierThatHasOne() {

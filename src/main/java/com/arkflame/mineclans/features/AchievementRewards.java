@@ -157,6 +157,11 @@ public final class AchievementRewards {
         return template.replace("%player%", safeToken(player)).replace("%clan%", safeToken(clan));
     }
 
+    /** True when a reward command names {@code %player%}; such a command runs once per online member, others once. */
+    public static boolean perPlayer(String template) {
+        return template.contains("%player%");
+    }
+
     static String safeToken(String raw) {
         if (raw == null) {
             return "";

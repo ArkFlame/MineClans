@@ -300,19 +300,18 @@ public final class AchievementRewardService {
     }
 
     private void runCommands(List<Player> online, Faction faction, Tier tier) {
-        if (tier.commands.isEmpty()) {
-            return;
-        }
-        for (Player player : online) {
-            MineClans.runForEntity(player, () -> {
-                if (!player.isOnline()) {
-                    return;
-                }
-                for (String command : tier.commands) {
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
-                            AchievementRewards.command(command, player.getName(), faction.getDisplayName()));
-                }
-            });
+        // online is never empty here (announce skips empty lists). A command that names %player% runs for every
+        // online member; one without it runs once, for the first member, instead of once per member.
+        for (String command : tier.commands) {
+            List<Player> targets = AchievementRewards.perPlayer(command) ? online : online.subList(0, 1);
+            for (Player player : targets) {
+                MineClans.runForEntity(player, () -> {
+                    if (player.isOnline()) {
+                        Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
+                                AchievementRewards.command(command, player.getName(), faction.getDisplayName()));
+                    }
+                });
+            }
         }
     }
 
