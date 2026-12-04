@@ -130,4 +130,46 @@ public class ClanTitleCacheTest {
         assertNull(cache.get(second));
         assertTrue(cache.beginLoad(second));
     }
+
+    @Test
+    public void aForgottenClanWithNoOutstandingTokenLeavesNoGenerationEntry() {
+        ClanTitleCache cache = new ClanTitleCache();
+        UUID clan = UUID.randomUUID();
+        assertTrue(cache.beginLoad(clan));
+        cache.finishLoad(clan, "Reaper");
+
+        cache.forget(clan);
+
+        assertEquals("no token can be outstanding, so the generation must not be kept", 0, cache.trackedGenerations());
+        assertTrue(cache.beginLoad(clan));
+    }
+
+    @Test
+    public void theGenerationEntryIsKeptWhileAGrantTokenIsOutstandingAndDroppedAfterIt() {
+        ClanTitleCache cache = new ClanTitleCache();
+        UUID clan = UUID.randomUUID();
+        long token = cache.generation(clan);
+
+        cache.forget(clan);
+        assertEquals(1, cache.trackedGenerations());
+
+        assertFalse(cache.put(clan, token, "Slayer"));
+        assertEquals("the stale grant released its token, so the entry is evicted", 0, cache.trackedGenerations());
+        assertNull(cache.get(clan));
+    }
+
+    @Test
+    public void aStaleTokenStaysRejectedWhileAnotherHolderStillHoldsAToken() {
+        ClanTitleCache cache = new ClanTitleCache();
+        UUID clan = UUID.randomUUID();
+        long stale = cache.generation(clan);
+        cache.forget(clan);
+        long fresh = cache.generation(clan);
+
+        assertTrue(cache.put(clan, fresh, "Slayer"));
+        assertEquals("the stale token is still outstanding, so the generation stays", 1, cache.trackedGenerations());
+
+        assertFalse("an evicted-looking generation must not accept the stale token", cache.put(clan, stale, "Reaper"));
+        assertEquals("Slayer", cache.get(clan));
+    }
 }
