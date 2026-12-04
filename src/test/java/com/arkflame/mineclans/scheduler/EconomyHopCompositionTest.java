@@ -47,11 +47,11 @@ public class EconomyHopCompositionTest {
                 global.execute(() -> {
                     long started = System.nanoTime();
                     waitingNanos.addAndGet(started - queued);
+                    hops.incrementAndGet();
                     try {
                         task.run();
                     } finally {
                         doingNanos.addAndGet(System.nanoTime() - started);
-                        hops.incrementAndGet();
                     }
                 });
             });
