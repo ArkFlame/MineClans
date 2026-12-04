@@ -113,6 +113,9 @@ public class DatabaseMigrationRunner {
             provider.getWarDAO().createTable();
             provider.getWarHistoryDAO().createTable();
         }));
+        // Chest pages whose save failed are kept here so a restart before the retry succeeds does not lose them.
+        steps.add(pending("2026_12_04_chest_parked_v1", "held chest pages table created",
+                () -> provider.getChestDAO().createParkedTable()));
         return steps;
     }
 

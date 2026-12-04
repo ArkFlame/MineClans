@@ -2,7 +2,9 @@ package com.arkflame.mineclans.providers.daos.sql;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -16,6 +18,7 @@ import com.arkflame.mineclans.utils.InventoryUtil;
 public class ChestDAO {
     private final String TABLE_NAME;
     private final String pagesTable;
+    private final String parkedTable;
 
     protected final String CREATE_TABLE_QUERY;
     protected final String INSERT_CHEST_QUERY;
@@ -27,6 +30,7 @@ public class ChestDAO {
         this.provider = provider;
         this.TABLE_NAME = MineClans.getSqlTableNames().getChests();
         this.pagesTable = TABLE_NAME + "_pages";
+        this.parkedTable = TABLE_NAME + "_parked";
         this.SELECT_BY_FACTION_ID_QUERY = "SELECT chest_contents FROM " + TABLE_NAME + " WHERE faction_id = ?";
         this.DELECT_CHEST_QUERY = "DELETE FROM " + TABLE_NAME + " WHERE faction_id = ?";
         this.CREATE_TABLE_QUERY = "CREATE TABLE IF NOT EXISTS " + TABLE_NAME + " ("
@@ -83,6 +87,56 @@ public class ChestDAO {
     public void deleteFactionChest(UUID id) {
         provider.executeUpdateQuery(DELECT_CHEST_QUERY, id);
         provider.executeUpdateQuery("DELETE FROM " + pagesTable + " WHERE faction_id = ?", id);
+        provider.executeUpdateQuery("DELETE FROM " + parkedTable + " WHERE faction_id = ?", id);
+    }
+
+    /** Creates the table that keeps chest pages whose save failed, so a restart does not lose them. */
+    public void createParkedTable() {
+        provider.executeUpdateQuery("CREATE TABLE IF NOT EXISTS " + parkedTable
+                + " (faction_id CHAR(36) NOT NULL, page_number INT NOT NULL, chest_contents TEXT,"
+                + " PRIMARY KEY (faction_id, page_number))");
+    }
+
+    /** Writes a held page. A later park of the same clan and page replaces the row. */
+    public void saveParkedPage(UUID id, int page, String data) {
+        provider.executeUpdateQuery("INSERT INTO " + parkedTable
+                + " (faction_id, page_number, chest_contents) VALUES (?, ?, ?) "
+                + provider.getDialect().upsertClause("faction_id, page_number", "chest_contents"), id, page, data);
+    }
+
+    /** Removes a held page once it has been saved or its clan is gone. */
+    public void deleteParkedPage(UUID id, int page) {
+        provider.executeUpdateQuery("DELETE FROM " + parkedTable + " WHERE faction_id = ? AND page_number = ?",
+                id, page);
+    }
+
+    /** Every held page that survived the last shutdown, in no particular order. */
+    public List<ParkedPage> loadParkedPages() {
+        List<ParkedPage> pages = new ArrayList<>();
+        provider.executeSelectQuery("SELECT faction_id, page_number, chest_contents FROM " + parkedTable,
+                new ResultSetProcessor() {
+                    @Override
+                    public void run(ResultSet rows) throws SQLException {
+                        while (rows.next()) {
+                            pages.add(new ParkedPage(UUID.fromString(rows.getString(1)), rows.getInt(2),
+                                    rows.getString(3)));
+                        }
+                    }
+                });
+        return pages;
+    }
+
+    /** One held chest page as stored in the parked table. */
+    public static final class ParkedPage {
+        public final UUID clan;
+        public final int page;
+        public final String data;
+
+        public ParkedPage(UUID clan, int page, String data) {
+            this.clan = clan;
+            this.page = page;
+            this.data = data;
+        }
     }
 
     public void deleteChest(UUID id) {
