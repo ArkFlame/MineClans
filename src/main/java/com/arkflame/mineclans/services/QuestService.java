@@ -1,5 +1,6 @@
 package com.arkflame.mineclans.services;
 
+import com.arkflame.mineclans.utils.MaterialFallbacks;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.WeekFields;
@@ -138,7 +139,7 @@ public class QuestService {
         }
         Map<Material, Integer> items = new LinkedHashMap<>();
         for (Map<?, ?> entry : section.getMapList("rewards.items")) {
-            Material material = Material.matchMaterial(String.valueOf(entry.get("material")));
+            Material material = MaterialFallbacks.lookup(String.valueOf(entry.get("material")), Material::matchMaterial);
             int amount = entry.get("amount") instanceof Number ? ((Number) entry.get("amount")).intValue() : 0;
             if (material != null && material != Material.AIR && amount > 0) {
                 items.merge(material, amount, Integer::sum);

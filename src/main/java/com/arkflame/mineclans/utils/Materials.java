@@ -119,7 +119,7 @@ public class Materials {
      */
     public static Material get(String... names) {
         for (String name : names) {
-            Material material = Material.getMaterial(name.toUpperCase());
+            Material material = MaterialFallbacks.lookup(name, Material::getMaterial);
             if (material != null) {
                 return material;
             }

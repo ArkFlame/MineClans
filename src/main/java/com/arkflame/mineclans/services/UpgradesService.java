@@ -26,6 +26,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.utils.MaterialFallbacks;
 import com.arkflame.mineclans.api.events.BankTransactionEvent;
 import com.arkflame.mineclans.api.events.EventDispatcher;
 import com.arkflame.mineclans.services.DisbandTombstones;
@@ -180,7 +181,8 @@ public class UpgradesService implements Listener {
             }
             for (Object object : (List<?>) configuredItems) {
                 Map<?, ?> item = values(object);
-                Material material = Material.matchMaterial(String.valueOf(item.get("material")));
+                Material material = MaterialFallbacks.lookup(String.valueOf(item.get("material")),
+                        Material::matchMaterial);
                 int amount = integer(item.get("amount"), 0);
                 if (material == null || material == Material.AIR || amount <= 0) {
                     throw new IllegalArgumentException("invalid item requirement: " + item);
