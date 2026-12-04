@@ -1212,7 +1212,7 @@ public class MineClans extends JavaPlugin {
                 (stage, criticality, error) -> getLogger().log(Level.SEVERE,
                         "MineClans reload stage '" + stage + "' failed (" + criticality + ")", error));
         // A reload can switch a feature off, so every open plugin menu is closed; players reopen it on the new state.
-        com.arkflame.mineclans.menus.OpenMenus.closeFor(new ArrayList<>(getServer().getOnlinePlayers()));
+        com.arkflame.mineclans.menus.OpenMenus.closeAllForReload(new ArrayList<>(getServer().getOnlinePlayers()));
         if (outcome.aborted()) {
             if (sender != null) {
                 sender.sendMessage(messages.getText("features.reload.failed"));
