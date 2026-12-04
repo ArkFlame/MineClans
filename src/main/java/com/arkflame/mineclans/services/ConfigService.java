@@ -63,6 +63,7 @@ public final class ConfigService {
         route("map");
         route("autoclaim");
         route("extras");
+        route("motd");
         route("upgrades");
         route("quests");
         route("perks");

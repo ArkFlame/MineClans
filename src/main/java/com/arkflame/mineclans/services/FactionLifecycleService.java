@@ -149,6 +149,7 @@ public class FactionLifecycleService {
                 plugin.getPerkService().forget(factionId);
             }
             com.arkflame.mineclans.features.SlowChatFeature.forget(factionId);
+            com.arkflame.mineclans.features.ExtrasFeature.forgetClan(factionId);
             if (plugin.getClanChatHistory() != null) {
                 plugin.getClanChatHistory().forget(factionId);
             }

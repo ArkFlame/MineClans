@@ -44,7 +44,9 @@ public final class DeprecatedConfigKeys {
                     "Not a rename: the old key was a distance in front of the eyes (2.5), and before that the "
                             + "maximum show distance (2.0). The new key limits the distance to the chunk centre."),
             new Entry("holograms.yml", "offset", "height-offset", "unreleased, after 1.2.1",
-                    "Default changed from 0.0 to 1.0 blocks above eye level. The value is not copied.")));
+                    "Default changed from 0.0 to 1.0 blocks above eye level. The value is not copied."),
+            new Entry("extras.yml", "motd-max-length", "max-length", "unreleased, after 1.2.1",
+                    "Moved to motd.yml with the other MOTD settings. Set max-length there; this value is ignored.")));
 
     private DeprecatedConfigKeys() {
     }

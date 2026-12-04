@@ -14,6 +14,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.events.EventDispatcher;
@@ -34,6 +35,8 @@ public final class ExtrasFeature extends FeatureCommand implements Listener {
     private static final int BANS_PER_PAGE = 10;
     /** Banned names per clan, filled by /f bans and by bans and unbans on this server. Tab completion reads only this. */
     private static final Map<UUID, Set<String>> BAN_NAMES = new ConcurrentHashMap<>();
+    /** When each player was last shown the clan MOTD on join, in epoch millis. Throttles rejoin spam. */
+    private static final Map<UUID, Long> MOTD_SHOWN = new ConcurrentHashMap<>();
 
     public ExtrasFeature(MineClans plugin) {
         super(plugin, "extras", "extras");
@@ -229,7 +232,23 @@ public final class ExtrasFeature extends FeatureCommand implements Listener {
         }
     }
 
+    /** Whether motd.yml switches the clan MOTD on. The whole /f motd subcommand follows it. */
+    static boolean motdEnabled() {
+        MineClans plugin = MineClans.getInstance();
+        return plugin != null && plugin.getConfigService() != null && plugin.getConfigService().isEnabled(MOTD);
+    }
+
+    private static Object motdSetting(String key) {
+        MineClans plugin = MineClans.getInstance();
+        return plugin == null || plugin.getConfigService() == null ? null
+                : plugin.getConfigService().get(MOTD, key);
+    }
+
     private void motd(Player player, String[] args) {
+        if (!motdEnabled()) {
+            disabled(player);
+            return;
+        }
         Faction own = faction(player, false);
         if (own == null) {
             return;
@@ -237,20 +256,20 @@ public final class ExtrasFeature extends FeatureCommand implements Listener {
         if (args.length == 0) {
             query(player, () -> dao().getFeatures(own.getId(), MOTD).get("text"),
                     value -> send(player, value == null ? "extras.motd-empty" : "extras.motd-show",
-                            "%motd%", value == null ? "" : value));
+                            "%motd%", value == null ? "" : MotdRules.renderForServer(value, maxLength())));
             return;
         }
         FactionPlayer member = member(player);
         if (member == null || member.getFaction() == null
-                || member.getRank().isLowerThan(Rank.MODERATOR)) {
+                || member.getRank().isLowerThan(MotdRules.whoMaySet(String.valueOf(motdSetting("who-may-set"))))) {
             send(player, "extras.no-permission");
             return;
         }
-        Object configured = plugin.getConfigService().get("extras", "motd-max-length");
-        int max = configured instanceof Number ? ((Number) configured).intValue() : 120;
+        int max = maxLength();
         // The MOTD keeps its colour codes (for players with mineclans.color); length is judged on visible text.
-        String joined = String.join(" ", args);
-        String text = "clear".equalsIgnoreCase(ColorUtil.strip(ColorUtil.sanitize(joined))) ? null
+        // Obfuscation and click or hover JSON are removed before anything is stored.
+        String joined = MotdRules.sanitize(String.join(" ", args));
+        String text = "clear".equalsIgnoreCase(ColorUtil.strip(joined)) ? null
                 : ColorUtil.storable(joined, player.hasPermission(ColorUtil.COLOR_PERMISSION));
         if (text != null && (ColorUtil.visibleLength(text) == 0 || ColorUtil.visibleLength(text) > max
                 || text.length() > ColorUtil.MAX_RAW_LENGTH)) {
@@ -265,13 +284,26 @@ public final class ExtrasFeature extends FeatureCommand implements Listener {
                 "%motd%", value == null ? "" : value));
     }
 
+    /** Visible MOTD length limit from motd.yml. */
+    static int maxLength() {
+        return MotdRules.maxLength(motdSetting("max-length"));
+    }
+
+    /** Clears what the MOTD join shows remembers about a clan that was disbanded. Called from the disband path. */
+    public static void forgetClan(UUID clanId) {
+        if (clanId != null) {
+            BAN_NAMES.remove(clanId);
+        }
+    }
+
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
-        if (!enabled()) {
+        if (!enabled() || !motdEnabled() || !Boolean.TRUE.equals(motdSetting("show-on-join"))) {
             return;
         }
         Player player = event.getPlayer();
-        plugin.getFactionPlayerManager().preloadAsync(player.getUniqueId())
+        UUID playerId = player.getUniqueId();
+        plugin.getFactionPlayerManager().preloadAsync(playerId)
                 .thenAccept(member -> {
                     Faction own = member == null ? null : member.getFactionIfCached();
                     if (own == null) {
@@ -280,12 +312,34 @@ public final class ExtrasFeature extends FeatureCommand implements Listener {
                     UUID factionId = own.getId();
                     plugin.getDatabaseExecutor().supply(() -> dao().getFeatures(factionId, MOTD).get("text"))
                             .thenAccept(value -> {
-                                if (value == null || !player.isOnline()) {
+                                long now = System.currentTimeMillis();
+                                long throttle = MotdRules.throttleMillis(motdSetting("throttle-seconds"));
+                                if (!MotdRules.showOnJoin(true, true, value) || !player.isOnline()
+                                        || MotdRules.throttled(MOTD_SHOWN.get(playerId), now, throttle)) {
                                     return;
                                 }
-                                MineClans.runForEntity(player,
-                                        () -> send(player, "extras.motd-join", "%motd%", value));
+                                MOTD_SHOWN.put(playerId, now);
+                                long delay = MotdRules.joinDelayTicks(motdSetting("join-delay-ticks"));
+                                MineClans.runForEntityLater(player, () -> {
+                                    // The player may have left during the delay; the throttle stays recorded either way.
+                                    if (player.isOnline()) {
+                                        send(player, "extras.motd-join", "%motd%",
+                                                MotdRules.renderForServer(value, maxLength()));
+                                    }
+                                }, delay);
                             });
                 }).exceptionally(error -> null);
+    }
+
+    /**
+     * On leave, drops a join-throttle record once its window has passed, so the map only holds players who could
+     * still be throttled. A record inside the window stays, so a quick rejoin does not repeat the MOTD.
+     */
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        long throttle = MotdRules.throttleMillis(motdSetting("throttle-seconds"));
+        long now = System.currentTimeMillis();
+        MOTD_SHOWN.computeIfPresent(event.getPlayer().getUniqueId(),
+                (id, shownAt) -> now - shownAt >= throttle ? null : shownAt);
     }
 }

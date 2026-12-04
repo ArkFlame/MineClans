@@ -227,7 +227,8 @@ server to apply them:
 | `database.yml` | Storage backend (`SQLITE` or `MYSQL`), table prefix, SQLite file and MySQL connection. | none (core setting) |
 | `description.yml` | Public clan description. | `enabled: true` |
 | `events.yml` | Competition interval, time limit and custom event definitions. | `enabled: true` |
-| `extras.yml` | Clan MOTD, bans, `/f near` and `/f delhome`. | `enabled: true` |
+| `extras.yml` | Bans, `/f near` and `/f delhome`. | `enabled: true` |
+| `motd.yml` | `/f motd`: the longest visible length, whether the MOTD is shown when a member joins, the delay and per-player throttle for that, and the lowest rank that may set it. | `enabled: true` |
 | `general.yml` | Server identity (`server-id`), cross-server homes, home warmup and score weights. | none (core setting) |
 | `glow.yml` | Member glow (requires PacketEvents). | `enabled: true` |
 | `holograms.yml` | Hologram duration, placement (`height-offset`, `max-vertical-distance`, `max-horizontal-distance`), claim-entry behavior and lines. The hologram sits at the centre of the player's chunk and is removed when that claim is unclaimed or the clan disbands. | `enabled: true` |

@@ -1,0 +1,12 @@
+# Clan MOTD: the message set with /f motd and optionally shown when a member joins.
+enabled: true
+# Longest MOTD allowed, counted in visible characters (colour codes are free). Longer stored text is cut on display.
+max-length: 120
+# Show the MOTD to a member once they join, after join-delay-ticks. Off keeps /f motd working.
+show-on-join: true
+# Ticks to wait after the join before the MOTD appears (20 ticks = 1 second). Bounded to 0 through 1200.
+join-delay-ticks: 40
+# Seconds before the same player is shown the MOTD again. A quick leave and rejoin inside this window shows nothing.
+throttle-seconds: 300
+# Lowest clan rank that may set or clear the MOTD: LEADER, COLEADER, MODERATOR, MEMBER or RECRUIT.
+who-may-set: MODERATOR
