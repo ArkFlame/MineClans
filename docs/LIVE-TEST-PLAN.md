@@ -202,10 +202,39 @@ These are the features that changed the most. Each one is a click table, so test
 
 ### P3.2 `/c` alias and kill milestones
 
-- `/c` runs the same commands as `/f`. Expected: `/c help` lists the same help.
+- `/c help` lists the help: `help` is on the `command-alias.allow-list` in `chat.yml`. Expected: help text, not a chat
+  line. `/c leave now` (not on the list) must go to clan chat, not run `leave`.
 - If the kill milestone feature is enabled in its feature file, a milestone announces once, not on every kill
-  after it.
-- Inspect: `plugin.yml` aliases; the feature file for kill milestones (name it from `plugins/MineClans/` listing).
+  after it. Set `milestones: [2]` in `kill-milestones.yml`, run `/f reload`, and get two kills: the line appears on the
+  second kill only.
+- Inspect: `plugin.yml` aliases; `kill-milestones.yml`, `chat.yml`.
+
+### P3.4 Clan chat slow mode (`/f slowchat`)
+
+- As a leader: `/f slowchat 10`, then send two clan messages within 10 seconds. Expected: the first goes out, the second
+  is held and the player sees a wait line with whole seconds. After 10 seconds it goes out.
+- As a moderator: the same messages are never held. `/f slowchat off` clears it.
+- Failure looks like: a held message reaches clan chat, or a moderator is slowed.
+- Inspect: `slow-chat.yml`. Slow mode is memory only: a restart clears it.
+
+### P3.5 Clan chat history (`chat-history.yml`, off by default)
+
+- Set `enabled: true`, `/f reload`, send three clan lines, then rejoin the server as a member. Expected: the lines are
+  shown on join, in the player's language. Nothing is written to disk.
+- Failure looks like: lines shown after a restart (should be cleared), or no lines at all after `/f reload`.
+
+### P3.6 Respawn at clan home (`respawn-home.yml`, off by default)
+
+- Set `enabled: true`, `/f reload`. Set a clan home with `/f sethome`, die elsewhere. Expected: respawn at the clan
+  home. With a bed set, the bed wins.
+- Failure looks like: respawn at world spawn with the switch on and a home set in the same world.
+
+### P3.7 Menus close on disband and on reload
+
+- As a leader, open `/f perks` or `/f buff`. Have another member disband the clan from a second window (or disband
+  as the leader). Expected: the open menu closes for every online member of the clan. A player outside the clan keeps
+  an open menu.
+- Run `/f reload`. Expected: every open plugin menu closes; the players reopen it on the new state.
 
 ### P3.3 Clan compare (`/f compare`)
 

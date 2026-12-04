@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### Added (this round, documented)
+- Clan compare (`/f compare`), clan achievements (`/f achievements`), daily login streak, `/c` command-alias routing,
+  role editor, clan chat history, kill milestones, respawn at clan home and clan chat slow mode (`/f slowchat`) are
+  now listed in the README feature, command, permission and configuration tables, and in `docs/HANDOFF.md`.
+- `docs/LIVE-TEST-PLAN.md` P3.4 to P3.7: slow chat, chat history, respawn at clan home, and menus closing on disband
+  and reload.
+
+### Changed
+- Menu close paths (`OpenMenus`, `MenuLifecycleListener`) take a `Host` seam for the server calls. The disband and
+  reload close paths are unit tested with fakes.
+- Slow chat prunes its send map at most once a minute instead of on every message.
+- Kill milestones parse `kill-milestones.yml` once per configured value instead of on every kill.
+- Title placeholder requests check a lock-free loaded set before taking the cache monitor.
+
+### Tests
+- `MenuLifecycleCloseTest`: each open menu of an online clan member closes exactly once; other players are untouched;
+  reload closes every open plugin menu.
+- `PerkServicePurchaseTest`: two concurrent buy attempts charge the clan once.
+- Scoped micro-benchmarks for the features added since section 15 (`Section16MicroBenchTest`,
+  `ChatAliasMicroBenchTest`, `ProtectionSettingsMicroBenchTest`); numbers in `docs/PERFORMANCE.md` section 16.
+
 ### Added
 - `/f roles` with no arguments opens a leader-only role permission grid. Rows are the roles (the leader row is fixed),
   columns are the configured permissions. Leaders click a cell to allow or deny it; other members see the grid

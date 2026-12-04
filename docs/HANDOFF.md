@@ -15,7 +15,22 @@ use [`docs/LIVE-TEST-PLAN.md`](LIVE-TEST-PLAN.md).
   lectern, plus `claim-flags.yml` protections (explosions, vehicles, entity placement and block change, and more).
 - Relations (ally, truce, enemy, neutral), roles, ranks and power, power loss on death (Redis publishes the change).
 - Bank, bank interest, bank log, buffs, perks, quests, levels, clan events, melodies, leaderboard, stats, playtime.
+  Perk purchases go through `PerkService.PurchaseGate` (one in-flight buy per clan) and `settlePurchase` (charge, save,
+  refund on a failed save).
 - Homes, warps, `stuck`, description, tag, welcome, MOTD, bans, mute, rejoin cooldown, audit log, disband confirmation.
+- Newer feature set (each behind its own `enabled:` switch unless noted):
+  - Clan compare (`/f compare <clan> <clan>`, `compare.yml`) and clan achievements (`/f achievements`, `achievements.yml`).
+    Achievement rewards stay off until `rewards.enabled: true`. Titles are memory-only per clan (`ClanTitleCache`) and
+    loaded on the database lane.
+  - Daily login streak (`login-streak.yml`, off by default). Checked on join only.
+  - Command shortcut rules for `/c` (`chat.yml` `command-alias`): only the allow-listed words run a subcommand.
+    `ChatAliasRules` holds the pure rules; `FactionsCommand` routes through them. `/f` and the other labels are unchanged.
+  - Role editor (`role-editor.yml`): the leader grid that `/f roles` opens. It uses the `mineclans.roles` permission.
+  - Clan chat history (`chat-history.yml`, off by default): in memory only, replayed to a member on join.
+  - Kill milestones (`kill-milestones.yml`): announced once per threshold, on the kill that passes it.
+  - Respawn at clan home (`respawn-home.yml`, off by default).
+  - Clan chat slow mode (`/f slowchat`, `slow-chat.yml`): in memory only, moderators and above are never slowed.
+  - Menu lifecycle: a disband or `/f reload` closes open plugin menus through `OpenMenus` and `MenuLifecycleListener`.
 - Optional integrations, each behind a switch and a soft-dependency check: Vault (creation fee), Dynmap, BlueMap
   (opt-in, never run), PacketEvents (glow, holograms), ProtocolLib, Redis, MySQL and SQLite storage.
 - Reload: `/f reload` (needs `mineclans.admin`) runs `ReloadPlan`: config, catalogs, presentation, features, tasks.
@@ -25,18 +40,37 @@ use [`docs/LIVE-TEST-PLAN.md`](LIVE-TEST-PLAN.md).
 
 | File | What it controls | Reload |
 | --- | --- | --- |
-| `general.yml` | Server id, name blacklist, clan-wide defaults | live |
+| `general.yml` | Server id, name blacklist, clan-wide defaults, home warmup, score weights | live |
 | `database.yml` | SQLite or MySQL, table prefix, pool size | restart |
 | `redis.yml` | Cross-server channel and auth | restart |
 | `claims.yml`, `claim-flags.yml` | Claim rules, particles, protection switches | live |
-| `protection.yml` | Ally and truce grants; structure-growth, projectile-interact, lectern | live |
-| `trust.yml` | Claim trust on or off, max per clan, actions granted | live |
 | `claim-alerts.yml` | Raid and intrusion alerts, cooldown, moderators-only | live |
-| `disband-confirm.yml` | Two-step disband switch and window | live |
+| `claiminfo.yml`, `autoclaim.yml`, `border-effects.yml`, `map.yml` | `/f claiminfo`, auto-claim, claim borders, ASCII map | live |
+| `protection.yml` | Ally and truce grants; structure-growth, projectile-interact, lectern, ender chest | live |
+| `trust.yml` | Claim trust on or off, max per clan, actions granted | live |
+| `chatspy.yml` | Staff read-only copy of clan and alliance chat | live |
+| `chat.yml` | Clan and alliance chat switching, `clan-tag` format, `command-alias` (`/c` allow-list) | live |
+| `chat-history.yml` | Clan chat history in memory: on/off, `size`, `replay` on join (off by default) | live |
+| `slow-chat.yml` | Clan chat slow mode (`/f slowchat`), held in memory | live |
+| `kill-milestones.yml` | Kill-count announcements, `milestones` list (at most 10 read) | live |
+| `respawn-home.yml` | Respawn at the clan home (off by default) | live |
+| `achievements.yml` | Achievement tiers per track, `rewards.enabled` (off until set) | live |
+| `compare.yml` | `/f compare` settings, `show-bank` | live |
+| `login-streak.yml` | Daily login streak, `timezone`, `cap`, per-day rewards (off by default) | live |
+| `role-editor.yml` | Leader-only `/f roles` grid: allow or deny per role, with its icons | live |
+| `roles.yml` | Per-role clan permissions and leader overrides | live |
 | `power.yml` | `power-loss-on-death` (0 disables), multipliers | live |
 | `stuck.yml`, `creation-fee.yml`, `welcome.yml` | `/f stuck`, clan creation fee and refund, welcome text | live |
 | `bluemap.yml` | BlueMap markers, `enabled: false` by default | live |
-| `messages.yml`, `lang/en.yml`, `lang/es.yml` | Player text; both catalogs must share one key set | live |
+| `audit.yml`, `banklog.yml`, `bank.yml`, `bank-interest.yml` | Audit log, bank history and retention, bank and personal menus, interest (off) | live |
+| `buffs.yml`, `perks.yml`, `quests.yml`, `levels.yml`, `upgrades.yml`, `events.yml` | Buffs, perks, quests, levels, upgrade tracks, clan events | live |
+| `homes.yml`, `warps.yml`, `chest.yml` | Clan homes dashboard, named warps, shared chest | live |
+| `war.yml`, `relations.yml`, `leaderboard.yml`, `stats.yml`, `seen.yml`, `playtime.yml` | War scoreboard and results, relations, `/f top`, `/f stats`, `/f seen`, member playtime | live |
+| `tag.yml`, `description.yml`, `extras.yml`, `mute.yml`, `rejoin-cooldown.yml`, `inactive.yml`, `invite-expiry.yml`, `disband-confirm.yml` | Clan tag, description, MOTD and bans, chat mutes, rejoin cooldown, inactive removal, invite expiry, two-step disband | live |
+| `holograms.yml`, `glow.yml`, `sounds.yml`, `menus.yml` | Claim holograms, member glow, sound cues, each menu switch | live |
+| `webhook.yml` | Discord-compatible webhook (off by default) | live |
+| `messages.yml`, `lang/en.yml`, `lang/es.yml`, `language.yml` | Player text and language choice; both catalogs must share one key set | live |
+| `plugin.yml` | Plugin descriptor: command aliases and permission declarations | build time |
 
 Restart-only keys are listed in `ConfigService.RESTART_REQUIRED`. A reload that changes one of them prints it in the
 reply and logs a warning; the old value stays until restart. Every other switch above is read on use.
@@ -55,6 +89,9 @@ reply and logs a warning; the old value stays until restart. Every other switch 
 8. Power loss on death with Redis on two servers (item 18, needs Redis).
 9. Creation fee charge and refund (item 15, needs Vault).
 10. The visual items 1 to 6 (border particles, holograms, sounds, upgrade menu, chest pages).
+11. The newer features are in `LIVE-TEST-PLAN.md`: `/c` allow-list routing and kill milestones (P3.2), slow chat
+    (P3.4), chat history (P3.5), respawn at clan home (P3.6), menus closing on disband and reload (P3.7), login streak
+    and achievements (P1.7), compare (P3.3) and the role grid (P3.1).
 
 ## Known limitations
 
@@ -79,6 +116,17 @@ Other open items:
 - Projectile and lectern protection: unit-tested rules only. The projectile listener is registered only after a
   `getHitBlock` probe (1.11+) and the lectern listener only when its event class exists (1.14+). Check on an old server
   that nothing breaks and the log says why.
+- Perk purchases: the in-flight gate and charge order are tested with fakes (`PerkServicePurchaseTest`, including two
+  concurrent buys that charge once). A double click through the real `PerkService` is not tested: `PerksMenu.Host`
+  does not reach it, and `PerkService` needs a running plugin to construct.
+- Menu close paths (`OpenMenus`, `MenuLifecycleListener`) are tested through a host seam. The real `Menu` and clan chest
+  holders need a server to construct, so the fake holders stand in for them.
+- Slow chat, chat history, kill milestones and respawn-home: state is memory only (slow chat, chat history) or read
+  per event (kill milestones, respawn-home). None has run with a real player. Slow chat's send map is pruned once a
+  minute; a stale entry never gives a wait, so this does not change behaviour.
+- Achievement titles: the placeholder returns empty on the first request for a clan and the title after the database
+  lane loads it. A title shown on the scoreboard can lag by one refresh.
+- `MineClansPlaceholder.title()` allocates a small lambda per call (see PERFORMANCE.md section 16). Not fixed.
 
 ## How it was verified here
 
@@ -87,8 +135,9 @@ Other open items:
   jars: spigot-api 1.20.1, bungeecord-chat, HikariCP 3.4.5, sqlite-jdbc 3.46.0.0, mysql-connector-j 8.3.0, jedis 5.2.0,
   ProtocolLib 5.3.0, packetevents 2.14.0, VaultAPI 1.7, placeholderapi 2.11.5, guava 33.8.0-jre, snakeyaml 2.2,
   junit 4.13.2 and hamcrest-core 1.3. Put guava and snakeyaml 2.x first. Do not use the stale `MineClans-1.2.1.jar`.
-- Result on 2026-12-04: 1243 JUnit 4 tests pass in that run. The earlier 45 failures came from old guava and
-  snakeyaml jars on the classpath, not from the code.
+- Result on 2026-12-04: 1729 JUnit 4 tests pass in that run (javac, `-proc:none`). The earlier 45 failures came from old
+  guava and snakeyaml jars on the classpath, not from the code. The `PERF16` micro-benchmarks print their numbers into
+  the test output (PERFORMANCE.md section 16).
 - Tests run without a Minecraft server. Bukkit types are real API jars, but no world, player or client exists.
 
 ## Proposed seams in MineClans.java (not split)

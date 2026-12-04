@@ -52,7 +52,8 @@ Deeper guides live in `docs/`:
 | Clan chat slow mode | `/f slowchat <seconds\|off>` (moderator or above) makes each member wait between clan and alliance messages, from 1 to 3600 seconds. Moderators are never slowed. The setting is held in memory, so a restart clears it (`slow-chat.yml`). |
 | Respawn at clan home | Optional (`respawn-home.yml`, off by default). A member who dies respawns at the clan home set with `/f sethome`. A player's own bed or respawn anchor still wins, and a home on another server or in an unloaded world is ignored. |
 | Clan creation fee | Optional fee taken from the Vault economy when a clan is created (`creation-fee.yml`, off by default). It is returned if creation fails, and to the leader on disband when `refund-on-disband` is true. |
-| Roles | Per-role clan permissions that leaders can override with `/f roles`. |
+| Roles | Per-role clan permissions that leaders can override with `/f roles`. The leader grid is set up in `role-editor.yml`, and the roles themselves in `roles.yml`. |
+| Command shortcut `/c` | `/c` is clan chat. Only the words on the `command-alias.allow-list` in `chat.yml` run a subcommand (for example `/c help`); every other word is chat. Switch it off with `command-alias.enabled: false`. |
 | Events | Recurring clan competitions; the winning clan earns rewards. |
 | Audit log | `/f audit [page]` records joins, leaves, kicks, rank changes, claims, home and relation changes, large bank withdrawals, upgrades, renames, mutes and disbands. Each kind can be switched off in `audit.yml`. |
 | Chat mutes | Moderators silence a member in clan chat with `/f mute` and `/f unmute` (`mute.yml`). |
@@ -145,6 +146,12 @@ default; `false` means nobody has it until a permissions plugin grants it.
 | `mineclans.events.end` | op | End a running clan competition early with `/f events end`. |
 | `mineclans.power.<tier>` | false | Raise the player's maximum power to the configured tier. Declared tiers are 15, 20, 25, 30 and 40. Tiers come from `max_power_permissions` in `power.yml`. |
 | `mineclans.power-multiplier.<multiplier>` | false | Apply a power recovery multiplier. Declared multipliers are 2 to 6. Multipliers come from `power_multipliers` in `power.yml`. |
+
+Features with no permission node of their own are switched by their file, not by a permission:
+the login streak (`login-streak.yml`), clan chat history (`chat-history.yml`), kill milestones
+(`kill-milestones.yml`), respawn at clan home (`respawn-home.yml`) and the `/c` command shortcut rules
+(`command-alias` in `chat.yml`). The role grid (`/f roles`) needs `mineclans.roles`, and clan chat slow mode
+(`/f slowchat`) needs `mineclans.slowchat` to use it, and moderator rank or above to set it.
 
 ## Soft dependencies
 
