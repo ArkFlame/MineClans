@@ -299,13 +299,45 @@ Each fix below was made with a test that failed first, unless the item says othe
 - Economy calls check whether the player is online on the player's thread, not the economy thread (`e7acc12`).
 - A held Vault refund that throws is logged at severe, and the player is refunded when the clan store throws after the charge.
 
+### Resolved in this pass (after 2.0.0)
+
+- Held chest pages are persisted in `chest_parked` (migration `2026_12_04_chest_parked_v1`, dialect upsert on SQLite and MySQL). They reload on the first chest activity after a restart and are retried then. A row is deleted when its save settles, when the clan is disbanded, or never while a newer held copy still needs it. `ParkedChestRestartSqliteTest` restarts a real SQLite file four ways. The retry itself is covered by `ParkedChestPagesTest`. Commit 12dcbe0.
+- Dynmap and BlueMap: a claim whose new owner is not in the faction cache removes the old marker. It used to keep the previous owner's marker. `MapMarkers.claimAction`, test `MapMarkersTest`. Commit 697db03.
+- `RedisJedis` reconnects back off from 1 second to 30 seconds, a connection that was up resets the schedule, and each outage logs once (`nextReconnectDelay`, test `RedisReconnectBackoffTest`). Publish failures log once per outage. Commit a03a2b0.
+- Deprecation: `PlayerInteractEvent.isCancelled` is read through `Cancellable` in `ChunkProtectionListener` (two calls, no behaviour change). Commit e6ffbb6. The other deprecation warnings are in the table below.
+
+### Checked in this pass, no defect fixed
+
+- `RedisJedis` creates the pool once and keeps it, so a reconnect does not leak a pool. `close()` runs after `stop()` and the publisher drain, so publishes finish before the pool closes.
+- v2 migrations other than players and invites: `pending()` records an id only after its body succeeds, and every body is `CREATE TABLE IF NOT EXISTS`, an index created only when missing, or an `ALTER` guarded by a column check. Every indexed column is `CHAR(36)`, a `VARCHAR` of 64 or less, or `BIGINT`, so each index is far under the 3072-byte limit at utf8mb4. No new name is a reserved word on MySQL.
+- `MapMarkers` disband, unclaim and rename: disband and unclaim go through `removeFromMemory`, which calls `dynmapRemoved` on every chunk. Rename goes through `ClanRenameRefresh.claimMarkers`, so marker labels follow the new name.
+
 ### Open
 
-- Held chest pages live only in memory. A restart before a retry succeeds loses them. The severe log names the clan and page, so staff can tell which chest was affected; nothing is persisted.
-- Not reviewed: `RedisJedis` reconnect and publish paths, `MapMarkers`, and the v2 migrations other than the players and invites keys.
+- Redis: a publish that runs before the subscriber thread creates the pool is dropped without a log. The window is the startup gap only. Creating the pool in the constructor would close it.
+- BlueMap: `enqueue` drains the pending batch when there is no scheduler and the caller is off the server thread. Queued marker edits, including removals, are dropped and a removed claim can stay on the map until the next refresh. Fixing it needs a re-arm design, so it is not changed here.
+- Claim markers for an uncached owner are removed (see the resolved list), so the claim is missing from the map until the next refresh. A refresh runs on enable and on load, not when the owner's faction later loads.
+- Dynmap and BlueMap `start()` runs once, so a config reload cannot enable a map layer that was off at startup.
+- `MapMarkers.blueMapSetId` maps distinct world names such as `a.b` and `a_b` to one set, and a null world collides with a world named `unknown`.
+- `DatabaseMigrationRunner.tableExists` passes the table name as a `LIKE` pattern, so `_` matches any character. With the configured prefixes this has not caused a false match, but it is not escaped.
+- `migrateHotPathIndexes` marks itself applied even when `ensureIndex` skipped a missing table. All of those tables are created earlier in `createTables`, so this is not reachable in the normal start order.
 - `EconomyThread.await` rethrows a failed hop's cause, and the bank code turns a throw into a refusal at the adapter. A non-Vault economy adapter that throws on a clean refusal would be reported as uncertain. Not tested against a second economy adapter.
 - `BankMoveFlow` and `ClanBankOps.deposit` are reviewed only on the refund path.
-- Lint, declined: 17 deprecation warnings are Bukkit API calls (`getOfflinePlayer(String)`, `playEffect`, `ItemStack` durability and data, `PlayerInteractEvent.isCancelled`, and similar). Each replacement changes behaviour on at least one supported server version, so they stay.
+- Lint: `javac -Xlint:deprecation` on `src/main` reported 35 warnings before this pass and reports 33 now. The 2 `PlayerInteractEvent.isCancelled` warnings were fixed. The 33 left are below. Every one is either a legacy Bukkit or Bungee call that has no replacement on every supported server version, or a replacement that changes behaviour.
+
+| Where (src/main/.../) | Deprecated call | Why it stays | Minimum version for the replacement |
+| --- | --- | --- | --- |
+| `utils/Titles.java` (lines 9-11, 125, 127, 211, 220; 19 warnings) | Bungee `ChatMessageType`, `TextComponent`, `ComponentSerializer`, `fromLegacyText`, `toString(BaseComponent)` | The packet fallback for servers without the Spigot title API builds Bungee components. Adventure is not on Spigot before 1.16. | Adventure: Paper 1.16.5 or Spigot with Adventure. Spigot 1.8 has no other component type. |
+| `services/PerkService.java:385` | `LivingEntity.addPotionEffect(PotionEffect, boolean)` | The `force` flag replaces a stronger effect. The one-argument form drops that behaviour. | Same method, one-argument form, Bukkit 1.8 (behaviour change, not made). |
+| `features/ExtrasFeature.java:149,176`, `features/RejoinCooldownFeature.java:127`, `features/MuteFeature.java:288`, `commands/subcommands/FactionsPowerCommand.java:44` | `Bukkit.getOfflinePlayer(String)` | These take only a name. `getOfflinePlayer(UUID)` needs an id the call sites do not have, and the name lookup can read the server cache or the network. | `getOfflinePlayer(UUID)`, Bukkit 1.8. Needs a name-to-id source first. |
+| `hooks/ProtocolLibHook.java:194` | `Block.getData()` (legacy data byte) | Used for the legacy block data the packet code compares. | `Block.getBlockData()`, Bukkit 1.13 (the flattening). |
+| `menu/FactionsClaimsInventoryMenu.java:143` | `new ItemStack(Material, int, short)` | The short is a legacy durability. | `new ItemStack(Material, int)` plus `Damageable`, Bukkit 1.13. |
+| `modernlib/menus/items/MenuItem.java:31,51` | `ItemStack.setDurability(short)`, `getDurability()` | Durability is legacy on Bukkit before 1.13, and this class supports those servers. | `Damageable.setDamage` and `getDamage`, Bukkit 1.13. |
+| `listeners/ChunkProtectionTargets.java:92` | `org.bukkit.material.MaterialData` | Legacy block-data type used in the target table. | `BlockData`, Bukkit 1.13. |
+| `listeners/PlayerKillListener.java:27` | `World.getGameRuleValue(String)` | Name lookup of a game rule. | `getGameRuleValue(GameRule)`, Bukkit 1.13. |
+| `utils/particle/ParticleUtil.java:71`, `modernlib/utils/Effects.java:41` | `Player.playEffect(Location, Effect, int)` | This is the fallback for servers without the particle API. `ParticleUtil.getParticleOrEffect` already chooses between them. | `Player.spawnParticle`, Bukkit 1.9, for the particle cases only. |
+
+Commit e6ffbb6 fixed the `ChunkProtectionListener` pair. The minimum versions are taken from the Bukkit and Spigot API history, not checked against each jar, so confirm one before a replacement is written.
 - Lint, declined: 6 `this-escape` warnings remain on classes that are subclassed (see above).
 
 ### Checked, no defect found

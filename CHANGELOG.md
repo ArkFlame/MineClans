@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Fixed: chest pages whose save failed after every retry are written to a `chest_parked` table (new versioned
+  migration), so a restart before the retry succeeds no longer loses them. They reload on the first chest activity
+  after startup.
+- Fixed: Dynmap and BlueMap remove a claim marker when the new owner is not in the faction cache, instead of leaving
+  the previous owner's marker on the map.
+- Fixed: Redis reconnects back off from 1 second to 30 seconds (they were every second), and each outage logs once.
+  Publish failures log one warning per outage.
+- Fixed: a deprecated `PlayerInteractEvent.isCancelled` call goes through `Cancellable`. Behaviour is unchanged.
 - Added: `/f radar` (permission `mineclans.radar`) toggles an action-bar compass with nearby clan members (green),
   allies (blue) and enemies (red), with direction arrows from the viewer's yaw and distances in blocks. Configured in
   `radar.yml`: `radius`, `include-enemies`, `max-targets`, `update-interval-ticks` and the colours. The PacketEvents
