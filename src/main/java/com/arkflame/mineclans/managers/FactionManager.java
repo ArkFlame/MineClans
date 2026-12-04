@@ -407,14 +407,16 @@ public class FactionManager {
     public synchronized boolean updateFactionName(UUID factionId, String newName) {
         FactionNamingUtil.checkName(newName);
         Faction faction = getFaction(factionId);
-        if (faction == null || getFactionIfCached(newName) != null) {
+        // The name may be held by this clan itself (a change of case only); another clan's name blocks the rename.
+        Faction holder = getFactionIfCached(newName);
+        if (faction == null || (holder != null && holder != faction)) {
             return false;
         }
         String oldName = faction.getNameIfKnown();
         faction.setName(newName);
         faction.setRenameCooldown();
         if (oldName != null) {
-            factionCacheByName.remove(oldName, faction);
+            factionCacheByName.remove(oldName.toLowerCase(Locale.ROOT), faction);
         }
         cache(faction);
         return true;

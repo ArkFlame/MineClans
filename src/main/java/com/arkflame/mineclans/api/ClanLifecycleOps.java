@@ -1,5 +1,6 @@
 package com.arkflame.mineclans.api;
 
+import java.util.Objects;
 import java.util.UUID;
 import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
@@ -191,18 +192,18 @@ final class ClanLifecycleOps {
             return new RenameResult(null, RenameResultState.NULL_NAME);
         }
 
-        Faction faction = MineClans.getInstance().getFactionManager().getFaction(newName);
-        if (faction != null) {
+        FactionPlayer factionPlayer = ctx.factionPlayerManager
+                .getOrLoad(player.getUniqueId());
+        Faction playerFaction = factionPlayer == null ? null : factionPlayer.getFaction();
+
+        Faction holder = MineClans.getInstance().getFactionManager().getFaction(newName);
+        if (collidesWithAnotherClan(holder, playerFaction)) {
             return new RenameResult(null, RenameResultState.ALREADY_EXISTS);
         }
 
         if (!FactionNamingUtil.isValidName(newName)) {
             return new RenameResult(null, RenameResultState.INVALID_NAME);
         }
-
-        FactionPlayer factionPlayer = ctx.factionPlayerManager
-                .getOrLoad(player.getUniqueId());
-        Faction playerFaction = factionPlayer == null ? null : factionPlayer.getFaction();
 
         if (playerFaction == null) {
             return new RenameResult(null, RenameResultState.NOT_IN_FACTION);
@@ -234,6 +235,17 @@ final class ClanLifecycleOps {
 
         AuditLogFeature.record(playerFaction, player.getName(), "rename", oldName + " -> " + newName);
         return new RenameResult(playerFaction, RenameResultState.SUCCESS);
+    }
+
+    /**
+     * True when a name lookup found a clan other than the one the player is renaming. A clan that already holds the
+     * name, such as a change of case only, is not a collision.
+     */
+    static boolean collidesWithAnotherClan(Faction holder, Faction renaming) {
+        if (holder == null) {
+            return false;
+        }
+        return renaming == null || !Objects.equals(holder.getId(), renaming.getId());
     }
 
     RenameDisplayResult renameDisplay(Player player, String displayName) {

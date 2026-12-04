@@ -57,6 +57,26 @@ public class FactionManagerTest {
         assertNull(manager.getFactionIfCached("loading"));
     }
 
+    /** Renaming a clan to another case of its own name is not a collision with another clan. */
+    @Test
+    public void aClanCanBeRenamedToADifferentCaseOfItsOwnName() {
+        FactionManager manager = new FactionManager(null, () -> true);
+        Faction silver = manager.createFaction(UUID.randomUUID(), "silver");
+        Faction gold = manager.createFaction(UUID.randomUUID(), "Gold");
+
+        assertTrue(manager.updateFactionName(silver.getId(), "Silver"));
+        assertEquals("Silver", silver.getDisplayName());
+        assertSame(silver, manager.getFactionIfCached("silver"));
+
+        assertTrue(manager.updateFactionName(silver.getId(), "SILVER"));
+        assertEquals("SILVER", silver.getDisplayName());
+        assertSame(silver, manager.getFactionIfCached("SILVER"));
+
+        assertFalse("another clan's name is still taken in any case",
+                manager.updateFactionName(silver.getId(), "gOLD"));
+        assertSame(gold, manager.getFactionIfCached("gold"));
+    }
+
     @Test
     public void renamingAnUnloadedFactionDoesNotRemoveAnyLoadingEntry() {
         FactionManager manager = new FactionManager(null, () -> true);
