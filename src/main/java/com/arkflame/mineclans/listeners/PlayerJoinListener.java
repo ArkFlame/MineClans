@@ -92,6 +92,10 @@ public class PlayerJoinListener implements Listener {
                 factionPlayer.setLastActive(now);
                 factionPlayerManager.updateName(id, name);
                 applyJoinState(player, mineClans, factionPlayer, faction);
+                if (faction != null) {
+                    // A no-op unless achievements.yml turns rewards on; then it checks the clan's newly reached tiers.
+                    mineClans.getAchievementRewards().evaluate(faction);
+                }
             });
         });
     }

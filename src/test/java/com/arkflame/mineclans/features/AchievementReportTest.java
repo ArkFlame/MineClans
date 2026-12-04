@@ -101,6 +101,19 @@ public class AchievementReportTest {
     }
 
     @Test
+    public void earnedTitleSitsUnderTheHeaderOnlyWhenPresent() {
+        Map<String, List<Integer>> all = tiers("kills", new Integer[] {10});
+
+        List<String> withTitle = AchievementReport.lines(stats(12, 0, 0, 0), CLAN, all, "Slayer", TEXTS);
+        List<String> withoutTitle = AchievementReport.lines(stats(12, 0, 0, 0), CLAN, all, null, TEXTS);
+
+        assertEquals("header|faction=Alpha", withTitle.get(0));
+        assertEquals("title|title=Slayer", withTitle.get(1));
+        assertEquals(2, withoutTitle.size());
+        assertEquals("header|faction=Alpha", withoutTitle.get(0));
+    }
+
+    @Test
     public void tierListIsCleanedBeforeUse() {
         // Unsorted, duplicated and non-positive values are normalised by ClanAchievementRules.parse.
         Map<String, List<Integer>> messy = new LinkedHashMap<>();

@@ -145,6 +145,7 @@ public class MineClans extends JavaPlugin {
         private final String claimTrust;
         private final String wars;
         private final String warHistory;
+        private final String clanAchievements;
         private final String prefix;
 
         private SqlTableNames(String prefix) {
@@ -172,6 +173,7 @@ public class MineClans extends JavaPlugin {
             this.claimTrust = prefix + "_claim_trust";
             this.wars = prefix + "_wars";
             this.warHistory = prefix + "_war_history";
+            this.clanAchievements = prefix + "_clan_achievements";
         }
 
         public static SqlTableNames fromPrefix(String prefix) {
@@ -204,6 +206,7 @@ public class MineClans extends JavaPlugin {
         public String getClaimTrust() { return claimTrust; }
         public String getWars() { return wars; }
         public String getWarHistory() { return warHistory; }
+        public String getClanAchievements() { return clanAchievements; }
 
         /** The configured table prefix. Index names carry it, because SQLite index names are global per file. */
         public String getPrefix() { return prefix; }
@@ -486,6 +489,16 @@ public class MineClans extends JavaPlugin {
     private com.arkflame.mineclans.features.ClaimTrustFeature claimTrust;
 
     /** Per-player claim trust from {@code /f trust}; the listener reads its in-memory cache. */
+    private com.arkflame.mineclans.features.AchievementRewardService achievementRewards;
+
+    /** Shared by /f achievements, the title placeholder and the join check, so every reader sees one title cache. */
+    public synchronized com.arkflame.mineclans.features.AchievementRewardService getAchievementRewards() {
+        if (achievementRewards == null) {
+            achievementRewards = new com.arkflame.mineclans.features.AchievementRewardService(this);
+        }
+        return achievementRewards;
+    }
+
     public com.arkflame.mineclans.features.ClaimTrustFeature getClaimTrust() {
         return claimTrust;
     }

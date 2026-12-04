@@ -796,6 +796,8 @@ features:
     pending: "&7-"
   achievements:
     header: "&6Achievements of &e%faction%&6:"
+    title: "&6Title: &e%title%"
+    granted: "&6%clan% &7reached &e%track% %threshold%&7."
     track-kills: "Kills"
     track-level: "Level"
     track-claims: "Claimed chunks"

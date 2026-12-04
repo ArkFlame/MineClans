@@ -1,6 +1,15 @@
 # Lets any player run /f achievements [clan] to see which tiers a clan has reached.
 # Tiers are thresholds on numbers the clan already has, so nothing is stored; a tier is earned while the number is at or above it.
 enabled: true
+# Each track takes either plain numbers or entries with a title and a reward, for example:
+#   kills:
+#     - 10
+#     - at: 50
+#       title: "Reaper"
+#       reward:
+#         money: 500.0
+#         commands: ["give %player% diamond 1", "broadcast %clan% reached 50 kills"]
+# %player% is each online member and %clan% is the clan name. Titles show in /f achievements and %mineclans_title%.
 # Combined member kills. An empty list turns this track off.
 kills: [10, 50, 100, 500]
 # Clan level tiers. An empty list turns this track off.
@@ -9,3 +18,8 @@ level: [2, 5, 10]
 claims: [10, 50, 200]
 # Member count tiers. An empty list turns this track off. At most 10 values are read per track.
 members: [5, 10, 20]
+rewards:
+  # Off by default. When on, a tier is paid once per clan (money to each online member, commands run as console for each
+  # online member, and every online member is told). Rewards are checked when a member reads /f achievements or joins.
+  # Turning it on later pays every tier the clan already reached, once.
+  enabled: false

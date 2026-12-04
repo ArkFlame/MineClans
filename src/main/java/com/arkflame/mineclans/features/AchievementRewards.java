@@ -1,0 +1,153 @@
+package com.arkflame.mineclans.features;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+
+/**
+ * Pure rules for achievement rewards and titles. A tier entry in achievements.yml is either a plain threshold
+ * ({@code 50}) or a map ({@code {at: 50, title: "Reaper", reward: {money: 500, commands: [...]}}}). Both forms count
+ * toward {@link ClanAchievementRules#parse}, so the progress view does not change when rewards are added.
+ */
+public final class AchievementRewards {
+
+    private AchievementRewards() {
+    }
+
+    /** One tier of one track, with its optional title and reward. */
+    public static final class Tier {
+        public final String track;
+        public final int threshold;
+        public final String title;
+        public final double money;
+        public final List<String> commands;
+
+        Tier(String track, int threshold, String title, double money, List<String> commands) {
+            this.track = track;
+            this.threshold = threshold;
+            this.title = title;
+            this.money = money;
+            this.commands = Collections.unmodifiableList(commands);
+        }
+
+        /** Stable grant key stored in clan_achievements, for example {@code kills:50}. */
+        public String key() {
+            return track + ":" + threshold;
+        }
+    }
+
+    /**
+     * Cleans one track's raw list. Bad entries are skipped, duplicate thresholds keep the first entry, and the track
+     * is capped at {@link ClanAchievementRules#MAX_TIERS} ascending thresholds.
+     */
+    public static List<Tier> parseTrack(String track, List<?> raw) {
+        if (raw == null) {
+            return Collections.emptyList();
+        }
+        TreeMap<Integer, Tier> byThreshold = new TreeMap<>();
+        for (Object item : raw) {
+            Integer threshold = ClanAchievementRules.thresholdOf(item);
+            if (threshold == null || threshold <= 0 || byThreshold.containsKey(threshold)) {
+                continue;
+            }
+            String title = null;
+            double money = 0.0;
+            List<String> commands = new ArrayList<>();
+            if (item instanceof Map) {
+                Map<?, ?> entry = (Map<?, ?>) item;
+                Object rawTitle = entry.get("title");
+                if (rawTitle != null && !rawTitle.toString().trim().isEmpty()) {
+                    title = rawTitle.toString().trim();
+                }
+                Object reward = entry.get("reward");
+                if (reward instanceof Map) {
+                    Map<?, ?> rewardMap = (Map<?, ?>) reward;
+                    money = number(rewardMap.get("money"));
+                    Object rawCommands = rewardMap.get("commands");
+                    if (rawCommands instanceof List) {
+                        for (Object command : (List<?>) rawCommands) {
+                            if (command != null && !command.toString().trim().isEmpty()) {
+                                commands.add(command.toString());
+                            }
+                        }
+                    }
+                }
+            }
+            byThreshold.put(threshold, new Tier(track, threshold, title, Math.max(0.0, money), commands));
+        }
+        List<Tier> tiers = new ArrayList<>();
+        for (Tier tier : byThreshold.values()) {
+            if (tiers.size() == ClanAchievementRules.MAX_TIERS) {
+                break;
+            }
+            tiers.add(tier);
+        }
+        return Collections.unmodifiableList(tiers);
+    }
+
+    /** Every tier whose threshold the current value reaches, in track order then threshold order. */
+    public static List<Tier> due(Map<String, List<Tier>> tracks, Map<String, Long> values) {
+        List<Tier> due = new ArrayList<>();
+        for (Map.Entry<String, List<Tier>> track : tracks.entrySet()) {
+            Long value = values.get(track.getKey());
+            if (value == null) {
+                continue;
+            }
+            for (Tier tier : track.getValue()) {
+                if (value >= tier.threshold) {
+                    due.add(tier);
+                }
+            }
+        }
+        return due;
+    }
+
+    /** The title of the highest granted tier that has one, or null when no granted tier carries a title. */
+    public static String title(List<Tier> granted) {
+        Tier best = null;
+        for (Tier tier : granted) {
+            if (tier.title == null) {
+                continue;
+            }
+            if (best == null || tier.threshold > best.threshold) {
+                best = tier;
+            }
+        }
+        return best == null ? null : best.title;
+    }
+
+    /** The title for a clan given the grant keys it holds. Keys that match no configured tier are ignored. */
+    public static String titleFor(Map<String, List<Tier>> tracks, Set<String> grantedKeys) {
+        List<Tier> granted = new ArrayList<>();
+        for (List<Tier> tiers : tracks.values()) {
+            for (Tier tier : tiers) {
+                if (grantedKeys.contains(tier.key())) {
+                    granted.add(tier);
+                }
+            }
+        }
+        return title(granted);
+    }
+
+    /** Fills {@code %player%} and {@code %clan%} in a reward command. */
+    public static String command(String template, String player, String clan) {
+        return template.replace("%player%", player).replace("%clan%", clan);
+    }
+
+    private static double number(Object raw) {
+        if (raw instanceof Number) {
+            return ((Number) raw).doubleValue();
+        }
+        if (raw instanceof String) {
+            try {
+                return Double.parseDouble(((String) raw).trim());
+            } catch (NumberFormatException e) {
+                return 0.0;
+            }
+        }
+        return 0.0;
+    }
+}

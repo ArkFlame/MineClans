@@ -19,8 +19,17 @@ public final class AchievementReport {
 
     public static List<String> lines(ClanStatsSource source, UUID clanId, Map<String, List<Integer>> tiers,
             ReportText text) {
+        return lines(source, clanId, tiers, null, text);
+    }
+
+    /** Same as above, with the clan's earned title on a line after the header when it has one. */
+    public static List<String> lines(ClanStatsSource source, UUID clanId, Map<String, List<Integer>> tiers,
+            String title, ReportText text) {
         List<String> lines = new ArrayList<>();
         lines.add(text.text("header", "%faction%", source.displayName(clanId)));
+        if (title != null) {
+            lines.add(text.text("title", "%title%", title));
+        }
         for (String track : TRACKS) {
             List<Integer> trackTiers = tiers.get(track);
             if (trackTiers == null || trackTiers.isEmpty()) {

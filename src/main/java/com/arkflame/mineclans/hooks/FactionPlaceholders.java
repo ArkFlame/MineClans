@@ -32,6 +32,11 @@ final class FactionPlaceholders {
 
         String prefix();
 
+        /** The achievement title the clan has earned, or empty. Defaulted so existing fakes keep compiling. */
+        default String title() {
+            return "";
+        }
+
         String online();
 
         String power();
@@ -150,6 +155,8 @@ final class FactionPlaceholders {
                 return orEmpty(f.tag());
             case "prefix":
                 return orEmpty(f.prefix());
+            case "title":
+                return orEmpty(f.title());
             case "online":
                 return orEmpty(f.online());
             case "power":

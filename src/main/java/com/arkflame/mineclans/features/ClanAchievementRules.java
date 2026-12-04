@@ -28,7 +28,7 @@ public final class ClanAchievementRules {
         }
         TreeSet<Integer> sorted = new TreeSet<>();
         for (Object item : raw) {
-            Integer value = toInt(item);
+            Integer value = thresholdOf(item);
             if (value != null && value > 0) {
                 sorted.add(value);
             }
@@ -62,6 +62,14 @@ public final class ClanAchievementRules {
             }
         }
         return -1;
+    }
+
+    /** The threshold a raw entry stands for: a number, a numeric string, or a map with an {@code at} key. */
+    static Integer thresholdOf(Object item) {
+        if (item instanceof java.util.Map) {
+            return toInt(((java.util.Map<?, ?>) item).get("at"));
+        }
+        return toInt(item);
     }
 
     private static Integer toInt(Object item) {

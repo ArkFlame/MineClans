@@ -24,6 +24,7 @@ public final class ClanDataPurge {
         provider.getClaimedChunksDAO().unclaimAllChunks(clanId);
         // Trust grants the clan made over its own claims; the in-memory list is dropped by ClaimTrustFeature.
         provider.getClaimTrustDAO().deleteByClan(clanId);
+        provider.getClanAchievementDAO().deleteByClan(clanId);
         com.arkflame.mineclans.MineClans plugin = com.arkflame.mineclans.MineClans.getInstance();
         if (plugin != null && plugin.getClaimTrust() != null) {
             plugin.getClaimTrust().forgetClan(clanId);

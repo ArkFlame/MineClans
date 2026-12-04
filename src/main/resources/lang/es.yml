@@ -797,6 +797,8 @@ features:
     pending: "&7-"
   achievements:
     header: "&6Logros de &e%faction%&6:"
+    title: "&6Título: &e%title%"
+    granted: "&6%clan% &7alcanzó &e%track% %threshold%&7."
     track-kills: "Bajas"
     track-level: "Nivel"
     track-claims: "Chunks reclamados"

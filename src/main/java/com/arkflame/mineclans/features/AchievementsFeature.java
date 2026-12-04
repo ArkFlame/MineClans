@@ -1,6 +1,6 @@
 package com.arkflame.mineclans.features;
 
-import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -8,12 +8,14 @@ import java.util.UUID;
 import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.features.AchievementRewards.Tier;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 
 /**
- * {@code /f achievements [clan]}: the tiers a clan has reached on kills, level, claimed chunks and members. Tiers are
- * read from achievements.yml and computed from numbers the clan already has, so nothing new is stored.
+ * {@code /f achievements [clan]}: the tiers a clan has reached on kills, level, claimed chunks and members, and the
+ * title it has earned. Tiers are read from achievements.yml and computed from numbers the clan already has. Reading
+ * the view also grants any reward tier that is newly reached, when rewards are enabled.
  */
 public final class AchievementsFeature extends FeatureCommand {
     public static final String PERMISSION = "mineclans.achievements";
@@ -29,42 +31,70 @@ public final class AchievementsFeature extends FeatureCommand {
             return;
         }
         LiveClanStats stats = new LiveClanStats(plugin);
-        final UUID clanId;
+        final Faction faction;
         if (args.length == 0) {
-            Faction own = faction(player, false);
-            if (own == null) {
+            faction = faction(player, false);
+            if (faction == null) {
                 return;
             }
-            stats.remember(own);
-            clanId = own.getId();
+            stats.remember(faction);
         } else {
-            clanId = stats.resolve(args[0]);
-            if (clanId == null) {
+            faction = resolve(args[0]);
+            if (faction == null) {
                 send(player, "invalid-faction");
                 return;
             }
+            stats.remember(faction);
         }
 
-        query(player, () -> AchievementReport.lines(stats, clanId, configuredTiers(), this::message), lines -> {
-            for (String line : lines) {
+        final AchievementRewardService rewards = plugin.getAchievementRewards();
+        query(player, () -> {
+            List<Tier> granted = rewards.grantDue(faction);
+            Map<String, List<Tier>> tracks = rewards.configuredTracks();
+            List<String> lines = AchievementReport.lines(stats, faction.getId(), thresholds(tracks),
+                    rewards.titleOf(faction.getId()), this::message);
+            return new Shown(lines, granted);
+        }, shown -> {
+            for (String line : shown.lines) {
                 player.sendMessage(line);
             }
+            rewards.announce(faction, shown.granted);
         });
     }
 
-    /** Cleaned tier lists per track from achievements.yml. A track that is missing or not a list gets no entry. */
-    private Map<String, List<Integer>> configuredTiers() {
-        Map<String, List<Integer>> tiers = new HashMap<>();
-        for (String track : AchievementReport.TRACKS) {
-            Object raw = plugin.getConfigService().get(feature, track);
-            if (raw instanceof List) {
-                tiers.put(track, ClanAchievementRules.parse((List<?>) raw));
-            }
+    private Faction resolve(String text) {
+        Faction byName = plugin.getAPI().getFaction(text);
+        if (byName != null) {
+            return byName;
         }
-        return tiers;
+        FactionPlayer member = plugin.getAPI().getFactionPlayer(text);
+        return member == null ? null : member.getFaction();
+    }
+
+    private static Map<String, List<Integer>> thresholds(Map<String, List<Tier>> tracks) {
+        Map<String, List<Integer>> out = new java.util.HashMap<>();
+        for (Map.Entry<String, List<Tier>> track : tracks.entrySet()) {
+            List<Integer> values = new ArrayList<>();
+            for (Tier tier : track.getValue()) {
+                values.add(tier.threshold);
+            }
+            out.put(track.getKey(), values);
+        }
+        return out;
     }
 
     private String message(String key, String... replacements) {
         return plugin.getMessages().getText("features.achievements." + key, replacements);
+    }
+
+    /** What the database lane hands back: the lines to show and the tiers granted by this view. */
+    private static final class Shown {
+        final List<String> lines;
+        final List<Tier> granted;
+
+        Shown(List<String> lines, List<Tier> granted) {
+            this.lines = lines;
+            this.granted = granted;
+        }
     }
 }

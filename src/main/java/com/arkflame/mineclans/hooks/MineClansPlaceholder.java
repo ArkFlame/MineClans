@@ -191,6 +191,12 @@ public class MineClansPlaceholder extends PlaceholderExpansion implements Relati
         }
 
         @Override
+        public String title() {
+            // Read from the in-memory title cache, which the reward service fills on the database lane.
+            return withFaction(f -> plugin.getAchievementRewards().titleOf(f.getId()));
+        }
+
+        @Override
         public String prefix() {
             return withFaction(f -> ChatColor.GREEN + plugin.getChatSettings().roleSymbol(f.getRank(player.getUniqueId()))
                     + f.getDisplayName() + ChatColor.RESET + " ");
