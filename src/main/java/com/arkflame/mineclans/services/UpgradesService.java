@@ -26,6 +26,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.scheduler.EconomyThread;
 import com.arkflame.mineclans.utils.MaterialFallbacks;
 import com.arkflame.mineclans.api.events.BankTransactionEvent;
 import com.arkflame.mineclans.api.events.EventDispatcher;
@@ -858,10 +859,16 @@ public class UpgradesService implements Listener {
         return player -> {
             Economy economy = plugin.getVaultEconomy();
             if (economy == null) return null;
+            // Every Vault call runs on the server thread: upgrades are bought from menus and async continuations alike.
+            EconomyThread vault = EconomyThread.server();
             return new Wallet() {
-                public double balance() { return economy.getBalance(player); }
-                public boolean withdraw(double amount) { return economy.withdrawPlayer(player, amount).transactionSuccess(); }
-                public boolean deposit(double amount) { return economy.depositPlayer(player, amount).transactionSuccess(); }
+                public double balance() { return vault.await(() -> economy.getBalance(player)); }
+                public boolean withdraw(double amount) {
+                    return vault.await(() -> economy.withdrawPlayer(player, amount).transactionSuccess());
+                }
+                public boolean deposit(double amount) {
+                    return vault.await(() -> economy.depositPlayer(player, amount).transactionSuccess());
+                }
             };
         };
     }

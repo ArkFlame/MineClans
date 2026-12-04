@@ -13,6 +13,7 @@ import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.enums.EventObjectiveType;
 import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.scheduler.EconomyThread;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.utils.Titles;
@@ -192,7 +193,9 @@ public class ClanEvent {
                     if (config.getDeposit() > 0) {
                         // Assuming a method to add deposit exists
                         if (MineClans.getInstance().isVaultHooked()) {
-                            MineClans.getInstance().getVaultEconomy().depositPlayer(player, config.getDeposit());
+                            double reward = config.getDeposit();
+                            EconomyThread.server().await(() -> MineClans.getInstance().getVaultEconomy()
+                                    .depositPlayer(player, reward));
                         }
                     }
                 });

@@ -7,6 +7,7 @@ import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
+import com.arkflame.mineclans.scheduler.EconomyThread;
 import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.utils.MelodyUtil.Melody;
 import com.arkflame.mineclans.utils.MelodyUtil;
@@ -63,12 +64,18 @@ public class Buff {
     }
 
     public boolean withdraw(Player player) {
-        Economy economy = MineClans.getInstance().getVaultEconomy();
         double price = getPrice();
         if (price > 0) {
-            if (economy.has(player, price)) {
+            // Vault runs on the server thread: a purchase can be reached from a menu or an async continuation.
+            boolean affordable = EconomyThread.server().await(() -> {
+                Economy economy = MineClans.getInstance().getVaultEconomy();
+                if (!economy.has(player, price)) {
+                    return false;
+                }
                 economy.withdrawPlayer(player, price);
-            } else {
+                return true;
+            });
+            if (!affordable) {
                 ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText("factions.buffs.no_money").replace("%price%", String.valueOf(price)).replace("%buff%", displayName));
                 return false;
             }

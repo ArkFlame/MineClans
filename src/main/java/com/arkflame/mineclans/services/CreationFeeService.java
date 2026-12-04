@@ -8,6 +8,7 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.scheduler.EconomyThread;
 import com.arkflame.mineclans.services.CreationFeeLedger.Settlement;
 
 import net.milkbowl.vault.economy.Economy;
@@ -27,6 +28,8 @@ public final class CreationFeeService {
     public enum Charge { FREE, PAID, NO_ECONOMY, INSUFFICIENT }
 
     private final MineClans plugin;
+    /** Vault wallet calls hop to the server thread: a disband refund runs on the owner's region on Folia. */
+    private final EconomyThread thread = EconomyThread.server();
 
     public CreationFeeService(MineClans plugin) {
         this.plugin = plugin;
@@ -130,22 +133,28 @@ public final class CreationFeeService {
 
         @Override
         public boolean has(UUID player, double amount) {
-            Economy economy = vault();
-            return economy != null && economy.has(Bukkit.getOfflinePlayer(player), amount);
+            return thread.await(() -> {
+                Economy economy = vault();
+                return economy != null && economy.has(Bukkit.getOfflinePlayer(player), amount);
+            });
         }
 
         @Override
         public boolean withdraw(UUID player, double amount) {
-            Economy economy = vault();
-            return economy != null && economy.withdrawPlayer(Bukkit.getOfflinePlayer(player), amount).type
-                    == EconomyResponse.ResponseType.SUCCESS;
+            return thread.await(() -> {
+                Economy economy = vault();
+                return economy != null && economy.withdrawPlayer(Bukkit.getOfflinePlayer(player), amount).type
+                        == EconomyResponse.ResponseType.SUCCESS;
+            });
         }
 
         @Override
         public boolean deposit(UUID player, double amount) {
-            Economy economy = vault();
-            return economy != null && economy.depositPlayer(Bukkit.getOfflinePlayer(player), amount).type
-                    == EconomyResponse.ResponseType.SUCCESS;
+            return thread.await(() -> {
+                Economy economy = vault();
+                return economy != null && economy.depositPlayer(Bukkit.getOfflinePlayer(player), amount).type
+                        == EconomyResponse.ResponseType.SUCCESS;
+            });
         }
     }
 
