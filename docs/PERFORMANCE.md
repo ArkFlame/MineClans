@@ -528,10 +528,8 @@ Fix: `EventDispatcher.fireCancellableAsync(Cancellable)` returns a future. The t
 in `cancelledAsync` for tests. Tests (`EventDispatcherAsyncTest`, 5): inline dispatch on the primary thread; a region
 caller gets the future at once and the listener runs only when the hop runs; uncancelled; listener failure; refused hop.
 
-OPEN: 11 other call sites still use the blocking `fireCancellable`. Files: `api/ClanRelationOps`, `api/ClanClaimOps`,
-`api/ClanBankOps` (the sync withdraw and deposit, see 12.2), `services/WarService`, `services/FactionLifecycleService`,
-`api/ClanLifecycleOps`, `api/ClanProfileOps`. Each needs the same change: a continuation after the event. Measure before
-changing any of them, as in section 11.
+The 11 other call sites were reviewed in section 13. None of them is notification-style: each one gates a result the
+caller returns, so none moved to `fireCancellableAsync` in this pass.
 
 ### 12.4 Folia review of the named listeners and flows
 
@@ -575,3 +573,32 @@ fixed.
   a stale render is dropped, a failure is passed on through the hop). Menu rendering and the payout's Bukkit calls are
   not unit tested.
 - Not measured: tick time while a menu opens with Vault on Folia. Expected: the region no longer waits for the global thread.
+
+## 13. Blocking `EventDispatcher.fireCancellable` call sites (2026-12-04)
+
+Rule applied: `fireCancellableAsync` only where the caller does not need the decision to return its own result. Every
+site below returns the decision to its caller (a boolean, a result object or a null), so a continuation would change an
+API contract, and none of these moved. A site that a region thread reached was moved to the database lane instead, the
+same pattern as the claim, unclaim and rename commands. On the database lane (or on the primary thread) a blocking
+dispatch is correct: the caller waits on nothing that waits on it.
+
+| Call site | Caller thread | Needs result? | Verdict |
+| --- | --- | --- | --- |
+| `api/ClanBankOps` `withdraw` (sync, line 80) | any: sync API | yes (boolean) | Kept blocking. Javadoc says blocking, async or database threads only. `withdrawAsync` (section 12.2) is the region route. |
+| `api/ClanBankOps` `deposit` (sync, line 151) | any: sync API | yes (boolean) | Kept blocking, same as withdraw. `depositAsync` is the region route. |
+| `api/ClanClaimOps` `unclaimChunk` (line 61) | command runs on DB lane (`FactionsUnclaimCommand`) | yes (boolean) | Kept blocking. The caller is the database lane. |
+| `api/ClanClaimOps` `claimChunk` (line 97) | command runs on DB lane (`FactionsClaimCommand`), `AutoClaimFeature` on DB | yes (`ClaimResult`) | Kept blocking. Both callers are the database lane. |
+| `api/ClanClaimOps` `claimChunks` (line 146) | fill, "runs on the database thread" (its javadoc) | yes (`ClaimResult`, all-or-nothing) | Kept blocking, database lane only. |
+| `api/ClanProfileOps` `setHome` (line 73) | was the region (`FactionsSetHomeCommand`) | yes (`SetHomeResult`) | FIXED: the command now calls the API on the database lane and shows the result on the player's region. The API itself is unchanged. |
+| `api/ClanRelationOps` `setRelation` (line 71) | DB lane (`WarService`, `RelationsService`) and sync API | yes (`SetRelationResult`) | Kept blocking. No region command calls it. |
+| `api/ClanLifecycleOps` `rename` (line 210) | DB lane (`FactionsRenameCommand`) | yes (`RenameResult`) | Kept blocking. The caller is the database lane. |
+| `services/FactionLifecycleService` `adminCheck` (line 193) | DB lane (`deleteAsAdmin` `supplyAsync`); the sync branch runs only while the plugin disables, on the primary thread | yes (`AdminDeleteResult`) | Kept blocking. Inline on the primary thread at shutdown. |
+| `services/FactionLifecycleService` `disbandCheck` (line 405) | DB lane (`disbandFaction` supplies it on the database executor) | yes (null means refused) | Kept blocking. Database lane only. |
+| `services/WarService` `chargeOnServerThread` (line 290) | the global thread (`MineClans.runSync`) | yes (zeroes the reward) | Kept. Already on the primary thread, so the dispatch is inline and waits on nothing. |
+
+Result: one region-thread caller removed (set-home). The other ten callers were already on the database lane or the
+primary thread. The remaining ones are documented, not changed.
+
+Not verified: no Folia server. The set-home change was compiled with javac (`FactionsSetHomeCommand`), not run in game.
+The bungee branch's callback thread was not traced. The hop goes to the database lane from whatever thread calls it,
+so the result does not depend on that thread.

@@ -7,6 +7,10 @@ Status as of `main` at `820f87f` (2026-12-03).
 
 ## 1. What automated tests verify
 
+- Blocking cancellable dispatch review (2026-12-04, PERFORMANCE section 13). No new unit test: the change is a thread hop
+  in `FactionsSetHomeCommand`. Compiled with javac (`-sourcepath`, same classpath as above); not run in game. The
+  verdicts for the 11 sites come from reading callers, not from a run.
+
 - Upgrade preview and join payout off Vault (2026-12-04, PERFORMANCE section 12.6). Compiled with `javac --release 17`
   (`-sourcepath`, pinned spigot-api 1.20.1, Guava 33.8, sqlite-jdbc 3.54.1) against `~/.m2`; `mvn` blocked. Ran with
   JUnit 4 (`JUnitCore`), 35 tests, all passing: `AsyncStepChainTest` (4), `PreviewGateTest` (4), `UpgradePurchaseFlowTest`
