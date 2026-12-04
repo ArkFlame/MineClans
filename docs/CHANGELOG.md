@@ -14,6 +14,7 @@ work below landed in a large refactor and hardening pass in late 2026, so
 - Fixed: `/f stuck` threw "Must use teleportAsync while in region threading" on Folia; it now teleports asynchronously.
 - Fixed: `/f relations` shows clans grouped under Allies, Truces, Enemies, Neutral and pending requests, with names instead of clan ids.
 - Fixed: clan homes no longer require owned claims while `claims.yml` is disabled.
+- Fixed: events nobody listens to are no longer dispatched through a blocking hop to the primary thread, which delayed `/f sethome` by several seconds on Folia.
 - Changed: the role editor hides the claim and unclaim columns while claims are disabled.
 
 ## Unreleased

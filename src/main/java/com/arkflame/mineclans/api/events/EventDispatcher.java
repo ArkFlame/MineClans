@@ -39,6 +39,11 @@ public final class EventDispatcher {
             return event;
         }
         try {
+            if (event.getHandlers().getRegisteredListeners().length == 0) {
+                // Nobody listens: there is nothing to dispatch and nothing to wait for. Skipping the hop to the
+                // primary thread keeps commands such as sethome from stalling on a busy global region.
+                return event;
+            }
             SchedulerProvider scheduler = MineClans.scheduler();
             if (scheduler == null || scheduler.isPrimaryThread()) {
                 Bukkit.getPluginManager().callEvent(event);
