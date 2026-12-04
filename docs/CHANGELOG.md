@@ -11,6 +11,16 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Internal: split `UpgradesService` into `UpgradeRequirementCheck` (tier requirement checks, money formatting, unmet
+  labels) and `UpgradeDefinitionParser` (upgrades.yml parsing). The service keeps the same static entry points, so the
+  upgrade tests are unchanged. Behaviour is unchanged.
+- Internal: moved the periodic-task sync out of `MineClans.syncTasks()` into `TaskRegistration`, behind small seams.
+  `TaskRegistrationTest` pins the start, stop and restart order. `enableListenersStage` is not moved yet: it needs a
+  running server to pin.
+- Tests: `CatalogKeyUsageTest` fails when a literal `getText` key or a key under a literal namespace is missing from
+  `lang/en.yml` or `lang/es.yml`. The catalog tests share `CatalogFixtures`. The message-key audit found no key that
+  is provably unreferenced, so no catalog key was removed (see `docs/HANDOFF.md`).
+
 - Internal: split `ChunkProtectionListener` (about 900 lines) into `ChunkProtectionAdapters` (production seam wiring),
   `ChunkProtectionTargets` (stateless block, entity and dispenser-facing lookups), `ProtectionMessageThrottle` (denial
   message cooldown) and `ProtectionSettings` (immutable toggle and trust snapshot). Event handlers, their priorities and

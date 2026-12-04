@@ -95,8 +95,8 @@ Other open items:
 bodies, measured on 2026-12-04, are the candidates for a later pass, and none of them was split because no
 characterization test pins their order yet:
 
-- `syncTasks()` (about 99 lines): one block per scheduled task. Seam: one `sync<Task>()` method per task, called in the
-  same order.
+- `syncTasks()`: done. The body moved to `TaskRegistration.sync`, with `Sink`, `Settings` and `ClanEvents` seams, and
+  `TaskRegistrationTest` pins the start, stop and restart order per toggle combination.
 - `enableListenersStage()` (about 40 lines): the listener registration order matters for priorities. Seam: keep the
   order, move each conditional `registerEvents` block into its own helper, as the `enableStructureGrowthGuard`
   family already does.
@@ -118,6 +118,16 @@ pass: `PacketParticleUtil.getEnum`, `modernlib/utils/ServerUtils.java`, `modernl
   (`BASE_PATH + "icon." + type.key()` in `menus/UpgradesMenu.java:150`, `"line-" + status(...)` in
   `features/WarsFeature.java`, `"objective_types." + name()` in `commands/subcommands/FactionsEventCommand.java:68`,
   `path + ".lore"` in `menus/PersonalBankMenu.java:190`). Removing a key needs a runtime key-usage audit first.
+- Message key audit (2026-12-04, `CatalogKeyUsageTest`): every literal `getText("...")` key exists in `lang/en.yml` and
+  `lang/es.yml`, and every key under a namespace the code names literally is present in both. The runtime-built prefixes
+  found in `src/main/java` are: `features.` (`PluginFeatureSeam`, `"features." + key`), `features.perks.`,
+  `features.war.`, `features.stats.`, `features.banklog.`, `factions.event.` (via `basePath`), `factions.<command>.`
+  (one per subcommand, e.g. `factions.leave.`), `factions.claims.menu.`, `factions.buffs.activated_other.`,
+  `holograms.upgrade-names.`, `homes.menu.` (via `PATH`), `menus.upgrades.label.`, `menus.upgrades.icon.`,
+  `menus.upgrades.next_effect.`, `menus.members.`, `usage.`. Keys under any of these are not reported as unused.
+  Outside every dynamic prefix, a full-path and leaf-name search finds no unreferenced key in `messages.yml`,
+  `lang/en.yml` or `lang/es.yml`. The only near misses are the seven `factions.event.objective_types.*` names, which
+  are built from `FactionsEventCommand`'s `basePath`, so none was removed.
 - Config keys: no key in the bundled feature YAML is proven unread. `protections.armor-stands` is read as
   `settings.flag("armor-stands")` in `listeners/ChunkProtectionListener.java:149`.
 - Classes: a word search for every top-level class name found `ServerUtils`, `PotionEffects` and `DateUtils` with no
