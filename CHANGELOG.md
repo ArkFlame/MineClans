@@ -68,6 +68,13 @@
   disband.
 - Upgrades can require `tasks: N` (shown as a "Tasks" line in the upgrades menu).
 - PlaceholderAPI: `%factions_tasks_completed%` (cached, non-blocking).
+- Changed: `%factions_upgrade_*%` and `%factions_leaderboard_N%` resolve without allocating a substring or an
+  upper-cased copy per request (about 40% less time per upgrade placeholder). Same answers, covered by
+  `FactionPlaceholdersEquivalenceTest`.
+- Fixed: the home teleport cooldown map drops a player's entry on quit once it has expired, and on read after expiry.
+  A live cooldown is kept on quit, so relogging does not skip it.
+- Added: scoped micro-benchmarks for protection rules, placeholder keys, chat decoration and command label resolution
+  (`PERF18` lines, PERFORMANCE.md section 18).
 
 ## 2.0.0 - 2026-12-04
 
