@@ -25,6 +25,15 @@ public class Menu implements InventoryHolder {
         return inventory;
     }
 
+    /**
+     * When true, only a plain left or right click runs an item's action. Shift, double, number-key, middle and drop
+     * clicks are still cancelled by the listener but do nothing else. Off by default, so other menus keep their
+     * behaviour; a menu that changes state on a click opts in.
+     */
+    public boolean plainClicksOnly() {
+        return false;
+    }
+
     public void openInventory(Player player) {
         player.openInventory(inventory);
     }

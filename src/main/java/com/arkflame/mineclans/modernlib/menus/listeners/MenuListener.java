@@ -4,6 +4,7 @@ import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
@@ -24,7 +25,8 @@ public class MenuListener implements Listener {
 
             int slot = event.getRawSlot();
             if (slot < 0 || slot >= inventory.getSize()) return;
-                MenuItem menuItem = menu.getItem(slot);
+            if (menu.plainClicksOnly() && !isPlainClick(event.getClick())) return;
+            MenuItem menuItem = menu.getItem(slot);
             HumanEntity humanEntity = event.getWhoClicked();
 
             if (menuItem != null) {
@@ -39,6 +41,10 @@ public class MenuListener implements Listener {
                 }
             }
         }
+    }
+
+    private static boolean isPlainClick(ClickType click) {
+        return click == ClickType.LEFT || click == ClickType.RIGHT;
     }
 
     @EventHandler(ignoreCancelled = true)
