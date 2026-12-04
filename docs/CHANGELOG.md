@@ -11,6 +11,9 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Fixed: claim alert cooldowns and the trusted-player name cache no longer grow for every clan or player ever seen.
+  Alert cooldowns for clans whose every cooldown has passed are dropped once more than 1024 clans are tracked. The
+  name cache holds at most 4096 names. Memory audit table: `docs/PERFORMANCE.md` section 15.
 - Changed: `/c` no longer runs destructive subcommands. After `/c`, a first word runs a command only when it is on the
   `command-alias.allow-list` in `chat.yml` (read-only and navigation words by default) and either stands alone or the
   command takes arguments. Every other word, such as `/c leave now`, `/c kick`, `/c disband` or `/c claim`, is clan chat

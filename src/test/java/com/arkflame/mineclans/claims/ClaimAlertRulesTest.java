@@ -14,6 +14,20 @@ import com.arkflame.mineclans.claims.ClaimAlertRules.Kind;
 public class ClaimAlertRulesTest {
 
     private static final UUID CLAN = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final long NEVER = Long.MIN_VALUE;
+
+    @Test
+    public void aClanIsDroppableOnlyWhenEverySlotIsDueOrNeverSent() {
+        long cooldown = 60_000L;
+        long now = 100_000L;
+        assertTrue("never-sent slots are due", ClaimAlertRules.allSlotsDue(new long[] {NEVER, NEVER}, NEVER, now, cooldown));
+        assertTrue("both slots past the cooldown",
+                ClaimAlertRules.allSlotsDue(new long[] {NEVER, 30_000L}, NEVER, now, cooldown));
+        assertFalse("one raid slot still inside the cooldown keeps the clan",
+                ClaimAlertRules.allSlotsDue(new long[] {90_000L, NEVER}, NEVER, now, cooldown));
+        assertTrue("a last-sent time in the future counts as due, the same as due()",
+                ClaimAlertRules.allSlotsDue(new long[] {now + 1L, NEVER}, NEVER, now, cooldown));
+    }
 
     @Test
     public void cooldownConvertsSecondsAndClampsToTheCap() {

@@ -35,6 +35,8 @@ public final class ClaimTrustFeature extends FeatureCommand {
     private final Set<UUID> pending = ConcurrentHashMap.newKeySet();
     /** Names seen for trusted UUIDs, so tab completion and the list never need a name lookup on the main thread. */
     private final Map<UUID, String> names = new ConcurrentHashMap<>();
+    /** Most names kept; past it the map is emptied and refills from profile lookups as trusted players are listed. */
+    static final int MAX_REMEMBERED_NAMES = 4096;
 
     public ClaimTrustFeature(MineClans plugin) {
         this(plugin, new PluginFeatureSeam(plugin));
@@ -122,7 +124,7 @@ public final class ClaimTrustFeature extends FeatureCommand {
         UUID clanId = clan.getId();
         UUID targetId = target.getUniqueId();
         String targetDisplay = target.getName();
-        names.put(target.getUniqueId(), targetDisplay);
+        remember(names, target.getUniqueId(), targetDisplay);
         guardedWrite(player, clanId, () -> cache.add(clanId, targetId, self, member, enemy, max), result -> {
             switch (result) {
                 case ADDED:
@@ -208,10 +210,21 @@ public final class ClaimTrustFeature extends FeatureCommand {
         if (known == null) {
             known = Bukkit.getOfflinePlayer(playerId).getName();
             if (known != null) {
-                names.put(playerId, known);
+                remember(names, playerId, known);
             }
         }
         return known;
+    }
+
+    /**
+     * Stores one name. A full map is emptied before a new UUID goes in, so the cache cannot grow past
+     * {@link #MAX_REMEMBERED_NAMES} for the life of the server. A name already present is overwritten without clearing.
+     */
+    static void remember(Map<UUID, String> names, UUID playerId, String name) {
+        if (names.size() >= MAX_REMEMBERED_NAMES && !names.containsKey(playerId)) {
+            names.clear();
+        }
+        names.put(playerId, name);
     }
 
     /** {@code /f trusted [page]}: the clan's trusted names, sorted, one page of {@link ClaimTrustRules#PAGE_SIZE}. */

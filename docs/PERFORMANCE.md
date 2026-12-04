@@ -653,3 +653,86 @@ Closes the open items of sections 12.2, 12.4, 12.8 and 13. No live or Folia serv
 | Set-home BungeeCord reply thread (13, bungee branch not traced) | Bukkit plugin-message thread (main on Paper; on Folia, the player's thread is expected but unverified) | The callback table is keyed per player (the reply names the player). A request with no reply is answered with a null server name after 20 s. The callback itself starts only `runAsync`, then a database-lane hop. Nothing on the message thread touches a region or world. | FIXED. Test: `PendingServerRepliesTest`. |
 
 Not verified: all Folia thread claims above (no Folia server), and the live Bungee path (timing of the reply against the 20 s expiry).
+
+## 15. Memory audit: static and per-player/per-clan caches (2026-12-04)
+
+Scope: every static collection field in `src/main` and every collection field whose key is a player UUID, clan UUID,
+name, chunk or world. A row says what grows the map, what removes entries, and the verdict. Triggers were read from
+the `remove`, `clear`, `removeIf` and `recordUse` calls in each class; where a row says "remove on X" the call was
+found, and the exact caller of X was not traced for every row. Per-call local maps (inside one method) are left out.
+
+Verdicts: **bounded** (fixed key set or hard cap), **cleaned** (removed on quit, disband, reload or age), **fixed**
+(this change), **intentional** (grows by design, pruning would lose data).
+
+| Class | Field (key to value) | Bound | Cleanup trigger | Verdict |
+| --- | --- | --- | --- | --- |
+| `buff/BuffManager` | `buffs` (String to Buff) | config keys | `clear()` on reload | bounded |
+| `claims/FactionChunkMap` | `chunksByFaction` (clan to chunk set) | claimed chunks | `remove(clan)`, `clear()` | cleaned |
+| `claims/WorldChunkMap` | `chunkData` (world, server to chunks) | claimed chunks | `clear()`, `remove(server)` | cleaned |
+| `claims/WorldChunkMap` | `allChunks` (chunk set) | claimed chunks | removal on unclaim | cleaned |
+| `claims/ClaimedChunks` | `pendingByKey`, `reservedKeys` | in-flight claims | decrement to null, `removeAll` | cleaned |
+| `claims/ClaimedChunksParticleTask` (tasks) | `viewers` (UUID to state) | online viewers | `remove` on quit, `clear()` | cleaned |
+| `events/ClanEventManager` | `eventConfigs` (String to config) | config keys | `clear()` on reload | bounded |
+| `services/WelcomeService` | `titles`, `subtitles` (UUID to String) | per id | `remove` on read and clan removal | cleaned |
+| `services/UpgradeRefundQueue` | `unsaved` (UUID to list) | pending refunds | `remove` when list empties | cleaned |
+| `services/TagService` | `tags`, `owners` | per clan | `remove` on rename and disband | cleaned |
+| `services/LanguageService` | `preferences` (UUID to code) | players who chose a language | none: it is the persisted mirror, and `save()` writes the whole map | intentional, not pruned (a prune would delete saved choices) |
+| `services/LanguageService` | `detected` (UUID to code) | online players | `forget()` on quit | cleaned |
+| `services/ClanLevelService` | `levels`, `factions` | per clan | `remove` on disband, `clear()` | cleaned |
+| `services/QuestService` | `cache`, `factions` | per clan | `remove` on disband, `clear()` | cleaned |
+| `services/QuestService` | `pending`, `values`, `rewarded` (inside Progress) | per clan progress | entry lifetime, `clear()` | cleaned |
+| `services/RolesService` | `overrides` (clan to map) | per clan | `remove` on disband and reset | cleaned |
+| `services/ConfigService` | `configs`, `defaults`, `defaultTexts` | fixed file set | replaced on reload | bounded |
+| `services/DisbandConfirmation` | `deadlines` (player to time) | players who started a disband | `remove` on confirm or cancel; no age prune | bounded in practice, minor (entry waits for the next use) |
+| `services/DisbandTombstones` | `marked`, `inFlight` | disbanded clans | `remove` on the commit and in-flight paths | cleaned; `marked` grows one id per disband |
+| `services/WarService` | `settling` (war pair key) | wars settling now | `remove` on finish (4 sites) | cleaned |
+| `services/PerkService` | `active` (clan to perks), `inFlight` | per clan | `remove` on disband, `clear()`; `inFlight` removed after use | cleaned |
+| `services/ConfigService`, `DeprecatedConfigKeys`, `ConfigValidator` | static lists | fixed | none needed | bounded |
+| `chat/ClanChatHistory` | `lines` (clan to ring buffer) | clan, ring size | `remove` on clan removal | cleaned |
+| `utils/PendingServerReplies` | `byPlayer` (player to queue) | pending replies | `expire()` drops old entries and empty queues | cleaned |
+| `features/ClaimTrustFeature` | `pending` (clan) | loads in flight | `remove` on completion | cleaned |
+| `features/ClaimTrustFeature` | `names` (UUID to name) | trusted players seen | **fixed**: capped at 4096, emptied when full (`remember()`, tested) | fixed |
+| `features/ClaimTrustCache` | `trustedByClan` (clan to set) | per clan | `remove` on clan removal | cleaned |
+| `features/ClaimAlertFeature` | `lastSent` (clan to 2 slots) | clans that had an alert | **fixed**: fully expired entries dropped above 1024 clans (`pruneExpiredClans`, tested) | fixed |
+| `features/ClaimFlagsFeature` | `denied` (clan to flags) | per clan | `remove` on disband and reset | cleaned |
+| `features/AutoClaimFeature` | `toggles`, `cooldowns` (UUID) | per player | `remove` on quit | cleaned |
+| `features/HomesFeature` | `LAST_CLICK` (UUID) | per player | `remove` on quit | cleaned |
+| `features/HomesFeature` | `COOLDOWN_UNTIL` (UUID to time) | per player | expired entries removed on every write | cleaned |
+| `features/SlowChatFeature` | `SECONDS` (clan), `LAST_SENT` (UUID) | per clan, per player | `remove` on use and clan removal, `clear()` | cleaned |
+| `features/MuteFeature` | `ACTIVE`, `SESSIONS` (UUID) | muted players | `remove` on expiry and quit | cleaned |
+| `features/StuckFeature` | `lastUse` (UUID to time) | per player | `recordUse()` drops expired cooldowns on every write; quit does not clear (relog must not skip the cooldown) | cleaned |
+| `features/KillMilestoneFeature` | `WARNED` (invalid entry text) | invalid config entries | bounded by the config file | bounded |
+| `features/QuestListener` (listeners) | `recentKills` (killer:killed to time) | kill pairs | removed by age once the map exceeds 5000 | cleaned (may exceed 5000 briefly) |
+| `features/WarsFeature`, `providers/daos/sql/*DAO` | `enemies`, `ranks`, `players`, `byFaction`, `result` | per call | local to one method, not a field cache | not a cache |
+| `listeners/ProtectionMessageThrottle` | `lastMessageAt` (UUID) | per player | `remove` on quit | cleaned |
+| `listeners/FactionFriendlyFireListener` | `lastMessageCooldowns` (UUID) | per player | `remove` on quit | cleaned |
+| `api/ChestSaveSequencer` | `busy` (clan to job queue) | clans with pending saves | `remove` when the queue drains | cleaned |
+| `tasks/PlaytimeLedger` | `stored`, `pendingMillis`, `inFlight` (UUID) | per player | `remove` after flush and quit | cleaned |
+| `tasks/PlaytimeTracker` | `sessionStart` (UUID) | online players | `remove` on quit | cleaned |
+| `tasks/TeleportWarmups` | `pending` (UUID) | players with a warm-up | `remove` on use or cancel, `clear()` | cleaned |
+| `managers/FactionManager` | `factionCacheByName`, `factionCacheByID`, `savedScores` | loaded clans | `evictIfOversized()` at 4096, idle clans first; `remove` on disband | bounded |
+| `managers/FactionManager` | `pendingNames`, `pendingIds` | loads in flight | removed on completion | cleaned |
+| `managers/FactionPlayerManager` | `factionPlayerCacheById`, `...ByName`, `online`, `offline` | loaded players | `remove` on quit, `clear()` on reload | cleaned |
+| `managers/FactionBenefitsManager` | `playersInChunks`, `playerChunks` | online players | `remove` on move and quit, `clear()` | cleaned |
+| `managers/ChatSpyManager` | `spies` (UUID) | spy toggles | `remove` on quit | cleaned |
+| `scheduler/TaskRegistry` | `running`, `fingerprints` | named tasks | `remove` on cancel, `clear()` | bounded |
+| `hooks/MineClansPlaceholder` | `warpCounts`, `featureCounts` | clans, feature names | `clear()` on refresh | cleaned |
+| `hooks/ProtocolLibHook` | `beaconCache` (UUID) | per player | `remove` on quit, `clear()` | cleaned |
+| `hooks/DynmapMarkerBatch` | `pending` (marker key) | markers changed since flush | `clear()` on flush | cleaned |
+| `holograms/HologramService` | `active`, `lastShown` (UUID) | online viewers | `remove` on quit, `clear()` | cleaned |
+| `effects/BorderService` | `states` (UUID) | per player | `remove` on quit, `clear()` | cleaned |
+| `effects/GlowService` | `applied` (viewer to targets) | per viewer | `remove` on quit, `clear()` | cleaned |
+| `modernlib/menus/Menu` | `items` | per menu instance | lives with the menu object | not a cache |
+| `modernlib/config/ConfigWrapper` | `colorTextMap`, `baseTextMap` | config keys | `clear()` on reload | bounded |
+| `providers/redis/FactionMessageSub` | `factionActions` | fixed action names | registered at startup | bounded |
+| `utils/Materials`, `FactionNamingUtil`, `MaterialFallbacks`, `FactionsCommand`, `CommandPermissions`, `FactionPlaceholders`, `ReloadPlan` | static sets and maps | fixed or config | set at startup or reload | bounded |
+| `utils/SoundUtil`, `utils/particle/*`, `utils/Titles` | reflection and sound lookup caches | fixed class and name set | never removed; keys are fixed | bounded |
+| `MineClans` | `startupStageFailures` | one per failing stage | cleared with the plugin | bounded |
+
+Changes in this pass: `ClaimAlertFeature.lastSent` and `ClaimTrustFeature.names` are now capped. Each has a test
+(`ClaimAlertRulesTest.aClanIsDroppableOnlyWhenEverySlotIsDueOrNeverSent`, `ClaimTrustNameCacheTest`). The alert
+prune can race with a clan's write in the same instant. If it does, that one alert may be sent a cooldown early,
+which is the same answer an expired slot gives.
+
+Not verified: the trigger of each "remove on quit" row was read from the call site only, not traced end to end. No
+server was run, so there is no heap measurement. The per-class audit did not measure growth on a live server.

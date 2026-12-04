@@ -91,6 +91,7 @@ public final class ClaimAlertFeature {
 
     /** Claims the cooldown slot if it is due. The check and the write happen under one lock, so two threads cannot both win. */
     private boolean markSent(Kind kind, UUID clanId, long now, long cooldown) {
+        pruneExpiredClans(now, cooldown);
         long[] slots = lastSent.computeIfAbsent(clanId, ignored -> {
             long[] fresh = new long[Kind.values().length];
             Arrays.fill(fresh, NEVER);
@@ -104,6 +105,22 @@ public final class ClaimAlertFeature {
             slots[slot] = now;
             return true;
         }
+    }
+
+    /**
+     * Drops clans whose every cooldown has passed once the map grows past {@link ClaimAlertRules#MAX_TRACKED_CLANS}.
+     * Without this the map kept one entry for every clan that ever had an alert, until restart. A dropped clan is
+     * treated as never alerted, which is the same answer an expired slot gives.
+     */
+    private void pruneExpiredClans(long now, long cooldown) {
+        if (lastSent.size() <= ClaimAlertRules.MAX_TRACKED_CLANS) {
+            return;
+        }
+        lastSent.values().removeIf(slots -> {
+            synchronized (slots) {
+                return ClaimAlertRules.allSlotsDue(slots, NEVER, now, cooldown);
+            }
+        });
     }
 
     private void notifyClan(Kind kind, UUID clanId, String key, String playerName, int x, int z) {

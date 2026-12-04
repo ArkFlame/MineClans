@@ -19,6 +19,12 @@ public final class ClaimAlertRules {
     /** Longest cooldown accepted from claim-alerts.yml, in seconds (one hour). */
     public static final int MAX_COOLDOWN_SECONDS = 3600;
 
+    /**
+     * Clans whose cooldown slots are kept before fully expired entries are dropped. An expired entry behaves exactly
+     * like a missing one, so dropping it never changes whether an alert goes out.
+     */
+    public static final int MAX_TRACKED_CLANS = 1024;
+
     private ClaimAlertRules() {
     }
 
@@ -46,6 +52,19 @@ public final class ClaimAlertRules {
         }
         long elapsed = nowMillis - lastSentMillis;
         return elapsed < 0 || elapsed >= cooldownMillis;
+    }
+
+    /**
+     * True when every cooldown slot of one clan is due at {@code nowMillis}. A slot holding {@code neverMarker} was never
+     * sent and counts as due. Used to decide whether a clan's entry can be dropped from the cooldown map.
+     */
+    public static boolean allSlotsDue(long[] slots, long neverMarker, long nowMillis, long cooldownMillis) {
+        for (long slot : slots) {
+            if (slot != neverMarker && !due(true, slot, nowMillis, cooldownMillis)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
