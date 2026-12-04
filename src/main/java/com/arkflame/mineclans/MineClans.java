@@ -259,17 +259,41 @@ public class MineClans extends JavaPlugin {
     }
 
     public static void runAsync(Runnable runnable) {
-        SchedulerProvider provider = scheduler();
-        if (provider != null) {
-            provider.runTaskAsync(runnable);
-        }
+        MineClansScheduling.runAsync(runnable);
     }
 
     public static void runAsync(Runnable runnable, long delay) {
-        SchedulerProvider provider = scheduler();
-        if (provider != null) {
-            provider.runTaskLaterAsync(runnable, delay);
-        }
+        MineClansScheduling.runAsync(runnable, delay);
+    }
+
+    public static void runSync(Runnable runnable) {
+        MineClansScheduling.runSync(runnable);
+    }
+
+    /** Runs a task inline when the current thread already owns the entity's region, otherwise dispatches it there. */
+    public static void runForEntity(Entity entity, Runnable task) {
+        MineClansScheduling.runForEntity(entity, task);
+    }
+
+    public static void runForEntityLater(Entity entity, Runnable task, long delay) {
+        MineClansScheduling.runForEntityLater(entity, task, delay);
+    }
+
+    public static void runForLocation(Location location, Runnable task) {
+        MineClansScheduling.runForLocation(location, task);
+    }
+
+    public static CompletableFuture<Boolean> teleport(Entity entity, Location location) {
+        return MineClansScheduling.teleport(entity, location);
+    }
+
+    /** Runs database work on the database executor, then delivers the result on the entity's owning thread. */
+    public static <T> void runDatabaseThenForEntity(Entity entity, Callable<T> work, Consumer<T> callback) {
+        MineClansScheduling.runDatabaseThenForEntity(entity, work, callback);
+    }
+
+    public static boolean isFolia() {
+        return MineClansScheduling.isFolia();
     }
 
     /** Clan war results: kill limit, duration timer and the mutual end. Null before enable. */
@@ -328,98 +352,6 @@ public class MineClans extends JavaPlugin {
                         return null;
                     });
         }, REJOIN_PRUNE_TICKS, REJOIN_PRUNE_TICKS));
-    }
-
-    public static void runSync(Runnable runnable) {
-        SchedulerProvider provider = scheduler();
-        if (provider != null) {
-            provider.runTask(runnable);
-        }
-    }
-
-    /**
-     * Runs a task inline when the current thread already owns the entity's
-     * region, otherwise dispatches it to the owning region.
-     */
-    public static void runForEntity(Entity entity, Runnable task) {
-        if (task == null) {
-            return;
-        }
-        if (entity == null) {
-            runSync(task);
-            return;
-        }
-        SchedulerProvider provider = scheduler();
-        if (provider == null) {
-            return;
-        }
-        if (provider.isFolia() ? provider.isOwnedByCurrentRegion(entity) : provider.isPrimaryThread()) {
-            task.run();
-        } else {
-            provider.runTaskForEntity(entity, task);
-        }
-    }
-
-    public static void runForEntityLater(Entity entity, Runnable task, long delay) {
-        if (task == null) {
-            return;
-        }
-        if (entity == null) {
-            runSync(task);
-            return;
-        }
-        SchedulerProvider provider = scheduler();
-        if (provider != null) {
-            provider.runTaskForEntity(entity, task, null, delay);
-        }
-    }
-
-    public static void runForLocation(Location location, Runnable task) {
-        if (task == null) {
-            return;
-        }
-        if (location == null) {
-            runSync(task);
-            return;
-        }
-        SchedulerProvider provider = scheduler();
-        if (provider != null) {
-            provider.runTaskForLocation(location, task);
-        }
-    }
-
-    public static CompletableFuture<Boolean> teleport(Entity entity, Location location) {
-        SchedulerProvider provider = scheduler();
-        if (provider == null || entity == null || location == null) {
-            return CompletableFuture.completedFuture(false);
-        }
-        return provider.teleportAsync(entity, location);
-    }
-
-    /**
-     * Runs database work on the dedicated database executor, then delivers the
-     * result back on the entity's owning thread (region on Folia).
-     */
-    public static <T> void runDatabaseThenForEntity(Entity entity, Callable<T> work, Consumer<T> callback) {
-        MineClans plugin = instance;
-        if (plugin == null || plugin.databaseExecutor == null) {
-            return;
-        }
-        plugin.databaseExecutor.supply(work).whenComplete((value, error) -> {
-            if (error != null) {
-                plugin.getLogger().log(Level.SEVERE, "Database task failed", error);
-                return;
-            }
-            if (entity instanceof Player && !((Player) entity).isOnline()) {
-                return;
-            }
-            runForEntity(entity, () -> callback.accept(value));
-        });
-    }
-
-    public static boolean isFolia() {
-        SchedulerProvider provider = scheduler();
-        return provider != null && provider.isFolia();
     }
 
     private static volatile java.util.function.BooleanSupplier serverTickThreadOverride;
