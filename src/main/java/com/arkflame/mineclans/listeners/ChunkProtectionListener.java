@@ -241,7 +241,7 @@ public final class ChunkProtectionListener implements Listener {
                 && ProtectionRules.placesEntity(held.getType().name())) {
             Block placedAt = event.getClickedBlock().getRelative(event.getBlockFace());
             canPlayerModifyInChunk(event.getPlayer(), placedAt, event, ProtectionRules.Action.PLACE_BLOCKS);
-            if (event.isCancelled()) {
+            if (((Cancellable) event).isCancelled()) {
                 // The client already showed the item leaving the hand, so resend the block and the inventory
                 Player player = event.getPlayer();
                 hop.run(player, () -> {
@@ -265,7 +265,7 @@ public final class ChunkProtectionListener implements Listener {
             return;
         }
         canPlayerModifyInChunk(event.getPlayer(), block, event, ProtectionRules.Action.INTERACT_BLOCKS);
-        if (event.isCancelled()) {
+        if (((Cancellable) event).isCancelled()) {
             // Put the real block back on the client, on the player's own thread
             Player player = event.getPlayer();
             hop.run(player, () -> {
