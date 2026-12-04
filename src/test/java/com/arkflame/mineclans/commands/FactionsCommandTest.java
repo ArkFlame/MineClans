@@ -73,9 +73,9 @@ public class FactionsCommandTest {
         FactionsCommand command = new FactionsCommand();
         Player player = sender(Player.class, "mineclans.fly");
         assertEquals(Arrays.asList("ff", "fly", "focus", "friendlyfire"),
-                command.tabComplete(player, "c", new String[] {"F"}));
-        assertFalse(command.tabComplete(player, "c", new String[] {"de"}).contains("delete"));
-        List<String> console = command.tabComplete(sender(CommandSender.class, ""), "c", new String[] {""});
+                command.tabComplete(player, "f", new String[] {"F"}));
+        assertFalse(command.tabComplete(player, "f", new String[] {"de"}).contains("delete"));
+        List<String> console = command.tabComplete(sender(CommandSender.class, ""), "f", new String[] {""});
         assertEquals(Collections.singletonList("help"), console);
     }
 
