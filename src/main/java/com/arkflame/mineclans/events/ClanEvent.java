@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -33,7 +34,7 @@ public class ClanEvent {
     private Map<EventObjectiveType, EventObjective> objectives = new ConcurrentHashMap<>();
 
     // Is the current event active?
-    private boolean isActive;
+    private final AtomicBoolean isActive = new AtomicBoolean(false);
 
     public ClanEvent(EventConfig config) {
         addObjectives(EventObjective.fromConfig(config));
@@ -141,7 +142,7 @@ public class ClanEvent {
     }
 
     public void startEvent() {
-        this.isActive = true;
+        this.isActive.set(true);
 
         for (Player player : Bukkit.getOnlinePlayers()) {
             MineClans.runForEntity(player, () -> {
@@ -155,8 +156,7 @@ public class ClanEvent {
     }
 
     public void finish(Faction winner) {
-        if (this.isActive) {
-            this.isActive = false;
+        if (claimEnd()) {
             if (winner != null) {
                 rewardWinnerFaction(winner);
             }
@@ -228,8 +228,16 @@ public class ClanEvent {
         }
     }
 
+    /**
+     * Atomically ends an active event. Exactly one caller gets true; a second finish that races it gets false, so
+     * the winner reward is paid once.
+     */
+    boolean claimEnd() {
+        return isActive.compareAndSet(true, false);
+    }
+
     public boolean isActive() {
-        return this.isActive;
+        return this.isActive.get();
     }
 
     public EventConfig getConfig() {
@@ -241,7 +249,7 @@ public class ClanEvent {
     }
 
     public void setActive(boolean active) {
-        this.isActive = active;
+        this.isActive.set(active);
     }
 
     public Collection<EventObjective> getObjectives() {
