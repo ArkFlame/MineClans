@@ -213,7 +213,7 @@ server to apply them:
 | `perks.yml` | Temporary potion perks bought with clan bank money. | `enabled: true` |
 | `playtime.yml` | Member playtime tracking (`/f playtime`) and how often it is written (`flush-minutes`). | `enabled: true` |
 | `plugin.yml` | Plugin metadata, command aliases and permission declarations. | none (plugin descriptor) |
-| `power.yml` | Power recovery, permission-based power tiers and multipliers. | `enabled: true` |
+| `power.yml` | Power recovery, permission-based power tiers and multipliers, and `power-loss-on-death` (power lost per death; `0` disables it). Loss stops at -10. | `enabled: true` |
 | `protection.yml` | Per-action switches for allies and truce partners inside your claims: `ally.build`, `ally.break`, `ally.interact`, `ally.container-access`, and the same four under `truce`. All default to `false`, so nothing changes until an owner turns one on. Enemies, neutral clans and clanless players are never granted. `ender-chest-in-foreign-claims` (default `true`) lets any player open an ender chest inside a claim they do not belong to, because ender chests are personal storage; breaking or placing one still follows the claim rules. | `enabled: true` |
 | `quests.yml` | Daily and weekly clan quests and their rewards. | `enabled: true` |
 | `redis.yml` | Cross-server updates: host, port, TLS, channel and auth. | `enabled: true` |

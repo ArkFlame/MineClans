@@ -374,3 +374,14 @@ console excerpt.
   piston blocking and the message cooldown are untested at the event level.
 - No new bugs were confirmed in the two listeners during this pass. Read-only observation: `PlayerMoveListener.onPlayerMove`
   dereferences `MineClans.getInstance()` without a null check (`onPlayerDamage` has one); production always sets it.
+
+## Death power, kill seams and doc audit (2026-12-03)
+
+- Automated: `ClanCombatOpsDeathTest` (power floor at -10, clan total refresh, one persist in order, no persist for an
+  unloaded player, redis delta = applied loss) and `ClanCombatOpsKillTest` (no clan, same clan, enemy war kill, repeat
+  victim). `FactionClanPowerSumTest` covers the fractional clan total. All run with in-memory fakes, no server.
+- Not verified on a server: the death power reaching a second server over redis. Needs item 7 with
+  `power-loss-on-death` set to a positive value in `power.yml` on both servers, then a death on server A and
+  `/f power` (or the placeholder) on server B.
+- Not verified on a server: `/f stuck` (`stuck.yml`) and the creation fee refund (`creation-fee.yml`). The checklist
+  above has no item for either; add one before a release.

@@ -38,6 +38,12 @@ work below landed in a large refactor and hardening pass in late 2026, so
   moves (`ClanBankRulesTest`, `FactionBalanceChangeTest`, failing first as a compile error on the new helpers).
 - Fixed: when a clan deposit failed and the refund also failed, the player lost the money with no log line. It is now
   logged at severe level with player, amount and clan (`ClanBankRules.failedRefundMessage`).
+- Fixed: a death's power loss never reached other servers over redis, so their copy of the player kept the pre-death
+  power. The applied (floor-clamped) delta is now published (`ClanCombatOpsDeathTest`, two tests red before the fix).
+- Fixed: the clan power total truncated each member's fractional power, so 1.5 + 1.5 showed 2. Members are now summed
+  as doubles and truncated once (`FactionClanPowerSumTest`, red before the fix).
+- Changed: `ClanCombatOps.addDeath` and `addKill` run through `DeathPorts` and `KillPorts` seams, so the bookkeeping
+  is tested with in-memory fakes (`ClanCombatOpsKillTest`). Production behaviour is unchanged apart from the two fixes.
 - Fixed: a pending home, warp or claim teleport warmup never ran. `TeleportScheduler` removed the due entry and then
   tried to remove it again before performing, so the second remove always failed and the teleport was dropped. The
   warmup bookkeeping moved into `TeleportWarmups`, which hands out each due entry once (`TeleportWarmupsTest`).
