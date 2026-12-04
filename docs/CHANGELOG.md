@@ -73,6 +73,16 @@ work below landed in a large refactor and hardening pass in late 2026, so
 - Fixed: `/f claim fill` resolves its WorldGuard overlap answers on the player's thread before the database batch, so
   the database lane no longer calls WorldGuard. Chunks not resolved fail closed. Test: `OverlapMemoTest`. See
   PERFORMANCE.md 12.8.
+- Fixed: two clan kills landing together could announce the same kill milestone twice. `recordKill` read the clan's kill
+  count outside the clan lock. `Faction.addKillReportingBefore` now returns the count it rose from, under the lock.
+  Test: `KillAndDeathTallyTest.concurrentClanKillsEachReportADistinctStartingCount`.
+- Fixed: a slow-chat message that did not reach the clan still used up the sender's wait. `SlowChatFeature.release`
+  gives the slot back when the send fails. Test: `SlowChatFeatureTest.releasedSlotLetsThePlayerSpeakAgain`.
+- Fixed: disbanding a clan now clears its slow-chat setting (`SlowChatFeature.forget`), which had stayed in memory.
+  Test: `SlowChatFeatureTest.forgetRemovesTheClanSlowMode`.
+- Fixed: on SQLite a clan stored with capitals (for example `Alpha`) could not be found by name when it was not cached,
+  so joins and the rename and create collision checks missed it. The by-name query now compares `LOWER(name)`. MySQL's
+  default collation already matched. Test: `SqliteStorageTest.factionLookupByNameIgnoresCaseOnSqlite`.
 - Open: the disband fee refund blocks for a direct API call from a region; the single-chunk claim still re-checks
   WorldGuard on the database lane. See PERFORMANCE.md section 12.
 

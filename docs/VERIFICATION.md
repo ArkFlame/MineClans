@@ -823,3 +823,59 @@ Automated: `SlowChatRulesTest` (8) covers the argument parsing, the cooldown ari
 2. As the plain member, send two clan messages in a row (`/c one`, then `/c two`). Expected: the second is held back with `Slow mode: wait N second(s)`, and the first reached the clan.
 3. As the leader, send two messages in a row: both go through (moderators are not slowed).
 4. Run `/f slowchat` as the member: it shows 10 seconds. Run `/f slowchat 0` as the member: the reply is "You must be a clan moderator or leader." and nothing changes. Run `/f slowchat off` as the leader: slow mode clears.
+
+## Feature, command and data audit (2026-12-04, worktree agent-a83691ea20e4b4112)
+
+Scope: the three newest features (kill milestones, respawn home, slow chat), the `/f` and `/c` command paths and tab
+completion, the SQL schema migrations and clan names, and the PlaceholderAPI table. Method: javac against the local
+`~/.m2` jars (no Maven, no Mockito, no live server). Not run in game.
+
+Full suite, javac, JUnitCore, same classpath for both runs:
+
+- Before (`43766bd`, the merged `main`): 1380 tests, 2 failures. Both are `ReadmeConfigTableTest`, which fails only
+  because the export used for the baseline omitted `README.md`. Treat the baseline as not clean.
+- After (this branch): 1387 tests, all passing. The 7 new tests are the ones listed below.
+
+Bugs fixed, each with its test (one commit each):
+
+- Concurrent clan kills could announce the same milestone twice (`KillAndDeathTallyTest`). Fixed in `Faction` and
+  `ClanCombatOps.recordKill`. The concurrency test is a regression guard: the method it calls did not exist before, so
+  the "red" step was a compile failure, not a reproduced duplicate in a run.
+- A slow-chat message that did not reach the clan still used the sender's wait (`SlowChatFeatureTest`). Fixed with
+  `SlowChatFeature.release`, called from `ChatListener` when the send is not `SUCCESS`. A release restores the
+  "never sent" state, so after a failed send the sender may send one message at once, not the earlier send's time.
+- Disbanding a clan left its slow-mode entry in memory (`SlowChatFeatureTest`). Fixed with `SlowChatFeature.forget`
+  from `FactionManager.disbandFaction`. The per-player `LAST_SENT` map is still not pruned (see open items).
+- On SQLite, a clan stored with capitals could not be found by name when uncached (`SqliteStorageTest`). Fixed in
+  `FactionDAO` by comparing `LOWER(name)`. Reproduced first: the new test failed (1 failure in 39), then passed (39/39).
+
+Checked and clean (tests or code reading, no defect found):
+
+- Name validation: `FactionNamingUtil.checkName` accepts only `[a-zA-Z0-9]{3,8}`, so legacy `&` codes, hex `&#rrggbb`
+  and spaces are rejected. The blacklist check is also applied. Rename runs on the database thread, so the collision
+  check reads the database.
+- Migrations: `SqliteStorageTest.createTablesIsIdempotent` and the double `runMigrations` test pass. The invite-expiry
+  upgrade from a legacy table is covered. `CounterUpsert` runs its update and insert under one lock (`CounterUpsertSqliteTest`).
+- Tab completion: `FactionsTabCompleteTableTest` (new) runs every registry key, aliases included, for a player and the
+  console, with argument counts 0 to 4 and blank, null, upper-case and colour-coded tokens. No row throws or returns a
+  null suggestion. The usage-key catalog test already covered the help text for every primary name.
+- Placeholders: every key in `placeholders.txt` resolves (`FactionPlaceholdersTest`). An unknown name returns null and a
+  null clan returns the empty string. Every documented `upgrade_*` name maps to an `UpgradeType` constant. A leaderboard
+  position with no clan is cached as null, so repeated renders do not query the database.
+- Respawn home: a renamed or unloaded home world resolves to null from `LocationData.getLocation`, so the normal respawn
+  applies. A home on another server is ignored.
+
+Open items, not changed (need a decision or a design change):
+
+- `/c <word>` sends the subcommand, not chat, when `<word>` is a registered name. `/c leave ...` therefore leaves the
+  clan. `FactionsCommandDispatchTest` pins this on purpose ("/c trust is the trust feature"), so it is a design choice
+  that is dangerous for chat text. Decide whether to keep it.
+- A quoted number in `kill-milestones.yml` (for example `'10'`) is dropped silently, and an all-invalid list turns
+  announcements off without a warning. The existing test pins `"x"` as invalid. Quoted numbers are not changed.
+- A slow-chat message that fails to send falls through to public chat (existing behaviour, unchanged).
+- `SlowChatFeature.LAST_SENT` keeps one entry per player who has spoken in slow mode, for the whole run.
+- Renaming a clan to a different case of its own name (`Foo` to `foo`) reports "already exists". Not changed.
+- `Faction.kills` is an `int` and wraps after 2^31 kills. Unreachable in practice; `crossed()` then reports nothing.
+
+Unverified: any behaviour on a live server, on Folia, or with a real Bungee round trip. The migration test for a
+pre-`name_lower` players table is not written (the column was added before this audit).
