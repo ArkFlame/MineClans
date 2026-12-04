@@ -205,6 +205,11 @@ public class MineClansAPI {
         return profile.setHome(player, homeLocation);
     }
 
+    /** As {@link #setHome(Player, LocationData)}, but the caller already fired the cancellable HomeChangeEvent. */
+    public SetHomeResult setHomeAfterEvent(Player player, LocationData homeLocation) {
+        return profile.setHome(player, homeLocation, false);
+    }
+
     public HomeResult getHome(Player player) {
         return profile.getHome(player);
     }

@@ -13,12 +13,34 @@ import com.arkflame.mineclans.utils.LocationData;
 public class FactionsSetHomeCommand {
     public static void onCommand(Player player) {
         Location location = player.getLocation();
-        Consumer<String> callback = (serverName) ->
-                // The API call dispatches a cancellable HomeChangeEvent and blocks on it, so it runs on the database
-                // lane, never on the player's region. The reply goes back to the region. See PERFORMANCE.md 13.
+        Consumer<String> callback = (serverName) -> {
+            LocationData data = new LocationData(location, serverName);
+            com.arkflame.mineclans.models.FactionPlayer member =
+                    MineClans.getInstance().getFactionPlayerManager().getIfCached(player.getUniqueId());
+            com.arkflame.mineclans.models.Faction clan = member == null ? null : member.getFaction();
+            if (clan == null) {
                 MineClans.runDatabaseThenForEntity(player,
-                        () -> MineClans.getInstance().getAPI().setHome(player, new LocationData(location, serverName)),
+                        () -> MineClans.getInstance().getAPI().setHome(player, data),
                         result -> showResult(player, result));
+                return;
+            }
+            // Dispatch the cancellable event without blocking anyone, then do the database work on the database
+            // lane. Waiting for the primary thread inside the database lane stalled the reply for seconds on Folia.
+            com.arkflame.mineclans.api.events.EventDispatcher.fireCancellableAsync(
+                    new com.arkflame.mineclans.api.events.HomeChangeEvent(player, clan,
+                            com.arkflame.mineclans.api.events.HomeChangeEvent.Action.SET, data))
+                    .whenComplete((cancelled, error) -> {
+                        if (error == null && Boolean.TRUE.equals(cancelled)) {
+                            MineClans.runForEntity(player, () -> showResult(player,
+                                    new com.arkflame.mineclans.api.results.SetHomeResult(
+                                            com.arkflame.mineclans.api.results.SetHomeResult.SetHomeResultState.CANCELLED)));
+                            return;
+                        }
+                        MineClans.runDatabaseThenForEntity(player,
+                                () -> MineClans.getInstance().getAPI().setHomeAfterEvent(player, data),
+                                result -> showResult(player, result));
+                    });
+        };
 
         if (MineClans.getInstance().getConfig().getBoolean("bungee")) {
             MineClans.getInstance().getBungeeUtil().getCurrentServer(player, callback);

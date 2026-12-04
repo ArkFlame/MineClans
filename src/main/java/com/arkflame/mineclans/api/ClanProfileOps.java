@@ -53,6 +53,11 @@ final class ClanProfileOps {
     }
 
     SetHomeResult setHome(Player player, LocationData homeLocation) {
+        return setHome(player, homeLocation, true);
+    }
+
+    /** When {@code fireEvent} is false the caller has already dispatched the cancellable {@link HomeChangeEvent}. */
+    SetHomeResult setHome(Player player, LocationData homeLocation, boolean fireEvent) {
         FactionPlayer factionPlayer = ctx.getFactionPlayer(player.getUniqueId());
         if (factionPlayer == null || factionPlayer.getFaction() == null) {
             return new SetHomeResult(SetHomeResultState.NOT_IN_FACTION);
@@ -70,7 +75,7 @@ final class ClanProfileOps {
             }
         }
 
-        if (EventDispatcher.fireCancellable(
+        if (fireEvent && EventDispatcher.fireCancellable(
                 new HomeChangeEvent(player, faction, HomeChangeEvent.Action.SET, homeLocation))) {
             return new SetHomeResult(SetHomeResultState.CANCELLED);
         }

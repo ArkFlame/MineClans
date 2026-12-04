@@ -16,6 +16,7 @@ work below landed in a large refactor and hardening pass in late 2026, so
 - Fixed: clan homes no longer require owned claims while `claims.yml` is disabled.
 - Fixed: events nobody listens to are no longer dispatched through a blocking hop to the primary thread, which delayed `/f sethome` by several seconds on Folia.
 - Fixed: `/f home` opens the dashboard with the clan home even when the extra homes storage query fails, and logs the cause.
+- Fixed: `/f sethome` fires its cancellable event without blocking the database thread, so the reply no longer waits on the primary thread.
 - Changed: the role editor hides the claim and unclaim columns while claims are disabled.
 
 ## Unreleased
