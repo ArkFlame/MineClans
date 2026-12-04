@@ -1,6 +1,7 @@
 package com.arkflame.mineclans.api;
 
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -63,6 +64,60 @@ final class ClanBankOps {
         }
     }
 
+    /** What the Vault payment to the player did, after the clan was already debited. */
+    enum PayOutcome {
+        /** Vault reported success. */
+        PAID,
+        /** Vault reported failure: the player has nothing, so the debit is rolled back. */
+        REFUSED,
+        /** Vault threw. It may have credited the player before it failed, so the debit is kept. */
+        UNKNOWN
+    }
+
+    /** Pays the player for a withdrawal. A throw is {@link PayOutcome#UNKNOWN}, logged at severe for staff. */
+    PayOutcome payWithdrawal(Player player, double amount, String clanName) {
+        try {
+            return economy.deposit(player, amount) ? PayOutcome.PAID : PayOutcome.REFUSED;
+        } catch (RuntimeException error) {
+            logger.get().log(Level.SEVERE,
+                    ClanBankRules.uncertainWithdrawMessage(player.getName(), amount, clanName), error);
+            return PayOutcome.UNKNOWN;
+        }
+    }
+
+    /** Only a refused payment is rolled back. An uncertain one keeps the debit, so the money cannot be duplicated. */
+    static boolean rollsBack(PayOutcome outcome) {
+        return outcome == PayOutcome.REFUSED;
+    }
+
+    static WithdrawResultType resultAfterPayment(PayOutcome outcome) {
+        switch (outcome) {
+            case PAID: return WithdrawResultType.SUCCESS;
+            case REFUSED: return WithdrawResultType.ERROR;
+            default: return WithdrawResultType.UNCERTAIN;
+        }
+    }
+
+    /**
+     * Stores a deposit in the clan after the player was charged. A false return or a throw means the clan did not
+     * take the money, so the player is refunded. A throw is also logged at severe level, once, before the refund.
+     */
+    boolean storeDeposit(Player player, double amount, String clanName, BooleanSupplier store) {
+        boolean stored;
+        try {
+            stored = store.getAsBoolean();
+        } catch (RuntimeException error) {
+            logger.get().log(Level.SEVERE, "MineClans clan deposit threw after the player was charged; refunding: "
+                    + "player=" + player.getName() + " amount=" + amount + " clan=" + clanName, error);
+            refundFailedDeposit(player, amount, clanName);
+            return false;
+        }
+        if (!stored) {
+            refundFailedDeposit(player, amount, clanName);
+        }
+        return stored;
+    }
+
     WithdrawResult withdraw(Player player, double amount) {
         // Gate order lives in ClanBankRules: amount, Vault, membership, disband, rank.
         FactionPlayer factionPlayer = null;
@@ -99,18 +154,18 @@ final class ClanBankOps {
         boolean withdrawn = ctx.factionManager.withdraw(faction.getId(), amount);
         if (!withdrawn)
             return new WithdrawResult(WithdrawResultType.ERROR, 0);
-        // A null Vault response used to throw here after the clan was already debited; now it rolls back
-        boolean deposited = depositOrFalse(player, amount);
-        if (!deposited) {
+        PayOutcome paid = payWithdrawal(player, amount, faction.getName());
+        if (rollsBack(paid)) {
             ctx.factionManager.deposit(faction.getId(), amount);
             return new WithdrawResult(WithdrawResultType.ERROR, 0);
         }
-        // Save to database
+        // Save to database. An uncertain payment keeps the debit here too: the clan did lose the money.
         ctx.factionManager.saveFactionToDatabase(faction);
         recordBankEntry(faction, player, "withdraw", amount);
         AuditLogFeature.recordBankWithdraw(faction, player.getName(), amount);
         ctx.redisProvider.withdraw(faction.getId(), amount);
-        return new WithdrawResult(WithdrawResultType.SUCCESS, amount); // Withdrawal successful
+        WithdrawResultType type = resultAfterPayment(paid);
+        return new WithdrawResult(type, type == WithdrawResultType.SUCCESS ? amount : 0);
     }
 
     /** Appends one bank history row on the database thread. No-op when banklog is disabled. */
@@ -170,9 +225,10 @@ final class ClanBankOps {
         boolean withdrawn = economy.withdraw(player, amount);
         if (!withdrawn)
             return new DepositResult(DepositResultType.ERROR, 0);
-        boolean deposited = ctx.factionManager.deposit(faction.getId(), amount);
+        UUID clanId = faction.getId();
+        boolean deposited = storeDeposit(player, amount, faction.getName(),
+                () -> ctx.factionManager.deposit(clanId, amount));
         if (!deposited) {
-            refundFailedDeposit(player, amount, faction.getName());
             return new DepositResult(DepositResultType.ERROR, 0);
         }
         // Save to database

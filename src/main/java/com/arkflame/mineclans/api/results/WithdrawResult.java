@@ -28,6 +28,11 @@ public class WithdrawResult {
         /** A listener cancelled the {@link com.arkflame.mineclans.api.events.BankTransactionEvent}. */
         CANCELLED,
         /** The clan is being disbanded; nothing was withdrawn. */
-        CLAN_GONE
+        CLAN_GONE,
+        /**
+         * The clan was debited, but the payment to the player threw, so the player may or may not have the money. The
+         * debit is kept and staff reconcile it from the severe log. The player is told to contact staff.
+         */
+        UNCERTAIN
     }
 }

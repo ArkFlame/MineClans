@@ -131,6 +131,7 @@ public final class BankMoveFlow {
             case INVALID_AMOUNT: return "invalid_amount";
             case NO_ECONOMY:
             case NO_VAULT: return "no_economy";
+            case UNCERTAIN: return "uncertain";
             case ERROR:
             case CANCELLED:
             default: return "error";

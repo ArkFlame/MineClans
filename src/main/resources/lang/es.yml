@@ -439,6 +439,7 @@ factions:
     invalid_amount: "&cCantidad inválida: $%amount%"
     no_economy: "&cVault no está instalado. No hay sistema de economía."
     clan_gone: "&cEste clan ya no existe, así que el cambio no se guardó."
+    uncertain: "&cEl saldo del clan se descontó, pero el pago a tu cuenta falló, así que puede que no tengas el dinero. Contacta al staff con la hora y la cantidad."
   who:
     no_hq: "N/D"
     no_announcement: "Sin anuncios."

@@ -69,6 +69,13 @@ final class ClanBankRules {
     }
 
     /** SEVERE log line for a player who was charged for a clan deposit that failed and was not refunded. */
+    /** Severe log line for a withdrawal whose payment threw after the clan was debited. Staff reconcile from it. */
+    static String uncertainWithdrawMessage(String playerName, double amount, String clanName) {
+        return "MineClans withdrawal payment threw after the clan was debited, and the debit was NOT rolled back so "
+                + "money is not duplicated. Reconcile: player=" + playerName + " amount=" + amount + " clan=" + clanName
+                + ". Check whether the player received the money.";
+    }
+
     static String failedRefundMessage(String playerName, double amount, String clanName) {
         return "MineClans clan deposit failed after the player was charged, and the refund also failed: player="
                 + playerName + " amount=" + amount + " clan=" + clanName

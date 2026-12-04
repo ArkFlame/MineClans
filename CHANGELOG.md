@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Fixed (review notes)
+- A clan deposit whose clan store throws after the player was charged refunds the player, and the throw is logged at severe once.
+- A withdrawal whose Vault payment throws is no longer rolled back, because the player may already have the money. The clan keeps the debit, the severe log names the player, clan and amount for staff, and the player is told to contact staff (new `UNCERTAIN` result, `withdraw.uncertain` message). A payment Vault refuses is still rolled back.
 - MySQL players and invites key migrations are crash-safe: the new table is built under a shadow name, copied, row-counted, then swapped with one atomic `RENAME TABLE`. A failure leaves the original table in place and drops only the shadow; a shadow left by an earlier start is rebuilt.
 - A failed schema migration is logged at severe with its id, is not recorded as applied, and stops the migrations after it in that start. Before, one failed migration could abort database startup.
 - Achievement rewards are retried when the grant write fails; the reached tier set is remembered only after the write succeeds.
