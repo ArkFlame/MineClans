@@ -414,6 +414,16 @@ public class MineClansAPI {
         return claim.claimChunks(player, claimingFaction, cells, worldName);
     }
 
+    /**
+     * As {@link #claimChunks(Player, UUID, java.util.List, String)}, with the WorldGuard answer for each cell supplied
+     * by the caller (resolved on the region thread). Call from a database thread; this never asks WorldGuard.
+     */
+    public ClaimResult claimChunks(Player player, UUID claimingFaction,
+            java.util.List<com.arkflame.mineclans.claims.ClaimFillRules.Cell> cells, String worldName,
+            java.util.function.Predicate<com.arkflame.mineclans.claims.ClaimFillRules.Cell> worldGuardOverlaps) {
+        return claim.claimChunks(player, claimingFaction, cells, worldName, worldGuardOverlaps);
+    }
+
     public ClaimResult canBeClaimed(UUID claimingFactionId, int x, int z, String worldName) {
         return claim.canBeClaimed(claimingFactionId, x, z, worldName);
     }

@@ -7,6 +7,10 @@ Status as of `main` at `820f87f` (2026-12-03).
 
 ## 1. What automated tests verify
 
+- Claim fill WorldGuard resolution (2026-12-04, PERFORMANCE 12.8). javac (sqlite-jdbc 3.46.0.0, spigot-api 1.20.1 first,
+  Guava 33.8.0 and failureaccess 1.0.3 first at runtime), JUnitCore: `OverlapMemoTest`, `ClaimFillRulesTest`,
+  `ProjectileProtectionListenerTest`, 28 tests, all passing. Not run on a live server; WorldGuard was a fake hook.
+
 - Projectile hit region seam (2026-12-04, PERFORMANCE 12.7). javac (same classpath) plus JUnitCore:
   `ProjectileProtectionListenerTest`, 14 tests, all passing (3 new: foreign hits never read material). Not run on Folia.
 

@@ -539,7 +539,7 @@ caller returns, so none moved to `fireCancellableAsync` in this pass.
 | `ProjectileProtectionListener` (`ProjectileHitEvent`) | the region of the projectile | `hitBlock.getType()`, which can be in another region; for a dispenser shooter, `getBlock()` on the dispenser, which can be in another region. `remove()` on the projectile is on its own region. | FIXED (section 12.7): the material is read only when the thread owns the hit block's region. A foreign hit is decided from the claim data. |
 | `StructureGrowthListener` (`StructureGrowEvent`) | the region of the sapling or growth origin | the `BlockState` list is removed from in place (no world write); owner lookup is in memory | OK. Grown blocks in other regions are not written by this listener. |
 | `ClaimTrustFeature` (trust menus and commands) | command thread, then the database lane | `Bukkit.getPlayerExact` (a player map read), `Bukkit.getOfflinePlayer(...).getName()` only on a miss, on the database lane | OK. Section 9 covers the name lookups. |
-| Claim fill (`FactionsClaimCommand.fill`, `planAndClaimFill`) | the database lane (`runDatabaseThenForEntity`), result on the player's region | `ClaimedChunks` (memory), and `WorldGuardReflectionUtil.chunkOverlapsRegion`, a WorldGuard region index lookup, called on the database lane | OPEN, unverified: the WorldGuard call is a world-adjacent read off the region thread. Needs a WorldGuard-thread check or a region-side precompute. |
+| Claim fill (`FactionsClaimCommand.fill`, `planFill`, `claimPlannedFill`) | plan on the player's region, write on the database lane, result on the player's region | `ClaimedChunks` (memory), and `WorldGuardReflectionUtil.chunkOverlapsRegion` | FIXED (section 12.8): the WorldGuard answers are resolved on the player's thread before the database hop. The batch on the lane reads only those answers. |
 | Disband confirm (`FactionsDisbandCommand`, `DisbandConfirmation`) | confirm on the player's region; `disband` on the database lane; outcome on the region | `disband` reads and writes the clan (memory and database), `unclaimAllChunks` (memory), and the fee refund (blocking, see 12.2). `FactionDisbandEvent` is non-cancellable and goes through `runTask`. | OK for the command path. The API-direct refund wait is the OPEN item in 12.2. |
 
 Projectile material read: FIXED in section 12.7. Claim-fill WorldGuard call: section 12.8.
@@ -572,6 +572,25 @@ Projectile material read: FIXED in section 12.7. Claim-fill WorldGuard call: sec
   a stale render is dropped, a failure is passed on through the hop). Menu rendering and the payout's Bukkit calls are
   not unit tested.
 - Not measured: tick time while a menu opens with Vault on Folia. Expected: the region no longer waits for the global thread.
+
+### 12.8 Claim fill WorldGuard lookup (FIXED)
+
+The fill (`/f claim fill`) used to call `chunkOverlapsRegion` for every candidate chunk inside the plan predicate, which
+ran on the database lane. The plan is now split in two:
+
+- `planFill` runs on the player's thread (`runForEntity`). It reads only the in-memory claims. Every WorldGuard overlap
+  answer the plan needs is read here through an `OverlapMemo` (`claims/OverlapMemo.java`), one call per chunk.
+- `claimPlannedFill` runs on the database lane. `ClanClaimOps.claimChunks` takes the memo's `failClosed` predicate as
+  its WorldGuard answer, so the lane never asks WorldGuard. A chunk that was never resolved counts as overlapping, so
+  the batch refuses it rather than guessing.
+
+The single-chunk claim (`/f claim`) already checks WorldGuard on the player's thread before its database hop. Its
+second check inside `ClanClaimOps.claimChunk` still runs on the database lane. That is a remaining item, not fixed in
+this pass (see the table in 12.4).
+
+Tests: `OverlapMemoTest` (4 tests: one hook call per chunk, the handed-over predicate never calls the hook, an unresolved
+chunk fails closed, a plan built from the memo skips an overlapping chunk). Not verified on a live Folia or Paper
+server; WorldGuard was a fake hook.
 
 ### 12.7 Projectile hit on a block in another region (FIXED)
 

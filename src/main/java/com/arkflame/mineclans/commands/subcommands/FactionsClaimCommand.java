@@ -1,6 +1,7 @@
 package com.arkflame.mineclans.commands.subcommands;
 
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import org.bukkit.Chunk;
 import org.bukkit.entity.Player;
@@ -8,6 +9,7 @@ import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.MineClansAPI;
 import com.arkflame.mineclans.claims.ClaimFillRules;
 import com.arkflame.mineclans.claims.ClaimedChunks;
+import com.arkflame.mineclans.claims.OverlapMemo;
 import com.arkflame.mineclans.hooks.WorldGuardReflectionUtil;
 import com.arkflame.mineclans.api.results.ClaimResult;
 import com.arkflame.mineclans.enums.Rank;
@@ -84,36 +86,41 @@ public class FactionsClaimCommand {
         ConfigWrapper messages = mineClans.getMessages(player);
         int max = mineClans.getConfigService().getInt("claims", "fill-max-chunks", 25);
         UUID factionId = faction.getId();
-        MineClans.runDatabaseThenForEntity(player, () -> planAndClaimFill(player, api, factionId, chunkX, chunkZ,
-                worldName, Math.max(1, max)), report -> {
-            String text;
-            switch (report.outcome) {
-                case OK:
-                    text = messages.getText("factions.claim.fill-done", "%count%", String.valueOf(report.count));
-                    mineClans.getSounds().playClaim(player);
-                    if (mineClans.getBorders() != null) {
-                        mineClans.getBorders().highlight(player);
-                    }
-                    break;
-                case START_NOT_FREE:
-                    text = messages.getText("factions.claim.fill-start-claimed");
-                    break;
-                case UNBOUNDED:
-                    text = messages.getText("factions.claim.fill-unbounded", "%max%", String.valueOf(max));
-                    break;
-                case LIMIT_REACHED:
-                    text = messages.getText("factions.claim.fill-limit", "%count%", String.valueOf(report.count),
-                            "%limit%", String.valueOf(report.limit));
-                    break;
-                case WRITE_FAILED:
-                    text = messages.getText("factions.claim.write_failed");
-                    break;
-                case BLOCKED:
-                default:
-                    text = messages.getText("factions.claim.fill-blocked", "%reason%", report.reason);
-                    break;
-            }
-            ChatColors.sendMessage(player, ChatColors.color(text));
+        // Plan on the player's thread (in-memory claims, WorldGuard answers resolved here), then write on the lane.
+        MineClans.runForEntity(player, () -> {
+            PlannedFill planned = planFill(factionId, chunkX, chunkZ, worldName, Math.max(1, max));
+            MineClans.runDatabaseThenForEntity(player,
+                    () -> claimPlannedFill(player, api, factionId, planned, worldName), report -> {
+                        String text;
+                        switch (report.outcome) {
+                            case OK:
+                                text = messages.getText("factions.claim.fill-done", "%count%",
+                                        String.valueOf(report.count));
+                                mineClans.getSounds().playClaim(player);
+                                if (mineClans.getBorders() != null) {
+                                    mineClans.getBorders().highlight(player);
+                                }
+                                break;
+                            case START_NOT_FREE:
+                                text = messages.getText("factions.claim.fill-start-claimed");
+                                break;
+                            case UNBOUNDED:
+                                text = messages.getText("factions.claim.fill-unbounded", "%max%", String.valueOf(max));
+                                break;
+                            case LIMIT_REACHED:
+                                text = messages.getText("factions.claim.fill-limit", "%count%",
+                                        String.valueOf(report.count), "%limit%", String.valueOf(report.limit));
+                                break;
+                            case WRITE_FAILED:
+                                text = messages.getText("factions.claim.write_failed");
+                                break;
+                            case BLOCKED:
+                            default:
+                                text = messages.getText("factions.claim.fill-blocked", "%reason%", report.reason);
+                                break;
+                        }
+                        ChatColors.sendMessage(player, ChatColors.color(text));
+                    });
         });
     }
 
@@ -132,26 +139,55 @@ public class FactionsClaimCommand {
         }
     }
 
-    /** Database-thread half of the fill: plan, validate every chunk, then claim, rolling back on a refusal. */
-    private static FillReport planAndClaimFill(Player player, MineClansAPI api, UUID factionId, int startX, int startZ,
-            String worldName, int max) {
+    /**
+     * Region-thread half of the fill. The plan reads in-memory claims only. Every WorldGuard overlap answer the plan
+     * needs is resolved here, on the player's thread, through an {@link OverlapMemo}, so the database lane never asks
+     * WorldGuard. A cell that was not resolved counts as overlapping.
+     */
+    private static PlannedFill planFill(UUID factionId, int startX, int startZ, String worldName, int max) {
         MineClans mineClans = MineClans.getInstance();
         Faction faction = mineClans.getFactionManager().getFactionIfCached(factionId);
         if (faction == null) {
-            return new FillReport(ClaimFillRules.Outcome.BLOCKED, 0, 0, "clan not loaded");
+            return new PlannedFill(new FillReport(ClaimFillRules.Outcome.BLOCKED, 0, 0, "clan not loaded"), null, null);
         }
-        final ClaimedChunks claims = api.getClaimedChunks();
+        final ClaimedChunks claims = mineClans.getAPI().getClaimedChunks();
         final WorldGuardReflectionUtil worldGuard = mineClans.getWorldGuardIntegration();
+        final OverlapMemo overlaps = new OverlapMemo(cell -> worldGuard != null && worldGuard.isEnabled()
+                && worldGuard.chunkOverlapsRegion(cell.x, cell.z, worldName));
         ClaimFillRules.Plan plan = ClaimFillRules.plan(startX, startZ, max, faction.getClaimedLandCount(),
                 faction.getClaimLimit(), (x, z) -> claims.getChunkAt(x, z, worldName) == null
-                        && (worldGuard == null || !worldGuard.isEnabled() || !worldGuard.chunkOverlapsRegion(x, z, worldName)));
+                        && !overlaps.overlaps(new ClaimFillRules.Cell(x, z)));
         if (plan.outcome != ClaimFillRules.Outcome.OK) {
-            return new FillReport(plan.outcome, plan.regionSize, faction.getClaimLimit(), "");
+            return new PlannedFill(new FillReport(plan.outcome, plan.regionSize, faction.getClaimLimit(), ""), null, null);
+        }
+        return new PlannedFill(null, plan, overlaps.failClosed());
+    }
+
+    /** Result of {@link #planFill}: either an early report, or a plan with its WorldGuard answers. */
+    private static final class PlannedFill {
+        final FillReport early;
+        final ClaimFillRules.Plan plan;
+        final Predicate<ClaimFillRules.Cell> worldGuardOverlaps;
+
+        PlannedFill(FillReport early, ClaimFillRules.Plan plan, Predicate<ClaimFillRules.Cell> worldGuardOverlaps) {
+            this.early = early;
+            this.plan = plan;
+            this.worldGuardOverlaps = worldGuardOverlaps;
+        }
+    }
+
+    /** Database-lane half of the fill: validate every chunk, then claim, rolling back on a refusal. */
+    private static FillReport claimPlannedFill(Player player, MineClansAPI api, UUID factionId, PlannedFill planned,
+            String worldName) {
+        MineClans mineClans = MineClans.getInstance();
+        if (planned.early != null) {
+            return planned.early;
         }
         // One batch: validated in memory, checked and written in one transaction, cached once after the commit.
-        ClaimResult result = api.claimChunks(player, factionId, plan.cells, worldName);
+        ClaimResult result = api.claimChunks(player, factionId, planned.plan.cells, worldName,
+                planned.worldGuardOverlaps);
         if (result.isSuccess()) {
-            return new FillReport(ClaimFillRules.Outcome.OK, plan.cells.size(), 0, "");
+            return new FillReport(ClaimFillRules.Outcome.OK, planned.plan.cells.size(), 0, "");
         }
         if (result == ClaimResult.WRITE_FAILED) {
             return new FillReport(ClaimFillRules.Outcome.WRITE_FAILED, 0, 0, "");

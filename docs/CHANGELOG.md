@@ -31,8 +31,11 @@ work below landed in a large refactor and hardening pass in late 2026, so
 - Fixed: the projectile protection guard reads a hit block's material only on the thread that owns its region. A hit in
   another region is decided from the claim data (fails closed for a claimed foreign hit). Test:
   `ProjectileProtectionListenerTest`. See PERFORMANCE.md 12.7.
-- Open: the disband fee refund blocks for a direct API call from a region; the claim fill WorldGuard read is not
-  Folia-safe yet. See PERFORMANCE.md section 12.
+- Fixed: `/f claim fill` resolves its WorldGuard overlap answers on the player's thread before the database batch, so
+  the database lane no longer calls WorldGuard. Chunks not resolved fail closed. Test: `OverlapMemoTest`. See
+  PERFORMANCE.md 12.8.
+- Open: the disband fee refund blocks for a direct API call from a region; the single-chunk claim still re-checks
+  WorldGuard on the database lane. See PERFORMANCE.md section 12.
 
 - Added: `EconomyThread.call`, a non-blocking economy hop. Region and entity callers chain continuations instead of
   `await`. Test: `EconomyThreadTest.regionCallerDoesNotBlockWhileGlobalTaskIsPending`.

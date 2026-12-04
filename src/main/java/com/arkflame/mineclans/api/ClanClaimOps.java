@@ -2,6 +2,7 @@ package com.arkflame.mineclans.api;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.events.ClaimEvent;
@@ -130,6 +131,16 @@ final class ClanClaimOps {
      * claims nothing.
      */
     ClaimResult claimChunks(Player player, UUID claimingFaction, List<ClaimFillRules.Cell> cells, String worldName) {
+        return claimChunks(player, claimingFaction, cells, worldName, null);
+    }
+
+    /**
+     * As {@link #claimChunks(Player, UUID, List, String)}, with the WorldGuard answer for each cell supplied by the
+     * caller. The fill command resolves those answers on the thread that owns the region and passes them in, so the
+     * database lane never asks WorldGuard. A null {@code worldGuardOverlaps} asks WorldGuard here, as before.
+     */
+    ClaimResult claimChunks(Player player, UUID claimingFaction, List<ClaimFillRules.Cell> cells, String worldName,
+            Predicate<ClaimFillRules.Cell> worldGuardOverlaps) {
         ClaimedChunks claims = ctx.getClaimedChunks();
         if (MineClans.getInstance().getDisbandTombstones().isDisbanded(claimingFaction)) {
             return ClaimResult.CLAN_GONE;
@@ -142,12 +153,15 @@ final class ClanClaimOps {
         }
         Faction faction = ctx.getFaction(claimingFaction);
         WorldGuardReflectionUtil worldGuard = MineClans.getInstance().getWorldGuardIntegration();
+        Predicate<ClaimFillRules.Cell> overlaps = worldGuardOverlaps != null ? worldGuardOverlaps
+                : cell -> worldGuard != null && worldGuard.isEnabled()
+                        && worldGuard.chunkOverlapsRegion(cell.x, cell.z, worldName);
         for (ClaimFillRules.Cell cell : cells) {
             if (faction != null && EventDispatcher.fireCancellable(
                     new ClaimEvent(player, faction, cell.x, cell.z, worldName, ClaimEvent.Action.CLAIM))) {
                 return ClaimResult.CANCELLED;
             }
-            if (worldGuard != null && worldGuard.isEnabled() && worldGuard.chunkOverlapsRegion(cell.x, cell.z, worldName)) {
+            if (overlaps.test(cell)) {
                 return ClaimResult.CANCELLED;
             }
         }
