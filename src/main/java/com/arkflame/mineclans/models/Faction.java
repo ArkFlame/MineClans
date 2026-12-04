@@ -9,6 +9,7 @@ import java.util.Date;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -493,14 +494,24 @@ public class Faction {
     }
 
     public synchronized boolean addKill(UUID killedPlayerId) {
+        return addKillReportingBefore(killedPlayerId).isPresent();
+    }
+
+    /**
+     * Counts a kill and returns the clan's kill count it rose from, read under the same lock as the increment. Empty when
+     * this victim was already counted. Callers that announce milestones must use this value: reading the count in a
+     * separate call lets two concurrent kills report the same starting count and announce a milestone twice.
+     */
+    public synchronized OptionalInt addKillReportingBefore(UUID killedPlayerId) {
         // add() is the atomic check: a separate contains() check let two concurrent kills of one victim both count
         if (!killedPlayers.add(killedPlayerId)) {
-            return false;
+            return OptionalInt.empty();
         }
 
+        int before = kills;
         setKills(kills + 1);
 
-        return true;
+        return OptionalInt.of(before);
     }
 
     public void setKills(int kills) {

@@ -2,6 +2,7 @@ package com.arkflame.mineclans.api;
 
 import java.util.HashSet;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
@@ -153,15 +154,17 @@ final class ClanCombatOps {
 
         // Add kill to the faction player and possibly to the faction
         boolean playerKill = killer.addKill(killedId);
-        int clanKillsBefore = faction.getKills();
-        boolean factionKill = faction.addKill(killedId);
+        // The starting count comes from the same lock as the increment, so concurrent kills announce each milestone once.
+        OptionalInt clanKillsBefore = faction.addKillReportingBefore(killedId);
+        boolean factionKill = clanKillsBefore.isPresent();
         if (playerKill || factionKill) {
             if (playerKill) {
                 ports.persistPlayer(killer);
             }
             if (factionKill) {
                 ports.persistFaction(faction);
-                KillMilestoneFeature.announce(MineClans.getInstance(), faction, clanKillsBefore, faction.getKills());
+                int before = clanKillsBefore.getAsInt();
+                KillMilestoneFeature.announce(MineClans.getInstance(), faction, before, before + 1);
             }
             if (ClanCombatRules.isWarKill(killedFaction != null && isEnemy(faction, killedFaction), factionKill)) {
                 ports.recordWarKill(faction.getId(), killedFaction.getId());

@@ -86,6 +86,57 @@ public class KillAndDeathTallyTest {
         assertEquals(2, member.getDeaths());
     }
 
+    /**
+     * Concurrent kills of one clan must each see the count they rose from, so every milestone is announced exactly once.
+     * Reading the count outside the clan's lock let two kills both report the same starting count.
+     */
+    @Test
+    public void concurrentClanKillsEachReportADistinctStartingCount() throws Exception {
+        Faction clan = new Faction(UUID.randomUUID());
+        int threads = 8;
+        int killsPerThread = 500;
+        java.util.concurrent.ConcurrentLinkedQueue<Integer> before = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.List<Thread> workers = new java.util.ArrayList<>();
+        for (int t = 0; t < threads; t++) {
+            Thread worker = new Thread(() -> {
+                try {
+                    start.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                for (int i = 0; i < killsPerThread; i++) {
+                    java.util.OptionalInt reported = clan.addKillReportingBefore(UUID.randomUUID());
+                    if (reported.isPresent()) {
+                        before.add(reported.getAsInt());
+                    }
+                }
+            });
+            workers.add(worker);
+            worker.start();
+        }
+        start.countDown();
+        for (Thread worker : workers) {
+            worker.join();
+        }
+        assertEquals(threads * killsPerThread, clan.getKills());
+        assertEquals(threads * killsPerThread, before.size());
+        java.util.Set<Integer> distinct = new HashSet<>(before);
+        assertEquals("two kills reported the same starting count", before.size(), distinct.size());
+    }
+
+    @Test
+    public void clanKillReportingBeforeReturnsEmptyForARepeatedVictim() {
+        Faction clan = new Faction(UUID.randomUUID());
+        clan.setKills(5);
+        java.util.OptionalInt first = clan.addKillReportingBefore(VICTIM_ONE);
+        assertTrue(first.isPresent());
+        assertEquals(5, first.getAsInt());
+        assertFalse(clan.addKillReportingBefore(VICTIM_ONE).isPresent());
+        assertEquals(6, clan.getKills());
+    }
+
     /** A set whose {@code contains} never sees existing entries, so only the result of {@code add} is reliable. */
     private static final class ContainsBlindSet extends HashSet<UUID> {
         private static final long serialVersionUID = 1L;
