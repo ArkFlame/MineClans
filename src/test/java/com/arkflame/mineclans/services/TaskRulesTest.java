@@ -70,4 +70,44 @@ public class TaskRulesTest {
         assertEquals(0, TaskRules.event(weights, true, false).tasks);
         assertEquals(5, TaskRules.event(weights, true, true).tasks);
     }
+
+    private static long utc(String iso) {
+        return java.time.Instant.parse(iso).toEpochMilli();
+    }
+
+    @Test
+    public void zeroCapIsUnlimitedAndCapStopsAtTheLimit() {
+        assertTrue(TaskRules.underCap(0, 0));
+        assertTrue(TaskRules.underCap(99, 0));
+        assertTrue(TaskRules.underCap(2, 3));
+        assertFalse(TaskRules.underCap(3, 3));
+        assertFalse(TaskRules.underCap(4, 3));
+    }
+
+    @Test
+    public void dailyWindowStartsAtUtcMidnight() {
+        assertEquals(utc("2026-12-04T00:00:00Z"),
+                TaskRules.windowStart(TaskRules.Window.DAY, utc("2026-12-04T13:45:00Z")));
+        assertEquals(utc("2026-12-04T00:00:00Z"),
+                TaskRules.windowStart(TaskRules.Window.DAY, utc("2026-12-04T00:00:00Z")));
+    }
+
+    @Test
+    public void weeklyWindowStartsOnTheIsoMonday() {
+        // 2026-12-04 is a Friday, so its ISO week starts on Monday 2026-11-30.
+        assertEquals(utc("2026-11-30T00:00:00Z"),
+                TaskRules.windowStart(TaskRules.Window.WEEK, utc("2026-12-04T13:45:00Z")));
+        // Sunday 2026-12-06 still belongs to the week that began on 2026-11-30.
+        assertEquals(utc("2026-11-30T00:00:00Z"),
+                TaskRules.windowStart(TaskRules.Window.WEEK, utc("2026-12-06T23:59:00Z")));
+    }
+
+    @Test
+    public void minScoreZeroIsOffAndOneRequiresAPoint() {
+        assertFalse(TaskRules.meetsMinScore(0, 1));
+        assertTrue(TaskRules.meetsMinScore(1, 1));
+        assertTrue(TaskRules.meetsMinScore(0, 0));
+        assertFalse(TaskRules.meetsMinScore(9, 10));
+        assertTrue(TaskRules.meetsMinScore(10, 10));
+    }
 }

@@ -149,6 +149,65 @@ public class ClanTaskDAOTest {
         assertEquals(1, dao.load(other).tasks);
     }
 
+    @Test
+    public void rankCountsClansWithMoreTasksAndTiesShareARank() {
+        ClanTaskDAO dao = provider.getClanTaskDAO();
+        UUID other = UUID.randomUUID();
+        UUID third = UUID.randomUUID();
+        assertEquals(0, dao.rankOf(clan));
+
+        dao.record(clan, "quest", "a", "2026-11-30", QUEST, MONDAY_NOON, 0, 0);
+        dao.record(clan, "quest", "b", "2026-11-30", QUEST, MONDAY_NOON, 0, 0);
+        dao.record(clan, "quest", "c", "2026-11-30", QUEST, MONDAY_NOON, 0, 0);
+        dao.record(other, "event", "run", "run", WIN, MONDAY_NOON, 0, 0);
+        dao.record(third, "quest", "a", "2026-11-30", QUEST, MONDAY_NOON, 0, 0);
+        dao.record(third, "quest", "b", "2026-11-30", QUEST, MONDAY_NOON, 0, 0);
+
+        // clan has 3 tasks; other and third both have 2 and share the second rank.
+        assertEquals(1, dao.rankOf(clan));
+        assertEquals(2, dao.rankOf(third));
+        assertEquals(2, dao.rankOf(other));
+    }
+
+    private static final long DAY = 86_400_000L;
+    private static final long MONDAY_NOON = java.time.Instant.parse("2026-11-30T12:00:00Z").toEpochMilli();
+
+    @Test
+    public void dailyCapStopsCountingOnceTheDayIsFull() {
+        ClanTaskDAO dao = provider.getClanTaskDAO();
+        assertTrue(dao.record(clan, "quest", "a", "2026-11-30", QUEST, MONDAY_NOON, 2, 0).added);
+        assertTrue(dao.record(clan, "event", "run-1", "run-1", WIN, MONDAY_NOON + 1, 2, 0).added);
+
+        // Third completion the same UTC day is refused: nothing logged, totals unchanged.
+        ClanTaskDAO.Result refused = dao.record(clan, "quest", "b", "2026-11-30", QUEST, MONDAY_NOON + 2, 2, 0);
+        assertFalse(refused.added);
+        assertEquals(3, refused.totals.tasks);
+        assertEquals(2, dao.load(clan).events + dao.load(clan).quests);
+
+        // The next UTC day starts with an empty window and counts again.
+        assertTrue(dao.record(clan, "quest", "b", "2026-12-01", QUEST, MONDAY_NOON + DAY, 2, 0).added);
+    }
+
+    @Test
+    public void zeroCapsAreUnlimited() {
+        ClanTaskDAO dao = provider.getClanTaskDAO();
+        for (int i = 0; i < 6; i++) {
+            assertTrue(dao.record(clan, "quest", "k" + i, "2026-11-30", QUEST, MONDAY_NOON + i, 0, 0).added);
+        }
+        assertEquals(6, dao.load(clan).quests);
+    }
+
+    @Test
+    public void weeklyCapCountsAcrossTheWholeIsoWeek() {
+        ClanTaskDAO dao = provider.getClanTaskDAO();
+        // Monday and Thursday of the same ISO week share one window of two completions.
+        assertTrue(dao.record(clan, "quest", "a", "2026-11-30", QUEST, MONDAY_NOON, 0, 2).added);
+        assertTrue(dao.record(clan, "quest", "b", "2026-12-03", QUEST, MONDAY_NOON + 3 * DAY, 0, 2).added);
+        assertFalse(dao.record(clan, "quest", "c", "2026-12-04", QUEST, MONDAY_NOON + 4 * DAY, 0, 2).added);
+        // Monday 2026-12-07 opens the next week.
+        assertTrue(dao.record(clan, "quest", "c", "2026-12-07", QUEST, MONDAY_NOON + 7 * DAY, 0, 2).added);
+    }
+
     private static void deleteRecursively(File file) {
         if (file == null || !file.exists()) {
             return;

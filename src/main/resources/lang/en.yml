@@ -866,9 +866,15 @@ features:
   tasks:
     header: "&6Clan tasks of &e%faction%&6:"
     tasks: "&7Tasks: &f%value%"
-    quests: "&7Quests completed: &f%value%"
-    events: "&7Events joined: &f%value%"
-    wins: "&7Events won: &f%value%"
+    quests: "&7  Quests completed: &f%value%"
+    events: "&7  Events joined: &f%value%"
+    wins: "&7  Events won: &f%value%"
+    # Rank among every clan with a task total, from the task table.
+    rank: "&7Rank: &f#%value% &7among clans"
+    unranked: "&7Rank: &fnot ranked yet"
+    # Progress bar toward the smallest tasks requirement of the upgrades that are still locked.
+    next: "&7Next upgrade: &f%value% &8%bar%"
+    next-none: "&7No upgrade is waiting on more tasks."
     no-permission: "&cYou do not have permission to view clan tasks."
   compare:
     header: "&6Clan comparison: &e%left%&6 vs &e%right%"

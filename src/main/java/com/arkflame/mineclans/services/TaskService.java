@@ -26,6 +26,7 @@ public final class TaskService {
 
     private final MineClans plugin;
     private volatile TaskRules.Weights weights = TaskRules.Weights.DEFAULT;
+    private volatile TaskRules.Limits limits = TaskRules.Limits.DEFAULT;
     private volatile boolean enabled = true;
     private final Map<UUID, ClanTaskDAO.Totals> cache = new ConcurrentHashMap<>();
 
@@ -43,6 +44,7 @@ public final class TaskService {
         YamlConfiguration config = YamlConfiguration.loadConfiguration(file);
         enabled = config.getBoolean("enabled", true);
         weights = parse(config);
+        limits = parseLimits(config);
     }
 
     /** Weights and per-type switches from a tasks.yml configuration. Pure apart from the Bukkit config reader. */
@@ -54,6 +56,14 @@ public final class TaskService {
                 config.getInt("quests.weight", defaults.questWeight),
                 config.getInt("events.participation-weight", defaults.eventParticipation),
                 config.getInt("events.win-weight", defaults.eventWin));
+    }
+
+    /** Per-period caps and the event minimum from a tasks.yml configuration. Missing keys mean the defaults. */
+    static TaskRules.Limits parseLimits(org.bukkit.configuration.Configuration config) {
+        TaskRules.Limits defaults = TaskRules.Limits.DEFAULT;
+        return TaskRules.Limits.of(config.getInt("daily-cap", defaults.dailyCap),
+                config.getInt("weekly-cap", defaults.weeklyCap),
+                config.getInt("events.min-score", defaults.eventMinScore));
     }
 
     public boolean isEnabled() {
@@ -78,6 +88,15 @@ public final class TaskService {
      * did not score.
      */
     public void recordEvent(String eventName, String runKey, UUID winnerId, Set<UUID> participants) {
+        recordEvent(eventName, runKey, winnerId, participants, null);
+    }
+
+    /**
+     * As above, with each clan's points in the run. A clan under {@code events.min-score} gets no credit, not even
+     * participation, and a winner under it gets no win. Null scores skip the minimum.
+     */
+    public void recordEvent(String eventName, String runKey, UUID winnerId, Set<UUID> participants,
+            Map<UUID, Integer> scores) {
         if (!enabled || eventName == null || runKey == null) {
             return;
         }
@@ -85,7 +104,11 @@ public final class TaskService {
         if (winnerId != null) {
             clans.add(winnerId);
         }
+        int minScore = limits.eventMinScore;
         for (UUID clan : clans) {
+            if (scores != null && !TaskRules.meetsMinScore(scores.getOrDefault(clan, 0), minScore)) {
+                continue;
+            }
             TaskRules.Credit credit = TaskRules.event(weights, true, clan.equals(winnerId));
             if (!credit.isNone()) {
                 write(clan, TYPE_EVENT, eventName, runKey, credit);
@@ -94,6 +117,7 @@ public final class TaskService {
     }
 
     private void write(UUID clanId, String type, String key, String periodKey, TaskRules.Credit credit) {
+        TaskRules.Limits caps = limits;
         String taskKey = truncate(key, 96);
         String period = truncate(periodKey, 32);
         long now = System.currentTimeMillis();
@@ -101,7 +125,8 @@ public final class TaskService {
             AtomicReference<ClanTaskDAO.Result> outcome = new AtomicReference<>();
             // A clan being disbanded must not be written back to life by a late completion.
             boolean live = plugin.getDisbandTombstones().writeIfLive(clanId, () -> outcome.set(
-                    plugin.getDatabaseProvider().getClanTaskDAO().record(clanId, type, taskKey, period, credit, now)));
+                    plugin.getDatabaseProvider().getClanTaskDAO().record(clanId, type, taskKey, period, credit, now,
+                    caps.dailyCap, caps.weeklyCap)));
             if (live && outcome.get() != null) {
                 cache.put(clanId, outcome.get().totals);
                 if (outcome.get().added) {

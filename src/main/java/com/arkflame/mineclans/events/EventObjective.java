@@ -43,6 +43,11 @@ public class EventObjective {
         return scores.getOrDefault(faction.getId(), 0);
     }
 
+    /** Points this objective holds for one clan id; zero when the clan never scored here. */
+    public int getScoreOf(UUID clanId) {
+        return clanId == null ? 0 : scores.getOrDefault(clanId, 0);
+    }
+
     public static EventObjective[] fromConfig(EventConfig config) {
         Map<EventObjectiveType, Integer> objectivesMap = config.getObjectives();
         int length = objectivesMap.size();

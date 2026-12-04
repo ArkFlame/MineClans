@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Added: `power.enabled` in `power.yml` (default `true`). When `false`, power gates nothing: the claim cap is the plain
+  hard cap, raids through power never happen, no power is lost on death, recovery does not run, `/f power` says power
+  is off, and `%factions_power%` / `%factions_max_power%` return `0`. Servers that had `enabled: false` there before
+  (which only stopped recovery) now also lose the power cap and raid rule.
+- Added: `/f tasks` shows the clan's rank among clans and a progress bar toward the nearest upgrade that waits on tasks.
+  The upgrades menu shows the tasks requirement as current/required (for example `Tasks: 9/10`), green when met.
+- Added: `%mineclans_tasks%` placeholder, a short alias of `%factions_tasks_completed%` (old name kept).
+- Added: `daily-cap` and `weekly-cap` in `tasks.yml` (default `0`, unlimited). Completions are counted from the task
+  log for the current UTC day or ISO week; a completion over the cap is refused and not logged.
+- Added: `events.min-score` in `tasks.yml` (default `1`). A clan must score that many event points in a run to earn
+  its participation or win credit. Default behaviour changes only for clans that took part with zero or negative points.
 - Added: `/f radar` (permission `mineclans.radar`) toggles an action-bar compass with nearby clan members (green),
   allies (blue) and enemies (red), with direction arrows from the viewer's yaw and distances in blocks. Configured in
   `radar.yml`: `radius`, `include-enemies`, `max-targets`, `update-interval-ticks` and the colours. The PacketEvents

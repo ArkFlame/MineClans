@@ -81,6 +81,17 @@ public class ClanTaskDAO {
      */
     public Result record(UUID clanId, String taskType, String taskKey, String periodKey, TaskRules.Credit credit,
             long now) {
+        return record(clanId, taskType, taskKey, periodKey, credit, now, 0, 0);
+    }
+
+    /**
+     * As {@link #record(UUID, String, String, String, TaskRules.Credit, long)}, with per-period caps: at most
+     * {@code dailyCap} counted completions in the UTC day and {@code weeklyCap} in the ISO week that contain
+     * {@code now}, both counted from the log rows. Zero means unlimited. A completion over a cap is refused: nothing
+     * is logged and the totals stay as they were, so it can count again in a later window.
+     */
+    public Result record(UUID clanId, String taskType, String taskKey, String periodKey, TaskRules.Credit credit,
+            long now, int dailyCap, int weeklyCap) {
         String clan = clanId.toString();
         String insertLog = (provider.isSqlite() ? "INSERT OR IGNORE INTO " : "INSERT IGNORE INTO ") + logTable
                 + " (clan_id, task_type, task_key, period_key, at) VALUES (?, ?, ?, ?, ?)";
@@ -92,6 +103,9 @@ public class ClanTaskDAO {
                 + " VALUES (?, ?, ?, ?, ?, ?)";
         synchronized (lock) {
             return provider.withTransaction(connection -> {
+                if (!underCaps(connection, clan, now, dailyCap, weeklyCap)) {
+                    return new Result(false, read(connection, clan));
+                }
                 boolean added;
                 try (PreparedStatement statement = connection.prepareStatement(insertLog)) {
                     statement.setString(1, clan);
@@ -106,6 +120,29 @@ public class ClanTaskDAO {
                 }
                 return new Result(added, read(connection, clan));
             });
+        }
+    }
+
+    /** True when the clan may count one more completion at {@code now} under both caps (zero means no cap). */
+    private boolean underCaps(Connection connection, String clan, long now, int dailyCap, int weeklyCap)
+            throws SQLException {
+        if (dailyCap > 0 && !TaskRules.underCap(countLogSince(connection, clan,
+                TaskRules.windowStart(TaskRules.Window.DAY, now)), dailyCap)) {
+            return false;
+        }
+        return weeklyCap <= 0 || TaskRules.underCap(countLogSince(connection, clan,
+                TaskRules.windowStart(TaskRules.Window.WEEK, now)), weeklyCap);
+    }
+
+    /** Completions logged for a clan at or after {@code since}, from clan_task_log. */
+    private long countLogSince(Connection connection, String clan, long since) throws SQLException {
+        try (PreparedStatement count = connection.prepareStatement("SELECT COUNT(*) FROM " + logTable
+                + " WHERE clan_id = ? AND at >= ?")) {
+            count.setString(1, clan);
+            count.setLong(2, since);
+            try (ResultSet rows = count.executeQuery()) {
+                return rows.next() ? rows.getLong(1) : 0L;
+            }
         }
     }
 
@@ -164,6 +201,36 @@ public class ClanTaskDAO {
                     }
                 }, limit, offset);
         return entries;
+    }
+
+    /**
+     * A clan's 1-based rank by tasks completed among every clan with a totals row (ties share a rank). Zero when the
+     * clan has no row. Disbanded clans lose their rows in ClanDataPurge, so they do not take ranks here.
+     */
+    public int rankOf(UUID clanId) {
+        String clan = clanId.toString();
+        return provider.withTransaction(connection -> {
+            Integer own = null;
+            try (PreparedStatement select = connection.prepareStatement("SELECT tasks_completed FROM " + statsTable
+                    + " WHERE clan_id = ?")) {
+                select.setString(1, clan);
+                try (ResultSet rows = select.executeQuery()) {
+                    if (rows.next()) {
+                        own = rows.getInt(1);
+                    }
+                }
+            }
+            if (own == null) {
+                return 0;
+            }
+            try (PreparedStatement count = connection.prepareStatement("SELECT COUNT(*) FROM " + statsTable
+                    + " WHERE tasks_completed > ?")) {
+                count.setInt(1, own);
+                try (ResultSet rows = count.executeQuery()) {
+                    return rows.next() ? rows.getInt(1) + 1 : 1;
+                }
+            }
+        });
     }
 
     /** Current totals for a clan; zeros when it has none. */

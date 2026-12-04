@@ -71,7 +71,7 @@ Deeper guides live in `docs/`:
 | Claim flags | Per-clan PvP, explosion and mob-spawn overrides managed with `/f claimflags`. |
 | Map | `/f map` shows an ASCII claim map around the player. |
 | Score leaderboard | `/f top [power\|kills\|balance\|score\|tasks] [page]` ranks clans by the weighted score and shows kills. `tasks` ranks by the TASKS counter and shows events won. Each sort's pages are cached for 30 seconds, so a request never scans the database. |
-| Clan tasks | `/f tasks` (permission `mineclans.tasks`) shows the clan's TASKS counter with its quest, event and event-win totals. Hidden while `enabled: false` in `tasks.yml`. |
+| Clan tasks | `/f tasks` (permission `mineclans.tasks`) shows the clan's TASKS counter with its quest, event and event-win totals, its rank among clans, and a progress bar toward the nearest upgrade that waits on tasks. Hidden while `enabled: false` in `tasks.yml`. |
 | Public descriptions | `/f description` stores up to 120 plain-text characters that any player can look up. |
 | Extras | Clan MOTD, clan bans, `/f near` and `/f delhome`. |
 | Expiring invitations | New invitations carry a deadline, so stale invites stop granting access. |
@@ -307,7 +307,7 @@ server to apply them:
 | `bluemap.yml` | Clan claims as coloured areas on the BlueMap web map (one colour per clan). Needs BlueMap; never verified on a live server yet, see `docs/VERIFICATION.md`. | `enabled: false` (off by default) |
 | `creation-fee.yml` | Clan creation fee from Vault, its amount, and whether disband refunds it. Off by default. | `enabled: false` |
 | `rename.yml` | `/f rename <name>`: whether it is allowed, the seconds a clan waits after a rename, and an optional Vault cost per rename (zero means free). | `enabled: true` |
-| `tasks.yml` | The clan TASKS counter: completed clan quests and clan event participation (a win is worth more) add to one total per clan. Feeds the `tasks:` upgrade requirement, `%factions_tasks_completed%`, and the per-type `quests.enabled`, `events.enabled` switches and weights. | `enabled: true` |
+| `tasks.yml` | The clan TASKS counter: completed clan quests and clan event participation (a win is worth more) add to one total per clan. Feeds the `tasks:` upgrade requirement, `%factions_tasks_completed%`, and the per-type `quests.enabled`, `events.enabled` switches and weights. `daily-cap` and `weekly-cap` limit how many completions one clan counts per UTC day or ISO week (`0`, the default, is unlimited; a completion over the cap is not logged). `events.min-score` (default `1`) is the points a clan must score in an event run to count, so an idle clan gets no participation credit. | `enabled: true` |
 | `upgrades.yml` | Upgrade tracks, base member cap, tier costs and effects. A level can require `tasks:` (completed tasks, see `tasks.yml`). | `enabled: true` |
 | `warps.yml` | Named clan warps (`/f warp`). | `enabled: true` |
 | `war.yml` | Clan war scoreboard, `win-kills`, `duration-hours`, and the money reward (`reward-mode`, `reward-percent`, `reward-fixed`). | `enabled: true` |
@@ -374,7 +374,7 @@ number.
 | `%factions_level_next%` | Experience needed for the next level. |
 | `%factions_perks_active%` | Number of active clan perks. |
 | `%factions_quests_completed%` | Number of quests the clan has completed. |
-| `%factions_tasks_completed%` | The clan's TASKS total (completed quests and event participation, weighted by `tasks.yml`). Loads asynchronously, so it is empty on the first request. |
+| `%factions_tasks_completed%` | The clan's TASKS total (completed quests and event participation, weighted by `tasks.yml`). Loads asynchronously, so it is empty on the first request. `%mineclans_tasks%` is a short alias with the same value (the `mineclans` identifier is the same expansion). |
 | `%factions_quest_progress_<id>%` | Clan progress on the quest with that id (`id` is matched without regard to case). Empty when no quest has that id. |
 | `%factions_quest_target_<id>%` | Target value of the quest with that id. |
 | `%factions_focus_name%` | Display name of the focused clan. |
