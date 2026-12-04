@@ -69,7 +69,8 @@ public final class LoginStreakService {
     }
 
     private void reward(Player player, Step step) {
-        double money = LoginStreakRules.money(number("money-per-day"), step.streak);
+        double money = AchievementRewards.moneyOf(FEATURE + ".reward.money-per-day",
+                LoginStreakRules.money(number("money-per-day"), step.streak));
         List<String> commands = commands();
         boolean pay = money > 0.0 && plugin.isVaultHooked();
         MineClans.runForEntity(player, () -> {

@@ -216,7 +216,6 @@ written 1.8 clamp rule. Keep it opt-in.
 
 Unconfirmed suspicions, not fixed. Each needs a test or a live check before a fix.
 
-- `AchievementRewards.number`: `Double.parseDouble` accepts `NaN` and `Infinity`, and `Math.max(0.0, NaN)` stays NaN, so a bad `money` value could deposit NaN. Config edge case; clamp to finite values.
 - `LoginStreakService.claim` is a read-then-write. It is only safe if the database executor is one lane per player or a single thread. Confirm the executor shape before adding a second lane.
 - `ClanAchievementDAO.grantIfAbsent` uses `INSERT IGNORE` on MySQL, which also hides other errors and returns 0 for them. A real failure then looks like "already granted".
 - `ClaimTrustFeature.trust`: the clan is read on the main thread before the write is queued. If the sender leaves the clan in between, the trust is still written for the old clan. Low impact.

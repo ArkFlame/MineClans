@@ -14,6 +14,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.utils.AmountParser;
 import com.arkflame.mineclans.features.AchievementRewards.Tier;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.providers.daos.sql.ClanAchievementDAO;
@@ -298,7 +299,8 @@ public final class AchievementRewardService {
     }
 
     private void payMoney(List<Player> online, Tier tier) {
-        if (tier.money <= 0.0 || !plugin.isVaultHooked()) {
+        // Checked again here, before any deposit: a NaN, infinite or negative amount is never paid.
+        if (!AmountParser.isRewardAmount(tier.money) || !plugin.isVaultHooked()) {
             return;
         }
         // Called on the server thread (deliver), so the online check happens there; the economy thread gets the fixed

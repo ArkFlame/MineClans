@@ -6,10 +6,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
+import java.util.logging.Logger;
 import java.util.UUID;
 
 import com.arkflame.mineclans.providers.daos.sql.ClanAchievementDAO;
+import com.arkflame.mineclans.utils.AmountParser;
 
 /**
  * Pure rules for achievement rewards and titles. A tier entry in achievements.yml is either a plain threshold
@@ -17,6 +20,9 @@ import com.arkflame.mineclans.providers.daos.sql.ClanAchievementDAO;
  * toward {@link ClanAchievementRules#parse}, so the progress view does not change when rewards are added.
  */
 public final class AchievementRewards {
+    private static final Logger LOGGER = Logger.getLogger("MineClans");
+    private static final Set<String> WARNED = ConcurrentHashMap.newKeySet();
+
 
     private AchievementRewards() {
     }
@@ -80,7 +86,7 @@ public final class AchievementRewards {
                     }
                 }
             }
-            byThreshold.put(threshold, new Tier(track, threshold, title, Math.max(0.0, money), commands));
+            byThreshold.put(threshold, new Tier(track, threshold, title, moneyOf(track + ":" + threshold, money), commands));
         }
         List<Tier> tiers = new ArrayList<>();
         for (Tier tier : byThreshold.values()) {
@@ -190,6 +196,26 @@ public final class AchievementRewards {
         return out.toString();
     }
 
+    /**
+     * Reward money from config: 0 when absent or zero, the amount when {@link AmountParser#isRewardAmount} accepts it,
+     * otherwise 0 with a warning. The warning is printed once per {@code where}, so a bad value does not repeat on
+     * every reload or every grant.
+     */
+    public static double moneyOf(String where, double value) {
+        if (value == 0.0) {
+            return 0.0;
+        }
+        if (AmountParser.isRewardAmount(value)) {
+            return value;
+        }
+        if (WARNED.add(where)) {
+            LOGGER.warning("MineClans: reward money at " + where + " is " + value
+                    + ", not a finite positive amount; paying 0 instead.");
+        }
+        return 0.0;
+    }
+
+    /** Config number as a double. Absent is 0; text that is not a number is NaN so {@link #moneyOf} rejects it. */
     private static double number(Object raw) {
         if (raw instanceof Number) {
             return ((Number) raw).doubleValue();
@@ -198,7 +224,7 @@ public final class AchievementRewards {
             try {
                 return Double.parseDouble(((String) raw).trim());
             } catch (NumberFormatException e) {
-                return 0.0;
+                return Double.NaN;
             }
         }
         return 0.0;

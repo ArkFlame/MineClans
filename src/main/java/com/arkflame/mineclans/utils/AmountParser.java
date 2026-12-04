@@ -1,5 +1,7 @@
 package com.arkflame.mineclans.utils;
 
+import java.math.BigDecimal;
+
 /**
  * The one parser for money amounts typed by a player: /f deposit, /f withdraw, the bank chat prompt.
  *
@@ -28,6 +30,17 @@ public final class AmountParser {
     /** @return true when {@link #parse} would return a finite positive amount for this text */
     public static boolean isValid(String text) {
         return isPlainDecimal(text) && Double.parseDouble(text.trim()) > 0;
+    }
+
+    /**
+     * @return true when a number from config is a payable amount: finite, positive, and written as the plain decimal
+     *         {@link #isValid} accepts (so a huge value such as 1e300 is refused)
+     */
+    public static boolean isRewardAmount(double amount) {
+        if (!Double.isFinite(amount) || amount <= 0.0) {
+            return false;
+        }
+        return isValid(BigDecimal.valueOf(amount).toPlainString());
     }
 
     /**
