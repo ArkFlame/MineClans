@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.providers.DatabaseException;
 import com.arkflame.mineclans.providers.DatabaseProvider;
 import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
 
@@ -16,6 +17,7 @@ import com.arkflame.mineclans.providers.processors.ResultSetProcessor;
  * atomically, so two racing callers cannot both see "granted". Callers run these methods on the database executor.
  */
 public class ClanAchievementDAO {
+    private static final int MYSQL_DUPLICATE_KEY = 1062;
     private final DatabaseProvider provider;
     private final String table;
 
@@ -35,11 +37,31 @@ public class ClanAchievementDAO {
      * SQLite and MySQL spell the ignore-duplicate insert differently; both resolve the race in the database.
      */
     public boolean grantIfAbsent(UUID clanId, String tierKey, long grantedAt) {
-        String verb = provider.isSqlite() ? "INSERT OR IGNORE INTO " : "INSERT IGNORE INTO ";
-        int inserted = provider.executeUpdateQuery(verb + table
-                + " (clan_id, tier_key, granted_at) VALUES (?, ?, ?)",
-                clanId.toString(), tierKey, grantedAt);
-        return inserted == 1;
+        boolean sqlite = provider.isSqlite();
+        try {
+            int inserted = provider.executeUpdateQuery(insertVerb(sqlite) + table
+                    + " (clan_id, tier_key, granted_at) VALUES (?, ?, ?)",
+                    clanId.toString(), tierKey, grantedAt);
+            return inserted == 1;
+        } catch (DatabaseException e) {
+            if (isDuplicateKey(sqlite, e.getVendorCode())) {
+                return false;
+            }
+            throw e;
+        }
+    }
+
+    /**
+     * The insert prefix. SQLite ignores duplicates in the statement itself. MySQL uses a plain INSERT: INSERT IGNORE
+     * would also hide truncation, foreign-key and other errors as "already granted", so the duplicate is caught below.
+     */
+    public static String insertVerb(boolean sqlite) {
+        return sqlite ? "INSERT OR IGNORE INTO " : "INSERT INTO ";
+    }
+
+    /** True only for the MySQL duplicate-key error (1062), the one failure that means "already granted". */
+    public static boolean isDuplicateKey(boolean sqlite, int vendorCode) {
+        return !sqlite && vendorCode == MYSQL_DUPLICATE_KEY;
     }
 
     /** Every tier key the clan has been granted. */
