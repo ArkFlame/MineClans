@@ -1,7 +1,9 @@
 package com.arkflame.mineclans.features;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -21,7 +23,18 @@ import com.arkflame.mineclans.modernlib.utils.ChatColors;
 public final class KillMilestoneFeature {
     public static final String FEATURE = "kill-milestones";
 
+    /** Invalid entries already reported, so each bad value is logged once per server run rather than on every kill. */
+    private static final Set<String> WARNED = ConcurrentHashMap.newKeySet();
+
     private KillMilestoneFeature() {
+    }
+
+    /** Logs one warning per distinct invalid entry in kill-milestones.yml; valid entries are ignored. */
+    static void warnInvalidOnce(MineClans plugin, Object configured) {
+        for (String entry : KillMilestoneRules.claimNewInvalid(WARNED, configured)) {
+            plugin.getLogger().warning("kill-milestones.yml: ignoring invalid milestone '" + entry
+                    + "'. Use a positive whole number such as 25.");
+        }
     }
 
     /** Announces every milestone passed when the clan's kills went from {@code before} to {@code after}. */
@@ -30,7 +43,9 @@ public final class KillMilestoneFeature {
                 || !plugin.getConfigService().isEnabled(FEATURE)) {
             return;
         }
-        List<Integer> milestones = KillMilestoneRules.parse(plugin.getConfigService().get(FEATURE, "milestones"));
+        Object configured = plugin.getConfigService().get(FEATURE, "milestones");
+        List<Integer> milestones = KillMilestoneRules.parse(configured);
+        warnInvalidOnce(plugin, configured);
         List<Integer> reached = KillMilestoneRules.crossed(before, after, milestones);
         if (reached.isEmpty()) {
             return;

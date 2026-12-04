@@ -1,7 +1,8 @@
 # Tells online clan members when the clan reaches a kill milestone, for example "reached 25 kills".
 enabled: true
 # Kill totals that trigger the announcement. Each one is announced once, on the kill that passes it.
-# Invalid entries are ignored; an empty list turns the announcements off. At most 10 values are read.
+# Each value is a positive whole number; quoted numbers such as '10' work too. Invalid entries are ignored and
+# logged once as a warning. An empty list turns the announcements off. At most 10 values are read.
 milestones:
   # Announce at 10 clan kills.
   - 10

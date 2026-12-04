@@ -59,6 +59,36 @@ public class KillMilestoneRulesTest {
     }
 
     @Test
+    public void quotedNumbersAreReadLikePlainNumbers() {
+        List<Object> configured = Arrays.asList("10", " 25 ", 50, "100");
+        assertEquals(Arrays.asList(10, 25, 50, 100), KillMilestoneRules.parse(configured));
+    }
+
+    @Test
+    public void quotedNonNumbersAndNonPositiveValuesAreDropped() {
+        List<Object> configured = Arrays.asList("0", "-4", "10.5", "", "ten", "30");
+        assertEquals(Arrays.asList(30), KillMilestoneRules.parse(configured));
+    }
+
+    @Test
+    public void invalidEntriesAreListedForTheOneTimeWarning() {
+        List<Object> configured = Arrays.asList("10", "ten", 0, "25.0", 40);
+        assertEquals(Arrays.asList("ten", "0", "25.0"), KillMilestoneRules.invalidEntries(configured));
+        assertTrue(KillMilestoneRules.invalidEntries(Arrays.asList("10", 25)).isEmpty());
+        assertTrue(KillMilestoneRules.invalidEntries(null).isEmpty());
+    }
+
+    @Test
+    public void eachInvalidEntryIsWarnedAboutOnlyOnce() {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        List<Object> configured = Arrays.asList("10", "ten", 0);
+        assertEquals(Arrays.asList("ten", "0"), KillMilestoneRules.claimNewInvalid(seen, configured));
+        assertTrue("same bad values on the next kill must not warn again",
+                KillMilestoneRules.claimNewInvalid(seen, configured).isEmpty());
+        assertEquals(Arrays.asList("nope"), KillMilestoneRules.claimNewInvalid(seen, Arrays.asList("nope")));
+    }
+
+    @Test
     public void emptyListDisablesAnnouncements() {
         List<Integer> parsed = KillMilestoneRules.parse(Collections.emptyList());
         assertTrue(parsed.isEmpty());

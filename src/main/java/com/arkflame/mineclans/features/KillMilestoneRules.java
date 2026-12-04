@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Pure rules for clan kill milestones: which configured thresholds a kill count passed, and how the configured list
@@ -29,8 +30,9 @@ public final class KillMilestoneRules {
         }
         List<Integer> cleaned = new ArrayList<>();
         for (Object entry : (List<?>) configured) {
-            if (entry instanceof Integer && (Integer) entry > 0 && !cleaned.contains(entry)) {
-                cleaned.add((Integer) entry);
+            Integer value = toMilestone(entry);
+            if (value != null && !cleaned.contains(value)) {
+                cleaned.add(value);
             }
         }
         Collections.sort(cleaned);
@@ -38,6 +40,54 @@ public final class KillMilestoneRules {
             return Collections.unmodifiableList(new ArrayList<>(cleaned.subList(0, MAX_MILESTONES)));
         }
         return Collections.unmodifiableList(cleaned);
+    }
+
+    /**
+     * Entries of the configured list that {@link #parse} drops, as text, in file order. Used for the one-time warning.
+     * A missing or non-list value has no entries to report.
+     */
+    public static List<String> invalidEntries(Object configured) {
+        List<String> invalid = new ArrayList<>();
+        if (!(configured instanceof List)) {
+            return invalid;
+        }
+        for (Object entry : (List<?>) configured) {
+            if (toMilestone(entry) == null) {
+                invalid.add(String.valueOf(entry));
+            }
+        }
+        return invalid;
+    }
+
+    /** The invalid entries of {@code configured} that are not in {@code seen} yet; they are added to {@code seen}. */
+    public static List<String> claimNewInvalid(Set<String> seen, Object configured) {
+        List<String> fresh = new ArrayList<>();
+        for (String entry : invalidEntries(configured)) {
+            if (seen.add(entry)) {
+                fresh.add(entry);
+            }
+        }
+        return fresh;
+    }
+
+    /**
+     * A positive whole number from a YAML entry: an integer, or a quoted string such as {@code '10'} with optional
+     * surrounding spaces. Anything else gives null.
+     */
+    private static Integer toMilestone(Object entry) {
+        int value;
+        if (entry instanceof Integer) {
+            value = (Integer) entry;
+        } else if (entry instanceof String) {
+            try {
+                value = Integer.parseInt(((String) entry).trim());
+            } catch (NumberFormatException notANumber) {
+                return null;
+            }
+        } else {
+            return null;
+        }
+        return value > 0 ? value : null;
     }
 
     /**
