@@ -149,9 +149,25 @@ public final class AchievementRewards {
         return title(granted);
     }
 
-    /** Fills {@code %player%} and {@code %clan%} in a reward command. */
+    /**
+     * Fills {@code %player%} and {@code %clan%} in a reward command. Both values are user text, so each one is reduced
+     * to letters, digits, '_' and '-' first: a clan name cannot add selectors, arguments, separators or placeholders.
+     */
     public static String command(String template, String player, String clan) {
-        return template.replace("%player%", player).replace("%clan%", clan);
+        return template.replace("%player%", safeToken(player)).replace("%clan%", safeToken(clan));
+    }
+
+    static String safeToken(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder(raw.length());
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            boolean plain = c < 128 && (Character.isLetterOrDigit(c) || c == '_' || c == '-');
+            out.append(plain ? c : '_');
+        }
+        return out.toString();
     }
 
     private static double number(Object raw) {

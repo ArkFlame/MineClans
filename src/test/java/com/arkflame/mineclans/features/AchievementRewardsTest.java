@@ -78,10 +78,20 @@ public class AchievementRewardsTest {
 
     @Test
     public void commandPlaceholdersAreReplaced() {
-        assertEquals("give Steve diamond 1 Blue Clan",
+        assertEquals("give Steve diamond 1 Blue_Clan",
                 AchievementRewards.command("give %player% diamond 1 %clan%", "Steve", "Blue Clan"));
         assertEquals("no placeholders", AchievementRewards.command("no placeholders", "Steve", "Blue"));
     }
+
+    @Test
+    public void clanNameCannotInjectSelectorsSeparatorsOrArguments() {
+        // A clan name is user text. Selectors, ';', spaces and newlines must not reach the console as syntax.
+        assertEquals("say x__e_type_zombie___op_Bob_",
+                AchievementRewards.command("say %clan%", "Bob", "x @e[type=zombie]; op Bob\n"));
+        assertEquals("kill Steve", AchievementRewards.command("kill %player%", "Steve", "x"));
+        assertEquals("say a_player_b_c", AchievementRewards.command("say %clan%", "Bob", "a%player%b\"c"));
+    }
+
 
     @Test
     public void titleIsTheHighestGrantedTierThatHasOne() {
