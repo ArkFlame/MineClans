@@ -379,6 +379,19 @@ Setup: `claims.yml` has `fill-max-chunks: 25`. The clan leader has free claim po
 5. Check that the claim count rose by exactly the number of chunks reported, and that `/f unclaim` on one filled chunk
    still works.
 
+### Item 22: Projectile and lectern protection (about 5 minutes; one clan member, one outsider; 1.14+ for the lectern)
+
+Setup: a claim containing a stone button, a wooden pressure plate and a lectern with a book. `protection.yml` has
+`projectile-interact: true` and `lectern: true`.
+
+1. As the outsider, shoot an arrow at the button, then at the plate. Expect: the button does not press and the arrow
+   disappears. If the button still presses on your version, record the version here; that is the known risk.
+2. As a clan member, shoot the same button. Expect it presses.
+3. As the outsider, take the book from the lectern. Expect: denied, the book stays, and the book screen does not
+   stay open. As a member, taking it works.
+4. Set `projectile-interact: false` and `/f reload`. Expect the outsider's arrow now presses the button.
+5. Fire an arrow from a dispenser at the button. This is not covered; record what happens.
+
 ## 4. How to record a result
 
 For each checklist, write one line in the owner's notes:
