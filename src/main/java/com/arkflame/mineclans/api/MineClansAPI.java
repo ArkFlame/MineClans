@@ -137,10 +137,23 @@ public class MineClansAPI {
      * members and scores are removed. Call off the main thread.
      *
      * @param player the clan leader requesting the disband
+     * The creation fee owed back is {@link DisbandResult#getRefund()}; pay it with
+     * {@link #refundCreationFeeAsync(java.util.UUID, double)}, which never blocks the caller.
+     *
      * @return the disband result, including {@code CANCELLED} when vetoed
      */
     public DisbandResult disband(Player player) {
         return lifecycle.disband(player);
+    }
+
+    /**
+     * Pays a disband refund to the clan owner. Non-blocking: returns at once from any thread, including a region
+     * thread. The Vault deposit runs on the server thread and the future completes there; hop back to your own region
+     * before touching players. Completes {@code false} when the amount is not positive, there is no economy, or the
+     * deposit failed.
+     */
+    public java.util.concurrent.CompletableFuture<Boolean> refundCreationFeeAsync(java.util.UUID owner, double amount) {
+        return lifecycle.refundCreationFeeAsync(owner, amount);
     }
 
     public TransferResult transfer(Player player, String newOwnerName) {

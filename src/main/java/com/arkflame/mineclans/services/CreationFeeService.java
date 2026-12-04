@@ -1,6 +1,7 @@
 package com.arkflame.mineclans.services;
 
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.logging.Level;
@@ -122,6 +123,25 @@ public final class CreationFeeService {
         return ledger().giveBack(player, amount);
     }
 
+    /**
+     * Non-blocking {@link #giveBack} for a caller on a region, entity or main thread: returns at once. The Vault
+     * deposit runs on the server thread and the future completes there, so a continuation must hop back to its own
+     * region. Completes false when the amount is not positive, there is no economy, or the deposit failed.
+     */
+    public CompletableFuture<Boolean> giveBackAsync(UUID player, double amount) {
+        if (!(amount > 0)) {
+            return CompletableFuture.completedFuture(false);
+        }
+        return thread.call(() -> depositNow(player, amount));
+    }
+
+    /** Runs the Vault deposit. Only called on the server thread (inside a hop). */
+    private boolean depositNow(UUID player, double amount) {
+        Economy economy = vault.get();
+        return economy != null && economy.depositPlayer(players.apply(player), amount).type
+                == EconomyResponse.ResponseType.SUCCESS;
+    }
+
     /** Database executor: remembers what the new clan paid, so a later disband can refund it. */
     public void recordPaid(UUID factionId, double amount) {
         plugin.getDatabaseExecutor().run(() -> plugin.getDisbandTombstones().writeIfLive(factionId, () ->
@@ -166,11 +186,7 @@ public final class CreationFeeService {
 
         @Override
         public boolean deposit(UUID player, double amount) {
-            return thread.await(() -> {
-                Economy economy = vault.get();
-                return economy != null && economy.depositPlayer(players.apply(player), amount).type
-                        == EconomyResponse.ResponseType.SUCCESS;
-            });
+            return thread.await(() -> depositNow(player, amount));
         }
     }
 

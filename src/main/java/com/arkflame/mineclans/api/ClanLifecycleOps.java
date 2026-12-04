@@ -93,6 +93,14 @@ final class ClanLifecycleOps {
         return new CreateResult(CreateResultState.SUCCESS, faction);
     }
 
+    /**
+     * Pays a disband refund to the clan owner without waiting on the server thread. The disband itself never waits on
+     * economy, so a region caller pays the refund here and hops back to its own region from the continuation.
+     */
+    java.util.concurrent.CompletableFuture<Boolean> refundCreationFeeAsync(UUID owner, double amount) {
+        return MineClans.getInstance().getCreationFeeService().giveBackAsync(owner, amount);
+    }
+
     DisbandResult disband(Player player) {
         FactionPlayer factionPlayer = ctx.factionPlayerManager.getOrLoad(player.getUniqueId());
         if (factionPlayer == null) {

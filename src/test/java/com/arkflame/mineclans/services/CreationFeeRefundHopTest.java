@@ -6,9 +6,12 @@ import static org.junit.Assert.assertTrue;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -152,5 +155,37 @@ public class CreationFeeRefundHopTest {
         CreationFeeService fees = service(lookup());
         assertFalse(refundFromCallerThread(fees, owner, 0));
         assertTrue("nothing to pay back, so no hop and no lookup", trace.isEmpty());
+    }
+
+    /**
+     * The region caller of the async refund must get its future back while the server thread is still busy. The
+     * deposit only runs when the server thread is free, and then completes the future.
+     */
+    @Test
+    public void asyncRefundReturnsAtOnceWhileServerThreadIsParked() throws Exception {
+        UUID owner = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        CountDownLatch release = new CountDownLatch(1);
+        server.execute(() -> {
+            try {
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        CreationFeeService fees = service(lookup());
+        CompletableFuture<Boolean> refund = caller.submit(() -> fees.giveBackAsync(owner, 15))
+                .get(5, TimeUnit.SECONDS);
+        assertFalse("the caller got a pending future, not the result", refund.isDone());
+        release.countDown();
+        assertTrue(refund.get(5, TimeUnit.SECONDS));
+        assertEquals(Arrays.asList("hop", "lookup@" + SERVER, "deposit@" + SERVER), trace);
+    }
+
+    @Test
+    public void asyncRefundWithNothingToPayNeverHops() throws Exception {
+        UUID owner = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        CreationFeeService fees = service(lookup());
+        assertFalse(fees.giveBackAsync(owner, 0).get(5, TimeUnit.SECONDS));
+        assertTrue("no hop and no lookup for a zero refund", trace.isEmpty());
     }
 }
