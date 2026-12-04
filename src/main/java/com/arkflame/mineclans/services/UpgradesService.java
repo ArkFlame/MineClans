@@ -321,7 +321,8 @@ public class UpgradesService implements Listener {
             balance = faction.getBalance();
         } else {
             Wallet wallet = tier.money > 0 && leaderOfClan ? wallets.apply(leader) : null;
-            balance = wallet == null ? null : wallet.balance();
+            // Menu preview only: it runs on the viewer's thread, so this is the one blocking read left (see PERFORMANCE.md 12).
+            balance = wallet == null ? null : wallet.balanceNow();
         }
         return canUpgrade(tier, faction.getMembers().size(), faction.getKills(), balance,
                 Facts.listOf(storage(leader)));
@@ -409,6 +410,10 @@ public class UpgradesService implements Listener {
         MineClans.runForEntity(player, () -> purchase(faction, player, type, requested, refresh));
     }
 
+    /**
+     * Buyer-thread entry. Validates, then starts the non-blocking payment chain. Nothing here waits on the economy
+     * thread: the balance and the wallet withdraw are async, and every continuation hops back to the buyer.
+     */
     private void purchase(Faction faction, Player player, UpgradeType type, Tier requested, Runnable refresh) {
         if (!enabled || !player.hasPermission(PERMISSION) || !canPurchase(faction, player)) {
             player.sendMessage(plugin.getMessages(player).getText("features.upgrades.leader-only"));
@@ -429,11 +434,37 @@ public class UpgradesService implements Listener {
             return;
         }
         Purchase purchase = new Purchase(faction, player, type, expected, tier, refresh);
-        if (!charge(purchase)) return;
-        submit(purchase);
+        Wallet wallet = null;
+        Funds funds;
+        CompletableFuture<Double> balance;
+        try {
+            // A clan level upgrade point waives the money requirement of one tier.
+            ClanLevelService levels = plugin.getClanLevelService();
+            purchase.paidWithPoint = tier.money > 0 && levels != null && levels.upgradePoints(faction) > 0;
+            boolean bankPermitted = canUseBank(faction, player);
+            boolean leaderOfClan = isLeader(faction, player);
+            funds = purchase.paidWithPoint ? Funds.NONE
+                    : chooseFunds(paymentSource, leaderOfClan, bankPermitted, faction.getBalance(), tier.money);
+            if (funds == Funds.WALLET) wallet = wallets.apply(player);
+            if (purchase.paidWithPoint) {
+                balance = CompletableFuture.completedFuture(tier.money);
+            } else if (funds == Funds.BANK) {
+                balance = CompletableFuture.completedFuture(faction.getBalance());
+            } else if (wallet == null) {
+                balance = CompletableFuture.completedFuture(null);
+            } else {
+                balance = wallet.balance();
+            }
+        } catch (RuntimeException error) {
+            faction.endUpgrade();
+            plugin.getLogger().log(Level.WARNING, "MineClans upgrade could not start", error);
+            return;
+        }
+        new UpgradePurchaseFlow(wallet, task -> MineClans.runForEntity(player, task), new PurchaseSteps(purchase),
+                tier.money).start(balance, funds == Funds.BANK, funds == Funds.WALLET);
     }
 
-    /** One purchase attempt, carried from validation through charge and write to the outcome. */
+    /** One purchase attempt, carried from validation through the payment chain to the outcome. */
     private static final class Purchase {
         final Faction faction;
         final Player player;
@@ -444,11 +475,8 @@ public class UpgradesService implements Listener {
         final UUID playerId;
         final UUID factionId;
         final List<ItemStack> taken = new ArrayList<>();
-        /** A clan level upgrade point waives the money requirement of this tier. Set by {@link #charge}. */
+        /** A clan level upgrade point waives the money requirement of this tier. Set before the chain starts. */
         boolean paidWithPoint;
-        Wallet wallet;
-        boolean charged;
-        boolean chargedBank;
 
         Purchase(Faction faction, Player player, UpgradeType type, int expected, Tier tier, Runnable refresh) {
             this.faction = faction;
@@ -460,11 +488,6 @@ public class UpgradesService implements Listener {
             this.playerId = player.getUniqueId();
             this.factionId = faction.getId();
         }
-
-        /** The wallet that paid for this attempt, or null when it was not paid from the wallet. */
-        Wallet paidFrom() {
-            return charged ? wallet : null;
-        }
     }
 
     /** Ends the attempt, plays the failure sound and refreshes the menu. Used when the request no longer matches. */
@@ -475,71 +498,58 @@ public class UpgradesService implements Listener {
     }
 
     /**
-     * Step 2: checks the requirements and takes the price (point, bank or wallet) and the items. Returns false
-     * when the attempt was refused, with the reason already told to the player. Any money taken is put back
-     * here when a payment step throws.
+     * The buyer-side work of one purchase, run by {@link UpgradePurchaseFlow}. Methods that run on the buyer's
+     * thread are called from its continuations; {@link #advance()} runs on the database thread.
      */
-    private boolean charge(Purchase purchase) {
-        Faction faction = purchase.faction;
-        Player player = purchase.player;
-        Tier tier = purchase.tier;
-        // A clan level upgrade point waives the money requirement of one tier.
-        ClanLevelService levels = plugin.getClanLevelService();
-        purchase.paidWithPoint = tier.money > 0 && levels != null && levels.upgradePoints(faction) > 0;
-        boolean bankPermitted = canUseBank(faction, player);
-        boolean leaderOfClan = isLeader(faction, player);
-        try {
-            Funds funds = purchase.paidWithPoint ? Funds.NONE
-                    : chooseFunds(paymentSource, leaderOfClan, bankPermitted, faction.getBalance(), tier.money);
-            purchase.wallet = funds == Funds.WALLET ? wallets.apply(player) : null;
-            ItemStack[] contents = storage(player);
-            Double balance = purchase.paidWithPoint ? Double.valueOf(tier.money)
-                    : funds == Funds.BANK ? Double.valueOf(faction.getBalance())
-                    : purchase.wallet == null ? null : purchase.wallet.balance();
-            List<Requirement> requirements = canUpgrade(tier, faction.getMembers().size(), faction.getKills(), balance,
-                    Facts.listOf(contents));
+    private final class PurchaseSteps implements UpgradePurchaseFlow.Steps {
+        private final Purchase purchase;
+
+        PurchaseSteps(Purchase purchase) {
+            this.purchase = purchase;
+        }
+
+        @Override
+        public boolean check(Double balance) {
+            Faction faction = purchase.faction;
+            Player player = purchase.player;
+            List<Requirement> requirements = canUpgrade(purchase.tier, faction.getMembers().size(), faction.getKills(),
+                    balance, Facts.listOf(storage(player)));
             // Name the unmet requirements first, so a click that fails on members or items says why.
             List<String> missing = unmetLabels(requirements, key -> plugin.getMessages(player).getText(key));
-            if (!missing.isEmpty()) {
-                faction.endUpgrade();
-                player.sendMessage(plugin.getMessages(player).getText("features.upgrades.unmet",
-                        "%missing%", String.join(", ", missing)));
-                plugin.getSounds().playUpgradeFail(player);
-                purchase.refresh.run();
-                return false;
-            }
-            if (funds == Funds.BANK && !(purchase.chargedBank = chargeBank(faction, player, tier.money))
-                    || funds == Funds.WALLET && tier.money > 0
-                            && !(purchase.charged = purchase.wallet.withdraw(tier.money))) {
-                faction.endUpgrade();
-                player.sendMessage(plugin.getMessages(player).getText("features.upgrades.declined"));
-                plugin.getSounds().playUpgradeFail(player);
-                purchase.refresh.run();
-                return false;
-            }
-            takeItems(player.getInventory(), purchase.charged ? storage(player) : contents, tier.items, purchase.taken);
-            return true;
-        } catch (RuntimeException error) {
-            faction.endUpgrade();
-            if (purchase.chargedBank) returnToBank(faction, player, tier.money);
-            refund(player, purchase.paidFrom(), tier.money, purchase.taken);
-            plugin.getLogger().log(Level.WARNING, "MineClans upgrade payment failed", error);
+            if (missing.isEmpty()) return true;
+            player.sendMessage(plugin.getMessages(player).getText("features.upgrades.unmet",
+                    "%missing%", String.join(", ", missing)));
+            plugin.getSounds().playUpgradeFail(player);
+            purchase.refresh.run();
             return false;
         }
-    }
 
-    /**
-     * Step 3: hands the tier advance to the database thread. A refused or failed write refunds the money on
-     * the completion path ({@link #settle}). A rejected submission refunds here.
-     */
-    private void submit(Purchase purchase) {
-        Faction faction = purchase.faction;
-        Player player = purchase.player;
-        CompletableFuture<Boolean> write;
-        try {
+        @Override
+        public boolean chargeBank() {
+            return UpgradesService.this.chargeBank(purchase.faction, purchase.player, purchase.tier.money);
+        }
+
+        @Override
+        public void returnBank() {
+            UpgradesService.this.returnToBank(purchase.faction, purchase.player, purchase.tier.money);
+        }
+
+        @Override
+        public void takeItems() {
+            Player player = purchase.player;
+            UpgradesService.takeItems(player.getInventory(), storage(player), purchase.tier.items, purchase.taken);
+        }
+
+        @Override
+        public void giveItems() {
+            giveBack(purchase.player, purchase.taken);
+        }
+
+        @Override
+        public CompletableFuture<Boolean> advance() {
             // A clan marked for disbanding must not gain an upgrade row: the ticket is refused, the purchase is
             // refunded, and an admitted write keeps the disband waiting until it has finished.
-            write = plugin.getDatabaseExecutor().supply(() -> {
+            return plugin.getDatabaseExecutor().supply(() -> {
                 DisbandTombstones.WriteTicket ticket = plugin.getDisbandTombstones().begin(purchase.factionId);
                 if (ticket == null) {
                     return false;
@@ -550,13 +560,56 @@ public class UpgradesService implements Listener {
                     ticket.close();
                 }
             });
-        } catch (RejectedExecutionException error) {
-            faction.endUpgrade();
-            if (purchase.chargedBank) returnToBank(faction, player, purchase.tier.money);
-            refund(player, purchase.paidFrom(), purchase.tier.money, purchase.taken);
-            return;
         }
-        write.whenComplete((applied, error) -> settle(purchase, applied, error));
+
+        @Override
+        public void storeRefund(boolean fromBank, double amount) {
+            UpgradesService.this.storeRefund(purchase.player, purchase.factionId,
+                    fromBank ? UpgradeRefund.Funds.CLAN_BANK : UpgradeRefund.Funds.WALLET, amount, purchase.taken);
+        }
+
+        @Override
+        public void declined() {
+            purchase.player.sendMessage(plugin.getMessages(purchase.player).getText("features.upgrades.declined"));
+            plugin.getSounds().playUpgradeFail(purchase.player);
+            purchase.refresh.run();
+        }
+
+        @Override
+        public void succeeded() {
+            Purchase p = purchase;
+            // Logged once, here, as the purchase. The money (bank or wallet) is not logged separately.
+            AuditLogFeature.record(p.faction, p.player.getName(), "upgrade",
+                    p.type + " " + p.expected + " -> " + (p.expected + 1));
+            plugin.getRedisProvider().publishUpdate("faction", p.factionId, "upgradeLevels");
+            MineClans.runForEntity(p.player, () -> {
+                p.player.sendMessage(plugin.getMessages(p.player).getText("features.upgrades.purchased", "%upgrade%",
+                        p.type.title, "%level%", String.valueOf(p.expected + 1)));
+                plugin.getSounds().playUpgradeSuccess(p.player);
+                p.refresh.run();
+            });
+        }
+
+        @Override
+        public void notSaved() {
+            Player player = purchase.player;
+            plugin.getSchedulerProvider().runTaskForEntity(player, () -> {
+                if (!player.isOnline()) return;
+                player.sendMessage(plugin.getMessages(player).getText("features.upgrades.not-saved"));
+                plugin.getSounds().playUpgradeFail(player);
+                purchase.refresh.run();
+            }, null, 1);
+        }
+
+        @Override
+        public void failed(Throwable error) {
+            plugin.getLogger().log(Level.WARNING, "MineClans upgrade payment failed", error);
+        }
+
+        @Override
+        public void release() {
+            purchase.faction.endUpgrade();
+        }
     }
 
     /**
@@ -594,38 +647,6 @@ public class UpgradesService implements Listener {
         return applied;
     }
 
-    /** Step 4 and 5: on success announces the upgrade; otherwise stores the refund and tells the player. */
-    private void settle(Purchase purchase, Boolean applied, Throwable error) {
-        Faction faction = purchase.faction;
-        Player player = purchase.player;
-        UUID factionId = purchase.factionId;
-        int expected = purchase.expected;
-        faction.endUpgrade();
-        if (Boolean.TRUE.equals(applied)) {
-            // Logged once, here, as the purchase. The money (bank or wallet) is not logged separately.
-            AuditLogFeature.record(faction, player.getName(), "upgrade",
-                    purchase.type + " " + expected + " -> " + (expected + 1));
-            plugin.getRedisProvider().publishUpdate("faction", factionId, "upgradeLevels");
-            MineClans.runForEntity(player, () -> {
-                player.sendMessage(plugin.getMessages(player).getText("features.upgrades.purchased", "%upgrade%",
-                        purchase.type.title, "%level%", String.valueOf(expected + 1)));
-                plugin.getSounds().playUpgradeSuccess(player);
-                purchase.refresh.run();
-            });
-            return;
-        }
-        if (error != null) plugin.getLogger().log(Level.WARNING, "MineClans upgrade save failed", error);
-        boolean paidFromBank = purchase.chargedBank;
-        boolean moneyCharged = purchase.paidFrom() != null || paidFromBank;
-        storeRefund(player, factionId, paidFromBank ? UpgradeRefund.Funds.CLAN_BANK : UpgradeRefund.Funds.WALLET,
-                moneyCharged ? purchase.tier.money : 0, purchase.taken);
-        plugin.getSchedulerProvider().runTaskForEntity(player, () -> {
-            if (!player.isOnline()) return;
-            player.sendMessage(plugin.getMessages(player).getText("features.upgrades.not-saved"));
-            plugin.getSounds().playUpgradeFail(player);
-            purchase.refresh.run();
-        }, null, 1);
-    }
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
@@ -748,13 +769,19 @@ public class UpgradesService implements Listener {
         stored.whenComplete((ignored, error) -> payOut(player));
     }
 
-    private void refund(Player player, Wallet wallet, double money, List<ItemStack> taken) {
+    /** Gives items back on the buyer's thread; overflow drops at the buyer's feet. */
+    private static void giveBack(Player player, List<ItemStack> taken) {
         for (ItemStack item : taken) {
             for (ItemStack overflow : player.getInventory().addItem(item).values()) {
                 player.getWorld().dropItemNaturally(player.getLocation(), overflow);
             }
         }
-        if (wallet != null && !wallet.deposit(money)) {
+    }
+
+    /** Synchronous refund for the delivery path (payout runs on the buyer's thread; see PERFORMANCE.md 12). */
+    private void refund(Player player, Wallet wallet, double money, List<ItemStack> taken) {
+        giveBack(player, taken);
+        if (wallet != null && !wallet.depositNow(money)) {
             plugin.getLogger().severe("MineClans could not refund " + money + " to " + player.getUniqueId());
         }
     }
@@ -849,10 +876,13 @@ public class UpgradesService implements Listener {
         };
     }
 
-    private interface Wallet {
-        double balance();
-        boolean withdraw(double amount);
-        boolean deposit(double amount);
+    /** Async purchase calls from {@link UpgradePurchaseFlow.Wallet}, plus blocking calls for preview and delivery only. */
+    private interface Wallet extends UpgradePurchaseFlow.Wallet {
+        /** Blocking: buyer's thread must not be a region the server thread waits on. Preview and delivery only. */
+        double balanceNow();
+
+        /** Blocking. Preview and delivery only. */
+        boolean depositNow(double amount);
     }
 
     private static Function<Player, Wallet> vaultWallets(MineClans plugin) {
@@ -862,11 +892,17 @@ public class UpgradesService implements Listener {
             // Every Vault call runs on the server thread: upgrades are bought from menus and async continuations alike.
             EconomyThread vault = EconomyThread.server();
             return new Wallet() {
-                public double balance() { return vault.await(() -> economy.getBalance(player)); }
-                public boolean withdraw(double amount) {
-                    return vault.await(() -> economy.withdrawPlayer(player, amount).transactionSuccess());
+                public CompletableFuture<Double> balance() {
+                    return vault.call(() -> economy.getBalance(player));
                 }
-                public boolean deposit(double amount) {
+                public CompletableFuture<Boolean> withdraw(double amount) {
+                    return vault.call(() -> economy.withdrawPlayer(player, amount).transactionSuccess());
+                }
+                public CompletableFuture<Boolean> deposit(double amount) {
+                    return vault.call(() -> economy.depositPlayer(player, amount).transactionSuccess());
+                }
+                public double balanceNow() { return vault.await(() -> economy.getBalance(player)); }
+                public boolean depositNow(double amount) {
                     return vault.await(() -> economy.depositPlayer(player, amount).transactionSuccess());
                 }
             };
