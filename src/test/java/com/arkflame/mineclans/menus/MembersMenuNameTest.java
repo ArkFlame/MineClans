@@ -23,4 +23,21 @@ public class MembersMenuNameTest {
     public void uncachedUuidFallsBackToItsPrefixWithoutBukkitLookup() {
         assertEquals("12345678", MembersMenu.displayName(null, null, ID));
     }
+
+    @Test
+    public void onlineMemberOwnsTheSkull() {
+        assertEquals(MembersMenu.OwnerSource.ONLINE, MembersMenu.ownerSource(true, null));
+        assertEquals(MembersMenu.OwnerSource.ONLINE, MembersMenu.ownerSource(true, "Cached"));
+    }
+
+    @Test
+    public void offlineMemberUsesOnlyACachedName() {
+        assertEquals(MembersMenu.OwnerSource.CACHED_NAME, MembersMenu.ownerSource(false, "Cached"));
+    }
+
+    @Test
+    public void uncachedOfflineMemberKeepsAPlainSkull() {
+        assertEquals(MembersMenu.OwnerSource.NONE, MembersMenu.ownerSource(false, null));
+        assertEquals(MembersMenu.OwnerSource.NONE, MembersMenu.ownerSource(false, ""));
+    }
 }

@@ -136,7 +136,8 @@ public final class MembersMenu extends Menu {
 
     private MenuItem entry(UUID memberId, ConfigWrapper messages) {
         Player online = Bukkit.getPlayer(memberId);
-        String name = nameOf(memberId, online);
+        String cached = MineClans.getInstance().getFactionPlayerManager().cachedName(memberId);
+        String name = displayName(online == null ? null : online.getName(), cached, memberId);
         Rank rank = faction.getRank(memberId);
         FactionPlayer profile = MineClans.getInstance().getFactionPlayerManager().getIfCached(memberId);
         String status = messages.getText(BASE_PATH + "status."
@@ -154,17 +155,23 @@ public final class MembersMenu extends Menu {
         Material material = config.material("member-material", "PLAYER_HEAD", "SKULL_ITEM");
         MenuItem item = new MenuItem(material, 1, config.data("member-data", (short) 0),
                 messages.getText(BASE_PATH + "entry.name").replace("%player%", name), lore);
-        applyOwner(item, online != null ? online : Bukkit.getOfflinePlayer(memberId), name);
+        applyOwner(item, online, cached);
         return item;
     }
 
+    /** Who the skull is set to. Pure. */
+    enum OwnerSource { ONLINE, CACHED_NAME, NONE }
+
     /**
-     * Name shown for a member. The menu is built on the viewer's thread, so an uncached offline UUID is never resolved
-     * through Bukkit (its getName can wait on a profile lookup); it falls back to the UUID prefix instead.
+     * Picks the skull owner source. An online member is the live player; an offline member is used only by the name
+     * already cached. Any other UUID leaves a plain skull: Bukkit.getOfflinePlayer(UUID) can start a profile fetch on
+     * Paper, and this menu is built on the viewer's thread. Pure.
      */
-    private static String nameOf(UUID id, Player online) {
-        return displayName(online == null ? null : online.getName(),
-                MineClans.getInstance().getFactionPlayerManager().cachedName(id), id);
+    static OwnerSource ownerSource(boolean online, String cachedName) {
+        if (online) {
+            return OwnerSource.ONLINE;
+        }
+        return cachedName != null && !cachedName.isEmpty() ? OwnerSource.CACHED_NAME : OwnerSource.NONE;
     }
 
     /** Pure choice of the label: live name first, then the cached record, then a short UUID. */
@@ -178,23 +185,45 @@ public final class MembersMenu extends Menu {
         return id.toString().substring(0, 8);
     }
 
-    /** Sets the skull owner across 1.8 to modern Bukkit without hard linking. */
-    private static void applyOwner(ItemStack item, OfflinePlayer owner, String name) {
+    /**
+     * Sets the skull owner across 1.8 to modern Bukkit without hard linking. Online members get the live player
+     * (1.12+ setOwningPlayer, else the legacy name setter); cached offline names use the name setter only; any other
+     * member keeps a plain skull and makes no Bukkit profile call.
+     */
+    private static void applyOwner(ItemStack item, Player online, String cachedName) {
+        OwnerSource source = ownerSource(online != null, cachedName);
+        if (source == OwnerSource.NONE) {
+            return;
+        }
         ItemMeta meta = item.getItemMeta();
         if (!(meta instanceof SkullMeta)) {
             return;
         }
         SkullMeta skull = (SkullMeta) meta;
+        boolean set = source == OwnerSource.ONLINE
+                ? setOwningPlayer(skull, online) || setOwnerName(skull, online.getName())
+                : setOwnerName(skull, cachedName);
+        if (set) {
+            item.setItemMeta(skull);
+        }
+    }
+
+    private static boolean setOwningPlayer(SkullMeta skull, OfflinePlayer owner) {
         try {
             SkullMeta.class.getMethod("setOwningPlayer", OfflinePlayer.class).invoke(skull, owner);
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
-            try {
-                SkullMeta.class.getMethod("setOwner", String.class).invoke(skull, name);
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError ignoredAgain) {
-                return;
-            }
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError missing) {
+            return false;
         }
-        item.setItemMeta(skull);
+    }
+
+    private static boolean setOwnerName(SkullMeta skull, String name) {
+        try {
+            SkullMeta.class.getMethod("setOwner", String.class).invoke(skull, name);
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError missing) {
+            return false;
+        }
     }
 
     private MenuItem navigation(Material material, String name, int step) {
