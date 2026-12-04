@@ -27,18 +27,28 @@ final class VaultBankEconomy implements BankEconomy {
         this.thread = thread;
     }
 
+    /** A missing provider (Vault unhooked or unregistered) is a failed call, never a NullPointerException. */
     @Override
     public boolean has(Player player, double amount) {
-        return thread.await(() -> economy.get().has(player, amount));
+        return thread.await(() -> {
+            Economy vault = economy.get();
+            return vault != null && vault.has(player, amount);
+        });
     }
 
     @Override
     public boolean withdraw(Player player, double amount) {
-        return thread.await(() -> ClanBankOps.succeeded(economy.get().withdrawPlayer(player, amount)));
+        return thread.await(() -> {
+            Economy vault = economy.get();
+            return vault != null && ClanBankOps.succeeded(vault.withdrawPlayer(player, amount));
+        });
     }
 
     @Override
     public boolean deposit(Player player, double amount) {
-        return thread.await(() -> ClanBankOps.succeeded(economy.get().depositPlayer(player, amount)));
+        return thread.await(() -> {
+            Economy vault = economy.get();
+            return vault != null && ClanBankOps.succeeded(vault.depositPlayer(player, amount));
+        });
     }
 }

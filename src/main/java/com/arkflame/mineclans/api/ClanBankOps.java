@@ -45,8 +45,21 @@ final class ClanBankOps {
      * too, the player has lost the money, and it is logged at severe level with the player, amount and clan.
      */
     void refundFailedDeposit(Player player, double amount, String clanName) {
-        if (!economy.deposit(player, amount)) {
+        if (!depositOrFalse(player, amount)) {
             logger.get().log(Level.SEVERE, ClanBankRules.failedRefundMessage(player.getName(), amount, clanName));
+        }
+    }
+
+    /**
+     * A deposit that throws counts as a failed deposit. Without this, a throw from the economy after the clan was
+     * debited would skip the rollback (withdraw) or the severe refund log (refund), and the money would vanish.
+     */
+    boolean depositOrFalse(Player player, double amount) {
+        try {
+            return economy.deposit(player, amount);
+        } catch (RuntimeException error) {
+            logger.get().log(Level.WARNING, "MineClans bank deposit threw an exception; treating it as failed", error);
+            return false;
         }
     }
 
@@ -87,7 +100,7 @@ final class ClanBankOps {
         if (!withdrawn)
             return new WithdrawResult(WithdrawResultType.ERROR, 0);
         // A null Vault response used to throw here after the clan was already debited; now it rolls back
-        boolean deposited = economy.deposit(player, amount);
+        boolean deposited = depositOrFalse(player, amount);
         if (!deposited) {
             ctx.factionManager.deposit(faction.getId(), amount);
             return new WithdrawResult(WithdrawResultType.ERROR, 0);
