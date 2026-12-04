@@ -16,6 +16,7 @@ import com.arkflame.mineclans.api.results.RankChangeResult;
 import com.arkflame.mineclans.api.results.RankChangeResult.RankChangeResultType;
 import com.arkflame.mineclans.api.results.UninviteResult;
 import com.arkflame.mineclans.enums.Rank;
+import com.arkflame.mineclans.features.AchievementRewardService;
 import com.arkflame.mineclans.features.AuditLogFeature;
 import com.arkflame.mineclans.features.MuteFeature;
 import com.arkflame.mineclans.features.RejoinCooldownFeature;
@@ -274,6 +275,7 @@ final class ClanMemberOps {
                 ctx.factionManager.uninvitePlayerFromFaction(factionId, playerId);
                 ctx.provider.getInvitedDAO().removeInvitedMember(factionId, playerId);
                 ctx.factionManager.saveFactionToDatabase(faction);
+                AchievementRewardService.clanChanged(factionId);
 
                 // Update Rank/Members
                 ctx.provider.getRanksDAO().setRank(playerId, Rank.RECRUIT);

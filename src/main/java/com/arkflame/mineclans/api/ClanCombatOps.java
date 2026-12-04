@@ -20,6 +20,7 @@ import com.arkflame.mineclans.api.results.RallyResult.RallyResultType;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.events.ClanEvent;
+import com.arkflame.mineclans.features.AchievementRewardService;
 import com.arkflame.mineclans.features.KillMilestoneFeature;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
@@ -163,6 +164,7 @@ final class ClanCombatOps {
             }
             if (factionKill) {
                 ports.persistFaction(faction);
+                AchievementRewardService.clanChanged(faction.getId());
                 int before = clanKillsBefore.getAsInt();
                 KillMilestoneFeature.announce(MineClans.getInstance(), faction, before, before + 1);
             }

@@ -6,6 +6,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.UUID;
+
+import com.arkflame.mineclans.providers.daos.sql.ClanAchievementDAO;
 
 /**
  * Pure rules for achievement rewards and titles. A tier entry in achievements.yml is either a plain threshold
@@ -103,6 +106,20 @@ public final class AchievementRewards {
             }
         }
         return due;
+    }
+
+    /**
+     * Records each due tier the clan does not hold yet and returns the ones this call inserted. Insert-if-absent in the
+     * database makes a tier granted once even when evaluations overlap. Call on the database lane.
+     */
+    public static List<Tier> grantNew(ClanAchievementDAO dao, UUID clanId, List<Tier> due, long now) {
+        List<Tier> granted = new ArrayList<>();
+        for (Tier tier : due) {
+            if (dao.grantIfAbsent(clanId, tier.key(), now)) {
+                granted.add(tier);
+            }
+        }
+        return granted;
     }
 
     /** The title of the highest granted tier that has one, or null when no granted tier carries a title. */

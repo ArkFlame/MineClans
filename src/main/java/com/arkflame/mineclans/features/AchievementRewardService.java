@@ -2,10 +2,15 @@ package com.arkflame.mineclans.features;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
 import org.bukkit.Bukkit;
@@ -30,11 +35,29 @@ import net.milkbowl.vault.economy.Economy;
 public final class AchievementRewardService {
     static final String FEATURE = "achievements";
 
+    /** Change-driven evaluation runs at most once per clan per this window. */
+    static final long EVALUATION_WINDOW_MILLIS = 5000L;
+
     private final MineClans plugin;
     private final ClanTitleCache titles = new ClanTitleCache();
+    private final AchievementEvaluationDebouncer debouncer = new AchievementEvaluationDebouncer(
+            EVALUATION_WINDOW_MILLIS);
+    private ScheduledExecutorService timer;
 
     public AchievementRewardService(MineClans plugin) {
         this.plugin = plugin;
+    }
+
+    /** A daemon thread that only re-queues work onto the database lane after a delay; it never runs clan logic. */
+    private synchronized ScheduledExecutorService timer() {
+        if (timer == null) {
+            timer = Executors.newSingleThreadScheduledExecutor(task -> {
+                Thread thread = new Thread(task, "MineClans-achievement-timer");
+                thread.setDaemon(true);
+                return thread;
+            });
+        }
+        return timer;
     }
 
     /** The title a clan has earned, or null. Read from memory, so it is safe on any thread. */
@@ -88,15 +111,78 @@ public final class AchievementRewardService {
             LiveClanStats stats = new LiveClanStats(plugin);
             stats.remember(faction);
             Map<String, Long> values = values(stats, clanId);
-            long now = System.currentTimeMillis();
-            for (Tier tier : AchievementRewards.due(tracks, values)) {
-                if (dao.grantIfAbsent(clanId, tier.key(), now)) {
-                    granted.add(tier);
-                }
-            }
+            granted.addAll(AchievementRewards.grantNew(dao, clanId, AchievementRewards.due(tracks, values),
+                    System.currentTimeMillis()));
         }
         titles.put(clanId, AchievementRewards.titleFor(tracks, dao.granted(clanId)));
         return granted;
+    }
+
+    /**
+     * Asks for a debounced evaluation of the clan after a change (kill, level, claim, join, leave). Safe from any
+     * thread and never blocks: at most one run per clan per {@link #EVALUATION_WINDOW_MILLIS}, on the database lane.
+     * Does nothing when rewards are off.
+     */
+    public void scheduleEvaluation(UUID clanId) {
+        if (!rewardsEnabled()) {
+            return;
+        }
+        long delay = debouncer.request(clanId, System.currentTimeMillis());
+        if (delay < 0) {
+            return;
+        }
+        if (delay == 0) {
+            submitEvaluation(clanId);
+        } else {
+            timer().schedule(() -> submitEvaluation(clanId), delay, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    /** Static entry for the clan event paths, which do not hold the plugin. Silent when the plugin is not running. */
+    public static void clanChanged(UUID clanId) {
+        MineClans plugin = MineClans.getInstance();
+        if (plugin != null) {
+            plugin.getAchievementRewards().scheduleEvaluation(clanId);
+        }
+    }
+
+    private void submitEvaluation(UUID clanId) {
+        plugin.getDatabaseExecutor().run(() -> evaluateOnLane(clanId)).exceptionally(error -> {
+            debouncer.cancel(clanId);
+            plugin.getLogger().log(Level.WARNING, "MineClans could not evaluate achievement rewards", error);
+            return null;
+        });
+    }
+
+    /**
+     * Database lane. Reads the clan's numbers, skips when the reached tiers are the same as the last evaluation, and
+     * otherwise grants the new tiers and refreshes the title. A clan that is not cached (not loaded) is skipped.
+     */
+    void evaluateOnLane(UUID clanId) {
+        long now = System.currentTimeMillis();
+        debouncer.started(clanId, now);
+        if (!rewardsEnabled()) {
+            return;
+        }
+        Faction faction = plugin.getFactionManager().getFactionIfCached(clanId);
+        if (faction == null) {
+            return;
+        }
+        Map<String, List<Tier>> tracks = configuredTracks();
+        LiveClanStats stats = new LiveClanStats(plugin);
+        stats.remember(faction);
+        List<Tier> due = AchievementRewards.due(tracks, values(stats, clanId));
+        Set<String> reached = new HashSet<>();
+        for (Tier tier : due) {
+            reached.add(tier.key());
+        }
+        if (!debouncer.tiersChanged(clanId, reached)) {
+            return;
+        }
+        List<Tier> granted = AchievementRewards.grantNew(plugin.getDatabaseProvider().getClanAchievementDAO(),
+                clanId, due, now);
+        refreshTitle(clanId);
+        announce(faction, granted);
     }
 
     /** Pays money, runs reward commands and tells the online members about each newly granted tier. */

@@ -15,6 +15,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.events.ClanLevelUpEvent;
 import com.arkflame.mineclans.api.events.EventDispatcher;
+import com.arkflame.mineclans.features.AchievementRewardService;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.providers.daos.sql.ClanProgressDAO;
 
@@ -326,6 +327,7 @@ public class ClanLevelService {
                         definition.upgradePoints, definition.money));
             }
             announce(faction, gained);
+            AchievementRewardService.clanChanged(faction.getId());
         }
     }
 

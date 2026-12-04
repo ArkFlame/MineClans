@@ -20,6 +20,7 @@ import com.arkflame.mineclans.api.events.FactionDisbandEvent;
 import com.arkflame.mineclans.api.events.MemberLeaveEvent;
 import com.arkflame.mineclans.claims.ClaimedChunks;
 import com.arkflame.mineclans.enums.Rank;
+import com.arkflame.mineclans.features.AchievementRewardService;
 import com.arkflame.mineclans.features.AuditLogFeature;
 import com.arkflame.mineclans.managers.FactionManager;
 import com.arkflame.mineclans.managers.FactionPlayerManager;
@@ -319,6 +320,7 @@ public class FactionLifecycleService {
                     }
                 });
                 EventDispatcher.fire(new MemberLeaveEvent(Bukkit.getPlayer(playerId), faction, false));
+                AchievementRewardService.clanChanged(factionId);
             } catch (Exception e) {
                 MineClans.getInstance().getLogger().severe("Leave faction failed: " + e.getMessage());
             }

@@ -13,6 +13,7 @@ import com.arkflame.mineclans.api.results.ClaimResult;
 import com.arkflame.mineclans.claims.ClaimFillRules;
 import com.arkflame.mineclans.claims.ClaimRules;
 import com.arkflame.mineclans.claims.ClaimedChunks;
+import com.arkflame.mineclans.features.AchievementRewardService;
 import com.arkflame.mineclans.features.AuditLogFeature;
 import com.arkflame.mineclans.models.ChunkCoordinate;
 import com.arkflame.mineclans.models.Faction;
@@ -130,6 +131,7 @@ final class ClanClaimOps {
                 if (faction != null) {
                     AuditLogFeature.record(faction, actorName(player), "claim", chunkDetail(x, z, worldName));
                 }
+                AchievementRewardService.clanChanged(claimingFaction);
             }
             return claimResult;
         }
