@@ -47,6 +47,14 @@ public final class ClanTitleCache {
         return currentGeneration(clanId);
     }
 
+    /**
+     * True when the clan's title is already known. Lock-free, so a placeholder read on the hit path never waits on the
+     * monitor that guards loads.
+     */
+    public boolean isLoaded(UUID clanId) {
+        return loaded.contains(clanId);
+    }
+
     /** True only for the first caller while a clan is neither loaded nor already loading. */
     public boolean beginLoad(UUID clanId) {
         return startLoad(clanId) >= 0L;

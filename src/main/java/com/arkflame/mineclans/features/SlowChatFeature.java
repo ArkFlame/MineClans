@@ -30,6 +30,10 @@ public final class SlowChatFeature extends FeatureCommand {
     /** Time of each player's last slowed message. One entry per player who spoke in slow mode since start. */
     private static final Map<UUID, Long> LAST_SENT = new ConcurrentHashMap<>();
     private static final Object SEND_LOCK = new Object();
+    /** How often reserve() prunes LAST_SENT. Pruning only frees memory: a stale entry already gives no wait. */
+    static final long PRUNE_EVERY_MILLIS = 60_000L;
+    /** Earliest time the next prune may run. Guarded by SEND_LOCK. */
+    private static long nextPruneAt = Long.MIN_VALUE;
     /** Reads the feature switch. Tests replace it so reserve() can run without a server. */
     static volatile BooleanSupplier enabledCheck = SlowChatFeature::featureEnabled;
 
@@ -135,8 +139,12 @@ public final class SlowChatFeature extends FeatureCommand {
             return 0;
         }
         synchronized (SEND_LOCK) {
-            pruneSent(LAST_SENT, now);
-            long last = LAST_SENT.containsKey(playerId) ? LAST_SENT.get(playerId) : SlowChatRules.NEVER;
+            if (now >= nextPruneAt) {
+                pruneSent(LAST_SENT, now);
+                nextPruneAt = now + PRUNE_EVERY_MILLIS;
+            }
+            Long lastSent = LAST_SENT.get(playerId);
+            long last = lastSent == null ? SlowChatRules.NEVER : lastSent;
             long remaining = SlowChatRules.remainingMillis(last, now, seconds * 1000L);
             if (remaining > 0) {
                 return remaining;
@@ -167,6 +175,7 @@ public final class SlowChatFeature extends FeatureCommand {
     static void clearSendsForTests() {
         synchronized (SEND_LOCK) {
             LAST_SENT.clear();
+            nextPruneAt = Long.MIN_VALUE;
         }
     }
 

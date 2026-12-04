@@ -80,6 +80,9 @@ public final class AchievementRewardService {
      * now (possibly null) and the next request sees the loaded title. Safe to call from the placeholder thread.
      */
     public void requestTitle(UUID clanId) {
+        if (titles.isLoaded(clanId)) {
+            return;
+        }
         long generation = titles.startLoad(clanId);
         if (generation < 0L) {
             return;

@@ -29,6 +29,34 @@ public final class KillMilestoneFeature {
     private KillMilestoneFeature() {
     }
 
+    /** The last parsed configuration and the value it was parsed from. Replaced as one object, so readers never mix them. */
+    private static final class Parsed {
+        final Object source;
+        final List<Integer> milestones;
+
+        Parsed(Object source, List<Integer> milestones) {
+            this.source = source;
+            this.milestones = milestones;
+        }
+    }
+
+    private static volatile Parsed parsed;
+
+    /**
+     * The milestones for the configured value. The config read returns the same list object until a reload, so a kill
+     * reuses the parsed list instead of rebuilding it. A reload brings a new object and the parse runs once again.
+     */
+    static List<Integer> milestonesFor(MineClans plugin, Object configured) {
+        Parsed cached = parsed;
+        if (cached != null && cached.source == configured) {
+            return cached.milestones;
+        }
+        List<Integer> milestones = KillMilestoneRules.parse(configured);
+        warnInvalidOnce(plugin, configured);
+        parsed = new Parsed(configured, milestones);
+        return milestones;
+    }
+
     /** Logs one warning per distinct invalid entry in kill-milestones.yml; valid entries are ignored. */
     static void warnInvalidOnce(MineClans plugin, Object configured) {
         for (String entry : KillMilestoneRules.claimNewInvalid(WARNED, configured)) {
@@ -44,8 +72,7 @@ public final class KillMilestoneFeature {
             return;
         }
         Object configured = plugin.getConfigService().get(FEATURE, "milestones");
-        List<Integer> milestones = KillMilestoneRules.parse(configured);
-        warnInvalidOnce(plugin, configured);
+        List<Integer> milestones = milestonesFor(plugin, configured);
         List<Integer> reached = KillMilestoneRules.crossed(before, after, milestones);
         if (reached.isEmpty()) {
             return;

@@ -775,3 +775,77 @@ Each quit or disband row was followed from the event or command to the cleanup c
 
 Not verified: no server was run, so there is no heap measurement. The quit and disband traces are read from source and
 registration code; the singleton-wired lines are not executed by any test.
+
+## 16. Scoped composition for the features added since section 15 (2026-12-04)
+
+Method: the section 7 style. One component per test, 1M calls each (the prune scan uses 10k
+calls, because 1M scans of 2000 entries is a multi-second run on its own). Each run is a
+warm-up of a tenth of the calls, then a timed loop. Allocation is read from `ThreadMXBean` over
+100k calls. Tests: `features/Section16MicroBenchTest`, `commands/ChatAliasMicroBenchTest`,
+`listeners/ProtectionSettingsMicroBenchTest`. The numbers are printed as `PERF16 ...` lines in
+the test output. The assertions are allocation floors (0 B) and a 10 s ceiling per run, not timing
+thresholds. Single JVM, javac build, busy machine: treat the ns figures as ±30%.
+
+Per-operation cost after this change:
+
+| Component | ns/call | Allocation | Notes |
+| --- | --- | --- | --- |
+| Command-alias routing (`ChatAliasRules.dispatches`), lower-case allow-listed word | 13.7 | 0 B | 15-word default allow-list. Mixed case 37.9 ns and allocates the lower-cased copy |
+| Protection snapshot read (volatile load plus field reads) | 2.8 | 0 B | The snapshot is built only on reload |
+| Title placeholder, cache hit (`ClanTitleCache.get`) | 8.0 | 0 B | Lock-free `ConcurrentHashMap` read |
+| Title placeholder, cache hit with `requestTitle` (`isLoaded`) | 8.7 | 0 B | Was a monitor-guarded `startLoad` call on every hit (fixed, see below) |
+| Slow chat, held message (`SlowChatFeature.reserve`, 1 sender) | 24.7 | 0 B | Read from the code, the old path allocated a capturing `removeIf` lambda per message (not measured before the change) |
+| Slow chat prune scan, 2000 senders (old per-message cost) | 18,516 | per call | Measured on `pruneSent` alone; this is what every message paid before the throttle |
+| Kill milestone check, old (parse per kill) | 66.4 | per call | `KillMilestoneRules.parse` ran on every kill |
+| Kill milestone check, cached (`milestonesFor`) | 3.8 | 0 B | Same list object returned until reload |
+
+Composition for one active player, one simulated second, with these assumed rates (a ranking,
+not a server profile): 1 slow-chat message, 0.1 `/c` alias routing checks, 1 title placeholder
+read, 2 protection snapshot reads (block and interact events), 0.01 kill (1 kill per 100 s):
+
+| Subsystem | ns per second (after) | Share (after) | ns per second (before) |
+| --- | --- | --- | --- |
+| Slow chat (held or sent path) | 24.7 | 61% | 24.7 + prune scan (see note) |
+| Title placeholder | 8.7 | 22% | 8.7 |
+| Protection snapshot | 5.6 | 14% | 5.6 |
+| Command-alias routing | 1.4 | 3% | 1.4 |
+| Kill milestones | 0.04 | 0.1% | 0.66 |
+| Total | 40.4 | 100% | 41.1 + prune scan |
+
+Note on the "before" slow-chat cost: the old `reserve` scanned the whole send map on every message.
+Its cost grows with the number of players who spoke in slow mode recently. At 2000 senders that scan
+alone is 18.5 microseconds per message, about 750 times the new held-path cost. A normal server has far
+fewer recent senders, so the prune scan is not in the table above; the scan figure is the worst case
+the fix removes.
+
+Reading: none of these paths is a measurable share of a 50 ms tick at normal use. The slow-chat held
+path is the largest share only because the other paths are cheaper; it runs once per message and only
+in a clan with slow mode on. Without slow mode, `reserve` returns at the first check.
+
+Fixes in this unit (each one is covered by the numbers above):
+
+- `SlowChatFeature.reserve` pruned the send map on every message, and its `removeIf` lambda captured
+  `now`, so every message allocated and scanned the map. The prune now runs at most once per minute
+  (`PRUNE_EVERY_MILLIS`). A stale entry gives no wait, so pruning only frees memory; correctness is
+  unchanged. The double lookup (`containsKey` then `get`) is now one `get`.
+- `AchievementRewardService.requestTitle` took the cache monitor (`startLoad`) on every placeholder
+  request, even when the title was already loaded. It now checks `ClanTitleCache.isLoaded`, which is
+  lock-free, and only takes the monitor on a miss.
+- `KillMilestoneFeature.announce` parsed and validated the configured milestone list on every kill.
+  It now caches the parsed list keyed by the configured object (`milestonesFor`). The config read
+  returns the same object until a reload, so a reload produces a new parse. The one-time invalid-entry
+  warning now runs with the parse, once per configured value.
+
+Checked and not changed:
+
+- `PlayerMoveListener` and the chat listener's routing: the slow-chat and mute checks are primitive; the
+  chat event allocates nothing new on the non-clan path.
+- `MineClansPlaceholder.title()` wraps its lookup in a `withFaction` lambda that captures `this`. That is
+  one small object per placeholder call. Not changed in this unit: it is a per-placeholder cost of tens of
+  nanoseconds, below what a scoreboard refresh would notice. Open item.
+- `ChatAliasRules.dispatches` lower-cases the typed word. Lower-case input returns the same string, so the
+  common path allocates nothing; mixed-case input allocates one copy. Not changed.
+
+Not measured in this unit: the move event path (section 6 and 8 cover it), the full
+`FactionPlaceholders.resolve` path with a real facts source (section 7 covers it), and any server-side
+profile. No live server was run.
