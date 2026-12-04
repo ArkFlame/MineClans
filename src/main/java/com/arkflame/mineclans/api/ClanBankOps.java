@@ -1,7 +1,9 @@
 package com.arkflame.mineclans.api;
 
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.events.EventDispatcher;
@@ -15,15 +17,37 @@ import com.arkflame.mineclans.features.AuditLogFeature;
 import com.arkflame.mineclans.managers.FactionManager;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
-import net.milkbowl.vault.economy.Economy;
 import net.milkbowl.vault.economy.EconomyResponse;
 
 /** Package-private delegate behind {@link MineClansAPI}; call through the facade. */
 final class ClanBankOps {
     private final ApiContext ctx;
+    private final BankEconomy economy;
+    private final Supplier<Logger> logger;
 
     ClanBankOps(ApiContext ctx) {
+        this(ctx, BankEconomy.vault(), () -> MineClans.getInstance().getLogger());
+    }
+
+    ClanBankOps(ApiContext ctx, BankEconomy economy, Supplier<Logger> logger) {
         this.ctx = ctx;
+        this.economy = economy;
+        this.logger = logger;
+    }
+
+    /** A Vault response counts as success only when it exists and says SUCCESS; a null response is a failure. */
+    static boolean succeeded(EconomyResponse response) {
+        return response != null && response.type == EconomyResponse.ResponseType.SUCCESS;
+    }
+
+    /**
+     * The player's deposit could not be stored in the clan, so the money is returned to them. When that refund fails
+     * too, the player has lost the money, and it is logged at severe level with the player, amount and clan.
+     */
+    void refundFailedDeposit(Player player, double amount, String clanName) {
+        if (!economy.deposit(player, amount)) {
+            logger.get().log(Level.SEVERE, ClanBankRules.failedRefundMessage(player.getName(), amount, clanName));
+        }
     }
 
     WithdrawResult withdraw(Player player, double amount) {
@@ -42,8 +66,6 @@ final class ClanBankOps {
         if (blocked != null) {
             return new WithdrawResult(blocked, 0);
         }
-
-        Economy economy = MineClans.getInstance().getVaultEconomy();
 
         // Check if there's enough balance in the faction
         double factionBalance = faction.getBalance();
@@ -64,7 +86,8 @@ final class ClanBankOps {
         boolean withdrawn = ctx.factionManager.withdraw(faction.getId(), amount);
         if (!withdrawn)
             return new WithdrawResult(WithdrawResultType.ERROR, 0);
-        boolean deposited = economy.depositPlayer(player, amount).type == EconomyResponse.ResponseType.SUCCESS;
+        // A null Vault response used to throw here after the clan was already debited; now it rolls back
+        boolean deposited = economy.deposit(player, amount);
         if (!deposited) {
             ctx.factionManager.deposit(faction.getId(), amount);
             return new WithdrawResult(WithdrawResultType.ERROR, 0);
@@ -121,8 +144,6 @@ final class ClanBankOps {
             return new DepositResult(unchanged, 0);
         }
 
-        Economy economy = MineClans.getInstance().getVaultEconomy();
-
         if (!economy.has(player, amount)) {
             return new DepositResult(DepositResultType.NO_MONEY, 0); // Player doesn't have sufficient permission
         }
@@ -133,16 +154,12 @@ final class ClanBankOps {
         }
 
         // Assuming your FactionManager class has a method to deposit currency
-        boolean withdrawn = economy.withdrawPlayer(player, amount).type == EconomyResponse.ResponseType.SUCCESS;
+        boolean withdrawn = economy.withdraw(player, amount);
         if (!withdrawn)
             return new DepositResult(DepositResultType.ERROR, 0);
         boolean deposited = ctx.factionManager.deposit(faction.getId(), amount);
         if (!deposited) {
-            EconomyResponse refund = economy.depositPlayer(player, amount);
-            if (refund == null || refund.type != EconomyResponse.ResponseType.SUCCESS) {
-                MineClans.getInstance().getLogger().log(Level.SEVERE,
-                        ClanBankRules.failedRefundMessage(player.getName(), amount, faction.getName()));
-            }
+            refundFailedDeposit(player, amount, faction.getName());
             return new DepositResult(DepositResultType.ERROR, 0);
         }
         // Save to database

@@ -491,13 +491,12 @@ public class Faction {
         return kills;
     }
 
-    public boolean addKill(UUID killedPlayerId) {
-        // If player is already killed by this player, return false
-        if (killedPlayers.contains(killedPlayerId)) {
+    public synchronized boolean addKill(UUID killedPlayerId) {
+        // add() is the atomic check: a separate contains() check let two concurrent kills of one victim both count
+        if (!killedPlayers.add(killedPlayerId)) {
             return false;
         }
 
-        killedPlayers.add(killedPlayerId);
         setKills(kills + 1);
 
         return true;

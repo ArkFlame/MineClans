@@ -26,6 +26,20 @@ Status as of `main` at `820f87f` (2026-12-03).
     the preload finishes (`ChunkProtectionListener.getPlayerFactionId`). The protection policy has no ally, truce or war
     or raid relaxation; every non-clan relation is denied, and `ProtectionRulesTest` pins that as the current policy.
   - Cooldowns are not in `TeleportScheduler`; they live in the home and warp features and were not part of this pass.
+- Protection grants, cold-cache notice, kill tally and bank refunds (worktree `agent-a29425e0fb7a884ea`):
+  - Run status: `mvn` was hook-blocked again. Everything was compiled with `javac --release 8` and run with
+    `JUnitCore` through a scratch script. Full suite: **955 tests, 81 failures**, the same set as the unmodified
+    baseline (Bukkit `Material` static init, sqlite and Hikari setup). No new failure. Not an authoritative Maven run.
+  - New tests: `ProtectionRulesTest` (29, every grant cell), `ConfigValidatorTest` protection cases,
+    `KillAndDeathTallyTest` (6), `ClanBankOpsRefundTest` (5).
+  - Failing-first: `KillAndDeathTallyTest.clanKillIsNotCountedTwiceWhenTheVictimIsAlreadyRecorded` failed on the
+    old check-then-add code and passes now. `ClanBankOpsRefundTest` covers the refund logging and the null Vault
+    response path.
+  - Not covered: `FactionPlayer` deaths are only tested through the setter and `addPower` clamp, because
+    `FactionPlayerManager.addDeath` and `ClanCombatOps` need a database or a plugin context. The live Vault economy
+    and the real logger are not exercised by a server run. The preload fix is covered only as a pure decision.
+  - Known and still open: the Bukkit event wiring (`ChunkProtectionListener`) is not run against a live server. Ender
+    chests count as interact, not container.
 - Permission and config hygiene (this change set, branch `worktree-agent-a6a88c37c6fcbbced`):
   - `PermissionDeclarationTest` (4 tests plus a parser test) scans `src/main/java` for `"mineclans.` literals and parses `plugin.yml` by line. It checks that every literal is declared, every declared node is referenced (or a wildcard whose children are checked), and that `mineclans.*`, `mineclans.admin.*` and `mineclans.admin` grant exactly the nodes they should.
   - `PermissionNodesTest` covers the multiplier bug fix (`2.0` must build `mineclans.power-multiplier.2`).

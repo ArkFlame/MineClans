@@ -11,6 +11,13 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Fixed: two clan members killing the same victim at the same moment could both count it. `Faction.addKill` now
+  records the victim with the atomic `Set.add` result and is `synchronized` (`KillAndDeathTallyTest`, red before the fix).
+- Fixed: a Vault `null` response during a clan withdraw or deposit threw after the clan was already debited, so the
+  money could be lost. A null response is now a plain failure that rolls the clan balance back
+  (`ClanBankOpsRefundTest`, red before the fix).
+- Changed: `ClanBankOps` reads Vault through a `BankEconomy` seam and logs through an injected logger. The default is
+  still the live Vault economy and plugin logger, so runtime behaviour is unchanged.
 - Added: `protection.yml`, per-action switches that let allies and truce partners build, break, interact or open
   containers in your claims: `ally.*` and `truce.*` with `build`, `break`, `interact` and `container-access`. Every
   switch defaults to `false`, so nothing changes until an owner opts in. Enemies, neutral clans and clanless players
