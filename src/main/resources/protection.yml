@@ -3,6 +3,9 @@
 # so allies and truce partners stay blocked from your claims unless you opt in.
 # Enemies, neutral clans and clanless players are never granted anything here.
 enabled: true
+# Ender chests are personal storage. When true, anyone may open an ender chest inside a claim
+# they do not belong to. Breaking or placing one still follows the normal claim rules.
+ender-chest-in-foreign-claims: true
 ally:
   # Place blocks and use buckets inside your claims.
   build: false

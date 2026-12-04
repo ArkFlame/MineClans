@@ -97,6 +97,8 @@ public class ChunkProtectionListener implements Listener {
     private volatile boolean protectEnderPearls;
     /** Allies' and truce partners' grants from protection.yml; NONE when the feature is off. */
     private volatile ProtectionRules.Grants grants = ProtectionRules.Grants.NONE;
+    /** protection.yml {@code ender-chest-in-foreign-claims}: opening an ender chest in a foreign claim is allowed. */
+    private volatile boolean enderChestInForeignClaims;
 
     public ChunkProtectionListener(MineClans plugin) {
         this.plugin = plugin;
@@ -120,6 +122,13 @@ public class ChunkProtectionListener implements Listener {
         this.protectFarmland = protection(configs, "farmland");
         this.protectEnderPearls = protection(configs, "ender-pearls");
         this.grants = readGrants(configs);
+        this.enderChestInForeignClaims = readEnderChestSwitch(configs);
+    }
+
+    /** The ender chest switch lives in protection.yml and is off when that file is disabled or missing. */
+    private static boolean readEnderChestSwitch(ConfigService configs) {
+        return configs != null && configs.isEnabled("protection")
+                && configs.getBoolean("protection", "ender-chest-in-foreign-claims", true);
     }
 
     private static boolean protection(ConfigService configs, String key) {
@@ -341,6 +350,11 @@ public class ChunkProtectionListener implements Listener {
         Block block = event.getClickedBlock();
         // Skip if the block is not interactable
         if (!Materials.interactables.contains(block.getType())) {
+            return;
+        }
+        // Ender chests are personal storage: opening one is not a clan container access
+        if (ProtectionRules.enderChestOpenAllowed(enderChestInForeignClaims, ProtectionRules.Action.INTERACT_BLOCKS,
+                block.getType() == Material.ENDER_CHEST)) {
             return;
         }
         canPlayerModifyInChunk(event.getPlayer(), block, event, ProtectionRules.Action.INTERACT_BLOCKS);

@@ -274,6 +274,15 @@ final class ProtectionRules {
         return playerMayAct(relation, false, capability, grants) ? Verdict.ALLOW : Verdict.DENY;
     }
 
+    /**
+     * An ender chest is personal storage, not a clan container, so right-clicking one inside a foreign claim is
+     * allowed when {@code protection.yml} sets {@code ender-chest-in-foreign-claims}. Only opening it is exempt:
+     * breaking, placing and entity actions keep the normal rules.
+     */
+    static boolean enderChestOpenAllowed(boolean switchOn, Action action, boolean enderChest) {
+        return switchOn && enderChest && action == Action.INTERACT_BLOCKS;
+    }
+
     /** Message key to show when {@link #playerMayAct} refuses the action. */
     static String reasonKey(Action action) {
         return action.reasonKey();

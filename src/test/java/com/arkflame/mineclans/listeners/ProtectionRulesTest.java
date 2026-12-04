@@ -341,4 +341,17 @@ public class ProtectionRulesTest {
         assertEquals(Relation.NEUTRAL, ProtectionRules.standingOf(RelationType.SAME_FACTION));
         assertEquals(Relation.NEUTRAL, ProtectionRules.standingOf(null));
     }
+
+    /** An ender chest is personal storage: opening it in a foreign claim passes only with the switch on. */
+    @Test
+    public void enderChestOpenIsExemptOnlyWithTheSwitchAndOnlyForInteract() {
+        assertTrue(ProtectionRules.enderChestOpenAllowed(true, Action.INTERACT_BLOCKS, true));
+        assertFalse(ProtectionRules.enderChestOpenAllowed(false, Action.INTERACT_BLOCKS, true));
+        // Not an ender chest: the clan container rule still applies to chests and barrels
+        assertFalse(ProtectionRules.enderChestOpenAllowed(true, Action.INTERACT_BLOCKS, false));
+        // Placing or breaking an ender chest stays under the normal claim rules
+        assertFalse(ProtectionRules.enderChestOpenAllowed(true, Action.BREAK_BLOCKS, true));
+        assertFalse(ProtectionRules.enderChestOpenAllowed(true, Action.PLACE_BLOCKS, true));
+        assertFalse(ProtectionRules.enderChestOpenAllowed(true, Action.INTERACT_ENTITIES, true));
+    }
 }

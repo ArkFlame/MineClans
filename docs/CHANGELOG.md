@@ -11,6 +11,11 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Changed: an ender chest is personal storage, so opening one inside a claim you do not belong to is allowed by default.
+  New `protection.yml` switch `ender-chest-in-foreign-claims` (default `true`, off when `protection.yml` is disabled).
+  Breaking, placing and entity actions on an ender chest keep the normal claim rules. Before this change the ender chest
+  fell through to the plain interact capability, so enemies and neutral clans were denied
+  (`ProtectionRulesTest.enderChestOpenIsExemptOnlyWithTheSwitchAndOnlyForInteract`, written before the rule existed).
 - Fixed: two clan members killing the same victim at the same moment could both count it. `Faction.addKill` now
   records the victim with the atomic `Set.add` result and is `synchronized` (`KillAndDeathTallyTest`, red before the fix).
 - Fixed: a Vault `null` response during a clan withdraw or deposit threw after the clan was already debited, so the

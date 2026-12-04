@@ -355,3 +355,22 @@ console excerpt.
     the refund fails the player loses the money without a log line.
 - Not yet covered: `ChunkProtectionListener` (520 lines, needs a `ProtectionRules` extraction), `ClanCombatOps`,
   `TeleportScheduler`, `PlaytimeTracker`, `AutoClaimFeature`.
+
+## Ender chest and listener wiring pass (worktree-agent-a37b421fa08d0122f)
+
+- Ender chest: `ProtectionRules.enderChestOpenAllowed` exempts only right-click opening of an ender chest, behind the
+  `protection.yml` switch `ender-chest-in-foreign-claims` (default `true`). Placing, breaking and entity actions still
+  follow the claim rules. Covered by `ProtectionRulesTest` (30 tests pass, run with javac and JUnit 4.13.2 because
+  `mvn` was blocked by a hook in this session). Wiring into `ChunkProtectionListener.onPlayerInteract` is compile-checked
+  only: javac reports no errors in the two changed files, but the closure has unresolved third-party types, so it is
+  not a full build.
+- Event-wiring tests for `ChunkProtectionListener` and `PlayerMoveListener` are NOT added. Reason: `MineClans` extends
+  `JavaPlugin`, whose constructor throws `IllegalStateException` unless the class is loaded by Bukkit's plugin class
+  loader (checked with `javap` against paper-api 1.21.8). Both listeners take a `MineClans` and read `MineClans.getInstance()`
+  and `MineClans.runForEntity`, so no Proxy fake can stand in. Covering them needs a seam: a package-private constructor
+  taking the claim store, config, faction-player manager and message lookup as interfaces. Until that exists, the cancel
+  decisions are only covered through `ProtectionRulesTest` (`playerVerdict`, the explosion, piston and fluid predicates)
+  and `MovementGeometryTest` (same-chunk and cancel-radius geometry). Damage-cancels-warmup, explosion list filtering,
+  piston blocking and the message cooldown are untested at the event level.
+- No new bugs were confirmed in the two listeners during this pass. Read-only observation: `PlayerMoveListener.onPlayerMove`
+  dereferences `MineClans.getInstance()` without a null check (`onPlayerDamage` has one); production always sets it.
