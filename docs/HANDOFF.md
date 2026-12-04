@@ -225,3 +225,33 @@ No open suspicions. Each item below was fixed with a test that failed before the
 - MySQL `INSERT IGNORE` hiding real errors (`ClanAchievementDAO.grantIfAbsent`): `5038c11`. Only error 1062 means already granted.
 - `ClaimTrustFeature.trust` leaving-the-clan race: `2c47040`. Membership is re-checked on the database lane inside the write.
 
+
+## Review notes: older code (events, DB transactions, chests, caches)
+
+Second adversarial pass over code outside the last 60 commits. Confirmed bugs were fixed with a test that failed first.
+
+### Resolved in this pass
+
+- Event winner paid twice when two region threads finished the same event (`ClanEvent.finish`, check-then-set on `isActive`): fixed by `ClanEvent.claimEnd()`, a compare-and-set. Test: `ClanEventEndOnceTest`.
+- `DatabaseProvider.withTransaction` skipped the rollback on a runtime failure (`DatabaseException` is unchecked), and the `finally` restore of auto-commit then committed partial writes. Fixed: rollback on `RuntimeException` too. Test: `WithTransactionRollbackTest`.
+
+### Suspicions (not confirmed by a test)
+
+- `ClanEventScheduler` timer reads the `event` field twice (`event != null` then `event.isActive()`). `ClanEventManager.stopCurrentEvent` can set it to null on the command thread between the two reads, which throws an NPE on the timer. The field is also not volatile. Fix idea: snapshot into a local and make the field volatile. Needs the timer body extracted into a testable method first.
+- `ClanEventScheduler.handleCountdown` reads the `nextEvent` field inside a lambda that runs later on a region thread. If the timer starts the event first, `nextEvent` is null and the title lambda throws. Fix idea: capture the name in a local before the lambda.
+- `ClanEventManager.eventConfigs` is a plain `HashMap`, written by `reload()` on the command thread and read by the timer (`getEventConfigs`). Fix idea: publish an immutable copy through a volatile field.
+- `ClanChestOps.endChestUpdate`: when the chest save fails after all retries, the page data is dropped and the only trace is a log line. Players lose the chest edit with no message. This is a design gap (no spill file or retry-later), not a one-line fix.
+- `ClanEventScheduler` and `ClanEvent` read `isActive` and `event` across threads without volatile. Both are written on one thread and read on another.
+
+### Clean areas checked
+
+- `ClanEventManager.loadConfiguration`: `Collectors.toMap` cannot throw on null values here. The mapper always returns a non-null `EventConfig`, and map keys are unique.
+- `ClanAchievementDAO`: duplicate handling is limited to MySQL 1062 (already covered above).
+- `MineClans.onDisable` stage order: chests close first, then tasks stop, flush, detach, drain the executor, close pools. Chest saves during shutdown run inline.
+- Per-player static maps in `HomesFeature`, `SlowChatFeature`, `MuteFeature`, `KillMilestoneFeature`: each has a removal path (quit, prune or expiry).
+- `MineClansPlaceholder.onPlaceholderRequest0`: null player guarded, exceptions caught, unloaded data resolves to empty.
+
+### Not reviewed in this pass
+
+- Dynmap and BlueMap hook internals, BungeeCord/Redis messaging, war/raid services, bank/economy hooks beyond the event payout, and the non-chest parts of `DatabaseMigrationRunner`.
+- Maven was blocked by a hook in this environment. Tests were compiled and run with `javac` and `org.junit.runner.JUnitCore` against `~/.m2` jars.
