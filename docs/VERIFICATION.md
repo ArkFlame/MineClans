@@ -888,3 +888,21 @@ Open items, not changed (need a decision or a design change):
 
 Unverified: any behaviour on a live server, on Folia, or with a real Bungee round trip. The migration test for a
 pre-`name_lower` players table is not written (the column was added before this audit).
+
+## Test gap closure: rename row, mutation checks, migration (2026-12-04)
+
+Compiled with javac (spigot-api 1.20.1, snakeyaml 2.2, Guava 33.8.0, sqlite-jdbc 3.46.0.0, adventure-api 4.17.0,
+HikariCP 3.4.5, slf4j-api 2.0.9 added so Hikari loads, bungeecord-chat 1.20, gson 2.10.1, and the other pom
+artifacts), JUnitCore. Not run on a live server.
+
+- Rename row write: `FactionRenameSqliteTest`, 3 tests, passing on SQLite. Covers a case-only rename, a refused rename
+  to another clan's name in any case, and a rename that persists and resolves by the new name. The test calls the same
+  `insertOrUpdateFaction` as `FactionManager.saveFactionToDatabase`, because that wrapper reads the plugin singleton.
+  Finding: the lookup `name` column is always lower case; a case-only rename changes `display_name` only.
+- Mutation checks (production logic broken on purpose, one change at a time, file restored from git after each):
+  - `ChatAliasRules`: ignore `takesArguments` (1 fail), drop case folding of the typed word (1 fail), drop trim and
+    lower-case of allow-list entries (1 fail), ignore the enabled switch (1 fail). All killed.
+  - `KillMilestoneRules`: ignore quoted numbers (4 fail), accept zero (4 fail), drop the sort (1 fail), drop the cap
+    (1 fail), `<=` to `<` at the top of a range (1 fail), `>` to `>=` at the bottom (1 fail). All killed.
+  - Not mutated: `FactionsCommand.routesToChat`, which only the `/c` dispatch test covers.
+- Migration test for an old schema: see the entry below this list if it landed in the same change.
