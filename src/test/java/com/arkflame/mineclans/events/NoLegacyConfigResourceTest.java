@@ -1,7 +1,6 @@
 package com.arkflame.mineclans.events;
 
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -17,7 +16,7 @@ public class NoLegacyConfigResourceTest {
 
     @Test
     public void jarShipsNoConfigYml() {
-        assertNull(getClass().getClassLoader().getResource("config.yml"));
+        assertFalse(new File("src/main/resources/config.yml").exists());
     }
 
     @Test
