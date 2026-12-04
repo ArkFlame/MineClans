@@ -310,6 +310,37 @@ public class FactionDAO {
         return extracted.get();
     }
 
+    /**
+     * Renames the clan's row on the database lane. Returns false when another clan already holds the name, ignoring
+     * case. The name column is UNIQUE, so a clash that slips past the check (another server) also returns false rather
+     * than throwing. Any other failure is thrown. Callers must not run this on the server thread.
+     */
+    public boolean renameFaction(UUID factionId, String newName) {
+        String id = factionId.toString();
+        final AtomicBoolean taken = new AtomicBoolean(false);
+        provider.executeSelectQuery("SELECT faction_id FROM " + TABLE_NAME
+                + " WHERE LOWER(name) = LOWER(?) AND faction_id <> ?", new com.arkflame.mineclans.providers.processors.ResultSetProcessor() {
+                    @Override
+                    public void run(ResultSet rows) throws SQLException {
+                        taken.set(rows.next());
+                    }
+                }, newName, id);
+        if (taken.get()) {
+            return false;
+        }
+        try {
+            return provider.executeUpdateQuery("UPDATE " + TABLE_NAME + " SET name = ? WHERE faction_id = ?",
+                    newName, id) > 0;
+        } catch (com.arkflame.mineclans.providers.DatabaseException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof SQLException && com.arkflame.mineclans.services.RenameRules.isNameClash(
+                    ((SQLException) cause).getSQLState(), cause.getMessage())) {
+                return false;
+            }
+            throw e;
+        }
+    }
+
     public boolean getFactionByName(String name, Faction faction) {
         final AtomicBoolean extracted = new AtomicBoolean(false);
         provider.executeSelectQuery(SELECT_FACTION_BY_NAME_QUERY, new ResultSetProcessor() {

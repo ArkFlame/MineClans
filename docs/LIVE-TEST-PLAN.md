@@ -265,6 +265,18 @@ These are the features that changed the most. Each one is a click table, so test
   lags while the database is busy, an expired request still listed.
 - Inspect: `requests.yml`, the database `features` rows for feature `requests` and `request-denied`.
 
+### P3.10 Clan rename (`/f rename`, `rename.yml`)
+
+- As a clan leader run `/f rename Gamma2`. Expected: the success line, the new name in `/f who`, and an online member
+  sees `The clan was renamed from ... to ...` on their screen. Run `/f rename` again at once: expect the cooldown line.
+- With `cost: 500.0` and a Vault economy, a leader with too little money gets the insufficient-funds line and keeps
+  the money. With no economy plugin, the no-economy line appears and nothing is taken.
+- Two clans race for one name (case changed, e.g. `ABC` and `abc`): the second gets the already-exists line and its
+  name stays unchanged after `/f reload` and a restart.
+- Failure looks like: a name that reverts after a restart, a charge with no rename, a cooldown that ignores
+  `cooldown-seconds`, a rename that does not refresh the dynmap label or the placeholder.
+- Inspect: the faction row `name` in the database, the `audit` row with action `rename`, `rename.yml`.
+
 ## Folia (about 10 minutes; needs a Folia server)
 
 1. Start on Folia. Expected: no scheduler errors in the console.

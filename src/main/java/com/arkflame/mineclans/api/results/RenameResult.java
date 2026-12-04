@@ -29,6 +29,10 @@ public class RenameResult {
         COOLDOWN,
         INVALID_NAME,
         /** A listener cancelled the {@link com.arkflame.mineclans.api.events.FactionRenameEvent}. */
-        CANCELLED
+        CANCELLED,
+        /** rename.yml sets a cost and there is no Vault economy to take it from. */
+        NO_ECONOMY,
+        /** rename.yml sets a cost and the renamer cannot pay it. */
+        INSUFFICIENT_FUNDS
     }
 }

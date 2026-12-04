@@ -510,6 +510,9 @@ factions:
     null_name: "&cDebes introducir un nombre."
     error: "&cEl nombre no es válido."
     invalid_name: "&cNombre inválido."
+    announce: "&6El clan se renombró de &e%old% &6a &e%new%&6."
+    no_economy: "&cCambiar el nombre cuesta dinero aquí, pero no hay economía disponible."
+    insufficient_funds: "&cNo puedes pagar la tarifa de cambio de nombre."
   list:
     header: "&6Lista de clanes: &e(Página %current_page%/%total_pages%)"
     entry: "&e%faction% &7(%online%/%total%) [Puntuación: %level%] [Poder: %power%/%max_power%]"

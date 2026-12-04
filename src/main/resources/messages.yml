@@ -510,6 +510,9 @@ factions:
     null_name: "&cYou have to enter a name."
     error: "&cThe name is not valid."
     invalid_name: "&cInvalid name."
+    announce: "&6The clan was renamed from &e%old% &6to &e%new%&6."
+    no_economy: "&cRenaming costs money here, but no economy is available."
+    insufficient_funds: "&cYou cannot afford the rename fee."
   list:
     header: "&6Clan List: &e(Page %current_page%/%total_pages%)"
     entry: "&e%faction% &7(%online%/%total%) [Score: %level%] [Power: %power%/%max_power%]"

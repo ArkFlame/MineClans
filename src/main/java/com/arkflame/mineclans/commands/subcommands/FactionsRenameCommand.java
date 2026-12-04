@@ -38,6 +38,12 @@ public class FactionsRenameCommand {
             case INVALID_NAME:
                 ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "invalid_name"));
                 break;
+            case NO_ECONOMY:
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "no_economy"));
+                break;
+            case INSUFFICIENT_FUNDS:
+                ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(basePath + "insufficient_funds"));
+                break;
             default:
                 break;
         }

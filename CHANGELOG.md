@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- `/f rename <name>` (leader only) checks the name against the database on the database lane, so two clans cannot take the same name, ignoring case. Its cooldown and optional Vault cost come from `rename.yml`, which is enabled by default and set to a 60-second cooldown and a free rename. A paid rename that does not finish is refunded. A rename writes an audit row, tells online members on their own threads, and updates the cached name. A database error after the name changed in memory is logged for staff.
 - `/f bans [page]` lists the clan's banned players, ten per page, for moderators. `/f unban` completes names from the cached ban list, so a Tab press never reads the database.
 - Join requests (`requests.yml`) get five extras. A requester who is online hears the answer to `/f accept` or `/f deny` on their own thread. Reviewers who can accept requests get one alert when a request arrives, at most once per `alert-cooldown-seconds`. A request older than `expire-hours` (72 by default, 0 keeps them) is dropped when the clan's list is read, with no timer. A clan's denial blocks the same player's new request for `deny-cooldown-hours` (24 by default). `/f accept` and `/f deny` complete requester names from an in-memory list that never reads the database on a tab press.
 

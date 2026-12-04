@@ -171,6 +171,7 @@ public class FactionsCommand extends ModernCommand {
             case "trust":
             case "untrust":
             case "trusted": feature = "trust"; break;
+            case "rename": feature = "rename"; break;
             default: feature = null;
         }
         add(name, arguments, (sender, args) -> run.accept((Player) sender, args), null, feature, aliases);

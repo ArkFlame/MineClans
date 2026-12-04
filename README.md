@@ -271,6 +271,7 @@ server to apply them:
 | `respawn-home.yml` | Respawn a clan member at the clan home instead of the world spawn when they die. A player's own bed or respawn anchor, a home on another server and a home in an unloaded world keep the normal respawn. | `enabled: false` |
 | `bluemap.yml` | Clan claims as coloured areas on the BlueMap web map (one colour per clan). Needs BlueMap; never verified on a live server yet, see `docs/VERIFICATION.md`. | `enabled: false` (off by default) |
 | `creation-fee.yml` | Clan creation fee from Vault, its amount, and whether disband refunds it. Off by default. | `enabled: false` |
+| `rename.yml` | `/f rename <name>`: whether it is allowed, the seconds a clan waits after a rename, and an optional Vault cost per rename (zero means free). | `enabled: true` |
 | `upgrades.yml` | Upgrade tracks, base member cap, tier costs and effects. | `enabled: true` |
 | `warps.yml` | Named clan warps (`/f warp`). | `enabled: true` |
 | `war.yml` | Clan war scoreboard, `win-kills`, `duration-hours`, and the money reward (`reward-mode`, `reward-percent`, `reward-fixed`). | `enabled: true` |

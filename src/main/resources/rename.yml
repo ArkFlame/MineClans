@@ -1,0 +1,6 @@
+# Clan rename with /f rename <name> (leader only). When false, the command is refused for everyone.
+enabled: true
+# Seconds a clan must wait after a rename before it can rename again. Zero or less means no wait.
+cooldown-seconds: 60
+# Amount withdrawn from the leader's Vault wallet for each rename. Zero or less means free.
+cost: 0.0

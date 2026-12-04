@@ -676,6 +676,12 @@ public class Faction {
         return (currentTime - lastRename) < RENAME_COOLDOWN;
     }
 
+    /** True while the last rename is inside {@code cooldownMillis}, the window set in rename.yml. */
+    public boolean isRenameCooldown(long cooldownMillis) {
+        return com.arkflame.mineclans.services.RenameRules.inCooldown(lastRename, System.currentTimeMillis(),
+                cooldownMillis);
+    }
+
     public void setRenameCooldown() {
         // Set the time for the last rename to the current time
         lastRename = System.currentTimeMillis();

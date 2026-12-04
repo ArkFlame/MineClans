@@ -2,8 +2,10 @@ package com.arkflame.mineclans.api;
 
 import java.util.Objects;
 import java.util.UUID;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
+import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.api.events.EventDispatcher;
 import com.arkflame.mineclans.api.events.FactionCreateEvent;
 import com.arkflame.mineclans.api.events.FactionDisbandEvent;
@@ -21,6 +23,8 @@ import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.features.AuditLogFeature;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
+import com.arkflame.mineclans.services.RenameCharge;
+import com.arkflame.mineclans.services.RenameRules;
 import com.arkflame.mineclans.utils.FactionNamingUtil;
 import com.arkflame.mineclans.utils.NameUtil;
 
@@ -213,7 +217,7 @@ final class ClanLifecycleOps {
             return new RenameResult(playerFaction, RenameResultState.NO_PERMISSION);
         }
 
-        if (playerFaction.isRenameCooldown()) {
+        if (playerFaction.isRenameCooldown(renameMillis("cooldown-seconds", DEFAULT_RENAME_COOLDOWN_SECONDS))) {
             return new RenameResult(playerFaction, RenameResultState.COOLDOWN);
         }
 
@@ -222,19 +226,92 @@ final class ClanLifecycleOps {
             return new RenameResult(playerFaction, RenameResultState.CANCELLED);
         }
 
+        // The fee is taken first and given back on every path that does not finish the rename.
+        double cost = RenameRules.cost(renameCost());
+        RenameCharge wallet = new RenameCharge(MineClans.getInstance());
+        RenameRules.Charge charge = wallet.charge(player.getUniqueId(), cost);
+        if (charge == RenameRules.Charge.NO_ECONOMY) {
+            return new RenameResult(playerFaction, RenameResultState.NO_ECONOMY);
+        }
+        if (charge == RenameRules.Charge.INSUFFICIENT) {
+            return new RenameResult(playerFaction, RenameResultState.INSUFFICIENT_FUNDS);
+        }
+        boolean paid = charge == RenameRules.Charge.PAID;
+
         String oldName = playerFaction.getName();
+        boolean renamedRow = false;
+        boolean renamedMemory = false;
         try {
-            if (!ctx.factionManager.updateFactionName(playerFaction.getId(), newName)) {
+            // The database row goes first: its name column is UNIQUE and the check ignores case, so a clash is refused
+            // here and no in-memory name changes until the row has the new one.
+            if (!ctx.provider.getFactionDAO().renameFaction(playerFaction.getId(), newName)) {
+                refundIfPaid(wallet, player, paid, cost);
                 return new RenameResult(playerFaction, RenameResultState.ALREADY_EXISTS);
             }
+            renamedRow = true;
+            if (!ctx.factionManager.updateFactionName(playerFaction.getId(), newName)) {
+                ctx.provider.getFactionDAO().renameFaction(playerFaction.getId(), oldName);
+                refundIfPaid(wallet, player, paid, cost);
+                return new RenameResult(playerFaction, RenameResultState.ALREADY_EXISTS);
+            }
+            renamedMemory = true;
             ctx.factionManager.saveFactionToDatabase(playerFaction);
             ctx.redisProvider.updateName(playerFaction.getId(), newName);
-        } catch (IllegalArgumentException ex) {
-            return new RenameResult(playerFaction, RenameResultState.ERROR);
+        } catch (RuntimeException ex) {
+            if (!renamedMemory) {
+                // Nothing in memory changed yet: undo the row and give the fee back, so the clan is left as it was.
+                if (renamedRow) {
+                    ctx.provider.getFactionDAO().renameFaction(playerFaction.getId(), oldName);
+                }
+                refundIfPaid(wallet, player, paid, cost);
+                return new RenameResult(playerFaction, RenameResultState.ERROR);
+            }
+            // The clan already has the new name in memory and in its row. Only the follow-up sync failed: keep the
+            // rename, report it, and log the sync failure for staff.
+            MineClans.getInstance().getLogger().log(java.util.logging.Level.WARNING,
+                    "MineClans renamed a clan but could not finish syncing it", ex);
         }
 
         AuditLogFeature.record(playerFaction, player.getName(), "rename", oldName + " -> " + newName);
+        announceRename(player, playerFaction, oldName, newName);
         return new RenameResult(playerFaction, RenameResultState.SUCCESS);
+    }
+
+    private static final int DEFAULT_RENAME_COOLDOWN_SECONDS = 60;
+
+    private static void refundIfPaid(RenameCharge wallet, Player player, boolean paid, double cost) {
+        if (paid) {
+            wallet.refund(player.getUniqueId(), cost);
+        }
+    }
+
+    private static double renameCost() {
+        MineClans plugin = MineClans.getInstance();
+        return plugin == null || plugin.getConfigService() == null ? 0
+                : plugin.getConfigService().getDouble("rename", "cost", 0);
+    }
+
+    private static long renameMillis(String key, int defaultSeconds) {
+        MineClans plugin = MineClans.getInstance();
+        double seconds = plugin == null || plugin.getConfigService() == null ? defaultSeconds
+                : plugin.getConfigService().getDouble("rename", key, defaultSeconds);
+        return (long) (Double.isNaN(seconds) || seconds < 0 ? defaultSeconds : seconds) * 1000L;
+    }
+
+    /** Tells every online member but the renamer, on each member's own thread, in that member's language. */
+    private static void announceRename(Player renamer, Faction clan, String oldName, String newName) {
+        for (UUID memberId : clan.getOnlineMembers()) {
+            if (memberId.equals(renamer.getUniqueId())) {
+                continue;
+            }
+            Player member = Bukkit.getPlayer(memberId);
+            if (member == null) {
+                continue;
+            }
+            MineClans.runForEntity(member, () -> ChatColors.sendMessage(member,
+                    MineClans.getInstance().getMessages(member).getText("factions.rename.announce")
+                            .replace("%old%", oldName).replace("%new%", newName)));
+        }
     }
 
     /**
