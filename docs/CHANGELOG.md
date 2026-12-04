@@ -11,6 +11,17 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Fixed: the upgrade purchase no longer waits on the global economy thread from a region. Balance, withdraw and refund
+  are async, and the chain hops back to the buyer (`services/UpgradePurchaseFlow`). The gate is released once on every
+  path, and a refund is paid exactly once. Tests: `UpgradePurchaseFlowTest`.
+- Fixed: `EventDispatcher.fireCancellableAsync` dispatches a cancellable event without blocking a region thread (the
+  blocking form waited up to 5 s on Folia). The upgrade event and bank event use it. Test: `EventDispatcherAsyncTest`.
+- Added: `MineClansAPI.withdrawAsync` and `depositAsync`, which run the bank call on the database lane. The sync
+  `withdraw` and `deposit` are documented as blocking. Test: `ClanBankOffloadTest`.
+- Open: the upgrade menu preview and the join payout still block on Vault; the disband fee refund blocks for a direct API
+  call from a region; 11 other cancellable events still block off the primary thread; the projectile hit and the claim fill
+  WorldGuard read are not Folia-safe yet. See PERFORMANCE.md section 12.
+
 - Added: `EconomyThread.call`, a non-blocking economy hop. Region and entity callers chain continuations instead of
   `await`. Test: `EconomyThreadTest.regionCallerDoesNotBlockWhileGlobalTaskIsPending`.
 - Changed: buff purchases, the personal bank percentage menu, the clan creation fee (charge and settlement) and the

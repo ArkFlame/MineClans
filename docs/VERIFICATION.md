@@ -7,6 +7,13 @@ Status as of `main` at `820f87f` (2026-12-03).
 
 ## 1. What automated tests verify
 
+- Purchase chain, bank API and cancellable dispatch (2026-12-04, PERFORMANCE section 12). Compiled with `javac --release 17`
+  over all of `src/main/java` against `~/.m2` jars; `mvn` blocked. Ran with JUnit 4 (`JUnitCore`), 76 tests, all passing:
+  `UpgradePurchaseFlowTest` (10), `EventDispatcherAsyncTest` (5), `ClanBankOffloadTest` (3), `UpgradesServiceTest`,
+  `EconomyThreadTest`, `PerkServicePurchaseTest`, `CreationFeeLedgerTest`, `VaultBankEconomyHopTest`,
+  `ClanBankOpsRefundTest`. Not run: the full suite, any live or Folia server, a real Vault provider. Folia claims in
+  section 12.4 are from the code, not a Folia run.
+
 - Disband refund, counter race and hop composition (2026-12-04, PERFORMANCE sections 9 and 10). Same javac and JUnit
   setup as above; `mvn` blocked. Passed: `CounterUpsertSqliteTest` (3 with the lock; 2 of 3 fail with the lock removed,
   recorded in the test history), `CreationFeeRefundHopTest` (5), `EconomyHopCompositionTest` (1, prints hops 2000, waiting

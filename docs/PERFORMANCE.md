@@ -456,3 +456,107 @@ Measure before changing it: watch tick time while an upgrade is bought with a wa
 Shared sync paths (`ClanBankOps`, `CreationFeeLedger`, `VaultBankEconomy`) still use `await`. They are correct only
 from async or database threads. The region callers in this review reach them through an async hop. Other API callers
 (`MineClansAPI` bank and fee methods) were not audited for their calling thread.
+
+## 12. Purchase chain, bank API and Folia thread review (2026-12-04)
+
+Scope: the upgrade purchase (`services/UpgradesService`, new `services/UpgradePurchaseFlow`), the public bank API
+(`api/MineClansAPI`, `ClanBankOps`), the cancellable event dispatch (`api/events/EventDispatcher`) and the listeners and
+flows named for the Folia review. No live server or Folia server was run. Verdicts come from the code and from the seam
+tests listed below.
+
+### 12.1 Upgrade purchase: non-blocking chain (FIXED, supersedes the open item in section 11)
+
+Before: `charge()` ran on the buyer's region and called `wallet.balance()`, `wallet.withdraw()` and the bank event through
+`await`, so the region waited on the global thread during the click.
+
+Now, in order:
+
+1. `UpgradeEvent` is dispatched with `EventDispatcher.fireCancellableAsync`. The gate (`Faction.beginUpgrade`) stays held.
+2. Balance read: `Wallet.balance()` is `EconomyThread.call`. The continuation hops back to the buyer (`MineClans.runForEntity`).
+3. Requirements are checked on the buyer thread. Item and inventory reads stay there.
+4. Bank charge: `BankTransactionEvent` through `fireCancellableAsync`; the bank write runs in its continuation.
+5. Wallet withdraw: `Wallet.withdraw()` is `EconomyThread.call`, then a buyer hop.
+6. Items are removed on the buyer thread (`takeItems`).
+7. Tier advance on the database thread, inside the existing `DisbandTombstones` ticket.
+8. Settle: the gate is released first, then the announcement runs on the buyer thread.
+
+Gate: one purchase in flight per clan and upgrade (`Faction.beginUpgrade`). `UpgradePurchaseFlow` releases it through a
+single `AtomicBoolean`, so it is released once on every path, including an exception in any step and a refused hop.
+
+Refunds, exactly once (an `AtomicBoolean` guards the refund):
+
+- The advance was refused before it ran (`RejectedExecutionException`): money goes back at once (bank return or wallet
+  deposit, hopped), and the items go back on the buyer thread.
+- The save failed, the advance threw, or the advance returned false: one stored refund row, paid at the buyer's next join.
+  Nothing is refunded now, so there is no second payment.
+- A purchase whose advance was saved is never refunded, even if the announcement throws.
+
+Still blocking on a region thread (OPEN, not changed):
+
+- `UpgradesService.canUpgrade` (menu preview) calls `Wallet.balanceNow()`, which is `EconomyThread.await`. It runs when the
+  upgrade menu is built on the viewer's region.
+- Join payout (`deliver`, `settlePayout`) calls `Wallet.depositNow()`, which is `await`, on the joining player's region.
+
+Tests (`UpgradePurchaseFlowTest`, 10): success order with the gate released before the announcement; insufficient funds
+refuses before any withdraw; bank refusal; database failure stores exactly one refund; a refused advance refunds once now;
+an exception in the middle (items changed) releases the gate and refunds once; a withdraw exception refunds nothing; a
+vault decline; and the region latch: `start()` returns while the economy thread is parked, and the chain finishes after
+the release.
+
+### 12.2 Public bank and fee API (thread rule documented, non-blocking variant added)
+
+| Public method | Thread it blocks on | Verdict |
+| --- | --- | --- |
+| `MineClansAPI.withdraw`, `deposit` | `ClanBankOps` -> `VaultBankEconomy` -> `EconomyThread.await` (waits for the server thread) | Javadoc now says: blocking, async or database threads only. Non-blocking `withdrawAsync` and `depositAsync` added: they run the same call on the database lane (`ClanBankOps.offload`). |
+| `MineClansAPI.disband` -> `ClanLifecycleOps.disband` -> `CreationFeeService.refundOwedOnDisband` -> `VaultEconomy.deposit` (`await`) | the caller's thread | OPEN. The command runs it on the database lane, so the command path is fine. A direct API call from a region thread still waits. The fix is to move the fee refund to the database lane (the row must be read before the delete). Not changed. |
+| `MineClansAPI.claimChunk`, `unclaimChunk`, `claimChunks`, `canBeClaimed` | database and memory only, no economy | OK. |
+| `CreationFeeLedger` (through `CreationFeeService`) | database thread or `EconomyThread.call` (section 11) | OK for the command paths. The disband refund is the OPEN item above. |
+| `VaultBankEconomy` | `await` | Class javadoc states the rule. Package-private; callers are the sync API and `ClanBankOps`. |
+
+The requested guard that refuses a sync call on a region thread is NOT added. Reason: the Folia scheduler reports the global
+thread as primary (`FoliaSchedulerProvider.isPrimaryThread` is `server.isPrimaryThread()`), and no scheduler call tells a
+region thread from an async thread without an entity or a location. A refusal on the Paper main thread would break callers
+that work today (the inline await is safe there). The non-blocking variant is the route offered instead.
+
+Tests (`ClanBankOffloadTest`, 3): the work runs on the database lane and not on the caller; the caller returns while the
+work is parked; a missing or stopped lane fails the future and never runs the work on the caller.
+
+### 12.3 Cancellable events from a region thread (FIXED for the purchase; OPEN elsewhere)
+
+Bug found during this review: `EventDispatcher.fireCancellable` from a non-primary thread calls `callSync(...).get(5 s)`.
+On Folia a region caller therefore waited up to 5 s on the global thread. The upgrade purchase used it for `UpgradeEvent`
+and `BankTransactionEvent` on the buyer's region.
+
+Fix: `EventDispatcher.fireCancellableAsync(Cancellable)` returns a future. The thread check, hop and dispatch are injected
+in `cancelledAsync` for tests. Tests (`EventDispatcherAsyncTest`, 5): inline dispatch on the primary thread; a region
+caller gets the future at once and the listener runs only when the hop runs; uncancelled; listener failure; refused hop.
+
+OPEN: 11 other call sites still use the blocking `fireCancellable`. Files: `api/ClanRelationOps`, `api/ClanClaimOps`,
+`api/ClanBankOps` (the sync withdraw and deposit, see 12.2), `services/WarService`, `services/FactionLifecycleService`,
+`api/ClanLifecycleOps`, `api/ClanProfileOps`. Each needs the same change: a continuation after the event. Measure before
+changing any of them, as in section 11.
+
+### 12.4 Folia review of the named listeners and flows
+
+| Flow | Event or entry thread | What it touches | Verdict |
+| --- | --- | --- | --- |
+| `LecternProtectionListener` (`PlayerTakeLecternBookEvent`) | the region that owns the lectern (Bukkit event thread on Folia) | `event.getLectern().getBlock()` (the event's own block) and the claim lookup, which is in memory | OK. |
+| `ProjectileProtectionListener` (`ProjectileHitEvent`) | the region of the projectile | `hitBlock.getType()`, which can be in another region; for a dispenser shooter, `getBlock()` on the dispenser, which can be in another region. `remove()` on the projectile is on its own region. | OPEN: the material read on a foreign block is a wrong-thread world read on Folia. Fix plan: decide from the claim data (in memory) and read the material only on the owning region, or treat a foreign hit block as protected. Not changed. |
+| `StructureGrowthListener` (`StructureGrowEvent`) | the region of the sapling or growth origin | the `BlockState` list is removed from in place (no world write); owner lookup is in memory | OK. Grown blocks in other regions are not written by this listener. |
+| `ClaimTrustFeature` (trust menus and commands) | command thread, then the database lane | `Bukkit.getPlayerExact` (a player map read), `Bukkit.getOfflinePlayer(...).getName()` only on a miss, on the database lane | OK. Section 9 covers the name lookups. |
+| Claim fill (`FactionsClaimCommand.fill`, `planAndClaimFill`) | the database lane (`runDatabaseThenForEntity`), result on the player's region | `ClaimedChunks` (memory), and `WorldGuardReflectionUtil.chunkOverlapsRegion`, a WorldGuard region index lookup, called on the database lane | OPEN, unverified: the WorldGuard call is a world-adjacent read off the region thread. Needs a WorldGuard-thread check or a region-side precompute. |
+| Disband confirm (`FactionsDisbandCommand`, `DisbandConfirmation`) | confirm on the player's region; `disband` on the database lane; outcome on the region | `disband` reads and writes the clan (memory and database), `unclaimAllChunks` (memory), and the fee refund (blocking, see 12.2). `FactionDisbandEvent` is non-cancellable and goes through `runTask`. | OK for the command path. The API-direct refund wait is the OPEN item in 12.2. |
+
+Not fixed in this pass: the projectile material read and the claim-fill WorldGuard call. Both are reported as OPEN, not as
+fixed.
+
+### 12.5 Verification status for section 12
+
+- Compiled with `javac --release 17` over all of `src/main/java` against the jars in `~/.m2` (`mvn` is blocked for this
+  session). The classpath and the exact steps are in the session log, not in the repo.
+- Ran with JUnit 4.13.2 (`JUnitCore`), 76 tests: `UpgradePurchaseFlowTest` (10), `EventDispatcherAsyncTest` (5),
+  `ClanBankOffloadTest` (3), `UpgradesServiceTest`, `EconomyThreadTest`, `PerkServicePurchaseTest`,
+  `CreationFeeLedgerTest`, `VaultBankEconomyHopTest`, `ClanBankOpsRefundTest`. All passed.
+- Not run: the full suite (about 15 classes need jars missing from this classpath, as in section 9), any live Paper or
+  Folia server, the purchase end to end with a real Vault provider, and the Folia region behaviour. The region claims
+  above come from the code and from the injected-thread seam tests, not from a Folia run.
