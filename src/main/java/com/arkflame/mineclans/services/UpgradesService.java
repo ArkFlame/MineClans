@@ -47,7 +47,7 @@ public class UpgradesService implements Listener {
     private volatile Map<UpgradeType, List<Tier>> tiers = new EnumMap<>(UpgradeType.class);
     private volatile PaymentSource paymentSource = PaymentSource.PLAYER;
     private final UpgradeRefundQueue refunds;
-    private final Function<Player, Wallet> wallets;
+    private final Function<Player, UpgradePurchaseFlow.Wallet> wallets;
 
     public UpgradesService(MineClans plugin) {
         this.plugin = plugin;
@@ -310,22 +310,31 @@ public class UpgradesService implements Listener {
         return level < levels.size() ? levels.get(level) : null;
     }
 
-    public List<Requirement> canUpgrade(Faction faction, Player leader, Tier tier) {
+    /**
+     * Requirements for the menu preview. Never blocks: a wallet balance comes back through the economy thread and the
+     * future completes later. A failed balance read counts as "Vault unavailable". Clan and inventory state is read
+     * now, on the caller's thread, before any hop.
+     */
+    public CompletableFuture<List<Requirement>> canUpgradeAsync(Faction faction, Player leader, Tier tier) {
         boolean leaderOfClan = isLeader(faction, leader);
         boolean bankPermitted = canUseBank(faction, leader);
         Funds funds = chooseFunds(paymentSource, leaderOfClan, bankPermitted, faction.getBalance(), tier.money);
-        Double balance;
+        int members = faction.getMembers().size();
+        int kills = faction.getKills();
+        List<Facts> stacks = Facts.listOf(storage(leader));
         if (paymentSource == PaymentSource.BANK) {
-            balance = bankPermitted ? faction.getBalance() : null;
-        } else if (funds == Funds.BANK) {
-            balance = faction.getBalance();
-        } else {
-            Wallet wallet = tier.money > 0 && leaderOfClan ? wallets.apply(leader) : null;
-            // Menu preview only: it runs on the viewer's thread, so this is the one blocking read left (see PERFORMANCE.md 12).
-            balance = wallet == null ? null : wallet.balanceNow();
+            Double balance = bankPermitted ? faction.getBalance() : null;
+            return CompletableFuture.completedFuture(canUpgrade(tier, members, kills, balance, stacks));
         }
-        return canUpgrade(tier, faction.getMembers().size(), faction.getKills(), balance,
-                Facts.listOf(storage(leader)));
+        if (funds == Funds.BANK) {
+            return CompletableFuture.completedFuture(canUpgrade(tier, members, kills, faction.getBalance(), stacks));
+        }
+        UpgradePurchaseFlow.Wallet wallet = tier.money > 0 && leaderOfClan ? wallets.apply(leader) : null;
+        if (wallet == null) {
+            return CompletableFuture.completedFuture(canUpgrade(tier, members, kills, null, stacks));
+        }
+        return wallet.balance().handle((balance, error) ->
+                canUpgrade(tier, members, kills, error == null ? balance : null, stacks));
     }
 
     /**
@@ -448,7 +457,7 @@ public class UpgradesService implements Listener {
             return;
         }
         Purchase purchase = new Purchase(faction, player, type, expected, tier, refresh);
-        Wallet wallet = null;
+        UpgradePurchaseFlow.Wallet wallet = null;
         Funds funds;
         CompletableFuture<Double> balance;
         try {
@@ -687,16 +696,20 @@ public class UpgradesService implements Listener {
         });
     }
 
+    /**
+     * Pays the claimed refunds one after another on the player's region. Nothing here waits on the economy thread:
+     * when all payments have settled, the undelivered rows are written back on the database lane.
+     */
     private void settlePayout(Player player, List<UpgradeRefund> claimed) {
-        boolean[] delivered = new boolean[claimed.size()];
-        for (int index = 0; index < claimed.size(); index++) {
-            UpgradeRefund refund = claimed.get(index);
-            try {
-                delivered[index] = player.isOnline() && deliver(player, refund);
-            } catch (RuntimeException error) {
-                plugin.getLogger().log(Level.SEVERE, "MineClans could not pay out upgrade refund " + refund.id, error);
-            }
-        }
+        AsyncStepChain.runInOrder(claimed, refund -> player.isOnline()
+                        ? deliver(player, refund)
+                        : CompletableFuture.completedFuture(false),
+                (index, error) -> plugin.getLogger().log(Level.SEVERE,
+                        "MineClans could not pay out upgrade refund " + claimed.get(index).id, error))
+                .thenAccept(delivered -> writeBackAsync(claimed, delivered));
+    }
+
+    private void writeBackAsync(List<UpgradeRefund> claimed, boolean[] delivered) {
         try {
             plugin.getDatabaseExecutor().run(() -> writeBack(claimed, delivered));
         } catch (RejectedExecutionException error) {
@@ -731,15 +744,16 @@ public class UpgradesService implements Listener {
      * back. Once money or items have moved the refund counts as delivered, even if a later message fails;
      * otherwise a write-back would pay it a second time.
      */
-    private boolean deliver(Player player, UpgradeRefund refund) {
+    private CompletableFuture<Boolean> deliver(Player player, UpgradeRefund refund) {
         // A clan being disbanded has no bank left to pay into (its balance is deleted with it), so its refund is
         // paid to the player's wallet instead of being deposited into a row that is about to disappear.
         boolean toBank = refund.funds == UpgradeRefund.Funds.CLAN_BANK && refund.money > 0
                 && !plugin.getDisbandTombstones().isDisbanded(refund.factionId);
-        Wallet wallet = null;
         if (toBank) {
             Faction bank = plugin.getFactionManager().getFactionIfCached(refund.factionId);
-            if (bank == null || !plugin.getFactionManager().deposit(refund.factionId, refund.money)) return false;
+            if (bank == null || !plugin.getFactionManager().deposit(refund.factionId, refund.money)) {
+                return CompletableFuture.completedFuture(false);
+            }
             try {
                 plugin.getFactionManager().saveFactionToDatabase(bank);
                 plugin.getRedisProvider().deposit(refund.factionId, refund.money);
@@ -747,12 +761,48 @@ public class UpgradesService implements Listener {
                 plugin.getLogger().log(Level.WARNING, "MineClans could not save the clan bank after a refund", error);
             }
             recordBank(refund.factionId, player.getUniqueId(), player.getName(), "refund", refund.money);
-        } else if (refund.money > 0) {
-            wallet = wallets.apply(player);
-            if (wallet == null) return false; // Vault is unavailable: write the refund back for a later join.
+            announce(player, refund, true, giveBackItems(player, decodeItems(refund.items)));
+            return CompletableFuture.completedFuture(true);
         }
-        List<ItemStack> items = decodeItems(refund.items);
-        refund(player, wallet, toBank ? 0 : refund.money, items);
+        if (refund.money <= 0) {
+            announce(player, refund, false, giveBackItems(player, decodeItems(refund.items)));
+            return CompletableFuture.completedFuture(true);
+        }
+        UpgradePurchaseFlow.Wallet wallet = wallets.apply(player);
+        if (wallet == null) {
+            // Vault is unavailable: nothing moved, so the refund is written back for a later join.
+            return CompletableFuture.completedFuture(false);
+        }
+        // The deposit runs on the economy thread. The items and the notice go back to the player's region once it
+        // settles. A failed deposit leaves nothing moved, so the refund is written back and paid at a later join.
+        CompletableFuture<Boolean> delivered = new CompletableFuture<>();
+        wallet.deposit(refund.money).whenComplete((ok, error) -> MineClans.runForEntity(player, () -> {
+            if (error != null) {
+                plugin.getLogger().log(Level.WARNING, "MineClans could not deposit an upgrade refund", error);
+                delivered.complete(false);
+                return;
+            }
+            if (!Boolean.TRUE.equals(ok)) {
+                plugin.getLogger().severe("MineClans could not refund " + refund.money + " to " + player.getUniqueId());
+            }
+            // Once the money call finished the refund counts as delivered, so a later failure must not pay it twice.
+            announce(player, refund, false, giveBackItems(player, decodeItems(refund.items)));
+            delivered.complete(true);
+        }));
+        return delivered;
+    }
+
+    /** Gives items back on the buyer's thread and returns the overflow. Overflow drops at the buyer's feet. */
+    private List<ItemStack> giveBackItems(Player player, List<ItemStack> items) {
+        try {
+            giveBack(player, items);
+        } catch (RuntimeException error) {
+            plugin.getLogger().log(Level.SEVERE, "MineClans could not give back upgrade refund items", error);
+        }
+        return items;
+    }
+
+    private void announce(Player player, UpgradeRefund refund, boolean toBank, List<ItemStack> items) {
         try {
             if (toBank) {
                 player.sendMessage(plugin.getMessages(player).getText("features.upgrades.refunded-bank",
@@ -764,7 +814,6 @@ public class UpgradesService implements Listener {
         } catch (RuntimeException error) {
             plugin.getLogger().log(Level.WARNING, "MineClans paid an upgrade refund but could not send the notice", error);
         }
-        return true;
     }
 
     private void storeRefund(Player player, UUID factionId, UpgradeRefund.Funds funds, double money, List<ItemStack> taken) {
@@ -789,14 +838,6 @@ public class UpgradesService implements Listener {
             for (ItemStack overflow : player.getInventory().addItem(item).values()) {
                 player.getWorld().dropItemNaturally(player.getLocation(), overflow);
             }
-        }
-    }
-
-    /** Synchronous refund for the delivery path (payout runs on the buyer's thread; see PERFORMANCE.md 12). */
-    private void refund(Player player, Wallet wallet, double money, List<ItemStack> taken) {
-        giveBack(player, taken);
-        if (wallet != null && !wallet.depositNow(money)) {
-            plugin.getLogger().severe("MineClans could not refund " + money + " to " + player.getUniqueId());
         }
     }
 
@@ -894,22 +935,13 @@ public class UpgradesService implements Listener {
         };
     }
 
-    /** Async purchase calls from {@link UpgradePurchaseFlow.Wallet}, plus blocking calls for preview and delivery only. */
-    private interface Wallet extends UpgradePurchaseFlow.Wallet {
-        /** Blocking: buyer's thread must not be a region the server thread waits on. Preview and delivery only. */
-        double balanceNow();
-
-        /** Blocking. Preview and delivery only. */
-        boolean depositNow(double amount);
-    }
-
-    private static Function<Player, Wallet> vaultWallets(MineClans plugin) {
+    private static Function<Player, UpgradePurchaseFlow.Wallet> vaultWallets(MineClans plugin) {
         return player -> {
             Economy economy = plugin.getVaultEconomy();
             if (economy == null) return null;
-            // Every Vault call runs on the server thread: upgrades are bought from menus and async continuations alike.
+            // Every Vault call runs on the server thread and returns a future: no caller waits here.
             EconomyThread vault = EconomyThread.server();
-            return new Wallet() {
+            return new UpgradePurchaseFlow.Wallet() {
                 public CompletableFuture<Double> balance() {
                     return vault.call(() -> economy.getBalance(player));
                 }
@@ -918,10 +950,6 @@ public class UpgradesService implements Listener {
                 }
                 public CompletableFuture<Boolean> deposit(double amount) {
                     return vault.call(() -> economy.depositPlayer(player, amount).transactionSuccess());
-                }
-                public double balanceNow() { return vault.await(() -> economy.getBalance(player)); }
-                public boolean depositNow(double amount) {
-                    return vault.await(() -> economy.depositPlayer(player, amount).transactionSuccess());
                 }
             };
         };

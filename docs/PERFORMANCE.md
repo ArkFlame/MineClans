@@ -491,11 +491,8 @@ Refunds, exactly once (an `AtomicBoolean` guards the refund):
   Nothing is refunded now, so there is no second payment.
 - A purchase whose advance was saved is never refunded, even if the announcement throws.
 
-Still blocking on a region thread (OPEN, not changed):
-
-- `UpgradesService.canUpgrade` (menu preview) calls `Wallet.balanceNow()`, which is `EconomyThread.await`. It runs when the
-  upgrade menu is built on the viewer's region.
-- Join payout (`deliver`, `settlePayout`) calls `Wallet.depositNow()`, which is `await`, on the joining player's region.
+Both former blocking reads are now non-blocking (section 12.6). No `await` is left on a region in the upgrade menu or
+the join payout.
 
 Tests (`UpgradePurchaseFlowTest`, 10): success order with the gate released before the announcement; insufficient funds
 refuses before any withdraw; bank refusal; database failure stores exactly one refund; a refused advance refunds once now;
@@ -560,3 +557,21 @@ fixed.
 - Not run: the full suite (about 15 classes need jars missing from this classpath, as in section 9), any live Paper or
   Folia server, the purchase end to end with a real Vault provider, and the Folia region behaviour. The region claims
   above come from the code and from the injected-thread seam tests, not from a Folia run.
+
+### 12.6 Upgrade menu preview and join payout (FIXED, supersedes the OPEN items in 12.1)
+
+- Menu preview: `UpgradesService.canUpgradeAsync` returns a future. The clan and inventory state is read on the viewer's
+  thread first. The balance comes from `Wallet.balance()` (`EconomyThread.call`). `UpgradesMenu.render` sets every icon at
+  once. An icon whose balance is pending shows the `requirement.checking` line. The real requirement lines replace it
+  through `PreviewGate.fill`, which hops to the viewer's region. A late value is dropped when a newer render started or
+  the menu is no longer the viewer's open inventory. A failed balance read is shown as "Vault unavailable".
+- Join payout: `settlePayout` runs `AsyncStepChain.runInOrder` over the claimed rows, one step at a time. A clan-bank
+  refund stays on the region as before. A wallet refund calls `Wallet.deposit` (`EconomyThread.call`) and continues on
+  the region with the items and the notice. A failed deposit moves no money: the row is written back, and nothing is
+  handed out. The old code could hand out items, then throw, then write the row back and pay it twice. That path is gone.
+- Blocking calls removed: `Wallet.balanceNow` and `Wallet.depositNow` (the only `await` calls in those two flows).
+- Tests (javac and JUnitCore, not Folia): `AsyncStepChainTest` (4, includes the region latch: the caller returns while the
+  first deposit is parked), `PreviewGateTest` (4: a value lands only when current and open, a closed menu never gets it,
+  a stale render is dropped, a failure is passed on through the hop). Menu rendering and the payout's Bukkit calls are
+  not unit tested.
+- Not measured: tick time while a menu opens with Vault on Folia. Expected: the region no longer waits for the global thread.

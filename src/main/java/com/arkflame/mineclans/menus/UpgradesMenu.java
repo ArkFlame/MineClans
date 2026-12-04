@@ -1,6 +1,7 @@
 package com.arkflame.mineclans.menus;
 
 import java.util.ArrayList;
+import java.util.concurrent.CompletableFuture;
 import java.util.List;
 
 import org.bukkit.Material;
@@ -11,6 +12,7 @@ import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.modernlib.menus.Menu;
 import com.arkflame.mineclans.modernlib.menus.items.MenuItem;
+import com.arkflame.mineclans.services.PreviewGate;
 import com.arkflame.mineclans.services.UpgradeType;
 import com.arkflame.mineclans.services.UpgradesService;
 import com.arkflame.mineclans.services.UpgradesService.Requirement;
@@ -24,6 +26,7 @@ public final class UpgradesMenu extends Menu {
     private final Faction faction;
     private final MenuConfig config;
     private final Player viewer;
+    private final PreviewGate previews = new PreviewGate();
 
     public UpgradesMenu(UpgradesService service, Faction faction, Player viewer) {
         super(title(viewer, faction), MenuConfig.load(MineClans.getInstance(), "upgrades").rows(5));
@@ -72,22 +75,56 @@ public final class UpgradesMenu extends Menu {
         };
     }
 
+    /**
+     * Builds every icon at once. An icon whose requirements need a wallet balance shows a "checking" line first, and the
+     * real lines replace it when the balance arrives on this viewer's thread. A newer render, or a closed menu, drops
+     * the late value (see {@link PreviewGate}). Nothing here waits on the economy thread.
+     */
     private void render(Player viewer) {
+        long renderId = previews.beginRender();
         boolean leader = service.canPurchase(faction, viewer);
         UpgradeType[] types = {UpgradeType.MEMBER_CAP, UpgradeType.POWER_CAP, UpgradeType.CHEST_PAGES,
                 UpgradeType.HOME_SLOTS};
         int[] slots = UpgradesMenuLayout.iconSlots(getSize(), types.length);
         for (int i = 0; i < types.length; i++) {
-            setItem(slots[i], icon(types[i], viewer, leader));
+            UpgradeType type = types[i];
+            int slot = slots[i];
+            Tier tier = service.nextTier(faction, type);
+            if (tier == null) {
+                setItem(slot, icon(type, viewer, leader, null, null));
+                continue;
+            }
+            CompletableFuture<List<Requirement>> pending = service.canUpgradeAsync(faction, viewer, tier);
+            if (pending.isDone()) {
+                setItem(slot, icon(type, viewer, leader, tier, pending.join()));
+                continue;
+            }
+            setItem(slot, icon(type, viewer, leader, tier, null));
+            previews.fill(renderId, pending, task -> MineClans.runForEntity(viewer, task), () -> isOpenFor(viewer),
+                    (requirements, error) -> {
+                        if (error != null) {
+                            MineClans.getInstance().getLogger().warning("MineClans could not read the upgrade preview: "
+                                    + error);
+                            return;
+                        }
+                        setItem(slot, icon(type, viewer, leader, tier, requirements));
+                    });
         }
     }
 
-    private MenuItem icon(UpgradeType type, Player viewer, boolean leader) {
+    /** True while this menu is the open inventory of the viewer. A closed menu never receives a late value. */
+    private boolean isOpenFor(Player viewer) {
+        return viewer.isOnline() && InventoryUtil.getTopInventory(viewer).getHolder() == this;
+    }
+
+    /**
+     * One upgrade icon. {@code tier} is null for max level. {@code requirements} is null while the balance is loading.
+     */
+    private MenuItem icon(UpgradeType type, Player viewer, boolean leader, Tier tier, List<Requirement> requirements) {
         ConfigWrapper messages = MineClans.getInstance().getMessages(viewer);
         List<String> lore = new ArrayList<>();
         lore.add(messages.getText(BASE_PATH + "level").replace("%level%",
                 String.valueOf(faction.getUpgradeLevel(type))));
-        Tier tier = service.nextTier(faction, type);
         if (tier == null) {
             lore.add(messages.getText(BASE_PATH + "max_level"));
         } else {
@@ -97,10 +134,15 @@ public final class UpgradesMenu extends Menu {
                     : messages.getText(BASE_PATH + "next_effect." + type.key()).replace("%value%",
                             String.valueOf(tier.value));
             lore.add(messages.getText(BASE_PATH + "next_effect_line").replace("%effect%", effect));
-            for (Requirement requirement : service.canUpgrade(faction, viewer, tier)) {
-                String key = requirement.passed ? BASE_PATH + "requirement.passed" : BASE_PATH + "requirement.failed";
-                lore.add(messages.getText(key).replace("%requirement%",
-                        requirement.localize(catalog -> messages.getText(catalog))));
+            if (requirements == null) {
+                lore.add(messages.getText(BASE_PATH + "requirement.checking"));
+            } else {
+                for (Requirement requirement : requirements) {
+                    String key = requirement.passed ? BASE_PATH + "requirement.passed"
+                            : BASE_PATH + "requirement.failed";
+                    lore.add(messages.getText(key).replace("%requirement%",
+                            requirement.localize(catalog -> messages.getText(catalog))));
+                }
             }
             lore.add(leader ? messages.getText(BASE_PATH + "click") : messages.getText(BASE_PATH + "leader_only"));
         }

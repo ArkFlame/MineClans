@@ -106,6 +106,7 @@ menus:
     requirement:
       passed: "&a✔ %requirement%"
       failed: "&c✘ %requirement%"
+      checking: "&7Comprobando tu saldo..."
     label:
       money: "Dinero: %value%"
       money_unavailable: "Dinero: %value% (Vault no disponible)"

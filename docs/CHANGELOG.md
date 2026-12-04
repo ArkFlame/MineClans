@@ -18,9 +18,15 @@ work below landed in a large refactor and hardening pass in late 2026, so
   blocking form waited up to 5 s on Folia). The upgrade event and bank event use it. Test: `EventDispatcherAsyncTest`.
 - Added: `MineClansAPI.withdrawAsync` and `depositAsync`, which run the bank call on the database lane. The sync
   `withdraw` and `deposit` are documented as blocking. Test: `ClanBankOffloadTest`.
-- Open: the upgrade menu preview and the join payout still block on Vault; the disband fee refund blocks for a direct API
-  call from a region; 11 other cancellable events still block off the primary thread; the projectile hit and the claim fill
-  WorldGuard read are not Folia-safe yet. See PERFORMANCE.md section 12.
+- Fixed: the upgrade menu preview no longer blocks the viewer's region on Vault. Each icon shows a "checking" line at
+  once; the balance lines land on the viewer's thread only if the same menu is still open and no newer render started
+  (`services/PreviewGate`). Tests: `PreviewGateTest`.
+- Fixed: the join payout no longer blocks the joining player's region. Refunds are paid one after another through an
+  async chain (`services/AsyncStepChain`); the wallet deposit runs on the economy thread and the items and notice go back
+  to the region. A failed wallet deposit no longer hands out items without money. Test: `AsyncStepChainTest`.
+- Open: the disband fee refund blocks for a direct API call from a region; 11 other cancellable events still block off the
+  primary thread; the projectile hit and the claim fill WorldGuard read are not Folia-safe yet. See PERFORMANCE.md
+  section 12.
 
 - Added: `EconomyThread.call`, a non-blocking economy hop. Region and entity callers chain continuations instead of
   `await`. Test: `EconomyThreadTest.regionCallerDoesNotBlockWhileGlobalTaskIsPending`.

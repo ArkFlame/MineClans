@@ -7,6 +7,12 @@ Status as of `main` at `820f87f` (2026-12-03).
 
 ## 1. What automated tests verify
 
+- Upgrade preview and join payout off Vault (2026-12-04, PERFORMANCE section 12.6). Compiled with `javac --release 17`
+  (`-sourcepath`, pinned spigot-api 1.20.1, Guava 33.8, sqlite-jdbc 3.54.1) against `~/.m2`; `mvn` blocked. Ran with
+  JUnit 4 (`JUnitCore`), 35 tests, all passing: `AsyncStepChainTest` (4), `PreviewGateTest` (4), `UpgradePurchaseFlowTest`
+  (10), `UpgradesServiceTest` (the rest). Not run: the menu and the join payout end to end (they need Bukkit and Vault),
+  any live or Folia server.
+
 - Purchase chain, bank API and cancellable dispatch (2026-12-04, PERFORMANCE section 12). Compiled with `javac --release 17`
   over all of `src/main/java` against `~/.m2` jars; `mvn` blocked. Ran with JUnit 4 (`JUnitCore`), 76 tests, all passing:
   `UpgradePurchaseFlowTest` (10), `EventDispatcherAsyncTest` (5), `ClanBankOffloadTest` (3), `UpgradesServiceTest`,
