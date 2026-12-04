@@ -70,11 +70,12 @@ public final class AchievementRewardService {
      * now (possibly null) and the next request sees the loaded title. Safe to call from the placeholder thread.
      */
     public void requestTitle(UUID clanId) {
-        if (!titles.beginLoad(clanId)) {
+        long generation = titles.startLoad(clanId);
+        if (generation < 0L) {
             return;
         }
-        plugin.getDatabaseExecutor().run(() -> refreshTitle(clanId)).exceptionally(error -> {
-            titles.abortLoad(clanId);
+        plugin.getDatabaseExecutor().run(() -> refreshTitle(clanId, generation)).exceptionally(error -> {
+            titles.abortLoad(clanId, generation);
             plugin.getLogger().log(Level.WARNING, "MineClans could not load an achievement title", error);
             return null;
         });
@@ -85,8 +86,13 @@ public final class AchievementRewardService {
      * before it builds its text), so the title is right without a prior /f achievements read.
      */
     public void refreshTitle(UUID clanId) {
+        refreshTitle(clanId, titles.generation(clanId));
+    }
+
+    /** As {@link #refreshTitle(UUID)}, but ignored when the clan was disbanded after {@code generation} was taken. */
+    private void refreshTitle(UUID clanId, long generation) {
         ClanAchievementDAO dao = plugin.getDatabaseProvider().getClanAchievementDAO();
-        titles.finishLoad(clanId, AchievementRewards.titleFor(configuredTracks(), dao.granted(clanId)));
+        titles.finishLoad(clanId, generation, AchievementRewards.titleFor(configuredTracks(), dao.granted(clanId)));
     }
 
     /** Drops a disbanded clan's title. Its grants are removed by the database purge. */
@@ -104,6 +110,7 @@ public final class AchievementRewardService {
      */
     public List<Tier> grantDue(Faction faction) {
         UUID clanId = faction.getId();
+        long generation = titles.generation(clanId);
         Map<String, List<Tier>> tracks = configuredTracks();
         ClanAchievementDAO dao = plugin.getDatabaseProvider().getClanAchievementDAO();
         List<Tier> granted = new ArrayList<>();
@@ -114,7 +121,7 @@ public final class AchievementRewardService {
             granted.addAll(AchievementRewards.grantNew(dao, clanId, AchievementRewards.due(tracks, values),
                     System.currentTimeMillis()));
         }
-        titles.put(clanId, AchievementRewards.titleFor(tracks, dao.granted(clanId)));
+        titles.put(clanId, generation, AchievementRewards.titleFor(tracks, dao.granted(clanId)));
         return granted;
     }
 
@@ -160,6 +167,7 @@ public final class AchievementRewardService {
      */
     void evaluateOnLane(UUID clanId) {
         long now = System.currentTimeMillis();
+        long generation = titles.generation(clanId);
         debouncer.started(clanId, now);
         if (!rewardsEnabled()) {
             return;
@@ -181,7 +189,7 @@ public final class AchievementRewardService {
         }
         List<Tier> granted = AchievementRewards.grantNew(plugin.getDatabaseProvider().getClanAchievementDAO(),
                 clanId, due, now);
-        refreshTitle(clanId);
+        refreshTitle(clanId, generation);
         announce(faction, granted);
     }
 

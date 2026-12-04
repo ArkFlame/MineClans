@@ -5,6 +5,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.UUID;
 
 import org.junit.Test;
@@ -71,6 +73,50 @@ public class ClanTitleCacheTest {
 
         assertEquals("Slayer", cache.get(clan));
         assertFalse(cache.beginLoad(clan));
+    }
+
+    @Test
+    public void aLoadInFlightWhenTheClanIsDisbandedCannotWriteBack() {
+        ClanTitleCache cache = new ClanTitleCache();
+        UUID clan = UUID.randomUUID();
+        Deque<Runnable> databaseLane = new ArrayDeque<>();
+        long token = cache.generation(clan);
+        assertTrue(cache.beginLoad(clan));
+        // The read is queued on the database lane and has not run yet.
+        databaseLane.add(() -> cache.finishLoad(clan, token, "Reaper"));
+
+        cache.forget(clan);
+        databaseLane.poll().run();
+
+        assertNull("a disbanded clan must not get its old title back", cache.get(clan));
+        assertTrue("the next request starts a fresh load", cache.beginLoad(clan));
+    }
+
+    @Test
+    public void aGrantInFlightWhenTheClanIsDisbandedCannotWriteBack() {
+        ClanTitleCache cache = new ClanTitleCache();
+        UUID clan = UUID.randomUUID();
+        long token = cache.generation(clan);
+
+        cache.forget(clan);
+
+        assertFalse(cache.put(clan, token, "Slayer"));
+        assertNull(cache.get(clan));
+        assertTrue(cache.beginLoad(clan));
+    }
+
+    @Test
+    public void aStaleAbortCannotCancelANewerLoad() {
+        ClanTitleCache cache = new ClanTitleCache();
+        UUID clan = UUID.randomUUID();
+        long token = cache.generation(clan);
+        assertTrue(cache.beginLoad(clan));
+
+        cache.forget(clan);
+        assertTrue(cache.beginLoad(clan));
+        cache.abortLoad(clan, token);
+
+        assertFalse("the newer load is still pending", cache.beginLoad(clan));
     }
 
     @Test

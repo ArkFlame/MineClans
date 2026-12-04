@@ -1,5 +1,6 @@
 package com.arkflame.mineclans.features;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -7,50 +8,111 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Memory-only title state per clan. The placeholder and the info view read it on any thread. Loads run on the database
- * lane and are started at most once per clan: {@link #beginLoad} says whether the caller should start one, and
- * {@link #finishLoad} or {@link #abortLoad} ends it. A clan is "loaded" once a title (or no title) is known, so a
- * placeholder request never repeats the read. {@link #forget} drops a clan, for example when it is disbanded.
+ * lane and are started at most once per clan: {@link #startLoad} says whether the caller should start one and hands
+ * back a generation token, and {@link #finishLoad} or {@link #abortLoad} ends it with that token. A clan is "loaded"
+ * once a title (or no title) is known, so a placeholder request never repeats the read.
+ * <p>
+ * {@link #forget} drops a clan, for example when it is disbanded, and bumps the clan's generation. A load or a grant
+ * that was queued before the forget carries the old generation, so when it finally runs it is ignored instead of
+ * writing a title back for a clan that no longer exists. Reads ({@link #get}) stay lock-free; every change is made
+ * under the cache's monitor, so a token check and the write it guards are one step.
  */
 public final class ClanTitleCache {
     private final Map<UUID, String> titles = new ConcurrentHashMap<>();
     private final Set<UUID> loaded = ConcurrentHashMap.newKeySet();
     private final Set<UUID> pending = ConcurrentHashMap.newKeySet();
+    /** Bumped by {@link #forget}. Missing means generation 0. Guarded by this. */
+    private final Map<UUID, Long> generations = new HashMap<>();
 
     /** The cached title, or null when the clan has none or is not loaded yet. */
     public String get(UUID clanId) {
         return titles.get(clanId);
     }
 
-    /** True only for the first caller while a clan is neither loaded nor already loading. */
-    public boolean beginLoad(UUID clanId) {
-        return !loaded.contains(clanId) && pending.add(clanId);
+    /** The clan's current generation. Take it before queuing work that will write back with it. */
+    public synchronized long generation(UUID clanId) {
+        Long current = generations.get(clanId);
+        return current == null ? 0L : current;
     }
 
-    /** Ends a load with the title the clan holds (null for none). */
+    /** True only for the first caller while a clan is neither loaded nor already loading. */
+    public boolean beginLoad(UUID clanId) {
+        return startLoad(clanId) >= 0L;
+    }
+
+    /**
+     * Like {@link #beginLoad}, but returns the generation the load belongs to, or -1 when the caller should not load.
+     * The load must end with {@link #finishLoad} or {@link #abortLoad} using this same generation.
+     */
+    public synchronized long startLoad(UUID clanId) {
+        if (loaded.contains(clanId) || !pending.add(clanId)) {
+            return -1L;
+        }
+        return generation(clanId);
+    }
+
+    /** Ends a load with the title the clan holds (null for none), if the clan was not forgotten meanwhile. */
+    public boolean finishLoad(UUID clanId, long generation, String title) {
+        synchronized (this) {
+            if (generation != generation(clanId)) {
+                return false;
+            }
+            pending.remove(clanId);
+            putLocked(clanId, title);
+            return true;
+        }
+    }
+
+    /** Ends a load with the title the clan holds, using the clan's current generation. */
     public void finishLoad(UUID clanId, String title) {
-        put(clanId, title);
-        pending.remove(clanId);
+        finishLoad(clanId, generation(clanId), title);
+    }
+
+    /** Ends a load that failed, so a later request may try again. Ignored when the clan was forgotten meanwhile. */
+    public synchronized void abortLoad(UUID clanId, long generation) {
+        if (generation == generation(clanId)) {
+            pending.remove(clanId);
+        }
     }
 
     /** Ends a load that failed, so a later request may try again. */
     public void abortLoad(UUID clanId) {
-        pending.remove(clanId);
+        abortLoad(clanId, generation(clanId));
     }
 
-    /** Sets the title directly, for example after a grant. Marks the clan as loaded. */
+    /**
+     * Sets the title directly, for example after a grant, if the clan was not forgotten since {@code generation} was
+     * taken. Returns false and changes nothing when it was.
+     */
+    public boolean put(UUID clanId, long generation, String title) {
+        synchronized (this) {
+            if (generation != generation(clanId)) {
+                return false;
+            }
+            putLocked(clanId, title);
+            return true;
+        }
+    }
+
+    /** Sets the title directly. Marks the clan as loaded. */
     public void put(UUID clanId, String title) {
+        put(clanId, generation(clanId), title);
+    }
+
+    /** Drops everything known about a clan and invalidates loads still in flight. The next request loads it again. */
+    public synchronized void forget(UUID clanId) {
+        titles.remove(clanId);
+        loaded.remove(clanId);
+        pending.remove(clanId);
+        generations.put(clanId, generation(clanId) + 1L);
+    }
+
+    private void putLocked(UUID clanId, String title) {
         if (title == null) {
             titles.remove(clanId);
         } else {
             titles.put(clanId, title);
         }
         loaded.add(clanId);
-    }
-
-    /** Drops everything known about a clan. The next request loads it again. */
-    public void forget(UUID clanId) {
-        titles.remove(clanId);
-        loaded.remove(clanId);
-        pending.remove(clanId);
     }
 }

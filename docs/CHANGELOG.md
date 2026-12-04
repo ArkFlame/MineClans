@@ -25,6 +25,8 @@ work below landed in a large refactor and hardening pass in late 2026, so
   and shows it on a new `%achievement_title%` line of the `who` format (messages.yml, lang/en.yml, lang/es.yml). A clan
   with no title gets no blank line. Servers that keep their own copy of messages.yml must add that token to see it.
   Disband drops the cached title.
+- Fixed: a title load or grant that was queued when its clan was disbanded no longer writes the old title back. Each
+  clan has a generation token that disband bumps; stale loads and grants are ignored.
 - Changed: achievement rewards are also evaluated after kills, level-ups, single-chunk claims, joins and leaves. Each
   clan is evaluated at most once per 5 seconds on the database lane, and a change inside that window gets one trailing
   run. A run does nothing when `rewards.enabled` is false or the reached tiers did not change. Each tier is still
