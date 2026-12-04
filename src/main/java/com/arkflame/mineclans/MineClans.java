@@ -1603,8 +1603,8 @@ public class MineClans extends JavaPlugin {
     /**
      * Closes faction chests and upgrade menus for online players so no edit starts during shutdown. An edit that
      * was already accepted is still written by the database stage. On Folia a player may only be touched from the
-     * region that owns it: owned players are closed directly, others are closed through the scheduler and also
-     * attempted directly as a fallback, because a scheduled task may never run once the server is stopping.
+     * region that owns it: owned players are closed directly, others are only closed through their entity scheduler.
+     * A scheduled close may never run once the server is stopping; Bukkit closes those inventories on quit anyway.
      * A failed attempt is logged and never stops the rest of the shutdown.
      */
     private void closeOpenFactionChests() {
@@ -1614,8 +1614,9 @@ public class MineClans extends JavaPlugin {
                 if (provider == null || !provider.isFolia() || provider.isOwnedByCurrentRegion(player)) {
                     closeChestMenu(player);
                 } else {
+                    // Folia: closeInventory must run on the player's region, so an unowned player is only scheduled.
+                    // Quit and server stop close inventories on their own if this scheduled task never runs.
                     provider.runTaskForEntity(player, () -> closeChestMenu(player), null, 1);
-                    closeChestMenu(player);
                 }
             } catch (RuntimeException error) {
                 getLogger().log(Level.WARNING, "MineClans could not close the chest of " + player.getName(), error);
