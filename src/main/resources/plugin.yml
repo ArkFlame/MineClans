@@ -50,6 +50,9 @@ permissions:
   mineclans.stats:
     description: View a clan summary with /f stats [clan]
     default: true
+  mineclans.compare:
+    description: Compare two clan summaries side by side with /f compare <clan> <clan>
+    default: true
   mineclans.slowchat:
     description: Read the clan chat slow mode with /f slowchat; moderators and above set it
     default: true
@@ -152,6 +155,7 @@ permissions:
       mineclans.welcome: true
       mineclans.playtime: true
       mineclans.stats: true
+      mineclans.compare: true
       mineclans.slowchat: true
       mineclans.extras: true
       mineclans.audit: true

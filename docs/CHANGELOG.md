@@ -11,6 +11,12 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Added: `/f compare <clan> <clan>` puts two clan summaries side by side (members, online, kills, level, bank, claimed
+  chunks, power). The leading side of each row is green, a tie yellow. Read-only, no clan of your own needed. Config
+  `compare.yml` (`enabled`, `show-bank`); permission `mineclans.compare`.
+- Fixed: when claiming is switched off mid-session the chunk protection listener drops its denial-message cooldowns, so
+  none survives a later re-enable. Admin delete and disband now share one tested cleanup order, and both reach the
+  lifecycle seam for tombstones and online-player lookups.
 - Fixed: claim alert cooldowns are checked, recorded and pruned as one atomic step per clan. A prune could drop a clan's
   slot while another thread was recording an alert, so two alerts could go out for one cooldown.
 - Fixed: a staff member who quits while spying on clan chat no longer stays in the spy set.

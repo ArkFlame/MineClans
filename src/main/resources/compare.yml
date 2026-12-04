@@ -1,0 +1,5 @@
+# Lets any player run /f compare <clan> <clan> to see two clans' summaries side by side.
+# The leading side of each row is green, the other red, and a tie is yellow. Read-only: no database writes.
+enabled: true
+# Show the bank row. When false, the bank balance is left out of the comparison entirely.
+show-bank: true

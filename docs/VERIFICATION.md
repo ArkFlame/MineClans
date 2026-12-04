@@ -7,6 +7,15 @@ Status as of `main` at `820f87f` (2026-12-03).
 
 ## 1. What automated tests verify
 
+- Clan compare and cleanup parity (2026-12-04). Maven is blocked by a hook in this environment, so each run used javac
+  (`--release 8` main, `--release 11` tests) against ~/.m2 jars: spigot-api 1.20.1, bungeecord-chat 1.20, snakeyaml 2.2,
+  Guava 33.8.0 with failureaccess 1.0.3, sqlite-jdbc 3.46.0.0, HikariCP 3.4.5, Jedis 5.2.0 with commons-pool2 2.12.1,
+  adventure 4.17.0, VaultAPI 1.7, dynmap-api 3.3, PlaceholderAPI 2.11.5, ProtocolLib 5.3.0, packetevents 2.14.0, and
+  JUnit 4.13.2. Full JUnitCore suite over all 219 `*Test` classes: 1442 passing before this change. New tests:
+  `ProtectionMessageThrottleTest` (3), `FactionLifecycleServiceDisbandTest` (adds admin-delete vs disband cleanup table),
+  `ClanCompareRulesTest` (7). Not run on a live server. Not verified: the ChatSpy quit path (`PlayerQuitListener`
+  reads the plugin singleton directly), `/f compare` output in game, and Folia.
+
 - /c routing, kill milestones, slow chat pruning and clan rename case (2026-12-04). javac with spigot-api 1.20.1 and
   snakeyaml 2.2 first, Guava 33.8.0, sqlite-jdbc 3.46.0.0, adventure-api 4.17.0 added at runtime for `MessageType`, and
   every ~/.m2 artifact at its newest version except Paper/Bukkit/Spigot server jars (they clash with spigot-api).

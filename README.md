@@ -37,6 +37,7 @@ Deeper guides live in `docs/`:
 | Member playtime | Online time per clan member, counted in memory and written to the database every few minutes and on quit (`playtime.yml`). `/f playtime [player]` shows a member of your clan, and `%factions_playtime%` shows your own total. Toggle and flush interval in `playtime.yml`. |
 | Clan summary | `/f stats [clan]` shows members, kills and deaths, level, bank, claims and power (`stats.yml`, with `show-bank` to hide the balance). |
 | Last seen | `/f seen [clan]` shows each member's last login from Bukkit offline-player data (`seen.yml`). |
+| Clan compare | `/f compare <clan> <clan>` puts two clan summaries side by side. The leading side of each row is green, a tie is yellow. Read-only; `show-bank` in `compare.yml` hides the bank row. |
 | Claim trust | `/f trust <player>` lets a clanless, neutral or allied player build, break and interact in your clan's claims. Moderators and above manage the list (`trust.yml`). Enemies cannot be trusted. |
 | Claim fill | `/f claim fill` claims the unclaimed region enclosed around you in one go, refused if it is open ground or exceeds `fill-max-chunks` (`claims.yml`). |
 | Claim info | `/f claiminfo` names the clan that owns the chunk you stand in and its relation to you (`claiminfo.yml`). |
@@ -128,6 +129,7 @@ default; `false` means nobody has it until a permissions plugin grants it.
 | `mineclans.welcome` | true | Set or clear the clan welcome title shown on join with `/f welcome` (leaders). |
 | `mineclans.playtime` | true | View member online time with `/f playtime [player]`. |
 | `mineclans.stats` | true | View a clan summary with `/f stats [clan]`. |
+| `mineclans.compare` | true | Compare two clan summaries with `/f compare <clan> <clan>`. |
 | `mineclans.slowchat` | true | Read the clan chat slow mode with `/f slowchat`. Setting it needs moderator or above. |
 | `mineclans.color` | true | Store colour codes, hex and gradients in clan MOTD and description. Without it they are stripped. |
 | `mineclans.chatspy` | op | Use `/f chatspy` to read clan and alliance chat from other clans. |
@@ -236,6 +238,7 @@ server to apply them:
 | `relations.yml` | Ally, truce, enemy and neutral relation requests and limits. | `enabled: true` |
 | `roles.yml` | Per-role clan permissions and leader overrides. | `enabled: true` |
 | `seen.yml` | `/f seen`, last-login times for members. | `enabled: true` |
+| `compare.yml` | `/f compare <clan> <clan>` side-by-side summary and `show-bank`. | `enabled: true` |
 | `stuck.yml` | `/f stuck` moves you to the nearest safe ground when you are wedged in blocks: cooldown in seconds and search radius. | `enabled: true` |
 | `sounds.yml` | Sound, volume and pitch of each feedback cue. | `enabled: true` |
 | `stats.yml` | `/f stats` summary and `show-bank`. | `enabled: true` |

@@ -74,6 +74,7 @@ public final class ConfigService {
         route("glow");
         route("chatspy");
         route("seen");
+        route("compare");
         route("claiminfo");
         route("banklog");
         route("stats");
