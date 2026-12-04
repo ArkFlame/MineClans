@@ -1,8 +1,6 @@
 package com.arkflame.mineclans.listeners;
 
-import java.util.ArrayList;
 import java.util.EnumSet;
-import java.util.List;
 import java.util.UUID;
 import java.util.function.LongSupplier;
 
@@ -65,7 +63,6 @@ import com.arkflame.mineclans.utils.Materials;
  */
 public final class ChunkProtectionListener implements Listener {
 
-    private final Claims claims;
     private final Members members;
     private final Notices notices;
     private final Hop hop;
@@ -73,6 +70,8 @@ public final class ChunkProtectionListener implements Listener {
     private final Settings settings;
 
     private final ProtectionMessageThrottle messageThrottle;
+    /** Ownership decisions for actions with no player actor (pistons, fluids, fire, explosions, transfers, mobs). */
+    private final ChunkProtectionPhysics physics;
     /** Current toggles, grants and trust states; replaced as a whole by {@link #reloadSettings()}. */
     private volatile ProtectionSettings current;
 
@@ -85,13 +84,13 @@ public final class ChunkProtectionListener implements Listener {
     /** Test seam: every collaborator is injected, so the listener runs without a MineClans instance. */
     ChunkProtectionListener(Claims claims, Members members, Notices notices, Hop hop, LongSupplier clock,
             Settings settings) {
-        this.claims = claims;
         this.members = members;
         this.notices = notices;
         this.hop = hop;
         this.clock = clock;
         this.settings = settings;
         this.messageThrottle = new ProtectionMessageThrottle(clock);
+        this.physics = new ChunkProtectionPhysics(claims, () -> current);
         reloadSettings();
     }
 
@@ -187,12 +186,12 @@ public final class ChunkProtectionListener implements Listener {
      * Cache only, never cancels anything, and never blocks the main thread.
      */
     public boolean dispenserMayFireAt(Block dispenser, Block target) {
-        return ProtectionRules.dispenserProjectileMayFire(current.protectDispensers, ownerOf(dispenser), ownerOf(target));
+        return physics.dispenserMayFireAt(dispenser, target);
     }
 
     /** Owning faction of the chunk holding the block, or null when unclaimed. Cache only. */
     private UUID ownerOf(Block block) {
-        return block == null ? null : claims.ownerOf(block);
+        return physics.ownerOf(block);
     }
 
     private boolean isClaimed(Block block) {
@@ -392,19 +391,19 @@ public final class ChunkProtectionListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityExplode(EntityExplodeEvent event) {
         // Only blocks inside claimed cells are spared; wilderness blocks still break
-        event.blockList().removeIf(block -> ProtectionRules.explosionSpares(current.protectExplosions, ownerOf(block)));
+        event.blockList().removeIf(physics::explosionSpares);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockExplode(BlockExplodeEvent event) {
         // Beds and respawn anchors explode through this event
-        event.blockList().removeIf(block -> ProtectionRules.explosionSpares(current.protectExplosions, ownerOf(block)));
+        event.blockList().removeIf(physics::explosionSpares);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onPistonExtend(BlockPistonExtendEvent event) {
         // Extending pushes blocks in the piston's facing direction
-        if (pistonBlocked(event.getBlock(), event.getDirection(), event.getBlocks(), event.getDirection())) {
+        if (physics.pistonBlocked(event.getBlock(), event.getDirection(), event.getBlocks(), event.getDirection())) {
             event.setCancelled(true);
         }
     }
@@ -412,47 +411,31 @@ public final class ChunkProtectionListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onPistonRetract(BlockPistonRetractEvent event) {
         // Retracting pulls blocks back toward the piston, opposite to the facing direction
-        if (pistonBlocked(event.getBlock(), event.getDirection(), event.getBlocks(),
+        if (physics.pistonBlocked(event.getBlock(), event.getDirection(), event.getBlocks(),
                 event.getDirection().getOppositeFace())) {
             event.setCancelled(true);
         }
-    }
-
-    /**
-     * True when the piston, its head cell or any moved block crosses into a cell owned by another clan.
-     * {@code headFace} points from the piston to its head cell; {@code moveFace} is the way the moved blocks travel.
-     */
-    boolean pistonBlocked(Block piston, BlockFace headFace, List<Block> moved, BlockFace moveFace) {
-        List<UUID> movedOwners = new ArrayList<>(moved.size());
-        List<UUID> destinationOwners = new ArrayList<>(moved.size());
-        for (Block block : moved) {
-            movedOwners.add(ownerOf(block));
-            destinationOwners.add(ownerOf(block.getRelative(moveFace)));
-        }
-        return ProtectionRules.pistonBlocked(current.protectPistons, ownerOf(piston),
-                ownerOf(piston.getRelative(headFace)), movedOwners, destinationOwners);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onBlockFromTo(BlockFromToEvent event) {
         // Fluids may not flow from one owner's land into another owner's claim.
         // Flowing out of a claim into the wilderness is allowed.
-        if (ProtectionRules.fluidBlocked(current.protectFluids, ownerOf(event.getBlock()), ownerOf(event.getToBlock()))) {
+        if (physics.fluidBlocked(event.getBlock(), event.getToBlock())) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockSpread(BlockSpreadEvent event) {
-        if (event.getNewState().getType() == Material.FIRE
-                && ProtectionRules.claimedCellProtected(current.protectFire, ownerOf(event.getBlock()))) {
+        if (event.getNewState().getType() == Material.FIRE && physics.fireBlocked(event.getBlock())) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockBurn(BlockBurnEvent event) {
-        if (ProtectionRules.claimedCellProtected(current.protectFire, ownerOf(event.getBlock()))) {
+        if (physics.fireBlocked(event.getBlock())) {
             event.setCancelled(true);
         }
     }
@@ -463,7 +446,7 @@ public final class ChunkProtectionListener implements Listener {
             return;
         if (event.getPlayer() != null) {
             canPlayerModifyInChunk(event.getPlayer(), event.getBlock(), event, ProtectionRules.Action.PLACE_BLOCKS);
-        } else if (ProtectionRules.claimedCellProtected(true, ownerOf(event.getBlock()))) {
+        } else if (physics.unattributedIgniteBlocked(event.getBlock())) {
             event.setCancelled(true);
         }
     }
@@ -475,7 +458,7 @@ public final class ChunkProtectionListener implements Listener {
         if (facing == null)
             return;
         Block target = dispenser.getRelative(facing);
-        if (ProtectionRules.transferBlocked(current.protectDispensers, ownerOf(dispenser), ownerOf(target))) {
+        if (physics.dispenseBlocked(dispenser, target)) {
             event.setCancelled(true);
         }
     }
@@ -484,7 +467,7 @@ public final class ChunkProtectionListener implements Listener {
     public void onInventoryMove(InventoryMoveItemEvent event) {
         Block source = ChunkProtectionTargets.blockOf(event.getSource());
         Block destination = ChunkProtectionTargets.blockOf(event.getDestination());
-        if (ProtectionRules.transferBlocked(current.protectHoppers, ownerOf(source), ownerOf(destination))) {
+        if (physics.hopperMoveBlocked(source, destination)) {
             event.setCancelled(true);
         }
     }
@@ -496,13 +479,7 @@ public final class ChunkProtectionListener implements Listener {
         if (entity instanceof Player || entity instanceof FallingBlock) {
             return;
         }
-        UUID owner = ownerOf(event.getBlock());
-        boolean trample = ProtectionRules.trampleTarget(event.getBlock().getType().name());
-        boolean blocked = trample
-                ? ProtectionRules.claimedCellProtected(current.protectFarmland, owner)
-                : current.protectEntityBlockChange && ProtectionRules.blockChangingMob(entity.getType().name())
-                        && ProtectionRules.claimedCellProtected(true, owner);
-        if (blocked) {
+        if (physics.entityBlockChangeBlocked(entity, event.getBlock())) {
             event.setCancelled(true);
         }
     }
