@@ -26,3 +26,6 @@ max-points-per-player: 400
 # Redraw a viewer's borders at least this often, in ticks (20 = 1 second). A viewer who
 # changes chunk is redrawn at the next check, within about half a second.
 particle-refresh-ticks: 20
+# /f claim fill: the most chunks one fill may claim. The enclosed unclaimed region around the player must fit under
+# this cap, otherwise it is refused as open ground. Each chunk still counts against the clan's claim limit.
+fill-max-chunks: 25

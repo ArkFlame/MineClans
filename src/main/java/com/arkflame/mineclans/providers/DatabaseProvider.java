@@ -61,6 +61,7 @@ public class DatabaseProvider {
     private BankLogDAO bankLogDAO;
     private WarKillDAO warKillDAO;
     private com.arkflame.mineclans.providers.daos.sql.PlaytimeDAO playtimeDAO;
+    private com.arkflame.mineclans.providers.daos.sql.ClaimTrustDAO claimTrustDAO;
     private WarDAO warDAO;
     private WarHistoryDAO warHistoryDAO;
 
@@ -95,6 +96,7 @@ public class DatabaseProvider {
         bankLogDAO = new BankLogDAO(this);
         warKillDAO = new WarKillDAO(this);
         playtimeDAO = new com.arkflame.mineclans.providers.daos.sql.PlaytimeDAO(this);
+        claimTrustDAO = new com.arkflame.mineclans.providers.daos.sql.ClaimTrustDAO(this);
         warDAO = new WarDAO(this);
         warHistoryDAO = new WarHistoryDAO(this);
 
@@ -399,6 +401,10 @@ public class DatabaseProvider {
 
     public BankLogDAO getBankLogDAO() {
         return bankLogDAO;
+    }
+
+    public com.arkflame.mineclans.providers.daos.sql.ClaimTrustDAO getClaimTrustDAO() {
+        return claimTrustDAO;
     }
 
     public com.arkflame.mineclans.providers.daos.sql.PlaytimeDAO getPlaytimeDAO() {

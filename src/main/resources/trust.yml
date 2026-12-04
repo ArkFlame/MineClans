@@ -1,0 +1,12 @@
+# Claim trust: a clan moderator grants a clanless, neutral or allied player access inside the clan's claims with
+# /f trust <player>. /f untrust <player> revokes it and /f trusted lists the players. Enemies are never trusted.
+# Turning this off stops every grant and the commands.
+enabled: true
+# Most players one clan can trust at once. Clamped to 1 through 500.
+max-trusted-per-clan: 25
+# The actions a trust grant covers. Allowed values: build, break, interact, container-access.
+# container-access (chests, barrels, hoppers and other containers) is off by default.
+actions:
+  - build
+  - break
+  - interact

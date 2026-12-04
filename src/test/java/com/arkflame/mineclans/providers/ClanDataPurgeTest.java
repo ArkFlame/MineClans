@@ -144,6 +144,7 @@ public class ClanDataPurgeTest {
         probes.add(new Probe(t.getPlayerJoins(), "faction_id = ?", "join history", clan));
         probes.add(new Probe(t.getQuestProgress(), "faction_id = ?", "quests", clan));
         probes.add(new Probe(t.getPerks(), "faction_id = ?", "perks", clan));
+        probes.add(new Probe(t.getClaimTrust(), "clan_id = ?", "claim trust", clan));
         probes.add(new Probe(t.getProgress(), "faction_id = ?", "clan progress", clan));
         probes.add(new Probe(t.getBankLog(), "faction_id = ?", "bank log", clan));
         probes.add(new Probe(t.getUpgradeRefunds(), "faction_id = ? AND funds = ?", "clan-bank refunds",

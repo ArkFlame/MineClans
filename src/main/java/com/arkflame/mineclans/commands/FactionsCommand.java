@@ -37,7 +37,10 @@ public class FactionsCommand extends ModernCommand {
         addPlayer("leave", "", FactionsLeaveCommand::onCommand);
         addPlayer("home", "", (p, a) -> FactionsHomeCommand.onCommand(p));
         addPlayer("sethome", "", (p, a) -> FactionsSetHomeCommand.onCommand(p));
-        addPlayer("claim", "", FactionsClaimCommand::onCommand);
+        addPlayer("claim", "[fill]", FactionsClaimCommand::onCommand);
+        addPlayer("trust", "<player>", (p, a) -> MineClans.getInstance().getClaimTrust().trust(p, a.getText(0)));
+        addPlayer("untrust", "<player>", (p, a) -> MineClans.getInstance().getClaimTrust().untrust(p, a.getText(0)));
+        addPlayer("trusted", "", (p, a) -> MineClans.getInstance().getClaimTrust().list(p));
         addPlayer("unclaim", "[all]", FactionsUnclaimCommand::onCommand);
         addPlayer("claims", "[page]", FactionsClaimsCommand::onCommand);
         addPlayer("tpclaim", "<number>", FactionsTPClaimCommand::onCommand, "claimtp");
@@ -154,6 +157,9 @@ public class FactionsCommand extends ModernCommand {
             case "relationdeny": feature = "relations"; break;
             case "autoclaim":
             case "autounclaim": feature = "autoclaim"; break;
+            case "trust":
+            case "untrust":
+            case "trusted": feature = "trust"; break;
             default: feature = null;
         }
         add(name, arguments, (sender, args) -> run.accept((Player) sender, args), null, feature, aliases);

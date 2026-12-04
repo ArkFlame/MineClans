@@ -91,6 +91,7 @@ public final class ConfigService {
         route("language");
         route("stuck");
         route("claim-alerts");
+        route("trust");
     }
 
     private static void route(String feature, String... paths) {

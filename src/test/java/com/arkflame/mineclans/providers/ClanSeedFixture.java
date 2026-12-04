@@ -93,6 +93,8 @@ public final class ClanSeedFixture {
                 + " started_at, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", warId.toString(),
                 clan.toString(), "clan", rival.toString(), "rival", clan.toString(), "clan", "DONE", 1L, 0L,
                 0.0, 1L, 2L);
+        update(provider, "INSERT INTO " + t.getClaimTrust() + " (clan_id, player_id) VALUES (?, ?)", clan.toString(),
+                invitee.toString());
         update(provider, "INSERT INTO " + t.getPlaytime() + " (player_id, seconds) VALUES (?, ?)", member.toString(), 100L);
         update(provider, "INSERT INTO " + t.getMarkerPreferences() + " (player_id, marker_key, enabled) VALUES (?, ?, ?)",
                 member.toString(), "claims", true);

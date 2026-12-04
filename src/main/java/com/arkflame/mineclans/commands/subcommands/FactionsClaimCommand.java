@@ -1,11 +1,16 @@
 package com.arkflame.mineclans.commands.subcommands;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import org.bukkit.Chunk;
 import org.bukkit.entity.Player;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.MineClansAPI;
+import com.arkflame.mineclans.claims.ClaimFillRules;
+import com.arkflame.mineclans.claims.ClaimedChunks;
+import com.arkflame.mineclans.hooks.WorldGuardReflectionUtil;
 import com.arkflame.mineclans.api.results.ClaimResult;
 import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.models.ChunkCoordinate;
@@ -53,6 +58,11 @@ public class FactionsClaimCommand {
         int chunkZ = player.getLocation().getBlockZ() >> 4;
         String worldName = player.getLocation().getWorld().getName();
 
+        if (args != null && "fill".equalsIgnoreCase(args.getText(0))) {
+            fill(player, faction, chunkX, chunkZ, worldName);
+            return;
+        }
+
         // Check if overlaps with WorldGuard region
         if (MineClans.getInstance().getWorldGuardIntegration().chunkOverlapsRegion(chunkX, chunkZ, worldName)) {
             ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "overlaps_region")));
@@ -63,6 +73,103 @@ public class FactionsClaimCommand {
         UUID factionId = faction.getId();
         MineClans.runDatabaseThenForEntity(player, () -> api.claimChunk(player, factionId, chunkX, chunkZ, worldName, true),
                 result -> handleClaimResult(player, result, chunkX, chunkZ, worldName));
+    }
+
+    /**
+     * {@code /f claim fill}: claims the unclaimed region enclosed around the player, up to {@code fill-max-chunks}.
+     * The plan is made and every chunk validated before anything is claimed (all-or-nothing). If a claim is refused
+     * midway (another plugin cancels the event, for example), the chunks already taken are released again.
+     */
+    private static void fill(Player player, Faction faction, int chunkX, int chunkZ, String worldName) {
+        MineClans mineClans = MineClans.getInstance();
+        MineClansAPI api = mineClans.getAPI();
+        ConfigWrapper messages = mineClans.getMessages(player);
+        int max = mineClans.getConfigService().getInt("claims", "fill-max-chunks", 25);
+        UUID factionId = faction.getId();
+        MineClans.runDatabaseThenForEntity(player, () -> planAndClaimFill(player, api, factionId, chunkX, chunkZ,
+                worldName, Math.max(1, max)), report -> {
+            String text;
+            switch (report.outcome) {
+                case OK:
+                    text = messages.getText("factions.claim.fill-done", "%count%", String.valueOf(report.count));
+                    mineClans.getSounds().playClaim(player);
+                    if (mineClans.getBorders() != null) {
+                        mineClans.getBorders().highlight(player);
+                    }
+                    break;
+                case START_NOT_FREE:
+                    text = messages.getText("factions.claim.fill-start-claimed");
+                    break;
+                case UNBOUNDED:
+                    text = messages.getText("factions.claim.fill-unbounded", "%max%", String.valueOf(max));
+                    break;
+                case LIMIT_REACHED:
+                    text = messages.getText("factions.claim.fill-limit", "%count%", String.valueOf(report.count),
+                            "%limit%", String.valueOf(report.limit));
+                    break;
+                case ROLLED_BACK:
+                    text = messages.getText("factions.claim.fill-rolled-back", "%count%", String.valueOf(report.count));
+                    break;
+                case BLOCKED:
+                default:
+                    text = messages.getText("factions.claim.fill-blocked", "%reason%", report.reason);
+                    break;
+            }
+            ChatColors.sendMessage(player, ChatColors.color(text));
+        });
+    }
+
+    /** Result of one fill attempt, handed back to the player's thread. */
+    private static final class FillReport {
+        final ClaimFillRules.Outcome outcome;
+        final int count;
+        final int limit;
+        final String reason;
+
+        FillReport(ClaimFillRules.Outcome outcome, int count, int limit, String reason) {
+            this.outcome = outcome;
+            this.count = count;
+            this.limit = limit;
+            this.reason = reason;
+        }
+    }
+
+    /** Database-thread half of the fill: plan, validate every chunk, then claim, rolling back on a refusal. */
+    private static FillReport planAndClaimFill(Player player, MineClansAPI api, UUID factionId, int startX, int startZ,
+            String worldName, int max) {
+        MineClans mineClans = MineClans.getInstance();
+        Faction faction = mineClans.getFactionManager().getFactionIfCached(factionId);
+        if (faction == null) {
+            return new FillReport(ClaimFillRules.Outcome.BLOCKED, 0, 0, "clan not loaded");
+        }
+        final ClaimedChunks claims = api.getClaimedChunks();
+        final WorldGuardReflectionUtil worldGuard = mineClans.getWorldGuardIntegration();
+        ClaimFillRules.Plan plan = ClaimFillRules.plan(startX, startZ, max, faction.getClaimedLandCount(),
+                faction.getClaimLimit(), (x, z) -> claims.getChunkAt(x, z, worldName) == null
+                        && (worldGuard == null || !worldGuard.isEnabled() || !worldGuard.chunkOverlapsRegion(x, z, worldName)));
+        if (plan.outcome != ClaimFillRules.Outcome.OK) {
+            return new FillReport(plan.outcome, plan.regionSize, faction.getClaimLimit(), "");
+        }
+        // All-or-nothing: every chunk must pass the normal claim rules before the first one is taken.
+        for (ClaimFillRules.Cell cell : plan.cells) {
+            ClaimResult check = api.canBeClaimed(factionId, cell.x, cell.z, worldName);
+            if (!check.isSuccess()) {
+                return new FillReport(ClaimFillRules.Outcome.BLOCKED, 0, 0,
+                        mineClans.getMessages(player).getText(check.getMessagePath()));
+            }
+        }
+        List<ClaimFillRules.Cell> taken = new ArrayList<>();
+        for (ClaimFillRules.Cell cell : plan.cells) {
+            ClaimResult result = api.claimChunk(player, factionId, cell.x, cell.z, worldName, true);
+            if (!result.isSuccess()) {
+                for (ClaimFillRules.Cell undo : taken) {
+                    api.unclaimChunk(player, factionId, undo.x, undo.z, worldName);
+                }
+                return new FillReport(ClaimFillRules.Outcome.ROLLED_BACK, taken.size(), 0, "");
+            }
+            taken.add(cell);
+        }
+        return new FillReport(ClaimFillRules.Outcome.OK, taken.size(), 0, "");
     }
 
     public static void handleClaimResult(Player player, ClaimResult result, int chunkX, int chunkZ, String worldName) {

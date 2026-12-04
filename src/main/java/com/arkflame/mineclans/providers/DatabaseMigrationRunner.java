@@ -67,6 +67,11 @@ public class DatabaseMigrationRunner {
             provider.getPlaytimeDAO().createTable();
             migrationDao.markMigrationApplied(playtimeMigration, "member playtime table created");
         }
+        String claimTrustMigration = "2026_12_03_claim_trust_v1";
+        if (!migrationDao.isMigrationApplied(claimTrustMigration)) {
+            provider.getClaimTrustDAO().createTable();
+            migrationDao.markMigrationApplied(claimTrustMigration, "claim trust table created");
+        }
         String warsMigration = "2026_12_03_war_results_v1";
         if (!migrationDao.isMigrationApplied(warsMigration)) {
             provider.getWarDAO().createTable();

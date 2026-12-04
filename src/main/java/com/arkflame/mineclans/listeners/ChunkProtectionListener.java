@@ -2,6 +2,7 @@ package com.arkflame.mineclans.listeners;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -110,6 +111,8 @@ public class ChunkProtectionListener implements Listener {
     private volatile boolean protectEntityPlacement;
     /** Allies' and truce partners' grants from protection.yml; NONE when the feature is off. */
     private volatile ProtectionRules.Grants grants = ProtectionRules.Grants.NONE;
+    /** trust.yml actions a per-player trust grant covers; empty when trust is off. */
+    private volatile EnumSet<ProtectionRules.Capability> trustActions = EnumSet.noneOf(ProtectionRules.Capability.class);
     /** protection.yml {@code ender-chest-in-foreign-claims}: opening an ender chest in a foreign claim is allowed. */
     private volatile boolean enderChestInForeignClaims;
 
@@ -147,6 +150,7 @@ public class ChunkProtectionListener implements Listener {
         this.protectEntityBlockChange = settings.flag("entity-block-change");
         this.protectEntityPlacement = settings.flag("entity-placement");
         this.grants = settings.grants();
+        this.trustActions = settings.trustActions();
         this.enderChestInForeignClaims = settings.enderChestInForeignClaims();
     }
 
@@ -188,8 +192,12 @@ public class ChunkProtectionListener implements Listener {
         }
         UUID actorClanId = member == null ? null : member.clanId;
         RelationType toOwner = member == null ? null : member.toOwner;
+        // Per-player trust is checked after the relation and never for enemies. While the owner's trust list is
+        // loading, a covered action denies with the loading message instead of guessing.
+        ProtectionRules.Trust trust = ProtectionRules.Trust.of(trustActions,
+                members.trusted(player.getUniqueId(), claimingFactionId));
         ProtectionRules.Verdict verdict = ProtectionRules.playerVerdict(claimingFactionId,
-                actorClanId, ProtectionRules.standingOf(toOwner), member != null, false, capability, grants);
+                actorClanId, ProtectionRules.standingOf(toOwner), member != null, false, capability, grants, trust);
         if (verdict == ProtectionRules.Verdict.ALLOW) {
             return true;
         }
@@ -662,6 +670,14 @@ public class ChunkProtectionListener implements Listener {
 
         /** Starts loading a player's membership for a later action. */
         void warm(UUID playerId);
+
+        /**
+         * Whether the owner's claims trust this player: true or false once the owner's trust list is in memory, null
+         * while it is loading (the lookup then starts in the background). Default: never trusted.
+         */
+        default Boolean trusted(UUID playerId, UUID ownerId) {
+            return Boolean.FALSE;
+        }
     }
 
     interface Notices {
@@ -695,6 +711,11 @@ public class ChunkProtectionListener implements Listener {
         ProtectionRules.Grants grants();
 
         boolean enderChestInForeignClaims();
+
+        /** Capabilities that per-player trust covers, from trust.yml. Default: none. */
+        default EnumSet<ProtectionRules.Capability> trustActions() {
+            return EnumSet.noneOf(ProtectionRules.Capability.class);
+        }
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -736,6 +757,12 @@ public class ChunkProtectionListener implements Listener {
         @Override
         public void warm(UUID playerId) {
             plugin.getFactionPlayerManager().preloadPlayerAsync(playerId);
+        }
+
+        @Override
+        public Boolean trusted(UUID playerId, UUID ownerId) {
+            com.arkflame.mineclans.features.ClaimTrustFeature trust = plugin.getClaimTrust();
+            return trust == null ? Boolean.FALSE : trust.cachedTrust(playerId, ownerId);
         }
     }
 
@@ -812,6 +839,16 @@ public class ChunkProtectionListener implements Listener {
                 }
             }
             return builder.build();
+        }
+
+        /** Actions from trust.yml's {@code actions} list; empty when the trust feature is off or unreadable. */
+        @Override
+        public EnumSet<ProtectionRules.Capability> trustActions() {
+            ConfigService configs = plugin.getConfigService();
+            if (configs == null || !configs.isEnabled("trust")) {
+                return EnumSet.noneOf(ProtectionRules.Capability.class);
+            }
+            return ProtectionRules.trustActions(configs.getStringList("trust", "actions"));
         }
 
         /** The ender chest switch lives in protection.yml and is off when that file is disabled or missing. */

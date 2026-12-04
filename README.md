@@ -37,6 +37,8 @@ Deeper guides live in `docs/`:
 | Member playtime | Online time per clan member, counted in memory and written to the database every few minutes and on quit (`playtime.yml`). `/f playtime [player]` shows a member of your clan, and `%factions_playtime%` shows your own total. Toggle and flush interval in `playtime.yml`. |
 | Clan summary | `/f stats [clan]` shows members, kills and deaths, level, bank, claims and power (`stats.yml`, with `show-bank` to hide the balance). |
 | Last seen | `/f seen [clan]` shows each member's last login from Bukkit offline-player data (`seen.yml`). |
+| Claim trust | `/f trust <player>` lets a clanless, neutral or allied player build, break and interact in your clan's claims. Moderators and above manage the list (`trust.yml`). Enemies cannot be trusted. |
+| Claim fill | `/f claim fill` claims the unclaimed region enclosed around you in one go, refused if it is open ground or exceeds `fill-max-chunks` (`claims.yml`). |
 | Claim info | `/f claiminfo` names the clan that owns the chunk you stand in and its relation to you (`claiminfo.yml`). |
 | Chat spy | Staff with `mineclans.chatspy` get a read-only copy of clan and alliance chat from clans they are not in (`chatspy.yml`). |
 | Clan welcome | `/f welcome <title> \| <subtitle>` (leader) sets the title a player sees when they join the clan, in place of the generic join title. `/f welcome clear` removes it. Stored per clan, read from memory on join. |
@@ -193,7 +195,7 @@ server to apply them:
 | `chest.yml` | Shared clan chest. | `enabled: true` |
 | `claim-flags.yml` | Claim flags changed with `/f claimflags`, and the `protections` toggles. Each one defaults to `true` (protected). The `entity-placement` and `entity-block-change` toggles were added with the gap closures. | `enabled: true` |
 | `claiminfo.yml` | `/f claiminfo`: which clan owns the chunk you stand in. | `enabled: true` |
-| `claims.yml` | Claiming, unclaiming, claim list, claim teleport warmup, and the hard claim cap. `power-cap-upgrade-raises-claim-limit: true` (default) lets the Power Cap upgrade raise the cap by N chunks (40 + N, still limited by power); `false` keeps the cap at min(40, power) and ignores the upgrade. | `enabled: true` |
+| `claims.yml` | Claiming, unclaiming, claim list, `/f claim fill` (claims the enclosed unclaimed region around you, up to `fill-max-chunks`, default 25), claim teleport warmup, and the hard claim cap. `power-cap-upgrade-raises-claim-limit: true` (default) lets the Power Cap upgrade raise the cap by N chunks (40 + N, still limited by power); `false` keeps the cap at min(40, power) and ignores the upgrade. | `enabled: true` |
 | `database.yml` | Storage backend (`SQLITE` or `MYSQL`), table prefix, SQLite file and MySQL connection. | none (core setting) |
 | `description.yml` | Public clan description. | `enabled: true` |
 | `events.yml` | Competition interval, time limit and custom event definitions. | `enabled: true` |
@@ -228,6 +230,7 @@ server to apply them:
 | `stats.yml` | `/f stats` summary and `show-bank`. | `enabled: true` |
 | `tag.yml` | Short clan tag (`/f tag`): on/off and the 2-5 character length limits. | `enabled: true` |
 | `welcome.yml` | Clan welcome title on join (`/f welcome`): on/off, the length limit and the title timing. | `enabled: true` |
+| `trust.yml` | Claim trust: `/f trust <player>`, `/f untrust <player>` and `/f trusted`. A clan moderator or above grants a clanless, neutral or allied player build, break and interact access inside the clan's claims. Enemies are never trusted. `max-trusted-per-clan` caps the list (default 25), and `actions` picks what is granted (`container-access` is off by default). | `enabled: true` |
 | `claim-alerts.yml` | Online clan members are alerted to raids (an outsider stopped from changing blocks in a claim) and intrusions (an enemy or clanless player walking into a claimed chunk). Separate toggles for each, the cooldown per clan and kind in seconds (default 60, capped at 3600), and `moderators-only` to limit alerts to moderators and above. | `enabled: true` |
 | `bluemap.yml` | Clan claims as coloured areas on the BlueMap web map (one colour per clan). Needs BlueMap; never verified on a live server yet, see `docs/VERIFICATION.md`. | `enabled: false` (off by default) |
 | `creation-fee.yml` | Clan creation fee from Vault, its amount, and whether disband refunds it. Off by default. | `enabled: false` |

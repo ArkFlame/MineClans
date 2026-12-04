@@ -351,6 +351,34 @@ The protection and move listeners were refactored behind seams (no behaviour cha
 and 4 of Item 13 after claiming and releasing a chunk in the same session. Expected: the marker updates as before,
 and the server log has no error from `ChunkProtectionListener` or `PlayerMoveListener`.
 
+### Item 20: Claim trust (about 6 minutes; two accounts in a clan, one outsider, one enemy)
+
+Setup: `trust.yml` has `enabled: true`, `max-trusted-per-clan: 25`, and the default actions (build, break,
+interact). A clan moderator owns a claim. The outsider is clanless, the enemy is in a clan at war with yours.
+
+1. Moderator runs `/f trust <outsider>`. Expected: the "trusted" message. `/f trusted` lists the outsider.
+2. Outsider breaks and places a block inside the claim. Expected: both allowed. Right-click a chest. Expected:
+   denied, because `container-access` is off.
+3. Moderator runs `/f trust <enemy>`. Expected: refused with the enemy message, and the enemy is not in the list.
+4. Moderator runs `/f untrust <outsider>` and the outsider breaks a block again. Expected: denied.
+5. Trust the outsider again, then have the outsider join a clan. Expected: the trust row is gone, so `/f trusted`
+   no longer lists the outsider and the outsider is denied in the old claim.
+6. Disband the clan. Expected: `/f trusted` is empty for the old clan after a restart.
+7. Right after a restart, have the outsider act inside the claim within a second. Expected: a loading denial
+   message the first time, then the normal result. The event thread must never stall.
+
+### Item 21: Claim fill (about 4 minutes; one clan leader, open and walled ground)
+
+Setup: `claims.yml` has `fill-max-chunks: 25`. The clan leader has free claim power.
+
+1. Stand in a 3x3 area walled by claimed chunks of another clan, with the walls closed. Run `/f claim fill`.
+   Expected: the 9 chunks are claimed and the "fill-done" message shows the count.
+2. Stand on open ground. Run `/f claim fill`. Expected: refused as open ground, nothing claimed.
+3. Stand inside a claimed chunk. Expected: refused, because the start chunk is not free.
+4. Set `fill-max-chunks: 4` and `/f reload`, then repeat step 1 with a 3x3 pocket. Expected: refused as too large.
+5. Check that the claim count rose by exactly the number of chunks reported, and that `/f unclaim` on one filled chunk
+   still works.
+
 ## 4. How to record a result
 
 For each checklist, write one line in the owner's notes:

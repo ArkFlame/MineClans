@@ -22,6 +22,12 @@ public final class ClanDataPurge {
         // Ranks are found through the members table, so they go before the members rows.
         provider.getRanksDAO().deleteRanksByFaction(clanId);
         provider.getClaimedChunksDAO().unclaimAllChunks(clanId);
+        // Trust grants the clan made over its own claims; the in-memory list is dropped by ClaimTrustFeature.
+        provider.getClaimTrustDAO().deleteByClan(clanId);
+        com.arkflame.mineclans.MineClans plugin = com.arkflame.mineclans.MineClans.getInstance();
+        if (plugin != null && plugin.getClaimTrust() != null) {
+            plugin.getClaimTrust().forgetClan(clanId);
+        }
         provider.getChestDAO().deleteChest(clanId);
         provider.getScoreDAO().deleteScore(clanId);
         provider.getInvitedDAO().removeInvitedMembers(clanId);

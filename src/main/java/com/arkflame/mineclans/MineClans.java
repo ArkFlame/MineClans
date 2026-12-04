@@ -144,6 +144,7 @@ public class MineClans extends JavaPlugin {
         private final String upgradeRefunds;
         private final String warKills;
         private final String playtime;
+        private final String claimTrust;
         private final String wars;
         private final String warHistory;
         private final String prefix;
@@ -170,6 +171,7 @@ public class MineClans extends JavaPlugin {
             this.upgradeRefunds = prefix + "_upgrade_refunds";
             this.warKills = prefix + "_war_kills";
             this.playtime = prefix + "_playtime";
+            this.claimTrust = prefix + "_claim_trust";
             this.wars = prefix + "_wars";
             this.warHistory = prefix + "_war_history";
         }
@@ -201,6 +203,7 @@ public class MineClans extends JavaPlugin {
         public String getUpgradeRefunds() { return upgradeRefunds; }
         public String getWarKills() { return warKills; }
         public String getPlaytime() { return playtime; }
+        public String getClaimTrust() { return claimTrust; }
         public String getWars() { return wars; }
         public String getWarHistory() { return warHistory; }
 
@@ -482,6 +485,12 @@ public class MineClans extends JavaPlugin {
     }
 
     private com.arkflame.mineclans.features.ClaimAlertFeature claimAlerts;
+    private com.arkflame.mineclans.features.ClaimTrustFeature claimTrust;
+
+    /** Per-player claim trust from {@code /f trust}; the listener reads its in-memory cache. */
+    public com.arkflame.mineclans.features.ClaimTrustFeature getClaimTrust() {
+        return claimTrust;
+    }
 
     public com.arkflame.mineclans.features.ClaimAlertFeature getClaimAlerts() {
         return claimAlerts;
@@ -831,6 +840,7 @@ public class MineClans extends JavaPlugin {
         factionPlayerManager = new FactionPlayerManager(databaseExecutor);
         claimFlags = new com.arkflame.mineclans.features.ClaimFlagsFeature(this);
         claimAlerts = new com.arkflame.mineclans.features.ClaimAlertFeature(this);
+        claimTrust = new com.arkflame.mineclans.features.ClaimTrustFeature(this);
         relationsService = new RelationsService(this);
         rolesService = new RolesService(this);
         autoClaim = new com.arkflame.mineclans.features.AutoClaimFeature(this);

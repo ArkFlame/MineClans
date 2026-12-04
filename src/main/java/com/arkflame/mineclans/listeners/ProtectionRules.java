@@ -80,6 +80,35 @@ final class ProtectionRules {
         DENY_LOADING
     }
 
+    /**
+     * One actor's per-player trust in one owner's claims. {@code actions} lists the capabilities trust covers (from
+     * trust.yml). {@code trusted} is true or false once the owner's trust list is in memory, and null while it is still
+     * loading, which denies with a retry message instead of guessing.
+     */
+    static final class Trust {
+        static final Trust OFF = new Trust(EnumSet.noneOf(Capability.class), Boolean.FALSE);
+
+        final EnumSet<Capability> actions;
+        final Boolean trusted;
+
+        private Trust(EnumSet<Capability> actions, Boolean trusted) {
+            this.actions = actions;
+            this.trusted = trusted;
+        }
+
+        static Trust of(EnumSet<Capability> actions, Boolean trusted) {
+            if (actions == null || actions.isEmpty()) {
+                return OFF;
+            }
+            return new Trust(EnumSet.copyOf(actions), trusted);
+        }
+
+        /** True when a trust grant can open this capability at all. */
+        boolean covers(Capability capability) {
+            return capability != null && actions.contains(capability);
+        }
+    }
+
     /** Entity classes whose interaction or damage is gated by a protection flag. */
     enum MobKind {
         ARMOR_STAND,
@@ -266,6 +295,18 @@ final class ProtectionRules {
      */
     static Verdict playerVerdict(UUID cellOwner, UUID actorFaction, Relation standing, boolean membershipCached,
             boolean actorOp, Capability capability, Grants grants) {
+        return playerVerdict(cellOwner, actorFaction, standing, membershipCached, actorOp, capability, grants,
+                Trust.OFF);
+    }
+
+    /**
+     * Like the four-argument form, plus the owner's per-player trust. Trust is checked after the relation: a clan
+     * member or an ally or truce grant that already passes is allowed without it, and an ENEMY standing is never
+     * trusted (the trust check is skipped, so a stale trust row cannot widen an enemy). Trust that is still loading
+     * denies with {@link Verdict#DENY_LOADING} only when the action is one trust covers.
+     */
+    static Verdict playerVerdict(UUID cellOwner, UUID actorFaction, Relation standing, boolean membershipCached,
+            boolean actorOp, Capability capability, Grants grants, Trust trust) {
         if (cellOwner == null || actorOp) {
             return Verdict.ALLOW;
         }
@@ -273,7 +314,38 @@ final class ProtectionRules {
             return Verdict.DENY_LOADING;
         }
         Relation relation = relationOf(cellOwner, actorFaction, standing);
-        return playerMayAct(relation, false, capability, grants) ? Verdict.ALLOW : Verdict.DENY;
+        if (playerMayAct(relation, false, capability, grants)) {
+            return Verdict.ALLOW;
+        }
+        Trust gate = trust == null ? Trust.OFF : trust;
+        if (relation != Relation.ENEMY && gate.covers(capability)) {
+            if (gate.trusted == null) {
+                return Verdict.DENY_LOADING;
+            }
+            if (gate.trusted) {
+                return Verdict.ALLOW;
+            }
+        }
+        return Verdict.DENY;
+    }
+
+    /**
+     * Maps trust.yml action keys ({@code build}, {@code break}, {@code interact}, {@code container-access}) to
+     * capabilities. Unknown keys are ignored, so a typo cannot widen anything.
+     */
+    static EnumSet<Capability> trustActions(List<String> keys) {
+        EnumSet<Capability> actions = EnumSet.noneOf(Capability.class);
+        if (keys == null) {
+            return actions;
+        }
+        for (String key : keys) {
+            for (Capability capability : Capability.values()) {
+                if (capability.configKey().equalsIgnoreCase(key == null ? "" : key.trim())) {
+                    actions.add(capability);
+                }
+            }
+        }
+        return actions;
     }
 
     /**

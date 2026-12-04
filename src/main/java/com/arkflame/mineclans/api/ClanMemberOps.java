@@ -277,6 +277,10 @@ final class ClanMemberOps {
 
                 // Update Rank/Members
                 ctx.provider.getRanksDAO().setRank(playerId, Rank.RECRUIT);
+                // A member needs no claim trust: drop any grant this player held from other clans.
+                if (MineClans.getInstance() != null && MineClans.getInstance().getClaimTrust() != null) {
+                    MineClans.getInstance().getClaimTrust().forgetPlayer(playerId);
+                }
 
                 // Send update to redis
                 ctx.redisProvider.updateFaction(playerId, faction.getName());
