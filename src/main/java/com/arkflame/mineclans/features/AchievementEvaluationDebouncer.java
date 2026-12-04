@@ -53,12 +53,24 @@ public final class AchievementEvaluationDebouncer {
     }
 
     /**
-     * True when the set of tiers the clan has reached differs from the last one seen. Tiers that are unchanged need no
-     * database work. The first call for a clan counts as changed.
+     * True when the set of tiers the clan has reached differs from the last one remembered. Tiers that are unchanged
+     * need no database work. The first call for a clan counts as changed. Does not remember {@code reachedKeys}: call
+     * {@link #remember} once the grant write for them has succeeded.
      */
+    public synchronized boolean differs(UUID clanId, Set<String> reachedKeys) {
+        Set<String> previous = lastTierKeys.get(clanId);
+        return previous == null || !previous.equals(reachedKeys);
+    }
+
+    /** Remembers a tier set that was fully granted, so an identical set is skipped next time. */
+    public synchronized void remember(UUID clanId, Set<String> reachedKeys) {
+        lastTierKeys.put(clanId, new HashSet<>(reachedKeys));
+    }
+
+    /** {@link #differs} followed by {@link #remember}. Only for callers that do not write between the two. */
     public synchronized boolean tiersChanged(UUID clanId, Set<String> reachedKeys) {
-        Set<String> copy = new HashSet<>(reachedKeys);
-        Set<String> previous = lastTierKeys.put(clanId, copy);
-        return previous == null || !previous.equals(copy);
+        boolean changed = differs(clanId, reachedKeys);
+        remember(clanId, reachedKeys);
+        return changed;
     }
 }

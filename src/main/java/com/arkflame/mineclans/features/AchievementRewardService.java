@@ -193,17 +193,31 @@ public final class AchievementRewardService {
         LiveClanStats stats = new LiveClanStats(plugin);
         stats.remember(faction);
         List<Tier> due = AchievementRewards.due(tracks, values(stats, clanId));
+        List<Tier> granted = settle(debouncer, plugin.getDatabaseProvider().getClanAchievementDAO(), clanId, due,
+                now);
+        if (granted == null) {
+            return;
+        }
+        refreshTitle(clanId, generation);
+        announce(faction, granted);
+    }
+
+    /**
+     * Database lane. Grants the due tiers unless the reached set equals the last one that was settled, in which case it
+     * returns null. A failed grant write throws and leaves the set unremembered, so the next evaluation retries it.
+     */
+    static List<Tier> settle(AchievementEvaluationDebouncer debouncer, ClanAchievementDAO dao, UUID clanId,
+            List<Tier> due, long now) {
         Set<String> reached = new HashSet<>();
         for (Tier tier : due) {
             reached.add(tier.key());
         }
-        if (!debouncer.tiersChanged(clanId, reached)) {
-            return;
+        if (!debouncer.differs(clanId, reached)) {
+            return null;
         }
-        List<Tier> granted = AchievementRewards.grantNew(plugin.getDatabaseProvider().getClanAchievementDAO(),
-                clanId, due, now);
-        refreshTitle(clanId, generation);
-        announce(faction, granted);
+        List<Tier> granted = AchievementRewards.grantNew(dao, clanId, due, now);
+        debouncer.remember(clanId, reached);
+        return granted;
     }
 
     /** Pays money, runs reward commands and tells the online members about each newly granted tier. */
