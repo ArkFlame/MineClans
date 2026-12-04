@@ -63,15 +63,21 @@ public class FactionsClaimCommand {
             return;
         }
 
-        // Check if overlaps with WorldGuard region
-        if (MineClans.getInstance().getWorldGuardIntegration().chunkOverlapsRegion(chunkX, chunkZ, worldName)) {
+        // WorldGuard is asked here, on the player's region, and the answer is kept in a memo. The database lane reads
+        // only that memo (fail closed), so the claim never asks WorldGuard off the region.
+        final WorldGuardReflectionUtil worldGuard = MineClans.getInstance().getWorldGuardIntegration();
+        final OverlapMemo overlaps = new OverlapMemo(cell -> worldGuard != null && worldGuard.isEnabled()
+                && worldGuard.chunkOverlapsRegion(cell.x, cell.z, worldName));
+        if (overlaps.overlaps(new ClaimFillRules.Cell(chunkX, chunkZ))) {
             ChatColors.sendMessage(player, ChatColors.color(messages.getText(BASE_PATH + "overlaps_region")));
             return;
         }
 
         // Attempt to claim the chunk
         UUID factionId = faction.getId();
-        MineClans.runDatabaseThenForEntity(player, () -> api.claimChunk(player, factionId, chunkX, chunkZ, worldName, true),
+        final Predicate<ClaimFillRules.Cell> resolved = overlaps.failClosed();
+        MineClans.runDatabaseThenForEntity(player,
+                () -> api.claimChunk(player, factionId, chunkX, chunkZ, worldName, true, resolved),
                 result -> handleClaimResult(player, result, chunkX, chunkZ, worldName));
     }
 

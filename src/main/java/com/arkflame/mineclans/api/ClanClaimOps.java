@@ -94,15 +94,26 @@ final class ClanClaimOps {
 
     ClaimResult claimChunk(Player player, UUID claimingFaction, int x, int z, String worldName,
             boolean publishUpdate) {
+        return claimChunk(player, claimingFaction, x, z, worldName, publishUpdate, null);
+    }
+
+    /**
+     * As {@link #claimChunk(Player, UUID, int, int, String, boolean)}, with the WorldGuard answer for this chunk
+     * supplied by the caller. The single-chunk command resolves it on the player's region, then runs this on the
+     * database lane, which therefore never asks WorldGuard. A null {@code worldGuardOverlaps} asks WorldGuard here.
+     */
+    ClaimResult claimChunk(Player player, UUID claimingFaction, int x, int z, String worldName,
+            boolean publishUpdate, Predicate<ClaimFillRules.Cell> worldGuardOverlaps) {
         Faction faction = ctx.getFaction(claimingFaction);
         if (faction != null && EventDispatcher.fireCancellable(
                 new ClaimEvent(player, faction, x, z, worldName, ClaimEvent.Action.CLAIM))) {
             return ClaimResult.CANCELLED;
         }
-        // Soft WorldGuard dependency: refuse claims that overlap a protected region.
-        WorldGuardReflectionUtil worldGuard = MineClans.getInstance().getWorldGuardIntegration();
-        if (worldGuard != null && worldGuard.isEnabled()
-                && worldGuard.chunkOverlapsRegion(x, z, worldName)) {
+        // Soft WorldGuard dependency: refuse claims that overlap a protected region. An unresolved answer from the
+        // caller is refused by the caller's predicate (fail closed), so this never guesses.
+        Predicate<ClaimFillRules.Cell> overlaps = worldGuardOverlaps != null ? worldGuardOverlaps
+                : cell -> worldGuardOverlapsNow(cell.x, cell.z, worldName);
+        if (overlaps.test(new ClaimFillRules.Cell(x, z))) {
             return ClaimResult.CANCELLED;
         }
         ClaimedChunks claims = ctx.getClaimedChunks();
@@ -181,6 +192,12 @@ final class ClanClaimOps {
             default:
                 return ClaimResult.WRITE_FAILED;
         }
+    }
+
+    /** Asks the soft WorldGuard dependency now. Only for callers that are allowed to touch WorldGuard here. */
+    private static boolean worldGuardOverlapsNow(int x, int z, String worldName) {
+        WorldGuardReflectionUtil worldGuard = MineClans.getInstance().getWorldGuardIntegration();
+        return worldGuard != null && worldGuard.isEnabled() && worldGuard.chunkOverlapsRegion(x, z, worldName);
     }
 
     ClaimResult canBeClaimed(UUID claimingFactionId, int x, int z, String worldName) {

@@ -82,4 +82,26 @@ public class OverlapMemoTest {
         Predicate<Cell> handedOver = memo.failClosed();
         assertTrue(handedOver.test(new Cell(1, 0)));
     }
+
+    /**
+     * The single-chunk claim resolves its one cell on the region, then the database lane tests the handed-over
+     * predicate. That test must answer from the record and never ask the hook again.
+     */
+    @Test
+    public void singleChunkAnsweredOnRegionIsNotAskedAgainOnLane() {
+        Set<Cell> regions = new HashSet<>();
+        regions.add(new Cell(4, 4));
+        AtomicInteger calls = new AtomicInteger();
+        OverlapMemo memo = new OverlapMemo(fakeHook(regions, calls));
+
+        assertTrue("the region chunk is refused on the player's thread", memo.overlaps(new Cell(4, 4)));
+        assertFalse("a free chunk is allowed", memo.overlaps(new Cell(5, 4)));
+        int afterResolve = calls.get();
+
+        Predicate<Cell> lane = memo.failClosed();
+        assertTrue(lane.test(new Cell(4, 4)));
+        assertFalse(lane.test(new Cell(5, 4)));
+        assertTrue("an unresolved chunk fails closed on the lane", lane.test(new Cell(6, 4)));
+        assertEquals("the lane never calls WorldGuard", afterResolve, calls.get());
+    }
 }

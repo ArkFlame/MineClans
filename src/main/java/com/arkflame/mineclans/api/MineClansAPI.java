@@ -406,6 +406,17 @@ public class MineClansAPI {
     }
 
     /**
+     * As {@link #claimChunk(Player, UUID, int, int, String, boolean)}, with the WorldGuard answer for this chunk
+     * supplied by the caller (resolved on the thread that owns the region). A cell the caller never resolved must be
+     * answered as overlapping (fail closed), as {@code OverlapMemo.failClosed()} does. Safe on a database thread: this
+     * never asks WorldGuard.
+     */
+    public ClaimResult claimChunk(Player player, UUID claimingFaction, int x, int z, String worldName,
+            boolean publishUpdate, java.util.function.Predicate<com.arkflame.mineclans.claims.ClaimFillRules.Cell> worldGuardOverlaps) {
+        return claim.claimChunk(player, claimingFaction, x, z, worldName, publishUpdate, worldGuardOverlaps);
+    }
+
+    /**
      * All-or-nothing claim of several chunks, written in one transaction. Call from a database thread. Nothing is
      * claimed unless the result is {@link ClaimResult#SUCCESS}.
      */
