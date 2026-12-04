@@ -9,7 +9,9 @@ import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.api.results.DisbandResult;
 import com.arkflame.mineclans.api.results.DisbandResult.DisbandResultState;
+import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.models.Faction;
+import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
 import com.arkflame.mineclans.services.ConfigService;
@@ -69,6 +71,12 @@ public class FactionsDisbandCommand {
         if (configs == null || !configs.isEnabled(DisbandConfirmation.FEATURE)) {
             return false;
         }
+        // Only a leader can disband, so anyone else gets the real "must be LEADER" reply without a prompt first.
+        FactionPlayer cached = MineClans.getInstance().getFactionPlayerManager().getIfCached(player.getUniqueId());
+        boolean known = cached != null;
+        if (!mayAskToConfirm(known, known && cached.getFaction() != null, known ? cached.getRank() : null)) {
+            return false;
+        }
         int seconds = Math.max(1, configs.getInt(DisbandConfirmation.FEATURE, "window-seconds", 30));
         boolean confirmed = args.hasArg(0) && "confirm".equalsIgnoreCase(args.getText(0));
         DisbandConfirmation.Step step = CONFIRMATIONS.step(player.getUniqueId(), confirmed, seconds * 1000L,
@@ -79,6 +87,21 @@ public class FactionsDisbandCommand {
         ChatColors.sendMessage(player, messages.getText("factions.disband.confirm_required")
                 .replace("%seconds%", String.valueOf(seconds)));
         return true;
+    }
+
+    /**
+     * Whether a {@code /f disband} run may open the confirmation prompt. Only a cached leader may: a player with no
+     * clan or a lower rank gets the real reply straight away. An uncached player keeps the prompt, because the
+     * disband itself still checks the rank before anything is removed.
+     */
+    static boolean mayAskToConfirm(boolean known, boolean inClan, Rank rank) {
+        if (!known) {
+            return true;
+        }
+        if (!inClan) {
+            return false;
+        }
+        return rank != null && !rank.isLowerThan(Rank.LEADER);
     }
 
     /**
