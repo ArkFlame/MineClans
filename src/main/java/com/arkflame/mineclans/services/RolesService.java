@@ -20,8 +20,11 @@ import com.arkflame.mineclans.utils.OrderedLanes;
  */
 public final class RolesService {
     private static final String FEATURE = "roles";
+    private static final java.util.List<String> DEFAULT_PERMISSIONS = java.util.Collections.unmodifiableList(
+            java.util.Arrays.asList("invite", "kick", "claim", "unclaim", "withdraw", "warp", "chest"));
 
     private final MineClans plugin;
+    private final RolePermissionCatalogue catalogue = new RolePermissionCatalogue();
     private final Map<UUID, Map<String, Boolean>> overrides = new ConcurrentHashMap<>();
     /** Per-clan lane for the database writes of set and clear, so they reach the database in call order. */
     private final OrderedLanes<UUID> writes = new OrderedLanes<>();
@@ -69,7 +72,8 @@ public final class RolesService {
     }
 
     public boolean allows(Faction faction, Rank role, String permission) {
-        if (role == null || permission == null) {
+        String name = RolePermissionRules.normalise(permission);
+        if (role == null || name == null) {
             return false;
         }
         if (role == Rank.LEADER) {
@@ -77,16 +81,16 @@ public final class RolesService {
         }
         if (faction != null) {
             Boolean override = overrides.getOrDefault(faction.getId(), Collections.emptyMap())
-                    .get(key(role, permission).toLowerCase(Locale.ROOT));
+                    .get(key(role, name));
             if (override != null) {
                 return override;
             }
         }
-        Object value = plugin.getConfigService().get(FEATURE, "roles." + key(role, permission));
+        Object value = plugin.getConfigService().get(FEATURE, "roles." + key(role, name));
         if (value instanceof Boolean) {
             return (Boolean) value;
         }
-        Boolean fallback = defaults().get(key(role, permission));
+        Boolean fallback = defaults().get(key(role, name));
         return fallback != null && fallback;
     }
 
@@ -101,13 +105,10 @@ public final class RolesService {
         return defaults;
     }
 
-    @SuppressWarnings("unchecked")
+    /** The canonical permission names: lower-case, trimmed, no blanks or duplicates. Normalised once per config load. */
     public java.util.List<String> permissions() {
         Object value = plugin.getConfigService().get(FEATURE, "permissions");
-        if (value instanceof java.util.List) {
-            return (java.util.List<String>) value;
-        }
-        return java.util.Arrays.asList("invite", "kick", "claim", "unclaim", "withdraw", "warp", "chest");
+        return catalogue.resolve(value, DEFAULT_PERMISSIONS, message -> plugin.getLogger().warning(message));
     }
 
     public Map<String, Boolean> values(Faction faction, Rank role) {
@@ -119,15 +120,15 @@ public final class RolesService {
     }
 
     public boolean set(Faction faction, Rank role, String permission, boolean allow) {
-        if (faction == null || role == null || permission == null
-                || !permissions().contains(permission.toLowerCase(Locale.ROOT))) {
+        String name = RolePermissionRules.normalise(permission);
+        if (faction == null || role == null || name == null || !permissions().contains(name)) {
             return false;
         }
         UUID factionId = faction.getId();
         if (plugin.getDisbandTombstones().isDisbanded(factionId)) {
             return false;
         }
-        String key = key(role, permission);
+        String key = key(role, name);
         // The cache updates at once; the write runs on the database executor so the command thread never blocks.
         overrides.computeIfAbsent(factionId, ignored -> new ConcurrentHashMap<>())
                 .put(key.toLowerCase(Locale.ROOT), allow);
