@@ -45,7 +45,7 @@ public class FactionDAO {
         this.SELECT_FACTION_BY_ID_QUERY = "SELECT faction_id, name, owner_id, display_name, home, balance, kills, events_won, friendly_fire, open, creation_date, announcement, discord "
                 + "FROM " + TABLE_NAME + " WHERE faction_id = ?";
         this.SELECT_FACTION_BY_NAME_QUERY = "SELECT faction_id, name, owner_id, display_name, home, balance, kills, events_won, friendly_fire, open, creation_date, announcement, discord "
-                + "FROM " + TABLE_NAME + " WHERE name = ?";
+                + "FROM " + TABLE_NAME + " WHERE LOWER(name) = LOWER(?)";
         this.CREATE_FACTIONS_TABLE_QUERY = "CREATE TABLE IF NOT EXISTS " + TABLE_NAME + " (" +
                 "faction_id CHAR(36) PRIMARY KEY," +
                 "owner_id CHAR(36) NOT NULL," +

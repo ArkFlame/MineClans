@@ -159,6 +159,18 @@ public class SqliteStorageTest {
         return faction;
     }
 
+    /**
+     * Clan names are matched without regard to case: FactionManager lowercases the name before it loads a clan, so the
+     * stored "Alpha" must still be found from "alpha". SQLite compares text case-sensitively unless the query folds case.
+     */
+    @Test
+    public void factionLookupByNameIgnoresCaseOnSqlite() {
+        Faction faction = newFaction("Alpha");
+        provider.getFactionDAO().insertOrUpdateFaction(faction);
+        assertTrue(provider.getFactionDAO().getFactionByName("alpha", new Faction(UUID.randomUUID())));
+        assertTrue(provider.getFactionDAO().getFactionByName("Alpha", new Faction(UUID.randomUUID())));
+    }
+
     @Test
     public void factionFeatureSettingsUpsertAndDeleteWithTheirFaction() {
         Faction faction = newFaction("alpha");
