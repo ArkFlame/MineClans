@@ -145,6 +145,9 @@ public class FactionLifecycleService {
             if (plugin.getQuestService() != null) {
                 plugin.getQuestService().forget(factionId);
             }
+            if (plugin.getTaskService() != null) {
+                plugin.getTaskService().forget(factionId);
+            }
             if (plugin.getPerkService() != null) {
                 plugin.getPerkService().forget(factionId);
             }

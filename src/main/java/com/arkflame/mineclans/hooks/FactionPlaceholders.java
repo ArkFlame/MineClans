@@ -75,6 +75,9 @@ final class FactionPlaceholders {
 
         String bankLogEntries();
 
+        /** Clan TASKS total (quests and events). Empty until the cache has loaded. */
+        String tasksCompleted();
+
         String questProgress(String questId);
 
         String questTarget(String questId);
@@ -196,6 +199,8 @@ final class FactionPlaceholders {
                 return orEmpty(f.homesSlots());
             case "banklog_entries":
                 return orEmpty(f.bankLogEntries());
+            case "tasks_completed":
+                return orEmpty(f.tasksCompleted());
             default:
                 return null;
         }

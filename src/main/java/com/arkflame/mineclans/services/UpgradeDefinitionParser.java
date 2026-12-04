@@ -90,7 +90,8 @@ final class UpgradeDefinitionParser {
             throw new IllegalArgumentException("level value must be a positive integer: " + entry.get("value"));
         }
         return new Tier(value, number(requirements.get("money"), 0),
-                integer(requirements.get("min_members"), 0), integer(requirements.get("min_kills"), 0), items);
+                integer(requirements.get("min_members"), 0), integer(requirements.get("min_kills"), 0),
+                integer(requirements.get("tasks"), 0), items);
     }
 
     private static String text(Object value) {

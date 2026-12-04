@@ -112,6 +112,7 @@ menus:
       money_unavailable: "Dinero: %value% (Vault no disponible)"
       members: "Miembros: %value%"
       kills: "Bajas: %value%"
+      tasks: "Tareas: %value%"
       item: "%value%"
     click: "&eHaz clic para comprar esta mejora"
     leader_only: "&7Solo el líder del clan puede comprar mejoras"

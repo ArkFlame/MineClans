@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Clan TASKS counter: every clan quest completion and event participation or win adds to a per-clan
+  `tasks_completed` total (quest 1, participation 1, win 2; weights and on/off switches in `tasks.yml`). Stored in
+  `clan_task_stats` and `clan_task_log` through a versioned migration, with idempotent writes per period and purge on
+  disband.
+- Upgrades can require `tasks: N` (shown as a "Tasks" line in the upgrades menu).
+- PlaceholderAPI: `%factions_tasks_completed%` (cached, non-blocking).
+
 ## 2.0.0 - 2026-12-04
 
 Headline features: clan join requests (`/f request`, `/f requests`, `/f accept`, `/f deny`), clan rename with a

@@ -332,6 +332,7 @@ public final class QuestService {
         }
         }
         for (Quest quest : earned) {
+            plugin.getTaskService().recordQuest(id, quest.id, quest.period.key());
             EventDispatcher.fire(new QuestCompleteEvent(faction, quest.id));
             reward(faction, quest);
         }

@@ -56,6 +56,7 @@ public class DatabaseProvider {
     private FactionJoinHistoryDAO factionJoinHistoryDAO;
     private MarkerPreferenceDAO markerPreferenceDAO;
     private QuestDAO questDAO;
+    private com.arkflame.mineclans.providers.daos.sql.ClanTaskDAO clanTaskDAO;
     private PerkDAO perkDAO;
     private ClanProgressDAO clanProgressDAO;
     private BankLogDAO bankLogDAO;
@@ -93,6 +94,7 @@ public class DatabaseProvider {
         factionJoinHistoryDAO = new FactionJoinHistoryDAO(this);
         markerPreferenceDAO = new MarkerPreferenceDAO(this);
         questDAO = new QuestDAO(this);
+        clanTaskDAO = new com.arkflame.mineclans.providers.daos.sql.ClanTaskDAO(this);
         perkDAO = new PerkDAO(this);
         clanProgressDAO = new ClanProgressDAO(this);
         bankLogDAO = new BankLogDAO(this);
@@ -233,6 +235,7 @@ public class DatabaseProvider {
         scoreDAO.createTable();
         claimedChunksDAO.createTable();
         questDAO.createTable();
+        clanTaskDAO.createTable();
         perkDAO.createTable();
         clanProgressDAO.createTable();
         bankLogDAO.createTable();
@@ -402,6 +405,10 @@ public class DatabaseProvider {
 
     public MarkerPreferenceDAO getMarkerPreferenceDAO() {
         return markerPreferenceDAO;
+    }
+
+    public com.arkflame.mineclans.providers.daos.sql.ClanTaskDAO getClanTaskDAO() {
+        return clanTaskDAO;
     }
 
     public QuestDAO getQuestDAO() {

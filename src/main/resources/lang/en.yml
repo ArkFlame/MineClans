@@ -112,6 +112,7 @@ menus:
       money_unavailable: "Money: %value% (Vault unavailable)"
       members: "Members: %value%"
       kills: "Kills: %value%"
+      tasks: "Tasks: %value%"
       item: "%value%"
     click: "&eClick to purchase this upgrade"
     leader_only: "&7Only the clan leader can purchase upgrades"

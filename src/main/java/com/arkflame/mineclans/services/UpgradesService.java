@@ -154,13 +154,20 @@ public final class UpgradesService implements Listener {
         final double money;
         final int members;
         final int kills;
+        /** Minimum clan tasks completed (the TASKS counter); 0 means no task requirement. */
+        final int tasks;
         final List<UpgradeItemRequirement> items;
 
         Tier(int value, double money, int members, int kills, List<UpgradeItemRequirement> items) {
+            this(value, money, members, kills, 0, items);
+        }
+
+        Tier(int value, double money, int members, int kills, int tasks, List<UpgradeItemRequirement> items) {
             this.value = value;
             this.money = money;
             this.members = members;
             this.kills = kills;
+            this.tasks = tasks;
             this.items = Collections.unmodifiableList(new ArrayList<>(items));
         }
     }
@@ -243,20 +250,35 @@ public final class UpgradesService implements Listener {
         Funds funds = chooseFunds(paymentSource, leaderOfClan, bankPermitted, faction.getBalance(), tier.money);
         int members = faction.getMembers().size();
         int kills = faction.getKills();
+        int tasks = taskCount(faction);
         List<Facts> stacks = Facts.listOf(storage(leader));
         if (paymentSource == PaymentSource.BANK) {
             Double balance = bankPermitted ? faction.getBalance() : null;
-            return CompletableFuture.completedFuture(canUpgrade(tier, members, kills, balance, stacks));
+            return CompletableFuture.completedFuture(canUpgrade(tier, members, kills, tasks, balance, stacks));
         }
         if (funds == Funds.BANK) {
-            return CompletableFuture.completedFuture(canUpgrade(tier, members, kills, faction.getBalance(), stacks));
+            return CompletableFuture.completedFuture(canUpgrade(tier, members, kills, tasks, faction.getBalance(),
+                    stacks));
         }
         UpgradePurchaseFlow.Wallet wallet = tier.money > 0 && leaderOfClan ? wallets.apply(leader) : null;
         if (wallet == null) {
-            return CompletableFuture.completedFuture(canUpgrade(tier, members, kills, null, stacks));
+            return CompletableFuture.completedFuture(canUpgrade(tier, members, kills, tasks, null, stacks));
         }
         return wallet.balance().handle((balance, error) ->
-                canUpgrade(tier, members, kills, error == null ? balance : null, stacks));
+                canUpgrade(tier, members, kills, tasks, error == null ? balance : null, stacks));
+    }
+
+    /**
+     * The clan's TASKS total from the cache the task counter keeps current. Never blocks: before the first load it
+     * returns 0 and starts one.
+     */
+    private int taskCount(Faction faction) {
+        com.arkflame.mineclans.services.TaskService tasks = plugin.getTaskService();
+        if (tasks == null) {
+            return 0;
+        }
+        com.arkflame.mineclans.providers.daos.sql.ClanTaskDAO.Totals totals = tasks.cached(faction.getId());
+        return totals == null ? 0 : totals.tasks;
     }
 
     /**
@@ -275,7 +297,12 @@ public final class UpgradesService implements Listener {
     }
 
     static List<Requirement> canUpgrade(Tier tier, int members, int kills, Double balance, List<Facts> stacks) {
-        return UpgradeRequirementCheck.canUpgrade(tier, members, kills, balance, stacks);
+        return canUpgrade(tier, members, kills, 0, balance, stacks);
+    }
+
+    static List<Requirement> canUpgrade(Tier tier, int members, int kills, int tasks, Double balance,
+            List<Facts> stacks) {
+        return UpgradeRequirementCheck.canUpgrade(tier, members, kills, tasks, balance, stacks);
     }
 
     /** The player-facing text of each requirement that is not met, in the order the menu shows them. */
@@ -450,7 +477,7 @@ public final class UpgradesService implements Listener {
             Faction faction = purchase.faction;
             Player player = purchase.player;
             List<Requirement> requirements = canUpgrade(purchase.tier, faction.getMembers().size(), faction.getKills(),
-                    balance, Facts.listOf(storage(player)));
+                    taskCount(faction), balance, Facts.listOf(storage(player)));
             // Name the unmet requirements first, so a click that fails on members or items says why.
             List<String> missing = unmetLabels(requirements, key -> plugin.getMessages(player).getText(key));
             if (missing.isEmpty()) return true;
