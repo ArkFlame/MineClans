@@ -11,6 +11,10 @@ event:
       title: "&c¡Baño de sangre terminado!"
       subtitle: "&7Ningún clan logró una baja válida."
       broadcast: "&cEl Baño de sangre terminó sin ganador: ningún clan logró una baja válida."
+    kill-feed: "&7[Baño de sangre] &c%killerClan% &7> &f%killer% &7eliminó a &f%victim% &7(%victimClan%)"
+    summary:
+      header: "&6Clanes con más bajas en el Baño de sangre:"
+      line: "&e#%rank% &f%clan% &7- &e%kills% bajas"
 
 menus:
   buffs:

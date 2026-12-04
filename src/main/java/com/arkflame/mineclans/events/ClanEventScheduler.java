@@ -1,5 +1,8 @@
 package com.arkflame.mineclans.events;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 import org.bukkit.ChatColor;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
@@ -36,6 +39,9 @@ public final class ClanEventScheduler {
 
     // Task reference for canceling if needed
     private ScheduledTaskHandle eventTask;
+
+    // Preset name to the time its schedule period started (first seen, or its last start). Timer thread only.
+    private final Map<String, Long> scheduledSeenAt = new ConcurrentHashMap<>();
 
     public ClanEventScheduler(int interval, int timeLimit) {
         this(interval, timeLimit, true);
@@ -148,7 +154,28 @@ public final class ClanEventScheduler {
 
     private void scheduleNextEvent() {
         updateNextEventTime();
-        nextEvent = RandomEventFactory.createRandomEvent(MineClans.getInstance().getClanEventManager().getEventConfigs());
+        Map<String, EventConfig> configs = MineClans.getInstance().getClanEventManager().getEventConfigs();
+        EventConfig due = dueScheduledEvent(configs, currentTime);
+        nextEvent = due != null ? RandomEventFactory.createEventFromConfig(due)
+                : RandomEventFactory.createRandomEvent(configs);
+    }
+
+    /**
+     * The first preset whose {@code schedule.every-minutes} period has passed since its last start, or null. A preset
+     * seen for the first time counts from that moment, so a scheduled preset does not start the instant the server boots.
+     * It starts at the next gap between events after it becomes due.
+     */
+    EventConfig dueScheduledEvent(Map<String, EventConfig> configs, long now) {
+        for (EventConfig config : configs.values()) {
+            if (config.getScheduleEveryMinutes() <= 0) {
+                continue;
+            }
+            long since = scheduledSeenAt.computeIfAbsent(config.getName(), key -> now);
+            if (EventTiming.scheduledDue(since, config.getScheduleEveryMinutes(), now)) {
+                return config;
+            }
+        }
+        return null;
     }
 
     public void finishEvent() {
@@ -167,6 +194,7 @@ public final class ClanEventScheduler {
         event = started;
         nextEvent = null;
         updateEventFinishTime();
+        scheduledSeenAt.put(started.getConfig().getName(), currentTime);
 
         // Handle event starting logic here (e.g., announcements). Use the local, not the field: setEvent(null) on the
         // command thread may already have cleared it.

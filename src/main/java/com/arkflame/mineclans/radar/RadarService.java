@@ -1,6 +1,8 @@
 package com.arkflame.mineclans.radar;
 
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -19,6 +21,7 @@ import com.arkflame.mineclans.events.ClanEvent;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.utils.Titles;
+import com.arkflame.mineclans.utils.particle.ParticleUtil;
 
 /**
  * Radar state and the action-bar renderer, toggled with /f radar.
@@ -32,8 +35,8 @@ import com.arkflame.mineclans.utils.Titles;
  * per-pass allocation is limited to one snapshot per player whose position changed, and the action-bar string only when
  * the frame changes or on the keepalive.
  *
- * <p>Renderer: the action-bar compass on every version. A PacketEvents glow renderer is not part of this build; see
- * docs/PERFORMANCE.md and radar.yml.
+ * <p>Renderer: the action-bar compass on every version. The optional team-colour glow ({@code glow.enabled}, PacketEvents,
+ * 1.9+ viewers) and the particle trail ({@code trail.enabled}) are off by default; see radar.yml.
  */
 public final class RadarService {
     public static final String PERMISSION = "mineclans.radar";
@@ -47,9 +50,17 @@ public final class RadarService {
     private final Map<UUID, Viewer> revealViewers = new ConcurrentHashMap<>();
     /** Latest position of every player, written by that player's own region thread. */
     private final Map<UUID, RadarSnapshot> snapshots = new ConcurrentHashMap<>();
+    /** Entity id of each player, written by that player's own region next to the snapshot (the glow needs it). */
+    private final Map<UUID, Integer> entityIds = new ConcurrentHashMap<>();
     private final AtomicBoolean rendererLogged = new AtomicBoolean(false);
+    private final AtomicBoolean glowTried = new AtomicBoolean(false);
     private final AtomicLong passes = new AtomicLong();
     private volatile RadarSettings settings;
+    /** Team-colour glow sink, created once when glow.enabled is first seen on a run with PacketEvents. Null otherwise. */
+    private volatile RadarGlowSink glow;
+
+    /** Most targets glowed or trailed per viewer and pass: the glow covers the radius, not only the compass's top few. */
+    static final int GLOW_CAP = 20;
 
     private RadarService() {
     }
@@ -87,6 +98,11 @@ public final class RadarService {
         viewers.remove(playerId);
         revealViewers.remove(playerId);
         snapshots.remove(playerId);
+        entityIds.remove(playerId);
+        RadarGlowSink sink = glow;
+        if (sink != null) {
+            sink.forget(playerId);
+        }
     }
 
     /** Re-reads radar.yml. Called by the reload path; the timer interval is restarted separately. */
@@ -117,6 +133,10 @@ public final class RadarService {
         logRendererOnce(plugin);
         final long pass = passes.incrementAndGet();
         final RadarSettings cfg = settings(plugin);
+        if (cfg.isGlowEnabled() && glow == null && glowTried.compareAndSet(false, true)
+                && Bukkit.getPluginManager().getPlugin("packetevents") != null) {
+            glow = PacketRadarGlow.tryCreate(plugin.getLogger());
+        }
         for (Player player : Bukkit.getOnlinePlayers()) {
             UUID id = player.getUniqueId();
             Viewer state = viewers.get(id);
@@ -129,6 +149,7 @@ public final class RadarService {
         }
         // Drop state for players who are no longer online.
         snapshots.keySet().removeIf(id -> Bukkit.getPlayer(id) == null);
+        entityIds.keySet().removeIf(id -> Bukkit.getPlayer(id) == null);
         viewers.keySet().removeIf(id -> Bukkit.getPlayer(id) == null);
         revealViewers.keySet().removeIf(id -> Bukkit.getPlayer(id) == null);
     }
@@ -176,6 +197,7 @@ public final class RadarService {
         }
         snapshots.put(id, new RadarSnapshot(id, player.getName(), world.getUID(), at.getX(), at.getY(), at.getZ(), clan,
                 pass));
+        entityIds.put(id, player.getEntityId());
     }
 
     private static UUID clanIdOf(MineClans plugin, Player player) {
@@ -219,6 +241,9 @@ public final class RadarService {
         final UUID myClan = mine == null ? null : mine.getId();
         RadarTopK.AllyLookup allies = mine == null ? NO_ALLIES : clan -> mine.getRelationType(clan) == RelationType.ALLY;
 
+        if (!reveal && isOn(viewer.getUniqueId())) {
+            glowAndTrail(cfg, viewer, from, world, myClan, allies, cfg.isIncludeEnemies());
+        }
         RadarTopK top = state.top;
         top.setLimit(cfg.getMaxTargets());
         top.clear();
@@ -241,6 +266,55 @@ public final class RadarService {
         state.sentPass = pass;
     }
 
+    /**
+     * Team-colour glow and particle trail for one toggled viewer, on the viewer's own region. Covers every target in the
+     * radius (capped at {@link #GLOW_CAP}), not only the compass's nearest few. Both are off by default in radar.yml.
+     */
+    private void glowAndTrail(RadarSettings cfg, Player viewer, Location from, World world, UUID myClan,
+            RadarTopK.AllyLookup allies, boolean includeEnemies) {
+        RadarGlowSink sink = cfg.isGlowEnabled() ? glow : null;
+        boolean trail = cfg.isTrailEnabled();
+        if (sink == null && !trail) {
+            return;
+        }
+        UUID viewerId = viewer.getUniqueId();
+        UUID worldId = world.getUID();
+        double radius = cfg.getRadius();
+        Set<UUID> visible = new HashSet<>();
+        for (RadarSnapshot other : snapshots.values()) {
+            if (visible.size() >= GLOW_CAP) {
+                break;
+            }
+            if (other.getPlayerId().equals(viewerId) || !worldId.equals(other.getWorldId())) {
+                continue;
+            }
+            double dx = other.getX() - from.getX();
+            double dy = other.getY() - from.getY();
+            double dz = other.getZ() - from.getZ();
+            if (!RadarRules.inRadius(dx, dy, dz, radius)) {
+                continue;
+            }
+            UUID clan = other.getClanId();
+            boolean allied = myClan != null && clan != null && !myClan.equals(clan) && allies.isAllied(clan);
+            RadarRules.Relation relation = RadarRules.classify(myClan, clan, allied, includeEnemies);
+            if (relation == RadarRules.Relation.IGNORE) {
+                continue;
+            }
+            visible.add(other.getPlayerId());
+            Integer entityId = entityIds.get(other.getPlayerId());
+            if (sink != null && entityId != null) {
+                sink.show(viewer, other.getPlayerId(), other.getName(), entityId, relation);
+            }
+            if (trail) {
+                ParticleUtil.spawnParticle(viewer, new Location(world, other.getX(), other.getY() + 1.0, other.getZ()),
+                        cfg.getTrailParticle(), 1, 0, 0, 0, 0);
+            }
+        }
+        if (sink != null) {
+            sink.retain(viewer, visible);
+        }
+    }
+
     /** Only built when the frame changed or the keepalive is due, so the hot path skips the string work. */
     private static String buildLine(RadarSettings cfg, RadarTopK top) {
         StringBuilder line = new StringBuilder(64);
@@ -260,7 +334,8 @@ public final class RadarService {
         if (rendererLogged.compareAndSet(false, true) && plugin != null) {
             boolean packetEvents = Bukkit.getPluginManager().getPlugin("packetevents") != null;
             plugin.getLogger().info("Radar renderer: action-bar compass."
-                    + (packetEvents ? " PacketEvents is present but the glow renderer is not in this build." : ""));
+                    + (packetEvents ? " PacketEvents is present: team glow is used when radar.yml glow.enabled is true."
+                            : ""));
         }
     }
 }

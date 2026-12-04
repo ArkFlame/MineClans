@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Added: radar team-colour glow (`glow.enabled` in `radar.yml`, default off). Each viewer gets green member, blue ally
+  and red enemy teams that exist only on their client, with a glowing effect refreshed while the target is in range.
+  Needs PacketEvents and a 1.9+ client; otherwise the action-bar compass alone is shown. Any packet failure turns the
+  glow off for the run and logs one warning. Not yet checked on a live server.
+- Added: radar particle trail (`trail.enabled`, `trail.particle`, default off), one particle per target in range,
+  shown to the viewer only.
+- Added: Bloodbath kill feed. Members of the two clans involved see `event.bloodbath.kill-feed` on each counted kill,
+  at most one line every 3 seconds. At the end the three clans with the most kills are broadcast.
+- Added: scheduled Bloodbath (and any preset): `schedule.every-minutes` in `events.yml` starts the preset every N
+  minutes, at the next gap between events. Default 0 keeps the random pool only.
+- Changed: `/f events` follows `events.yml` `enabled: false`: it disappears from help and tab completion and says the
+  events feature is disabled. `/radar` offers no tab completions.
 - Added: `/f radar` (permission `mineclans.radar`) toggles an action-bar compass with nearby clan members (green),
   allies (blue) and enemies (red), with direction arrows from the viewer's yaw and distances in blocks. Configured in
   `radar.yml`: `radius`, `include-enemies`, `max-targets`, `update-interval-ticks` and the colours. The PacketEvents

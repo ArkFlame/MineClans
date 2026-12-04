@@ -29,6 +29,15 @@ public class EventConfig {
     /** {@code baseReveal} is true for {@code mode: base-reveal}: enemy clan homes are hinted while the event runs. */
     public EventConfig(String name, String description, Map<EventObjectiveType, Integer> objectives, List<String> commands,
             int deposit, BloodbathSettings bloodbath, boolean baseReveal) {
+        this(name, description, objectives, commands, deposit, bloodbath, baseReveal, 0);
+    }
+
+    /**
+     * {@code scheduleEveryMinutes} is the {@code schedule.every-minutes} key: zero keeps the preset in the random pool
+     * only, a positive value makes the scheduler start it again once that many minutes have passed since its last start.
+     */
+    public EventConfig(String name, String description, Map<EventObjectiveType, Integer> objectives, List<String> commands,
+            int deposit, BloodbathSettings bloodbath, boolean baseReveal, int scheduleEveryMinutes) {
         this.name = name;
         this.description = description;
         this.objectives = objectives;
@@ -36,9 +45,16 @@ public class EventConfig {
         this.deposit = deposit;
         this.bloodbath = bloodbath;
         this.baseReveal = baseReveal;
+        this.scheduleEveryMinutes = Math.max(0, scheduleEveryMinutes);
     }
 
     private final boolean baseReveal;
+    private final int scheduleEveryMinutes;
+
+    /** Minutes between scheduled starts; zero when the preset is only drawn from the random pool. */
+    public int getScheduleEveryMinutes() {
+        return scheduleEveryMinutes;
+    }
 
     public BloodbathSettings getBloodbath() {
         return bloodbath;
