@@ -22,8 +22,16 @@ public final class WelcomeFeature extends FeatureCommand {
         super(plugin, "welcome", "welcome");
     }
 
+    /** Test constructor: the feature switch and clan standing come from the seam. */
+    WelcomeFeature(MineClans plugin, FeatureSeam seam) {
+        super(plugin, seam, "welcome", "welcome");
+    }
+
     @Override
     public void execute(Player player, String[] args) {
+        if (refuseIfDisabled(player)) {
+            return;
+        }
         if (!player.hasPermission(PERMISSION)) {
             send(player, "welcome.no-permission");
             return;

@@ -21,8 +21,16 @@ public final class TagFeature extends FeatureCommand {
         super(plugin, "tag", "tag");
     }
 
+    /** Test constructor: the feature switch and clan standing come from the seam. */
+    TagFeature(MineClans plugin, FeatureSeam seam) {
+        super(plugin, seam, "tag", "tag");
+    }
+
     @Override
     public void execute(Player player, String[] args) {
+        if (refuseIfDisabled(player)) {
+            return;
+        }
         if (!player.hasPermission(PERMISSION)) {
             send(player, "tag.no-permission");
             return;

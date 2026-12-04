@@ -81,6 +81,34 @@ public abstract class FeatureCommand {
         return standing.clan;
     }
 
+    /**
+     * Step 1 of the one check order every feature subcommand follows: the feature switch. A disabled feature replies
+     * {@code disabled} to everyone, so the reply never reveals whether the sender is in a clan.
+     *
+     * @return true when the switch is off; the reply has been sent and the caller must return
+     */
+    protected boolean refuseIfDisabled(Player player) {
+        if (enabled()) {
+            return false;
+        }
+        disabled(player);
+        return true;
+    }
+
+    /**
+     * The one check order for feature subcommands: 1) the feature switch ({@link #refuseIfDisabled}), 2) the sender's
+     * clan and rank ({@link #faction}), 3) the subcommand's own argument checks, which run only after a non-null
+     * return. A permission check the feature needs goes after step 1 and before step 2, since it reveals no clan state.
+     *
+     * @return the clan, or null after replying with {@code disabled}, {@code no-clan} or {@code no-permission}
+     */
+    protected Faction gate(Player player, boolean edit) {
+        if (refuseIfDisabled(player)) {
+            return null;
+        }
+        return faction(player, edit);
+    }
+
     protected FactionDAO dao() {
         return plugin.getDatabaseProvider().getFactionDAO();
     }

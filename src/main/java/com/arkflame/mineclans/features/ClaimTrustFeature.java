@@ -93,12 +93,8 @@ public final class ClaimTrustFeature extends FeatureCommand {
     }
 
     public void trust(Player player, String targetName) {
-        Faction clan = faction(player, true);
+        Faction clan = gate(player, true);
         if (clan == null) {
-            return;
-        }
-        if (!active()) {
-            disabled(player);
             return;
         }
         if (targetName == null || targetName.trim().isEmpty()) {
@@ -153,12 +149,8 @@ public final class ClaimTrustFeature extends FeatureCommand {
     }
 
     public void untrust(Player player, String targetName) {
-        Faction clan = faction(player, true);
+        Faction clan = gate(player, true);
         if (clan == null) {
-            return;
-        }
-        if (!active()) {
-            disabled(player);
             return;
         }
         if (targetName == null || targetName.trim().isEmpty()) {
@@ -228,12 +220,8 @@ public final class ClaimTrustFeature extends FeatureCommand {
     }
 
     public void list(Player player, String pageArg) {
-        Faction clan = faction(player, false);
+        Faction clan = gate(player, false);
         if (clan == null) {
-            return;
-        }
-        if (!active()) {
-            disabled(player);
             return;
         }
         UUID clanId = clan.getId();

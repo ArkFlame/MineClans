@@ -93,14 +93,58 @@ public class FeatureValidationTest {
         return Arrays.asList(expected);
     }
 
-    // trust: clan check first, then the feature switch, then the target argument
+    // Check order for every feature subcommand (FeatureCommand.gate): feature switch, then clan and rank, then arguments.
 
     @Test
-    public void trustWithoutClanRepliesNoClanBeforeAnyOtherCheck() {
+    public void trustWhenFeatureOffRepliesDisabledEvenForAClanless() {
         FakeSeam seam = new FakeSeam();
         seam.on = false;
         seam.standing = clanless();
         new ClaimTrustFeature(null, seam).trust(sender(), null);
+        assertEquals(keys("disabled"), seam.replies);
+    }
+
+    @Test
+    public void untrustWhenFeatureOffRepliesDisabledEvenForAClanless() {
+        FakeSeam seam = new FakeSeam();
+        seam.on = false;
+        seam.standing = clanless();
+        new ClaimTrustFeature(null, seam).untrust(sender(), null);
+        assertEquals(keys("disabled"), seam.replies);
+    }
+
+    @Test
+    public void trustedWhenFeatureOffRepliesDisabledEvenForAClanless() {
+        FakeSeam seam = new FakeSeam();
+        seam.on = false;
+        seam.standing = clanless();
+        new ClaimTrustFeature(null, seam).list(sender(), null);
+        assertEquals(keys("disabled"), seam.replies);
+    }
+
+    @Test
+    public void tagWhenFeatureOffRepliesDisabledBeforeThePermissionCheck() {
+        FakeSeam seam = new FakeSeam();
+        seam.on = false;
+        seam.standing = clanless();
+        new TagFeature(null, seam).execute(sender(), new String[] {"x"});
+        assertEquals(keys("disabled"), seam.replies);
+    }
+
+    @Test
+    public void welcomeWhenFeatureOffRepliesDisabledBeforeThePermissionCheck() {
+        FakeSeam seam = new FakeSeam();
+        seam.on = false;
+        seam.standing = clanless();
+        new WelcomeFeature(null, seam).execute(sender(), new String[] {"x"});
+        assertEquals(keys("disabled"), seam.replies);
+    }
+
+    @Test
+    public void trustWithoutClanRepliesNoClanWhenFeatureIsOn() {
+        FakeSeam seam = new FakeSeam();
+        seam.standing = clanless();
+        new ClaimTrustFeature(null, seam).trust(sender(), "bob");
         assertEquals(keys("no-clan"), seam.replies);
     }
 
