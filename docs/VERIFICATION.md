@@ -790,3 +790,14 @@ No live server. Compiled with javac (`--release 17`) against the `~/.m2` jars, w
 Manual check, to do on a server with chat-history on: send two clan lines, leave and rejoin, and read the header, the lines in your language, and the footer. Turn the switch off and confirm nothing is shown. Disband and confirm the lines are gone. Not run live.
 
 Unverified: every Folia behaviour above (no Folia server), the live Bungee reply path, and the claim path with a real WorldGuard region. The 4 failures in `LangParityTest`, `CatalogWordingTest` and `FallbackKeysCatalogTest` are about `entity-names.allay` missing from `es.yml`, the `messages.yml` versus `en.yml` key set, and `factions.unknown_clan` missing from `messages.yml`. None of them is a `chat-history` key. They were not re-run against the base commit, so whether they predate this change is unverified.
+
+## Kill milestones (2026-12-04)
+
+Automated: `KillMilestoneRulesTest` (8) covers the threshold crossing, the cleanup of the `milestones` list and the cap of 10 values.
+
+### Item 23: Kill milestones (about 3 minutes; one clan with two members online, a third player to kill from another clan)
+
+1. Set `kill-milestones.yml` to `milestones: [2]`, then `/f reload`.
+2. Have one member of a clan get two kills on players from another clan, with the first member online and the second member online as well.
+3. Expected: both members see `[Clan] <name> has reached 2 kills!` exactly once, on the second kill. A third kill shows nothing new.
+4. Set `milestones: []`, reload, and repeat: no line appears.

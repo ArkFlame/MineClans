@@ -11,6 +11,9 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Added: clan kill milestones (`kill-milestones.yml`, on by default). Online members get a line when the clan's kill
+  count reaches each value in `milestones` (10, 25, 50, 100 by default). Each milestone is announced once, on the kill
+  that passes it. Nothing new is stored; the count is the one the kill already saves.
 - Internal: split `UpgradesService` into `UpgradeRequirementCheck` (tier requirement checks, money formatting, unmet
   labels) and `UpgradeDefinitionParser` (upgrades.yml parsing). The service keeps the same static entry points, so the
   upgrade tests are unchanged. Behaviour is unchanged.

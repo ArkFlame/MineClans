@@ -19,6 +19,7 @@ import com.arkflame.mineclans.api.results.RallyResult.RallyResultType;
 import com.arkflame.mineclans.enums.RelationType;
 import com.arkflame.mineclans.enums.Rank;
 import com.arkflame.mineclans.events.ClanEvent;
+import com.arkflame.mineclans.features.KillMilestoneFeature;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.models.Relation;
@@ -152,6 +153,7 @@ final class ClanCombatOps {
 
         // Add kill to the faction player and possibly to the faction
         boolean playerKill = killer.addKill(killedId);
+        int clanKillsBefore = faction.getKills();
         boolean factionKill = faction.addKill(killedId);
         if (playerKill || factionKill) {
             if (playerKill) {
@@ -159,6 +161,7 @@ final class ClanCombatOps {
             }
             if (factionKill) {
                 ports.persistFaction(faction);
+                KillMilestoneFeature.announce(MineClans.getInstance(), faction, clanKillsBefore, faction.getKills());
             }
             if (ClanCombatRules.isWarKill(killedFaction != null && isEnemy(faction, killedFaction), factionKill)) {
                 ports.recordWarKill(faction.getId(), killedFaction.getId());

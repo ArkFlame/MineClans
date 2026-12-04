@@ -746,6 +746,8 @@ features:
   claim-alerts:
     raid: "&c[Alerta de parcela] &f%player%&7 fue detenido al cambiar bloques en tu parcela en %x%, %z%."
     intrusion: "&e[Alerta de parcela] &f%player%&7 entró en tu parcela en %x%, %z%."
+  kill-milestones:
+    reached: "&6[Clan] &f%clan%&7 ha alcanzado &e%kills% &7bajas!"
   trust:
     trust-usage: "&cUso: /f trust <jugador>"
     untrust-usage: "&cUso: /f untrust <jugador>"

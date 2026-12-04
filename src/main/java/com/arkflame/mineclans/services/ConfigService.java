@@ -93,6 +93,7 @@ public final class ConfigService {
         route("claim-alerts");
         route("trust");
         route("chat-history");
+        route("kill-milestones");
     }
 
     private static void route(String feature, String... paths) {

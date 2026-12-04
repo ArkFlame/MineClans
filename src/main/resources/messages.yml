@@ -745,6 +745,8 @@ features:
   claim-alerts:
     raid: "&c[Claim alert] &f%player%&7 was stopped from changing blocks in your claim at %x%, %z%."
     intrusion: "&e[Claim alert] &f%player%&7 walked into your claim at %x%, %z%."
+  kill-milestones:
+    reached: "&6[Clan] &f%clan%&7 has reached &e%kills% &7kills!"
   trust:
     trust-usage: "&cUsage: /f trust <player>"
     untrust-usage: "&cUsage: /f untrust <player>"
