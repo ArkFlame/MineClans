@@ -354,4 +354,44 @@ public class ProtectionRulesTest {
         assertFalse(ProtectionRules.enderChestOpenAllowed(true, Action.PLACE_BLOCKS, true));
         assertFalse(ProtectionRules.enderChestOpenAllowed(true, Action.INTERACT_ENTITIES, true));
     }
+
+    @Test
+    public void boardingVehiclesUsesTheInteractGrantAndIsNeverOpenToStrangers() {
+        assertEquals(Capability.INTERACT, ProtectionRules.capabilityOf(Action.USE_VEHICLES, false));
+        Grants allyInteract = Grants.builder().grant(Relation.ALLY, Capability.INTERACT, true).build();
+        assertTrue(ProtectionRules.playerMayAct(Relation.ALLY, false, Capability.INTERACT, allyInteract));
+        assertFalse(ProtectionRules.playerMayAct(Relation.NEUTRAL, false, Capability.INTERACT, allyInteract));
+        assertFalse(ProtectionRules.playerMayAct(Relation.ENEMY, false, Capability.INTERACT, allyInteract));
+        assertEquals(Verdict.DENY, ProtectionRules.playerVerdict(UUID.randomUUID(), UUID.randomUUID(),
+                Relation.ENEMY, true, false, Capability.INTERACT, Grants.NONE));
+    }
+
+    @Test
+    public void placedEntityItemsAreMatchedByNameAcrossVersions() {
+        for (String name : Arrays.asList("ARMOR_STAND", "END_CRYSTAL", "OAK_BOAT", "BOAT", "SPRUCE_CHEST_BOAT",
+                "BAMBOO_RAFT", "MINECART", "CHEST_MINECART", "TNT_MINECART")) {
+            assertTrue(name, ProtectionRules.placesEntity(name));
+        }
+        for (String name : Arrays.asList("STONE", "ITEM_FRAME", "PAINTING", "BOW", "BOAT_SPAWN_EGG", null)) {
+            assertFalse(String.valueOf(name), ProtectionRules.placesEntity(name));
+        }
+    }
+
+    @Test
+    public void trampleTargetsAreFarmlandAndTurtleEggsOnly() {
+        assertTrue(ProtectionRules.trampleTarget("FARMLAND"));
+        assertTrue(ProtectionRules.trampleTarget("TURTLE_EGG"));
+        assertFalse(ProtectionRules.trampleTarget("GRASS_BLOCK"));
+        assertFalse(ProtectionRules.trampleTarget(null));
+    }
+
+    @Test
+    public void onlyBlockTakingMobsAreGuarded() {
+        for (String name : Arrays.asList("ENDERMAN", "WITHER", "ENDER_DRAGON", "RAVAGER")) {
+            assertTrue(name, ProtectionRules.blockChangingMob(name));
+        }
+        // Sheep eating grass and other harmless block changes are not guarded
+        assertFalse(ProtectionRules.blockChangingMob("SHEEP"));
+        assertFalse(ProtectionRules.blockChangingMob("FALLING_BLOCK"));
+    }
 }

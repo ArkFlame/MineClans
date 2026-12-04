@@ -21,9 +21,13 @@ protections:
   animals: true
   # Armor stands cannot be hit or interacted with by outsiders.
   armor-stands: true
-  # Vehicles cannot be damaged or destroyed by outsiders.
+  # Vehicles cannot be damaged, destroyed or boarded by outsiders.
   vehicles: true
-  # Farmland cannot be trampled in claims.
+  # Farmland and turtle eggs cannot be trampled in claims.
   farmland: true
   # Ender pearls and chorus fruit cannot teleport outsiders into a claim.
   ender-pearls: true
+  # Endermen, withers, ender dragons and ravagers cannot take, break or replace claimed blocks.
+  entity-block-change: true
+  # Armor stands, end crystals, boats and minecarts cannot be placed in claims by outsiders.
+  entity-placement: true

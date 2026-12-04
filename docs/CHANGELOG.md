@@ -11,6 +11,21 @@ work below landed in a large refactor and hardening pass in late 2026, so
 
 ## Unreleased
 
+- Added: claim protection gap closures in `ChunkProtectionListener`, all through `ProtectionRules` with the same relation
+  and grant policy as the existing rules. Version-safe: every new event class is in the Bukkit API since 1.8, and item
+  and mob checks match material and entity names, so a missing constant on an old server cannot break loading.
+  - Boarding a boat or minecart in a claim (`VehicleEnterEvent`) is a player action: owner and interact-granted allies
+    may board, everyone else is denied with "use vehicles". Gated by the existing `vehicles` switch.
+  - Placing armor stands, end crystals, boats, rafts and minecarts by right-clicking a block (no place event fires for
+    these). Gated by the new `entity-placement` switch (default `true`).
+  - Pulling an armor stand or animal with a fishing rod (`PlayerFishEvent`, `CAUGHT_ENTITY`) counts as damage. Uses the
+    existing `animals` and `armor-stands` switches.
+  - Turtle eggs are trampled by players and mobs, like farmland. They follow the existing `farmland` switch.
+  - Endermen, withers, ender dragons and ravagers cannot take, break or replace blocks in a claim. Gated by the new
+    `entity-block-change` switch (default `true`). Sheep and other mobs are not affected, and falling blocks are left to
+    physics.
+  - Tests: `ChunkProtectionListenerTest` (9 new cases) and `ProtectionRulesTest` (4 new cases).
+
 - Fixed: `StuckFeature.lastUse` kept one entry per player who ever used `/f stuck` and never shrank. A new use now
   drops entries whose cooldown has expired (`StuckFeatureUseTest`, red before `recordUse`). Quit still keeps the entry,
   so a relog cannot skip the cooldown.

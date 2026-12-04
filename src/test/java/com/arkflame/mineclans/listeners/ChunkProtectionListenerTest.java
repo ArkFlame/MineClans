@@ -32,6 +32,7 @@ import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Animals;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Hanging;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -56,12 +57,14 @@ import org.bukkit.event.hanging.HangingPlaceEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerBucketFillEvent;
+import org.bukkit.event.player.PlayerFishEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.vehicle.VehicleDamageEvent;
 import org.bukkit.event.vehicle.VehicleDestroyEvent;
+import org.bukkit.event.vehicle.VehicleEnterEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
@@ -897,5 +900,183 @@ public class ChunkProtectionListenerTest {
         BlockBreakEvent allyBreak = new BlockBreakEvent(block(5, 64, 5, Material.STONE), actor());
         listener.onBlockBreak(allyBreak);
         assertFalse("ally break is granted too", allyBreak.isCancelled());
+    }
+
+    // ----- gap closures: boarding, placing entities, fishing, mob block changes, turtle eggs -----
+
+    /** A non-living entity of the given type at a block position, for entity-type checks. */
+    private static Entity typedEntity(EntityType type, int x, int y, int z) {
+        return proxy(Entity.class, (proxy, method, args) -> {
+            switch (method.getName()) {
+                case "getType":
+                    return type;
+                case "getLocation":
+                    return location(world(), x, y, z);
+                default:
+                    return objectMethod(proxy, method, args, type + "@" + x + "," + z);
+            }
+        });
+    }
+
+    @Test
+    public void enemyBoardingAVehicleInAClaimIsCancelledAndDenied() {
+        own(5, 5, CLAN_B);
+        member(enemyOfB());
+        VehicleEnterEvent event = new VehicleEnterEvent(located(Vehicle.class, 5, 64, 5), actor());
+
+        listener.onVehicleEnter(event);
+
+        assertTrue(event.isCancelled());
+        assertTrue(denials.contains("factions.action.use_vehicles"));
+    }
+
+    @Test
+    public void allyBoardingNeedsTheInteractGrantAndMobsAreNotChecked() {
+        own(5, 5, CLAN_B);
+        member(new Membership(CLAN_A, RelationType.ALLY));
+        VehicleEnterEvent denied = new VehicleEnterEvent(located(Vehicle.class, 5, 64, 5), actor());
+        listener.onVehicleEnter(denied);
+        assertTrue("ally without interact grant is denied", denied.isCancelled());
+
+        grants = ProtectionRules.Grants.builder().grant(ProtectionRules.Relation.ALLY,
+                ProtectionRules.Capability.INTERACT, true).build();
+        listener.reloadSettings();
+        VehicleEnterEvent granted = new VehicleEnterEvent(located(Vehicle.class, 5, 64, 5), actor());
+        listener.onVehicleEnter(granted);
+        assertFalse("interact grant lets the ally board", granted.isCancelled());
+
+        VehicleEnterEvent mob = new VehicleEnterEvent(located(Vehicle.class, 5, 64, 5),
+                located(Entity.class, 5, 64, 5));
+        listener.onVehicleEnter(mob);
+        assertFalse("a mob boarding is not a player action", mob.isCancelled());
+    }
+
+    @Test
+    public void vehicleRuleOffLetsPlayersBoardVehicles() {
+        own(5, 5, CLAN_B);
+        member(enemyOfB());
+        flags.put("vehicles", false);
+        listener.reloadSettings();
+
+        VehicleEnterEvent event = new VehicleEnterEvent(located(Vehicle.class, 5, 64, 5), actor());
+        listener.onVehicleEnter(event);
+
+        assertFalse(event.isCancelled());
+    }
+
+    @Test
+    public void enemyPlacingAnArmorStandIntoAClaimIsCancelledAndSwitchOffAllowsIt() {
+        own(5, 5, CLAN_B);
+        member(enemyOfB());
+        // The armor stand lands on the face above the clicked block, which is inside the claim column (5, 5)
+        PlayerInteractEvent place = new PlayerInteractEvent(actor(), Action.RIGHT_CLICK_BLOCK,
+                new ItemStack(Material.ARMOR_STAND), block(5, 64, 5, Material.STONE), BlockFace.UP, null);
+        listener.onPlayerInteract(place);
+        assertTrue("armor stand placement is cancelled", place.isCancelled());
+
+        flags.put("entity-placement", false);
+        listener.reloadSettings();
+        PlayerInteractEvent allowed = new PlayerInteractEvent(actor(), Action.RIGHT_CLICK_BLOCK,
+                new ItemStack(Material.ARMOR_STAND), block(5, 64, 5, Material.STONE), BlockFace.UP, null);
+        listener.onPlayerInteract(allowed);
+        assertFalse("switch off allows placement", allowed.isCancelled());
+    }
+
+    @Test
+    public void placingAnItemThatIsNotAnEntityIsNotChangedByTheEntityRule() {
+        own(5, 5, CLAN_B);
+        member(enemyOfB());
+        PlayerInteractEvent stone = new PlayerInteractEvent(actor(), Action.RIGHT_CLICK_BLOCK,
+                new ItemStack(Material.STONE), block(5, 64, 5, Material.GRASS_BLOCK), BlockFace.UP, null);
+
+        listener.onPlayerInteract(stone);
+
+        // Block placement is judged by BlockPlaceEvent, not here
+        assertFalse(stone.isCancelled());
+    }
+
+    @Test
+    public void enemyFishingUpAnArmorStandInAClaimIsCancelled() {
+        own(5, 5, CLAN_B);
+        member(enemyOfB());
+        PlayerFishEvent caught = new PlayerFishEvent(actor(), typedEntity(EntityType.ARMOR_STAND, 5, 64, 5), null,
+                PlayerFishEvent.State.CAUGHT_ENTITY);
+
+        listener.onPlayerFish(caught);
+
+        assertTrue(caught.isCancelled());
+    }
+
+    @Test
+    public void fishingAPlayerOrCatchingAFishIsNotHandledHere() {
+        own(5, 5, CLAN_B);
+        member(enemyOfB());
+        PlayerFishEvent fish = new PlayerFishEvent(actor(), typedEntity(EntityType.ARMOR_STAND, 5, 64, 5), null,
+                PlayerFishEvent.State.CAUGHT_FISH);
+        listener.onPlayerFish(fish);
+        assertFalse(fish.isCancelled());
+    }
+
+    @Test
+    public void endermanTakingABlockInAClaimIsCancelledOnlyWhenTheSwitchIsOn() {
+        own(5, 5, CLAN_B);
+        EntityChangeBlockEvent take = new EntityChangeBlockEvent(typedEntity(EntityType.ENDERMAN, 5, 64, 5),
+                block(5, 64, 5, Material.STONE), (BlockData) null);
+        listener.onEntityChangeBlock(take);
+        assertTrue("enderman in a claim is cancelled", take.isCancelled());
+
+        EntityChangeBlockEvent wilderness = new EntityChangeBlockEvent(typedEntity(EntityType.ENDERMAN, 9, 64, 9),
+                block(9, 64, 9, Material.STONE), (BlockData) null);
+        listener.onEntityChangeBlock(wilderness);
+        assertFalse("wilderness is never protected", wilderness.isCancelled());
+
+        EntityChangeBlockEvent sheep = new EntityChangeBlockEvent(typedEntity(EntityType.SHEEP, 5, 64, 5),
+                block(5, 64, 5, Material.GRASS_BLOCK), (BlockData) null);
+        listener.onEntityChangeBlock(sheep);
+        assertFalse("sheep eating grass is not guarded", sheep.isCancelled());
+
+        flags.put("entity-block-change", false);
+        listener.reloadSettings();
+        EntityChangeBlockEvent off = new EntityChangeBlockEvent(typedEntity(EntityType.ENDERMAN, 5, 64, 5),
+                block(5, 64, 5, Material.STONE), (BlockData) null);
+        listener.onEntityChangeBlock(off);
+        assertFalse("switch off lets endermen work", off.isCancelled());
+    }
+
+    @Test
+    public void fallingBlocksSettlingInAClaimAreLeftToPhysics() {
+        own(5, 5, CLAN_B);
+        EntityChangeBlockEvent sand = new EntityChangeBlockEvent(typedEntity(EntityType.FALLING_BLOCK, 5, 64, 5),
+                block(5, 64, 5, Material.AIR), (BlockData) null);
+        listener.onEntityChangeBlock(sand);
+        assertFalse(sand.isCancelled());
+    }
+
+    @Test
+    public void playerTramplingTurtleEggInAClaimIsCancelled() {
+        own(5, 5, CLAN_B);
+        member(enemyOfB());
+        PlayerInteractEvent trample = new PlayerInteractEvent(actor(), Action.PHYSICAL, null,
+                block(5, 64, 5, Material.TURTLE_EGG), null, null);
+
+        listener.onPlayerInteract(trample);
+
+        assertTrue(trample.isCancelled());
+    }
+
+    @Test
+    public void mobTramplingTurtleEggUsesTheFarmlandSwitch() {
+        own(5, 5, CLAN_B);
+        EntityChangeBlockEvent mob = new EntityChangeBlockEvent(located(LivingEntity.class, 5, 64, 5),
+                block(5, 64, 5, Material.TURTLE_EGG), (BlockData) null);
+        listener.onEntityChangeBlock(mob);
+        assertTrue("a mob breaking a claimed turtle egg is trampling", mob.isCancelled());
+
+        flags.put("farmland", false);
+        listener.reloadSettings();
+        EntityChangeBlockEvent off = new EntityChangeBlockEvent(located(LivingEntity.class, 5, 64, 5),
+                block(5, 64, 5, Material.TURTLE_EGG), (BlockData) null);
+        listener.onEntityChangeBlock(off);
+        assertFalse("farmland switch off also frees turtle eggs", off.isCancelled());
     }
 }

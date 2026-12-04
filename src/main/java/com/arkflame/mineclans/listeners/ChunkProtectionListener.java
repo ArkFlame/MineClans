@@ -17,6 +17,7 @@ import org.bukkit.block.data.Directional;
 import org.bukkit.entity.Animals;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.FallingBlock;
 import org.bukkit.entity.Hanging;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -45,14 +46,17 @@ import org.bukkit.event.hanging.HangingPlaceEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerBucketFillEvent;
+import org.bukkit.event.player.PlayerFishEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.vehicle.VehicleDamageEvent;
 import org.bukkit.event.vehicle.VehicleDestroyEvent;
+import org.bukkit.event.vehicle.VehicleEnterEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ItemStack;
 
 import com.arkflame.mineclans.MineClans;
 import com.arkflame.mineclans.claims.ClaimedChunks;
@@ -100,6 +104,10 @@ public class ChunkProtectionListener implements Listener {
     private volatile boolean protectVehicles;
     private volatile boolean protectFarmland;
     private volatile boolean protectEnderPearls;
+    /** protections.entity-block-change: endermen, withers, ender dragons and ravagers cannot change claimed blocks. */
+    private volatile boolean protectEntityBlockChange;
+    /** protections.entity-placement: armor stands, end crystals and vehicles cannot be placed by outsiders. */
+    private volatile boolean protectEntityPlacement;
     /** Allies' and truce partners' grants from protection.yml; NONE when the feature is off. */
     private volatile ProtectionRules.Grants grants = ProtectionRules.Grants.NONE;
     /** protection.yml {@code ender-chest-in-foreign-claims}: opening an ender chest in a foreign claim is allowed. */
@@ -136,6 +144,8 @@ public class ChunkProtectionListener implements Listener {
         this.protectVehicles = settings.flag("vehicles");
         this.protectFarmland = settings.flag("farmland");
         this.protectEnderPearls = settings.flag("ender-pearls");
+        this.protectEntityBlockChange = settings.flag("entity-block-change");
+        this.protectEntityPlacement = settings.flag("entity-placement");
         this.grants = settings.grants();
         this.enderChestInForeignClaims = settings.enderChestInForeignClaims();
     }
@@ -286,15 +296,26 @@ public class ChunkProtectionListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onPlayerInteract(PlayerInteractEvent event) {
-        // Farmland is trampled by players jumping on it (a physical action)
+        // Farmland and turtle eggs are trampled by players jumping on them (a physical action)
         if (protectFarmland && event.getAction() == Action.PHYSICAL && event.getClickedBlock() != null
-                && event.getClickedBlock().getType() == Material.FARMLAND) {
+                && ProtectionRules.trampleTarget(event.getClickedBlock().getType().name())) {
             canPlayerModifyInChunk(event.getPlayer(), event.getClickedBlock(), event, ProtectionRules.Action.BREAK_BLOCKS);
         }
 
         // Skip if not right-clicking a block
         if (event.getClickedBlock() == null)
             return;
+
+        // Armor stands, end crystals and boats are placed by right-clicking a block, which fires no place event
+        ItemStack held = event.getItem();
+        if (protectEntityPlacement && event.getAction() == Action.RIGHT_CLICK_BLOCK && held != null
+                && ProtectionRules.placesEntity(held.getType().name())) {
+            Block placedAt = event.getClickedBlock().getRelative(event.getBlockFace());
+            canPlayerModifyInChunk(event.getPlayer(), placedAt, event, ProtectionRules.Action.PLACE_BLOCKS);
+            if (event.isCancelled()) {
+                return;
+            }
+        }
 
         Block block = event.getClickedBlock();
         // Skip if the block is not interactable
@@ -372,6 +393,31 @@ public class ChunkProtectionListener implements Listener {
             canPlayerModifyInChunk(player, event.getVehicle().getLocation().getBlock(), event,
                     ProtectionRules.Action.DAMAGE_ENTITIES);
         }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onVehicleEnter(VehicleEnterEvent event) {
+        if (!protectVehicles)
+            return;
+        Player player = playerSource(event.getEntered());
+        if (player != null) {
+            canPlayerModifyInChunk(player, event.getVehicle().getLocation().getBlock(), event,
+                    ProtectionRules.Action.USE_VEHICLES);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onPlayerFish(PlayerFishEvent event) {
+        // A hooked armor stand or animal is pulled toward the player, which counts as damaging it
+        if (event.getState() != PlayerFishEvent.State.CAUGHT_ENTITY) {
+            return;
+        }
+        Entity caught = event.getCaught();
+        if (caught == null || caught instanceof Player || !protectsMob(caught)) {
+            return;
+        }
+        canPlayerModifyInChunk(event.getPlayer(), caught.getLocation().getBlock(), event,
+                ProtectionRules.Action.DAMAGE_ENTITIES);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -507,9 +553,18 @@ public class ChunkProtectionListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityChangeBlock(EntityChangeBlockEvent event) {
-        // Mobs and projectiles trampling farmland (players are handled in onPlayerInteract)
-        if (!(event.getEntity() instanceof Player) && event.getBlock().getType() == Material.FARMLAND
-                && ProtectionRules.claimedCellProtected(protectFarmland, ownerOf(event.getBlock()))) {
+        // Players are handled in onPlayerInteract. Falling blocks are physics (sand and gravel settling), so they stay free.
+        Entity entity = event.getEntity();
+        if (entity instanceof Player || entity instanceof FallingBlock) {
+            return;
+        }
+        UUID owner = ownerOf(event.getBlock());
+        boolean trample = ProtectionRules.trampleTarget(event.getBlock().getType().name());
+        boolean blocked = trample
+                ? ProtectionRules.claimedCellProtected(protectFarmland, owner)
+                : protectEntityBlockChange && ProtectionRules.blockChangingMob(entity.getType().name())
+                        && ProtectionRules.claimedCellProtected(true, owner);
+        if (blocked) {
             event.setCancelled(true);
         }
     }

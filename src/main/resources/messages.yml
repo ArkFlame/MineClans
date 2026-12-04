@@ -152,6 +152,7 @@ factions:
     interact_entities: "interact with entities"
     damage_entities: "damage entities"
     enter_claims: "enter claims"
+    use_vehicles: "use vehicles"
   last_member: "&cThe last member cannot leave or be kicked. Disband the clan instead."
   map:
     enabled: "&aClan map enabled."

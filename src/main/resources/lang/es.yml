@@ -152,6 +152,7 @@ factions:
     interact_entities: "interactuar con entidades"
     damage_entities: "dañar entidades"
     enter_claims: "entrar en territorios"
+    use_vehicles: "usar vehículos"
   last_member: "&cEl último miembro no puede salir ni ser expulsado. Disuelve el clan."
   map:
     enabled: "&aMapa de clanes activado."

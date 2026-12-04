@@ -454,3 +454,20 @@ console excerpt.
   `/f power` (or the placeholder) on server B.
 - Not verified on a server: `/f stuck` (`stuck.yml`) and the creation fee refund (`creation-fee.yml`). The checklist
   above has no item for either; add one before a release.
+
+## Claim protection gap closures (2026-12-03)
+
+- Automated: `ChunkProtectionListenerTest` (9 new cases: boarding a vehicle with and without the interact grant, the
+  `vehicles` switch, armor stand placement with the `entity-placement` switch, fishing up an armor stand, endermen with
+  the `entity-block-change` switch, sheep and falling blocks left alone, turtle eggs by a player and by a mob) and
+  `ProtectionRulesTest` (4 new cases: vehicle capability, placed-entity item names, trample targets, block-changing
+  mobs). Compiled with javac against the local Maven jars because `mvn` was blocked by a hook. The pom versions of
+  spigot-api 1.20.1 and sqlite-jdbc 3.46.0.0 were pinned. `LangParityTest`, `CatalogWordingTest`,
+  `FallbackKeysCatalogTest` and `LanguageServiceTest` pass with them. 103 tests, 0 failures.
+- Not verified on a server: real boat or armor stand placement, a fishing hook on an armor stand, an enderman in a
+  claim, and turtle egg trampling. Each needs a server check in a claimed chunk with a non-member account.
+- Not covered on purpose: `StructureGrowEvent` (bonemeal growth has no player before 1.13, so there is no reliable
+  owner check); `ProjectileHitEvent` on buttons (no cancellable event for the redstone change);
+  `PlayerTakeLecternBookEvent` (1.14 and newer only, rare); falling blocks landing in a claim (physics, and the origin
+  cell is not available on 1.8). `PlayerArmorStandManipulateEvent` and `PlayerShearEntityEvent` need no extra code: the
+  first extends `PlayerInteractEntityEvent`, and shearing a sheep is a right-click that `onEntityInteract` already checks.

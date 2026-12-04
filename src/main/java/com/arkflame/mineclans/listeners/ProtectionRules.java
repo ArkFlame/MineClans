@@ -40,7 +40,8 @@ final class ProtectionRules {
         INTERACT_BLOCKS("factions.action.interact_blocks"),
         INTERACT_ENTITIES("factions.action.interact_entities"),
         DAMAGE_ENTITIES("factions.action.damage_entities"),
-        ENTER_CLAIMS("factions.action.enter_claims");
+        ENTER_CLAIMS("factions.action.enter_claims"),
+        USE_VEHICLES("factions.action.use_vehicles");
 
         private final String reasonKey;
 
@@ -217,6 +218,7 @@ final class ProtectionRules {
             case INTERACT_BLOCKS:
                 return container ? Capability.CONTAINER : Capability.INTERACT;
             case INTERACT_ENTITIES:
+            case USE_VEHICLES:
                 return Capability.INTERACT;
             case DAMAGE_ENTITIES:
             case ENTER_CLAIMS:
@@ -349,5 +351,33 @@ final class ProtectionRules {
     /** Item transfer by hopper or dispenser: both ends must share an owner (two wilderness cells count as shared). */
     static boolean transferBlocked(boolean flagEnabled, UUID sourceOwner, UUID destinationOwner) {
         return flagEnabled && !ClaimRules.sameOwner(sourceOwner, destinationOwner);
+    }
+
+    /**
+     * Items that place a non-block entity when used on a block: armor stands, end crystals, boats, rafts and
+     * minecarts. Matched by material name so every supported server version resolves the same set.
+     */
+    static boolean placesEntity(String materialName) {
+        if (materialName == null) {
+            return false;
+        }
+        return "ARMOR_STAND".equals(materialName) || "END_CRYSTAL".equals(materialName)
+                || "BOAT".equals(materialName) || "MINECART".equals(materialName)
+                || materialName.endsWith("_BOAT") || materialName.endsWith("_RAFT")
+                || materialName.endsWith("_MINECART");
+    }
+
+    /** Blocks a player or mob can trample: farmland and turtle eggs. Matched by material name. */
+    static boolean trampleTarget(String materialName) {
+        return "FARMLAND".equals(materialName) || "TURTLE_EGG".equals(materialName);
+    }
+
+    /**
+     * Mobs that take, break or replace blocks on their own (enderman, wither, ender dragon, ravager). Other mobs,
+     * such as sheep eating grass, are left alone. Matched by entity type name.
+     */
+    static boolean blockChangingMob(String entityTypeName) {
+        return "ENDERMAN".equals(entityTypeName) || "WITHER".equals(entityTypeName)
+                || "ENDER_DRAGON".equals(entityTypeName) || "RAVAGER".equals(entityTypeName);
     }
 }
