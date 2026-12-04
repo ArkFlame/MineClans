@@ -287,7 +287,7 @@ public final class JoinRequestFeature extends FeatureCommand {
         return pending;
     }
 
-    private static void rememberNames(UUID clanId, Map<String, String> pending) {
+    static void rememberNames(UUID clanId, Map<String, String> pending) {
         Set<String> names = ConcurrentHashMap.newKeySet();
         for (String stored : pending.values()) {
             String name = JoinRequestRules.name(stored);
@@ -296,6 +296,22 @@ public final class JoinRequestFeature extends FeatureCommand {
             }
         }
         PENDING_NAMES.put(clanId, names);
+    }
+
+    /**
+     * Drops the in-memory request names and alert cooldown of a disbanded clan. The request rows live in the clan's
+     * feature rows and are removed by ClanDataPurge; this clears the copies kept for tab completion and alerts.
+     */
+    public static void forgetClan(UUID clanId) {
+        if (clanId != null) {
+            PENDING_NAMES.remove(clanId);
+            LAST_ALERT.remove(clanId);
+        }
+    }
+
+    /** True while the clan has any in-memory request name or alert record. For tests. */
+    static boolean holdsClan(UUID clanId) {
+        return PENDING_NAMES.containsKey(clanId) || LAST_ALERT.containsKey(clanId);
     }
 
     private static void forgetName(UUID clanId, String name) {

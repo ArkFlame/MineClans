@@ -96,6 +96,8 @@ public final class ClanSeedFixture {
         update(provider, "INSERT INTO " + t.getClaimTrust() + " (clan_id, player_id) VALUES (?, ?)", clan.toString(),
                 invitee.toString());
         update(provider, "INSERT INTO " + t.getPlaytime() + " (player_id, seconds) VALUES (?, ?)", member.toString(), 100L);
+        update(provider, "INSERT INTO " + t.getClanAchievements() + " (clan_id, tier_key, granted_at) VALUES (?, ?, ?)",
+                clan.toString(), "members-10", 1L);
         update(provider, "INSERT INTO " + t.getMarkerPreferences() + " (player_id, marker_key, enabled) VALUES (?, ?, ?)",
                 member.toString(), "claims", true);
     }

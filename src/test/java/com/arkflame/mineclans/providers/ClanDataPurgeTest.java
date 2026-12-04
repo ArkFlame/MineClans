@@ -120,6 +120,55 @@ public class ClanDataPurgeTest {
                 count(new Probe(players, "player_id = ?", "player row", member)));
     }
 
+    /**
+     * Drift guard: a table added later with a faction_id or clan_id column must either be probed above or be named in
+     * the allow-list here with the reason it is kept. A new table that is neither fails this test.
+     */
+    @Test
+    public void everyTableWithAClanColumnIsProbedOrAllowListed() {
+        // Kept on purpose after a disband, each with the reason. Probed tables are checked by the test above.
+        java.util.Map<String, String> allowList = new java.util.LinkedHashMap<>();
+        allowList.put(MineClans.getSqlTableNames().getUpgradeRefunds(),
+                "wallet refunds are owed to the player and paid on join; only CLAN_BANK rows are purged");
+        java.util.Set<String> probed = new java.util.HashSet<>();
+        for (Probe probe : clanKeyedProbes()) {
+            probed.add(probe.table);
+        }
+        List<String> tables = new ArrayList<>();
+        provider.executeSelectQuery("SELECT name FROM sqlite_master WHERE type = 'table'", new ResultSetProcessor() {
+            @Override
+            public void run(ResultSet rows) throws SQLException {
+                while (rows != null && rows.next()) {
+                    tables.add(rows.getString(1));
+                }
+            }
+        });
+        List<String> unaccounted = new ArrayList<>();
+        for (String table : tables) {
+            if (probed.contains(table) || allowList.containsKey(table) || !hasClanColumn(table)) {
+                continue;
+            }
+            unaccounted.add(table);
+        }
+        assertTrue("clan-keyed tables neither probed nor allow-listed: " + unaccounted, unaccounted.isEmpty());
+    }
+
+    private boolean hasClanColumn(String table) {
+        final boolean[] found = { false };
+        provider.executeSelectQuery("PRAGMA table_info(" + table + ")", new ResultSetProcessor() {
+            @Override
+            public void run(ResultSet columns) throws SQLException {
+                while (columns != null && columns.next()) {
+                    String name = columns.getString("name");
+                    if ("faction_id".equals(name) || "clan_id".equals(name)) {
+                        found[0] = true;
+                    }
+                }
+            }
+        });
+        return found[0];
+    }
+
     private void seedClanWithDataInEveryTable() {
         ClanSeedFixture.seedEveryClanTable(provider, clan, rival, member, otherMember, invitee);
     }
@@ -144,6 +193,7 @@ public class ClanDataPurgeTest {
         probes.add(new Probe(t.getPlayerJoins(), "faction_id = ?", "join history", clan));
         probes.add(new Probe(t.getQuestProgress(), "faction_id = ?", "quests", clan));
         probes.add(new Probe(t.getPerks(), "faction_id = ?", "perks", clan));
+        probes.add(new Probe(t.getClanAchievements(), "clan_id = ?", "clan achievements", clan));
         probes.add(new Probe(t.getClaimTrust(), "clan_id = ?", "claim trust", clan));
         probes.add(new Probe(t.getProgress(), "faction_id = ?", "clan progress", clan));
         probes.add(new Probe(t.getBankLog(), "faction_id = ?", "bank log", clan));
