@@ -369,13 +369,26 @@ public class DatabaseProvider {
                 connection.commit();
                 return result;
             } catch (SQLException e) {
-                connection.rollback();
+                rollbackAfterFailure(connection, e);
                 throw new DatabaseException("withTransaction", "Transaction failed: " + e.getMessage(), e);
+            } catch (RuntimeException e) {
+                // DAO calls throw DatabaseException, which is unchecked: roll back here too, or the finally below
+                // restores auto-commit and commits the half-finished work.
+                rollbackAfterFailure(connection, e);
+                throw e;
             } finally {
                 connection.setAutoCommit(originalAutoCommit);
             }
         } catch (SQLException e) {
             throw new DatabaseException("withTransaction", "Failed to get connection: " + e.getMessage(), e);
+        }
+    }
+
+    private static void rollbackAfterFailure(Connection connection, Exception cause) {
+        try {
+            connection.rollback();
+        } catch (SQLException rollbackFailure) {
+            cause.addSuppressed(rollbackFailure);
         }
     }
 
