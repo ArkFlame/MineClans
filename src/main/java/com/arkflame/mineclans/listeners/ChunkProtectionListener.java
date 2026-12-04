@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongSupplier;
 
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -77,8 +78,12 @@ import com.arkflame.mineclans.utils.Materials;
  */
 public class ChunkProtectionListener implements Listener {
 
-    private final MineClans plugin;
-    private final ClaimedChunks claimedChunks;
+    private final Claims claims;
+    private final Members members;
+    private final Notices notices;
+    private final Hop hop;
+    private final LongSupplier clock;
+    private final Settings settings;
 
     private final Map<UUID, Long> protectionMessageCooldowns = new ConcurrentHashMap<>();
     private static final long PROTECTION_MESSAGE_COOLDOWN_MS = 5000; // 5 seconds
@@ -101,54 +106,38 @@ public class ChunkProtectionListener implements Listener {
     private volatile boolean enderChestInForeignClaims;
 
     public ChunkProtectionListener(MineClans plugin) {
-        this.plugin = plugin;
-        this.claimedChunks = plugin.getClaimedChunks();
+        this(new PluginClaims(plugin), new PluginMembers(plugin), new PluginNotices(plugin),
+                MineClans::runForEntity, System::currentTimeMillis, new ConfigSettings(plugin));
+    }
+
+    /** Test seam: every collaborator is injected, so the listener runs without a MineClans instance. */
+    ChunkProtectionListener(Claims claims, Members members, Notices notices, Hop hop, LongSupplier clock,
+            Settings settings) {
+        this.claims = claims;
+        this.members = members;
+        this.notices = notices;
+        this.hop = hop;
+        this.clock = clock;
+        this.settings = settings;
         reloadSettings();
     }
 
     /** Re-reads the {@code protections} toggles from claim-flags.yml. Safe to call from any thread. */
     public void reloadSettings() {
-        ConfigService configs = plugin.getConfigService();
-        this.protectExplosions = protection(configs, "explosions");
-        this.protectPistons = protection(configs, "pistons");
-        this.protectFluids = protection(configs, "fluids");
-        this.protectFire = protection(configs, "fire");
-        this.protectHoppers = protection(configs, "hoppers");
-        this.protectDispensers = protection(configs, "dispensers");
-        this.protectHangings = protection(configs, "hangings");
-        this.protectAnimals = protection(configs, "animals");
-        this.protectArmorStands = protection(configs, "armor-stands");
-        this.protectVehicles = protection(configs, "vehicles");
-        this.protectFarmland = protection(configs, "farmland");
-        this.protectEnderPearls = protection(configs, "ender-pearls");
-        this.grants = readGrants(configs);
-        this.enderChestInForeignClaims = readEnderChestSwitch(configs);
-    }
-
-    /** The ender chest switch lives in protection.yml and is off when that file is disabled or missing. */
-    private static boolean readEnderChestSwitch(ConfigService configs) {
-        return configs != null && configs.isEnabled("protection")
-                && configs.getBoolean("protection", "ender-chest-in-foreign-claims", true);
-    }
-
-    private static boolean protection(ConfigService configs, String key) {
-        return configs == null || configs.getBoolean("claim-flags", "protections." + key, true);
-    }
-
-    /** Every ally and truce switch in protection.yml; all false when the file is off or missing. */
-    private static ProtectionRules.Grants readGrants(ConfigService configs) {
-        if (configs == null || !configs.isEnabled("protection")) {
-            return ProtectionRules.Grants.NONE;
-        }
-        ProtectionRules.Grants.Builder builder = ProtectionRules.Grants.builder();
-        for (ProtectionRules.Relation relation : new ProtectionRules.Relation[] {
-                ProtectionRules.Relation.ALLY, ProtectionRules.Relation.TRUCE}) {
-            for (ProtectionRules.Capability capability : ProtectionRules.Capability.values()) {
-                builder.grant(relation, capability,
-                        configs.getBoolean("protection", ProtectionRules.configPath(relation, capability), false));
-            }
-        }
-        return builder.build();
+        this.protectExplosions = settings.flag("explosions");
+        this.protectPistons = settings.flag("pistons");
+        this.protectFluids = settings.flag("fluids");
+        this.protectFire = settings.flag("fire");
+        this.protectHoppers = settings.flag("hoppers");
+        this.protectDispensers = settings.flag("dispensers");
+        this.protectHangings = settings.flag("hangings");
+        this.protectAnimals = settings.flag("animals");
+        this.protectArmorStands = settings.flag("armor-stands");
+        this.protectVehicles = settings.flag("vehicles");
+        this.protectFarmland = settings.flag("farmland");
+        this.protectEnderPearls = settings.flag("ender-pearls");
+        this.grants = settings.grants();
+        this.enderChestInForeignClaims = settings.enderChestInForeignClaims();
     }
 
     @EventHandler
@@ -182,27 +171,28 @@ public class ChunkProtectionListener implements Listener {
         // this capability in protection.yml. Clanless players and enemies are always denied.
         ProtectionRules.Capability capability = ProtectionRules.capabilityOf(action,
                 action == ProtectionRules.Action.INTERACT_BLOCKS && isContainer(block));
-        FactionPlayer member = plugin.getFactionPlayerManager().getIfCached(player.getUniqueId());
+        Membership member = members.cached(player.getUniqueId(), claimingFactionId);
         if (member == null) {
             // Membership is not in memory yet: deny, and warm the cache for the player's next action
-            plugin.getFactionPlayerManager().preloadPlayerAsync(player.getUniqueId());
+            members.warm(player.getUniqueId());
         }
-        Faction actorClan = member == null ? null : member.getFaction();
-        RelationType toOwner = actorClan == null ? null : actorClan.getRelationType(claimingFactionId);
+        UUID actorClanId = member == null ? null : member.clanId;
+        RelationType toOwner = member == null ? null : member.toOwner;
         ProtectionRules.Verdict verdict = ProtectionRules.playerVerdict(claimingFactionId,
-                actorClan == null ? null : actorClan.getId(), ProtectionRules.standingOf(toOwner),
-                member != null, false, capability, grants);
+                actorClanId, ProtectionRules.standingOf(toOwner), member != null, false, capability, grants);
         if (verdict == ProtectionRules.Verdict.ALLOW) {
             return true;
         }
 
-        // Otherwise, cancel the event and notify the player
+        // Otherwise, cancel the event and notify the player, at most once per cooldown window
         if (event != null) {
             event.setCancelled(true);
-            if (verdict == ProtectionRules.Verdict.DENY_LOADING) {
-                sendLoadingMessage(player);
-            } else {
-                sendProtectionMessage(player, claimingFactionId, ProtectionRules.reasonKey(action));
+            if (takeMessageSlot(player.getUniqueId())) {
+                if (verdict == ProtectionRules.Verdict.DENY_LOADING) {
+                    notices.loading(player);
+                } else {
+                    notices.denied(player, claimingFactionId, ProtectionRules.reasonKey(action));
+                }
             }
         }
         return false;
@@ -215,11 +205,7 @@ public class ChunkProtectionListener implements Listener {
 
     /** Owning faction of the chunk holding the block, or null when unclaimed. Cache only. */
     private UUID ownerOf(Block block) {
-        if (block == null) {
-            return null;
-        }
-        ChunkCoordinate chunk = claimedChunks.getChunkAt(block);
-        return chunk == null ? null : chunk.getFactionId();
+        return block == null ? null : claims.ownerOf(block);
     }
 
     private boolean isClaimed(Block block) {
@@ -267,46 +253,9 @@ public class ChunkProtectionListener implements Listener {
         return entity instanceof Animals ? ProtectionRules.MobKind.ANIMAL : ProtectionRules.MobKind.OTHER_LIVING;
     }
 
-    /**
-     * Gets a player's faction ID
-     *
-     * @param playerId The player's UUID
-     * @return The faction ID or null if not in a faction
-     */
-    /**
-     * Sends a protection message to a player with cooldown
-     *
-     * @param player     The player to notify
-     * @param factionId  The ID of the faction that owns the chunk
-     * @param actionType The type of action that was blocked
-     */
-    private void sendProtectionMessage(Player player, UUID factionId, String actionType) {
-        if (!takeMessageSlot(player.getUniqueId())) {
-            return;
-        }
-
-        // Send message
-        Faction faction = plugin.getFactionManager().getFactionIfCached(factionId);
-        if (faction == null) {
-            plugin.getFactionManager().preloadFactionAsync(factionId);
-        }
-        ConfigWrapper messages = plugin.getMessages(player);
-        String factionName = faction != null ? faction.getName() : messages.getText("factions.unknown_clan");
-        ChatColors.sendMessage(player, messages.getText("factions.protection_denied",
-                "%action%", messages.getText(actionType), "%faction%", factionName));
-    }
-
-    /** Tells a player whose clan is still loading to try again. Shares the denial cooldown, so it never spams. */
-    private void sendLoadingMessage(Player player) {
-        if (!takeMessageSlot(player.getUniqueId())) {
-            return;
-        }
-        ChatColors.sendMessage(player, plugin.getMessages(player).getText("factions.membership_loading"));
-    }
-
     /** Claims the player's message cooldown slot; false while the previous message is still in its window. */
-    private boolean takeMessageSlot(UUID playerId) {
-        long now = System.currentTimeMillis();
+    boolean takeMessageSlot(UUID playerId) {
+        long now = clock.getAsLong();
         Long lastMessage = protectionMessageCooldowns.get(playerId);
         if (lastMessage != null && now - lastMessage < PROTECTION_MESSAGE_COOLDOWN_MS) {
             return false;
@@ -358,10 +307,12 @@ public class ChunkProtectionListener implements Listener {
             return;
         }
         canPlayerModifyInChunk(event.getPlayer(), block, event, ProtectionRules.Action.INTERACT_BLOCKS);
-        if (block != null && event.isCancelled()) {
-            MineClans.runForEntity(event.getPlayer(), () -> {
-                if (event.getPlayer().isOnline()) {
-                    MineClans.getInstance().getProtocolLibHook().sendBlockChange(event.getPlayer(), block);
+        if (event.isCancelled()) {
+            // Put the real block back on the client, on the player's own thread
+            Player player = event.getPlayer();
+            hop.run(player, () -> {
+                if (player.isOnline()) {
+                    notices.refreshBlock(player, block);
                 }
             });
         }
@@ -469,28 +420,34 @@ public class ChunkProtectionListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onPistonExtend(BlockPistonExtendEvent event) {
-        if (pistonBlocked(event.getBlock(), event.getDirection(), event.getBlocks())) {
+        // Extending pushes blocks in the piston's facing direction
+        if (pistonBlocked(event.getBlock(), event.getDirection(), event.getBlocks(), event.getDirection())) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onPistonRetract(BlockPistonRetractEvent event) {
-        if (pistonBlocked(event.getBlock(), event.getDirection(), event.getBlocks())) {
+        // Retracting pulls blocks back toward the piston, opposite to the facing direction
+        if (pistonBlocked(event.getBlock(), event.getDirection(), event.getBlocks(),
+                event.getDirection().getOppositeFace())) {
             event.setCancelled(true);
         }
     }
 
-    /** True when the piston, its head cell or any moved block crosses into a cell owned by another clan. */
-    private boolean pistonBlocked(Block piston, BlockFace direction, List<Block> moved) {
+    /**
+     * True when the piston, its head cell or any moved block crosses into a cell owned by another clan.
+     * {@code headFace} points from the piston to its head cell; {@code moveFace} is the way the moved blocks travel.
+     */
+    boolean pistonBlocked(Block piston, BlockFace headFace, List<Block> moved, BlockFace moveFace) {
         List<UUID> movedOwners = new ArrayList<>(moved.size());
         List<UUID> destinationOwners = new ArrayList<>(moved.size());
         for (Block block : moved) {
             movedOwners.add(ownerOf(block));
-            destinationOwners.add(ownerOf(block.getRelative(direction)));
+            destinationOwners.add(ownerOf(block.getRelative(moveFace)));
         }
         return ProtectionRules.pistonBlocked(protectPistons, ownerOf(piston),
-                ownerOf(piston.getRelative(direction)), movedOwners, destinationOwners);
+                ownerOf(piston.getRelative(headFace)), movedOwners, destinationOwners);
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -564,6 +521,173 @@ public class ChunkProtectionListener implements Listener {
         String cause = event.getCause().name();
         if ("ENDER_PEARL".equals(cause) || "CHORUS_FRUIT".equals(cause)) {
             canPlayerModifyInChunk(event.getPlayer(), event.getTo().getBlock(), event, ProtectionRules.Action.ENTER_CLAIMS);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Seams. Production wiring lives in the Plugin* and ConfigSettings adapters at the bottom; tests
+    // inject fakes through the package-private constructor.
+    // ---------------------------------------------------------------------------------------------
+
+    /** Owning clan of the cell holding a block, or null when the cell is unclaimed. Cache only. */
+    interface Claims {
+        UUID ownerOf(Block block);
+    }
+
+    /** An actor's cached standing. {@code clanId} and {@code toOwner} are null for a clanless member. */
+    static final class Membership {
+        final UUID clanId;
+        final RelationType toOwner;
+
+        Membership(UUID clanId, RelationType toOwner) {
+            this.clanId = clanId;
+            this.toOwner = toOwner;
+        }
+    }
+
+    interface Members {
+        /** Cached membership of a player relative to {@code ownerId}, or null when it is not loaded yet. */
+        Membership cached(UUID playerId, UUID ownerId);
+
+        /** Starts loading a player's membership for a later action. */
+        void warm(UUID playerId);
+    }
+
+    interface Notices {
+        /** Tells the player the action was denied by the clan owning the cell. */
+        void denied(Player player, UUID ownerId, String reasonKey);
+
+        /** Tells the player their clan is still loading and to try again. */
+        void loading(Player player);
+
+        /** Re-sends the real block to the client after a cancelled interaction. */
+        void refreshBlock(Player player, Block block);
+    }
+
+    /** Runs a task on the player's own thread (Folia region or main thread). */
+    interface Hop {
+        void run(Player player, Runnable task);
+    }
+
+    /** Protection toggles from claim-flags.yml and protection.yml. */
+    interface Settings {
+        /** The {@code protections.<key>} toggle in claim-flags.yml; true when unset. */
+        boolean flag(String key);
+
+        ProtectionRules.Grants grants();
+
+        boolean enderChestInForeignClaims();
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Production adapters
+    // ---------------------------------------------------------------------------------------------
+
+    private static final class PluginClaims implements Claims {
+        private final MineClans plugin;
+
+        PluginClaims(MineClans plugin) {
+            this.plugin = plugin;
+        }
+
+        @Override
+        public UUID ownerOf(Block block) {
+            ChunkCoordinate chunk = plugin.getClaimedChunks().getChunkAt(block);
+            return chunk == null ? null : chunk.getFactionId();
+        }
+    }
+
+    private static final class PluginMembers implements Members {
+        private final MineClans plugin;
+
+        PluginMembers(MineClans plugin) {
+            this.plugin = plugin;
+        }
+
+        @Override
+        public Membership cached(UUID playerId, UUID ownerId) {
+            FactionPlayer member = plugin.getFactionPlayerManager().getIfCached(playerId);
+            if (member == null) {
+                return null;
+            }
+            Faction clan = member.getFaction();
+            return clan == null ? new Membership(null, null)
+                    : new Membership(clan.getId(), clan.getRelationType(ownerId));
+        }
+
+        @Override
+        public void warm(UUID playerId) {
+            plugin.getFactionPlayerManager().preloadPlayerAsync(playerId);
+        }
+    }
+
+    private static final class PluginNotices implements Notices {
+        private final MineClans plugin;
+
+        PluginNotices(MineClans plugin) {
+            this.plugin = plugin;
+        }
+
+        @Override
+        public void denied(Player player, UUID ownerId, String reasonKey) {
+            Faction faction = plugin.getFactionManager().getFactionIfCached(ownerId);
+            if (faction == null) {
+                plugin.getFactionManager().preloadFactionAsync(ownerId);
+            }
+            ConfigWrapper messages = plugin.getMessages(player);
+            String factionName = faction != null ? faction.getName() : messages.getText("factions.unknown_clan");
+            ChatColors.sendMessage(player, messages.getText("factions.protection_denied",
+                    "%action%", messages.getText(reasonKey), "%faction%", factionName));
+        }
+
+        @Override
+        public void loading(Player player) {
+            ChatColors.sendMessage(player, plugin.getMessages(player).getText("factions.membership_loading"));
+        }
+
+        @Override
+        public void refreshBlock(Player player, Block block) {
+            plugin.getProtocolLibHook().sendBlockChange(player, block);
+        }
+    }
+
+    private static final class ConfigSettings implements Settings {
+        private final MineClans plugin;
+
+        ConfigSettings(MineClans plugin) {
+            this.plugin = plugin;
+        }
+
+        @Override
+        public boolean flag(String key) {
+            ConfigService configs = plugin.getConfigService();
+            return configs == null || configs.getBoolean("claim-flags", "protections." + key, true);
+        }
+
+        /** Every ally and truce switch in protection.yml; all false when the file is off or missing. */
+        @Override
+        public ProtectionRules.Grants grants() {
+            ConfigService configs = plugin.getConfigService();
+            if (configs == null || !configs.isEnabled("protection")) {
+                return ProtectionRules.Grants.NONE;
+            }
+            ProtectionRules.Grants.Builder builder = ProtectionRules.Grants.builder();
+            for (ProtectionRules.Relation relation : new ProtectionRules.Relation[] {
+                    ProtectionRules.Relation.ALLY, ProtectionRules.Relation.TRUCE}) {
+                for (ProtectionRules.Capability capability : ProtectionRules.Capability.values()) {
+                    builder.grant(relation, capability,
+                            configs.getBoolean("protection", ProtectionRules.configPath(relation, capability), false));
+                }
+            }
+            return builder.build();
+        }
+
+        /** The ender chest switch lives in protection.yml and is off when that file is disabled or missing. */
+        @Override
+        public boolean enderChestInForeignClaims() {
+            ConfigService configs = plugin.getConfigService();
+            return configs != null && configs.isEnabled("protection")
+                    && configs.getBoolean("protection", "ender-chest-in-foreign-claims", true);
         }
     }
 }

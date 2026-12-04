@@ -20,6 +20,17 @@ import com.arkflame.mineclans.tasks.TeleportScheduler;
 import com.arkflame.mineclans.utils.Titles;
 
 public class PlayerMoveListener implements Listener {
+    private final Moves moves;
+
+    public PlayerMoveListener() {
+        this(new PluginMoves());
+    }
+
+    /** Test seam: teleport state and chunk changes go through {@link Moves}, so no MineClans instance is needed. */
+    PlayerMoveListener(Moves moves) {
+        this.moves = moves;
+    }
+
     /** A clan hologram is anchored to the old world, so drop it when the player changes world. */
     @EventHandler
     public void onWorldChange(PlayerChangedWorldEvent event) {
@@ -45,13 +56,8 @@ public class PlayerMoveListener implements Listener {
             return;
         }
         Player player = (Player) event.getEntity();
-        MineClans plugin = MineClans.getInstance();
-        if (plugin == null || plugin.getTeleportScheduler() == null) {
-            return;
-        }
-        TeleportScheduler teleportScheduler = plugin.getTeleportScheduler();
-        if (teleportScheduler.isTeleporting(player) && teleportScheduler.cancelTeleport(player)) {
-            ChatColors.sendMessage(player, plugin.getMessages(player).getText("factions.home.cancelled"));
+        if (moves.isTeleporting(player) && moves.cancelTeleport(player)) {
+            moves.teleportCancelledNotice(player);
         }
     }
 
@@ -62,21 +68,19 @@ public class PlayerMoveListener implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onPlayerMove(PlayerMoveEvent event) {
         Location to = event.getTo();
-        if (to == null) {
+        Location from = event.getFrom();
+        if (to == null || from == null) {
             return;
         }
         Player player = event.getPlayer();
-        Location from = event.getFrom();
-        MineClans plugin = MineClans.getInstance();
-        TeleportScheduler teleportScheduler = plugin.getTeleportScheduler();
 
-        if (teleportScheduler.isTeleporting(player)) {
+        if (moves.isTeleporting(player)) {
             // Head rotation alone is not a move; nothing else can change chunks here either.
             if (MovementGeometry.isRotationOnly(from.getWorld() == to.getWorld(),
                     from.getX(), from.getY(), from.getZ(), to.getX(), to.getY(), to.getZ())) {
                 return;
             }
-            cancelTeleportIfMovedAway(plugin, player, teleportScheduler, to);
+            cancelTeleportIfMovedAway(player, to);
         }
 
         int fromX = MovementGeometry.chunkOf(from.getBlockX());
@@ -88,28 +92,25 @@ public class PlayerMoveListener implements Listener {
                 to.getBlockX(), to.getBlockZ())) {
             return;
         }
-        handleChunkChange(plugin, player, from, to, fromX, fromZ, toX, toZ);
+        moves.chunkChanged(player, from, to, fromX, fromZ, toX, toZ);
     }
 
     /** Cancels a pending teleport once the player has left the one-block radius of its start. */
-    private void cancelTeleportIfMovedAway(MineClans plugin, Player player, TeleportScheduler teleportScheduler,
-            Location to) {
-        Location startLocation = teleportScheduler.getStartLocation(player);
+    private void cancelTeleportIfMovedAway(Player player, Location to) {
+        Location startLocation = moves.teleportStart(player);
         if (startLocation == null) {
             return;
         }
         boolean sameWorld = startLocation.getWorld() == to.getWorld();
         // distanceSquared rejects cross-world input, so it is only evaluated when worlds match.
         double distanceSquared = sameWorld ? startLocation.distanceSquared(to) : 0.0;
-        if (MovementGeometry.isBeyondCancelRadius(sameWorld, distanceSquared)) {
-            ConfigWrapper messages = plugin.getMessages(player);
-            teleportScheduler.cancelTeleport(player);
-            ChatColors.sendMessage(player, messages.getText("factions.home.cancelled"));
+        if (MovementGeometry.isBeyondCancelRadius(sameWorld, distanceSquared) && moves.cancelTeleport(player)) {
+            moves.teleportCancelledNotice(player);
         }
     }
 
     /** Runs only after a real chunk or world change: border tracking, leave and enter messages. */
-    private void handleChunkChange(MineClans plugin, Player player, Location from, Location to,
+    static void handleChunkChange(MineClans plugin, Player player, Location from, Location to,
             int fromX, int fromZ, int toX, int toZ) {
         String worldName = to.getWorld().getName();
         if (plugin.getBorders() != null) {
@@ -133,7 +134,7 @@ public class PlayerMoveListener implements Listener {
     }
 
     /** Leaving a claim into the wilderness or another faction's land; hides the claim hologram. */
-    private void announceLeaving(MineClans plugin, Player player, int fromX, int fromZ, UUID fromFactionId,
+    private static void announceLeaving(MineClans plugin, Player player, int fromX, int fromZ, UUID fromFactionId,
             UUID toFactionId) {
         if (toFactionId == null) {
             Faction fromFaction = plugin.getFactionManager().getFactionIfCached(fromFactionId);
@@ -158,7 +159,7 @@ public class PlayerMoveListener implements Listener {
     }
 
     /** Entering a claim from the wilderness or another faction's land; may show the claim hologram. */
-    private void announceEntering(MineClans plugin, Player player, int toX, int toZ, UUID toFactionId) {
+    private static void announceEntering(MineClans plugin, Player player, int toX, int toZ, UUID toFactionId) {
         Faction toFaction = plugin.getFactionManager().getFactionIfCached(toFactionId);
         boolean showHologram = toFactionId != null && plugin.getHolograms() != null
                 && plugin.getHolograms().showsOnClaimEnter();
@@ -187,7 +188,7 @@ public class PlayerMoveListener implements Listener {
         }
     }
 
-    private void showIfInClaim(MineClans plugin, Player player, Faction faction, UUID factionId) {
+    private static void showIfInClaim(MineClans plugin, Player player, Faction faction, UUID factionId) {
         if (faction == null || !player.isOnline()) {
             return;
         }
@@ -196,6 +197,64 @@ public class PlayerMoveListener implements Listener {
                 location.getBlockX() >> 4, location.getBlockZ() >> 4, location.getWorld().getName());
         if (claim != null && factionId.equals(claim.getFactionId())) {
             plugin.getHolograms().show(player, faction);
+        }
+    }
+
+    /** Everything the move listener needs from the running plugin. */
+    interface Moves {
+        boolean isTeleporting(Player player);
+
+        /** Where the pending teleport started, or null when there is none. */
+        Location teleportStart(Player player);
+
+        /** Cancels the pending teleport; true when one was actually cancelled. */
+        boolean cancelTeleport(Player player);
+
+        void teleportCancelledNotice(Player player);
+
+        /** Called only on a real chunk or world change, never on the same-chunk fast path. */
+        void chunkChanged(Player player, Location from, Location to, int fromX, int fromZ, int toX, int toZ);
+    }
+
+    /** Production adapter. Every lookup is null-safe, so a move during shutdown does nothing instead of throwing. */
+    private static final class PluginMoves implements Moves {
+        @Override
+        public boolean isTeleporting(Player player) {
+            MineClans plugin = MineClans.getInstance();
+            return plugin != null && plugin.getTeleportScheduler() != null
+                    && plugin.getTeleportScheduler().isTeleporting(player);
+        }
+
+        @Override
+        public Location teleportStart(Player player) {
+            MineClans plugin = MineClans.getInstance();
+            if (plugin == null || plugin.getTeleportScheduler() == null) {
+                return null;
+            }
+            return plugin.getTeleportScheduler().getStartLocation(player);
+        }
+
+        @Override
+        public boolean cancelTeleport(Player player) {
+            MineClans plugin = MineClans.getInstance();
+            return plugin != null && plugin.getTeleportScheduler() != null
+                    && plugin.getTeleportScheduler().cancelTeleport(player);
+        }
+
+        @Override
+        public void teleportCancelledNotice(Player player) {
+            MineClans plugin = MineClans.getInstance();
+            if (plugin != null) {
+                ChatColors.sendMessage(player, plugin.getMessages(player).getText("factions.home.cancelled"));
+            }
+        }
+
+        @Override
+        public void chunkChanged(Player player, Location from, Location to, int fromX, int fromZ, int toX, int toZ) {
+            MineClans plugin = MineClans.getInstance();
+            if (plugin != null) {
+                handleChunkChange(plugin, player, from, to, fromX, fromZ, toX, toZ);
+            }
         }
     }
 }
