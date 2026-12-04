@@ -73,4 +73,48 @@ public final class EventDispatcher {
         fire((Event) event);
         return event.isCancelled();
     }
+
+    /**
+     * Non-blocking {@link #fireCancellable}. Use this from a region or entity thread: the event is dispatched on the
+     * primary thread and the future completes with the cancellation flag there. The caller is never blocked.
+     */
+    public static java.util.concurrent.CompletableFuture<Boolean> fireCancellableAsync(Cancellable event) {
+        MineClans plugin = MineClans.getInstance();
+        if (plugin == null || !plugin.isEnabled() || event == null) {
+            return java.util.concurrent.CompletableFuture.completedFuture(event != null && event.isCancelled());
+        }
+        SchedulerProvider scheduler = MineClans.scheduler();
+        return cancelledAsync(event, scheduler == null ? () -> true : scheduler::isPrimaryThread,
+                task -> scheduler.runTask(task),
+                e -> Bukkit.getPluginManager().callEvent(e));
+    }
+
+    /**
+     * The testable core of {@link #fireCancellableAsync}: the thread check, the hop and the dispatch are injected.
+     * On the primary thread the event is dispatched inline. Elsewhere it is handed to {@code hop} and the future
+     * completes after dispatch, with the flag that the listeners left behind.
+     */
+    static java.util.concurrent.CompletableFuture<Boolean> cancelledAsync(Cancellable event,
+            java.util.function.BooleanSupplier onPrimary, java.util.function.Consumer<Runnable> hop,
+            java.util.function.Consumer<Event> dispatch) {
+        java.util.concurrent.CompletableFuture<Boolean> result = new java.util.concurrent.CompletableFuture<>();
+        Runnable dispatchAndReport = () -> {
+            try {
+                dispatch.accept((Event) event);
+                result.complete(event.isCancelled());
+            } catch (RuntimeException error) {
+                result.completeExceptionally(error);
+            }
+        };
+        if (onPrimary.getAsBoolean()) {
+            dispatchAndReport.run();
+            return result;
+        }
+        try {
+            hop.accept(dispatchAndReport);
+        } catch (RuntimeException rejected) {
+            result.completeExceptionally(rejected);
+        }
+        return result;
+    }
 }
