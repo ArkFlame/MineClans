@@ -94,6 +94,10 @@ public class FactionsCommand extends ModernCommand {
         addPlayer("motd", "[text]", (p, a) -> ExtrasFeature.handle(p, "motd", a.getArgs(1)));
         addPlayer("ban", "<player>", (p, a) -> ExtrasFeature.handle(p, "ban", a.getArgs(1)));
         addPlayer("unban", "<player>", (p, a) -> ExtrasFeature.handle(p, "unban", a.getArgs(1)));
+        addPlayer("request", "<clan>", (p, a) -> JoinRequestFeature.handle(p, "request", a.getArgs(1)));
+        addPlayer("requests", "", (p, a) -> JoinRequestFeature.handle(p, "requests", a.getArgs(1)));
+        addPlayer("accept", "<player>", (p, a) -> JoinRequestFeature.handle(p, "accept", a.getArgs(1)));
+        addPlayer("deny", "<player>", (p, a) -> JoinRequestFeature.handle(p, "deny", a.getArgs(1)));
         addPlayer("audit", "[page] | disbanded [page]", (p, a) -> AuditLogFeature.handle(p, a.getArgs(1)));
         addPlayer("mute", "<player> <minutes>", (p, a) -> MuteFeature.handle(p, "mute", a.getArgs(1)));
         addPlayer("unmute", "<player>", (p, a) -> MuteFeature.handle(p, "unmute", a.getArgs(1)));
@@ -147,6 +151,10 @@ public class FactionsCommand extends ModernCommand {
             case "motd":
             case "ban":
             case "unban": feature = "extras"; break;
+            case "request":
+            case "requests":
+            case "accept":
+            case "deny": feature = "requests"; break;
             case "audit": feature = "audit"; break;
             case "mute":
             case "unmute": feature = "mute"; break;

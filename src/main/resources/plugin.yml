@@ -62,6 +62,9 @@ permissions:
   mineclans.extras:
     description: Use the extra clan commands such as motd and ban
     default: true
+  mineclans.requests:
+    description: Ask to join a closed clan with /f request; moderators review them with /f requests, /f accept and /f deny
+    default: true
   mineclans.audit:
     description: View the clan audit log of joins, leaves, kicks and rank changes with /f audit
     default: true
@@ -162,6 +165,7 @@ permissions:
       mineclans.achievements: true
       mineclans.slowchat: true
       mineclans.extras: true
+      mineclans.requests: true
       mineclans.audit: true
       mineclans.admin.audit: true
       mineclans.mute: true

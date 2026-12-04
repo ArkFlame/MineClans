@@ -33,6 +33,10 @@
   now listed in the README feature, command, permission and configuration tables, and in `docs/HANDOFF.md`.
 - `docs/LIVE-TEST-PLAN.md` P3.4 to P3.7: slow chat, chat history, respawn at clan home, and menus closing on disband
   and reload.
+- Join requests to closed clans: `/f request <clan>` asks to join, `/f requests` lists pending asks, and moderators
+  approve with `/f accept <player>` (an invite, so the player runs `/f join`) or drop with `/f deny <player>`. Requests
+  are stored per clan without a new table, capped by `max-pending` in `requests.yml`, and toggled by `enabled`.
+  Tab completion of player names is not offered (it would query the database on a tab press).
 
 ### Changed
 - Menu close paths (`OpenMenus`, `MenuLifecycleListener`) take a `Host` seam for the server calls. The disband and

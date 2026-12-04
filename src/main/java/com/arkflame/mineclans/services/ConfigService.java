@@ -88,6 +88,7 @@ public final class ConfigService {
         route("disband-confirm");
         route("war");
         route("tag");
+        route("requests");
         route("welcome");
         route("creation-fee");
         route("playtime");

@@ -31,6 +31,7 @@ Deeper guides live in `docs/`:
 | War scoreboard | Kills a clan scores on a clan it has declared an enemy show up in `/f war`, with who is leading. The tally resets when the enemy relation ends. Toggle with `war.yml`. |
 | War results | `/f war end` (mutual, both sides must agree) ends a war as a draw or with the side that has more kills. A war also ends automatically at `win-kills` kills (0 disables) or after `duration-hours` (0 disables). The winner takes money from the loser bank (`reward-mode: percent` or `fixed`) through the bank log. Finished wars are kept in the war history table and listed by `/f war history [page]`. A `WarEndedEvent` fires for other plugins. Configured in `war.yml`. |
 | Bank history | `/f banklog [page]` lists every deposit and withdrawal with the player, amount and time. |
+| Join requests | A closed clan takes requests: `/f request <clan>` asks to join, moderators list them with `/f requests`, approve with `/f accept <player>` (the player then runs `/f join`) or drop with `/f deny <player>`. Open clans are joined directly. Toggle and cap pending requests in `requests.yml`. |
 | Bank interest | Optional periodic interest on every clan bank balance (`bank-interest.yml`, off by default), paid from the database executor with an optional cap. Each clan's payout is one `interest` row in the bank log per run. |
 | Bank log retention | `banklog.yml` `keep-days` is applied at start and then every six hours, on the database executor, so older entries are removed even on a long-running server. |
 | Rejoin cooldown pruning | Expired rejoin cooldown rows are deleted when read and by a background prune every ten minutes, so the table does not grow with old players. |
@@ -90,6 +91,7 @@ is switched off in its `enabled:` file answers with the "feature disabled" messa
 | Oversight | `/f audit [page]` lists the newest joins, leaves, kicks, rank changes, claims, unclaims, home changes, relation changes, large bank withdrawals, upgrade purchases, renames, blocked disband attempts and mutes. Each entry is written only after its action succeeds, so refused or rolled-back actions never appear (moderators and above; each kind can be switched off under `events:` in `audit.yml`). `/f audit disbanded [page]` lists completed disbands with the clan name; those entries survive the clan's deletion (admins with `mineclans.admin.audit`). A player who left or was kicked waits 60 minutes before rejoining the same clan (see `rejoin-cooldown.yml`); an admin can clear that wait with `/f cooldown clear <player>`. A kick also lifts any clan mute the player had. `/f mute <player> <minutes>`, `/f unmute <player>` |
 | Comparison and progress | `/f compare <clan> <clan>` (permission `mineclans.compare`, settings in `compare.yml`), `/f achievements [clan]` (permission `mineclans.achievements`, tiers in `achievements.yml`) |
 | Economy and progression | `/f bank`, `deposit <amount>` (alias `d`), `withdraw <amount>` (alias `w`), `chest`, `upgrades`, `level`, `quests`, `perks [buy <perk>]`, `buff`, `events [start\|end]` (alias `event`), `banklog [page]` |
+| Join requests | `request <clan>`, `requests`, `accept <player>`, `deny <player>` |
 | Homes and warps | `/f home [menu\|go <name>\|set [name]\|delete <name>]`, `/f warp [list\|go <name>\|set <name>\|delete <name>]` |
 | Relations and roles | `/f relations [list\|ally\|truce\|enemy\|neutral\|accept\|deny <clan>]`, `relationaccept <clan>` (alias `acceptrelation`), `relationdeny <clan>` (alias `denyrelation`), `/f roles` (opens the leader-only permission grid; leaders can also use `set <role> <permission> <allow\|deny>` and `reset`) |
 | Feature commands | `welcome [<title> \| <subtitle>\|clear]`, `description [show [clan]\|set <text>\|clear]`, `claimflags [<pvp\|explosions\|mobs> <allow\|deny>]`, `top [power\|kills\|balance\|score] [page]`, `inviteexpiry`, `war` (kill tally against enemy clans; `war end`, `war history [page]`), `tag [<tag>\|clear]`, `playtime [player]`, `stats [clan]`, `seen [clan]`, `claiminfo`, `stuck` (safe-ground teleport with a cooldown), `chatspy` (staff only), `slowchat [<seconds>\|off]` (clan chat slow mode, moderators set it) |
@@ -131,6 +133,7 @@ default; `false` means nobody has it until a permissions plugin grants it.
 | `mineclans.banklog` | true | View the clan bank history with `/f banklog [page]`. |
 | `mineclans.war` | true | View the kill tally, end a war with `/f war end` and browse `/f war history`. |
 | `mineclans.tag` | true | Set or clear the short clan tag with `/f tag` (leaders). |
+| `mineclans.requests` | true | Ask to join a closed clan with `/f request`; moderators review requests with `/f requests`, `/f accept` and `/f deny`. |
 | `mineclans.welcome` | true | Set or clear the clan welcome title shown on join with `/f welcome` (leaders). |
 | `mineclans.playtime` | true | View member online time with `/f playtime [player]`. |
 | `mineclans.stats` | true | View a clan summary with `/f stats [clan]`. |
@@ -258,6 +261,7 @@ server to apply them:
 | `sounds.yml` | Sound, volume and pitch of each feedback cue. | `enabled: true` |
 | `stats.yml` | `/f stats` summary and `show-bank`. | `enabled: true` |
 | `tag.yml` | Short clan tag (`/f tag`): on/off and the 2-5 character length limits. | `enabled: true` |
+| `requests.yml` | Join requests to closed clans (`/f request`, `/f requests`, `/f accept`, `/f deny`) and the pending cap `max-pending`. | `enabled: true` |
 | `welcome.yml` | Clan welcome title on join (`/f welcome`): on/off, the length limit and the title timing. | `enabled: true` |
 | `trust.yml` | Claim trust: `/f trust <player>`, `/f untrust <player>` and `/f trusted`. A clan moderator or above grants a clanless, neutral or allied player build, break and interact access inside the clan's claims. Enemies are never trusted. `max-trusted-per-clan` caps the list (default 25), and `actions` picks what is granted (`container-access` is off by default). | `enabled: true` |
 | `chat-history.yml` | Clan chat history kept in memory only: on/off, the lines kept per clan (`size`, 1 to 200) and the lines a member is shown on join (`replay`). Nothing is written to disk. | `enabled: false` |

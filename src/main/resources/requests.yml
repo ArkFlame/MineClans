@@ -1,0 +1,7 @@
+# Join requests to closed clans: /f request <clan> asks to join, /f requests lists the pending asks,
+# /f accept <player> approves one (the player is then invited and runs /f join) and /f deny <player> drops it.
+# Moderators and above review requests. Open clans are joined directly, so they refuse requests.
+# Turn off to hide the commands.
+enabled: true
+# Most pending requests a clan keeps at once. A request past this cap is refused until one is reviewed.
+max-pending: 20
