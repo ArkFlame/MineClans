@@ -471,3 +471,13 @@ console excerpt.
   `PlayerTakeLecternBookEvent` (1.14 and newer only, rare); falling blocks landing in a claim (physics, and the origin
   cell is not available on 1.8). `PlayerArmorStandManipulateEvent` and `PlayerShearEntityEvent` need no extra code: the
   first extends `PlayerInteractEntityEvent`, and shearing a sheep is a right-click that `onEntityInteract` already checks.
+
+## Disband confirmation (2026-12-03)
+
+- Automated: `DisbandConfirmationTest` (9 cases: prompt first, confirm inside the window, one use per confirmation,
+  expiry, confirm without a prompt, deadline inclusive, re-prompt restarts the window, per-player state, clear, pruning
+  of expired entries). With `ConfigValidatorTest`, `LangParityTest` and `CatalogWordingTest`: 28 tests, 0 failures,
+  run by javac and JUnit against the local Maven jars.
+- Not verified on a server: `/f disband` followed by `/f disband confirm` on a real clan, the clan actually disbanding
+  after the second run, the creation fee refund still paying out, and a late confirm after 30 seconds re-prompting.
+  Also check that a member who is not the leader gets the prompt and then the normal "must be LEADER" reply.

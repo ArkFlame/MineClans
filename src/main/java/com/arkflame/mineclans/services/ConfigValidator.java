@@ -108,6 +108,9 @@ public final class ConfigValidator {
             case "invite-expiry":
                 positiveNumber(config, defaults, file, "duration-minutes", 1440, issues);
                 break;
+            case "disband-confirm":
+                positiveNumber(config, defaults, file, "window-seconds", 30, issues);
+                break;
             case "quests":
                 validateQuests(config, defaults, file, issues);
                 break;

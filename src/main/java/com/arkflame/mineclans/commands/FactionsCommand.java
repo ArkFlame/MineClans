@@ -62,7 +62,7 @@ public class FactionsCommand extends ModernCommand {
         // "tag" is the short clan tag feature (/f tag), so it is no longer a rename alias.
         addPlayer("rename", "<new name>", FactionsRenameCommand::onCommand);
         addPlayer("discord", "[invite]", FactionsDiscordCommand::onCommand);
-        addPlayer("disband", "", FactionsDisbandCommand::onCommand);
+        addPlayer("disband", "[confirm]", FactionsDisbandCommand::onCommand);
         addPlayer("displayname", "<name>", FactionsDisplaynameCommand::onCommand);
         addPlayer("chat", "[f|a|t|public]", (p, a) -> FactionsChatCommand.onCommand(p, a.getText(0)), "c");
         addPlayer("tl", "", FactionsTellLocationCommand::onCommand, "telllocation");

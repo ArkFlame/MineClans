@@ -568,6 +568,7 @@ factions:
     not_in_faction: "&cYou are not in a clan."
     cancelled: "&cTeleport cancelled because of movement."
   disband:
+    confirm_required: "&eThis permanently disbands your clan. Run &f/f disband confirm&e within &f%seconds%&e seconds to continue."
     title: "&cDisbanded Clan"
     subtitle: "&fYou disbanded the clan %faction%."
     no_permission: "&cYou have to be LEADER to disband the clan."

@@ -81,6 +81,7 @@ public final class ConfigService {
         route("audit");
         route("mute");
         route("rejoin-cooldown");
+        route("disband-confirm");
         route("war");
         route("tag");
         route("welcome");

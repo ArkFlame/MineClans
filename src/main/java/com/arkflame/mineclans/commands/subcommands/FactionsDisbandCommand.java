@@ -12,14 +12,22 @@ import com.arkflame.mineclans.api.results.DisbandResult.DisbandResultState;
 import com.arkflame.mineclans.models.Faction;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
 import com.arkflame.mineclans.modernlib.config.ConfigWrapper;
+import com.arkflame.mineclans.services.ConfigService;
 import com.arkflame.mineclans.services.CreationFeeLedger;
+import com.arkflame.mineclans.services.DisbandConfirmation;
 import com.arkflame.mineclans.utils.Titles;
 import com.arkflame.mineclans.utils.MelodyUtil;
 import com.arkflame.mineclans.utils.MelodyUtil.Melody;
 
 public class FactionsDisbandCommand {
+    /** Pending {@code /f disband} prompts. In memory only; a restart drops them, which just means asking again. */
+    private static final DisbandConfirmation CONFIRMATIONS = new DisbandConfirmation();
+
     public static void onCommand(Player player, ModernArguments args) {
         ConfigWrapper messages = MineClans.getInstance().getMessages(player);
+        if (!awaitsConfirmation(player, args, messages)) {
+            return;
+        }
         MineClans.runDatabaseThenForEntity(player, () -> MineClans.getInstance().getAPI().disband(player), disbandResult -> {
         DisbandResultState state = disbandResult.getState();
         String basePath = "factions.disband.";
@@ -50,6 +58,27 @@ public class FactionsDisbandCommand {
                 break;
         }
         });
+    }
+
+    /**
+     * True when this run only asked for confirmation, so the disband must wait for {@code /f disband confirm}. False
+     * when the switch in {@code disband-confirm.yml} is off, or the player confirmed inside the window.
+     */
+    static boolean awaitsConfirmation(Player player, ModernArguments args, ConfigWrapper messages) {
+        ConfigService configs = MineClans.getInstance().getConfigService();
+        if (configs == null || !configs.isEnabled(DisbandConfirmation.FEATURE)) {
+            return false;
+        }
+        int seconds = Math.max(1, configs.getInt(DisbandConfirmation.FEATURE, "window-seconds", 30));
+        boolean confirmed = args.hasArg(0) && "confirm".equalsIgnoreCase(args.getText(0));
+        DisbandConfirmation.Step step = CONFIRMATIONS.step(player.getUniqueId(), confirmed, seconds * 1000L,
+                System.currentTimeMillis());
+        if (step == DisbandConfirmation.Step.PROCEED) {
+            return false;
+        }
+        ChatColors.sendMessage(player, messages.getText("factions.disband.confirm_required")
+                .replace("%seconds%", String.valueOf(seconds)));
+        return true;
     }
 
     /**

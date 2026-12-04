@@ -25,6 +25,11 @@ work below landed in a large refactor and hardening pass in late 2026, so
     `entity-block-change` switch (default `true`). Sheep and other mobs are not affected, and falling blocks are left to
     physics.
   - Tests: `ChunkProtectionListenerTest` (9 new cases) and `ProtectionRulesTest` (4 new cases).
+- Added: two-step `/f disband`. The first run asks the leader to run `/f disband confirm` within `window-seconds` (default
+  30, `disband-confirm.yml`, switch `enabled`). The confirmation lives in memory (`DisbandConfirmation`), is used once,
+  and the disband itself keeps its async database path. It is a service rather than a `FeatureCommand`, because the
+  feature dispatcher routes those by top-level name and `disband` is already a subcommand. Tests:
+  `DisbandConfirmationTest`. Catalog key `factions.disband.confirm_required` in en, es and messages.
 
 - Fixed: `StuckFeature.lastUse` kept one entry per player who ever used `/f stuck` and never shrank. A new use now
   drops entries whose cooldown has expired (`StuckFeatureUseTest`, red before `recordUse`). Quit still keeps the entry,

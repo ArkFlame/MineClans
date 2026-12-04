@@ -568,6 +568,7 @@ factions:
     not_in_faction: "&cNo perteneces a ningún clan."
     cancelled: "&cSe canceló el teletransporte porque te moviste."
   disband:
+    confirm_required: "&eEsto disuelve tu clan para siempre. Escribe &f/f disband confirm&e en &f%seconds%&e segundos para continuar."
     title: "&cClan disuelto"
     subtitle: "&fHas disuelto el clan %faction%."
     no_permission: "&cDebes ser LÍDER para disolver el clan."

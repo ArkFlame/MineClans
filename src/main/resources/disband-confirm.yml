@@ -1,0 +1,5 @@
+# Two-step /f disband. The first /f disband asks the leader to confirm; running /f disband confirm
+# inside the window disbands the clan. Turn off to disband straight away, as before.
+enabled: true
+# Seconds the confirmation stays valid after the first /f disband.
+window-seconds: 30

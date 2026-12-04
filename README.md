@@ -203,6 +203,7 @@ server to apply them:
 | `homes.yml` | Clan homes dashboard, base slots and maximum slots. | `enabled: true` |
 | `inactive.yml` | Daily removal of members offline longer than `days` (0 disables the check). | `enabled: false` (off by default) |
 | `invite-expiry.yml` | Invitation expiry and lifetime in minutes. | `enabled: true` |
+| `disband-confirm.yml` | Two-step `/f disband`: the first run asks the leader to run `/f disband confirm` within `window-seconds` (default 30). Turn it off to disband in one step, as before. | `enabled: true` |
 | `language.yml` | Language choice, default language and locale auto-detection. | `enabled: true` |
 | `leaderboard.yml` | Score leaderboard (`/f top`). | `enabled: true` |
 | `levels.yml` | Clan experience sources and levels. | `enabled: true` |
