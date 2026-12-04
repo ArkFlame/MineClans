@@ -13,6 +13,7 @@ import com.arkflame.mineclans.models.FactionPlayer;
 import com.arkflame.mineclans.modernlib.menus.Menu;
 import com.arkflame.mineclans.modernlib.menus.items.MenuItem;
 import com.arkflame.mineclans.services.BankClickGate;
+import com.arkflame.mineclans.services.BankMoveFlow;
 import com.arkflame.mineclans.services.RoleGate;
 import com.arkflame.mineclans.utils.NumberUtil;
 
@@ -242,33 +243,37 @@ class DepositWithdrawMenu extends Menu {
                         return;
                     }
                     double amount = balance * (percentage / 100.0);
-                    MineClans.runAsync(() -> {
-                        try {
-                            MineClans.getInstance().getAPI().deposit(player, amount);
-                            MineClans.runForEntity(player, () -> ChatColors.sendMessage(player,
-                                    MineClans.getInstance().getMessages(player)
-                                            .getText("factions.deposit.success_menu")
-                                            .replace("%amount%", NumberUtil.formatBalance(amount))
-                                            .replace("%percentage%", String.valueOf(percentage))));
-                        } finally {
-                            BANK_GATE.end(player.getUniqueId());
-                        }
-                    });
+                    MineClans.getInstance().getAPI().depositAsync(player, amount)
+                            .whenComplete((result, failure) -> finishMove(player, amount, "deposit",
+                                    failure == null ? BankMoveFlow.depositKey(result) : "error"));
                 });
             } else {
                 double balance = faction.getBalance();
                 double amount = balance * (percentage / 100.0);
-                MineClans.runAsync(() -> {
-                    try {
-                        MineClans.getInstance().getAPI().withdraw(player, amount);
-                        MineClans.runForEntity(player, () -> ChatColors.sendMessage(player,
-                                MineClans.getInstance().getMessages(player).getText("factions.withdraw.success_menu")
-                                        .replace("%amount%", NumberUtil.formatBalance(amount))
-                                        .replace("%percentage%", String.valueOf(percentage))));
-                    } finally {
-                        BANK_GATE.end(player.getUniqueId());
+                MineClans.getInstance().getAPI().withdrawAsync(player, amount)
+                        .whenComplete((result, failure) -> finishMove(player, amount, "withdraw",
+                                failure == null ? BankMoveFlow.withdrawKey(result) : "error"));
+            }
+        }
+
+        /**
+         * Sends the menu reply for a finished move, on the player's thread, and releases the in-flight slot. Only a
+         * SUCCESS result says "success"; every other outcome sends its own refusal line.
+         */
+        private void finishMove(Player player, double amount, String direction, String key) {
+            try {
+                MineClans.runForEntity(player, () -> {
+                    if (key == null) {
+                        return;
                     }
+                    String path = "success".equals(key) ? "factions." + direction + ".success_menu"
+                            : "factions." + direction + "." + key;
+                    ChatColors.sendMessage(player, MineClans.getInstance().getMessages(player).getText(path)
+                            .replace("%amount%", NumberUtil.formatBalance(amount))
+                            .replace("%percentage%", String.valueOf(percentage)));
                 });
+            } finally {
+                BANK_GATE.end(player.getUniqueId());
             }
         }
     }

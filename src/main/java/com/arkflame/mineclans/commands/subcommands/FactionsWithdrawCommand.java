@@ -5,10 +5,9 @@ import org.bukkit.entity.Player;
 
 import com.arkflame.mineclans.modernlib.utils.ChatColors;
 import com.arkflame.mineclans.MineClans;
-import com.arkflame.mineclans.api.results.WithdrawResult;
 import com.arkflame.mineclans.modernlib.commands.ModernArguments;
+import com.arkflame.mineclans.services.BankMoveFlow;
 import com.arkflame.mineclans.utils.AmountParser;
-import com.arkflame.mineclans.utils.NumberUtil;
 
 public class FactionsWithdrawCommand {
     public static void onCommand(Player player, ModernArguments args) {
@@ -38,38 +37,7 @@ public class FactionsWithdrawCommand {
                     .getText(basePath + "no_permission"));
             return;
         }
-        WithdrawResult withdrawResult = MineClans.getInstance().getAPI().withdraw(player, amount);
-
-        switch (withdrawResult.getResultType()) {
-            case SUCCESS:
-                ChatColors.sendMessage(player, ChatColor.GREEN + MineClans.getInstance().getMessages(player).getText(basePath + "success")
-                        .replace("%amount%", NumberUtil.formatBalance(amount)));
-                break;
-            case NOT_IN_FACTION:
-                ChatColors.sendMessage(player, ChatColor.RED + MineClans.getInstance().getMessages(player).getText(basePath + "not_in_faction"));
-                break;
-            case CLAN_GONE:
-                ChatColors.sendMessage(player, ChatColor.RED + MineClans.getInstance().getMessages(player).getText(basePath + "clan_gone"));
-                break;
-            case NO_PERMISSION:
-                ChatColors.sendMessage(player, ChatColor.RED + MineClans.getInstance().getMessages(player).getText(basePath + "no_permission"));
-                break;
-            case INSUFFICIENT_FUNDS:
-                ChatColors.sendMessage(player, ChatColor.RED + MineClans.getInstance().getMessages(player).getText(basePath + "insufficient_funds")
-                        .replace("%amount%", NumberUtil.formatBalance(amount)));
-                break;
-            case ERROR:
-                ChatColors.sendMessage(player, ChatColor.RED + MineClans.getInstance().getMessages(player).getText(basePath + "error"));
-                break;
-            case INVALID_AMOUNT:
-                ChatColors.sendMessage(player, ChatColor.RED + MineClans.getInstance().getMessages(player).getText(basePath + "invalid_amount")
-                        .replace("%amount%", NumberUtil.formatBalance(amount)));
-                break;
-            case NO_ECONOMY:
-                ChatColors.sendMessage(player, ChatColor.RED + MineClans.getInstance().getMessages(player).getText(basePath + "no_economy"));
-                break;
-            default:
-                break;
-        }
+        // The move runs on the database lane; the reply is sent back on the player's thread exactly once.
+        BankMoveFlow.withdraw(player, amount, BankMoveFlow.LIVE);
     }
 }
