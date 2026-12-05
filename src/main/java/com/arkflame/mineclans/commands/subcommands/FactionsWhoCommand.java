@@ -90,7 +90,7 @@ public class FactionsWhoCommand {
         // The title line is dropped entirely (its newline too) when the clan has not earned a title.
         String titleLine = earnedTitle == null ? ""
                 : messages.getText("features.achievements.title", "%title%", earnedTitle);
-        return applyTitleLine(messages.getText(BASE_PATH + "format"), titleLine)
+        return stripDisabled(applyTitleLine(messages.getText(BASE_PATH + "format"), titleLine))
                 .replace("%faction_name%", factionName)
                 .replace("%online_count%", String.valueOf(onlineCount))
                 .replace("%member_count%", String.valueOf(memberCount))
@@ -109,6 +109,19 @@ public class FactionsWhoCommand {
                 .replace("%max_power%", NumberUtil.formatPower(faction.getMaxPower()));
     }
     
+    /** Drops the power, claims and raidable parts of the info format when those features are switched off. */
+    static String stripDisabled(String format) {
+        MineClans plugin = MineClans.getInstance();
+        boolean claims = plugin == null || plugin.getConfigService().isEnabled("claims");
+        if (!Faction.powerEnabled()) {
+            format = format.replaceAll("&\\w[^&\\n%]*&\\w\\s*%power%\\s*/\\s*%max_power%", "").replace("%raidable%", "");
+        }
+        if (!claims) {
+            format = format.replaceAll("&\\w[^&\\n%]*&\\w\\s*%claims%", "");
+        }
+        return format.replaceAll("(?m)^[ \\t]*\\n", "");
+    }
+
     /**
      * Puts the title line into the info format. An empty line removes the token together with its newline, so a clan
      * without a title shows no blank line.
@@ -136,7 +149,7 @@ public class FactionsWhoCommand {
             String power = NumberUtil.formatPower(factionPlayer.getPower());
             String maxPower = NumberUtil.formatPower(factionPlayer.getMaxPower());
             String playerInfo = (Bukkit.getPlayer(memberUUID) != null ? "&a" : "&7") +
-                    memberName + "&7[&f" + power + "/" + maxPower + "&7]";
+                    memberName + (Faction.powerEnabled() ? "&7[&f" + power + "/" + maxPower + "&7]" : "");
             if (playtimeTracker != null && playtimeTracker.enabled()) {
                 // Cached totals only: a member still loading shows the pending mark instead of waiting.
                 Long seconds = playtimeTracker.cachedTotal(memberUUID);

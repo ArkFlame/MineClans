@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 2.0.2
+
+- Fixed: `/c list`, `/c who` and `/c upgrades` no longer show power or claims when those features are disabled.
+- Removed: `/c warp` (use `/c home`; warp data is kept).
+- Changed: clan chat status messages show how to switch channels (`/c chat` rotates, `/c chat <f|a|t|public>` sets one).
+
 - Fixed: the clan quests menu drew quest icons over the left and right border columns. Quests now fill the inner
   7-column grid, 28 per page, so the frame stays whole and page 1 holds more quests.
 - Changed: the menus share one style (`menus/MenuStyle`): the same title, label and requirement colours, the same grey

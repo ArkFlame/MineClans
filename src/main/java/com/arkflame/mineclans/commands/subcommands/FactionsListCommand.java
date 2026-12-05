@@ -67,16 +67,21 @@ public class FactionsListCommand {
             int onlineCount = factionCountMap.getOrDefault(faction, 0);
             int totalMembers = faction.getMembers().size();
             String score = NumberUtil.formatScore(faction.getScore());
+            boolean powerOn = Faction.powerEnabled();
             int power = faction.getPower();
             int maxPower = faction.getMaxPower();
 
-            ChatColors.sendMessage(player, messages.getText("factions.list.entry")
+            String entry = messages.getText("factions.list.entry")
                     .replace("%faction%", faction.getDisplayName())
                     .replace("%online%", String.valueOf(onlineCount))
                     .replace("%total%", String.valueOf(totalMembers))
                     .replace("%level%", score)
                     .replace("%power%", String.valueOf(power))
-                    .replace("%max_power%", String.valueOf(maxPower)));
+                    .replace("%max_power%", String.valueOf(maxPower));
+            if (!powerOn) {
+                entry = entry.replaceAll("\\s*\\[Power: [^\\]]*\\]", "");
+            }
+            ChatColors.sendMessage(player, entry);
         }
 
         // Display footer

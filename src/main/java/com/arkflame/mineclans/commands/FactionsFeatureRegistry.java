@@ -24,7 +24,7 @@ final class FactionsFeatureRegistry {
             return Collections.emptyList();
         }
         List<FeatureCommand> commands = new ArrayList<>();
-        for (FeatureCommand feature : Arrays.asList(new WarpsFeature(plugin), new com.arkflame.mineclans.features.HomesFeature(plugin), new DescriptionFeature(plugin),
+        for (FeatureCommand feature : Arrays.asList(new com.arkflame.mineclans.features.HomesFeature(plugin), new DescriptionFeature(plugin),
                 plugin.getClaimFlags(), new LeaderboardFeature(plugin), new InviteExpiryFeature(plugin),
                 new com.arkflame.mineclans.features.BordersFeature(plugin),
                 new RelationsFeature(plugin), new RolesFeature(plugin), plugin.getAutoClaim(),

@@ -31,6 +31,14 @@ public final class UpgradesMenu extends Menu {
     private static final UpgradeType[] TYPES = {UpgradeType.MEMBER_CAP, UpgradeType.POWER_CAP,
             UpgradeType.CHEST_PAGES, UpgradeType.HOME_SLOTS};
 
+    /** The power cap track is hidden while clan power is switched off. */
+    private static UpgradeType[] visibleTypes() {
+        if (com.arkflame.mineclans.models.Faction.powerEnabled()) {
+            return TYPES;
+        }
+        return java.util.Arrays.stream(TYPES).filter(t -> t != UpgradeType.POWER_CAP).toArray(UpgradeType[]::new);
+    }
+
     /** Everything the menu reads from or writes to the plugin. */
     interface Host {
         String text(Player who, String path);
@@ -138,9 +146,10 @@ public final class UpgradesMenu extends Menu {
     private void render(Player viewer) {
         long renderId = previews.beginRender();
         boolean leader = host.canPurchase(faction, viewer);
-        int[] slots = UpgradesMenuLayout.iconSlots(getSize(), TYPES.length);
-        for (int i = 0; i < TYPES.length; i++) {
-            UpgradeType type = TYPES[i];
+        UpgradeType[] types = visibleTypes();
+        int[] slots = UpgradesMenuLayout.iconSlots(getSize(), types.length);
+        for (int i = 0; i < types.length; i++) {
+            UpgradeType type = types[i];
             int slot = slots[i];
             Tier tier = host.nextTier(faction, type);
             if (tier == null) {
